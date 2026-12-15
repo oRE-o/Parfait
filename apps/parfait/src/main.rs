@@ -43,6 +43,7 @@ mod preferences;
 mod project_loader;
 mod project_paths;
 mod project_state;
+mod psd_import;
 mod raster_conversion;
 mod recent_files;
 mod recovery_runtime;

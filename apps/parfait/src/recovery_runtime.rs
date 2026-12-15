@@ -371,8 +371,8 @@ impl Parfait {
         clean: bool,
     ) -> anyhow::Result<()> {
         anyhow::ensure!(
-            !self.image_import.dialog_open(),
-            "Finish or cancel the image import first"
+            !self.image_import.dialog_open() && !self.psd_import.dialog_open(),
+            "Finish or cancel the image/PSD import first"
         );
         anyhow::ensure!(
             self.tabs.pending.is_empty(),

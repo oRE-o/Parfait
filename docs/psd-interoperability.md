@@ -1,0 +1,38 @@
+# PSD interoperability
+
+Parfait uses independently authored Rust code based on the [Adobe public file format](https://www.adobe.com/devnet-apps/photoshop/fileformatashtml/). PSD exchange does not run Photoshop, embedded scripts, plug-ins or network services. Keep the original PSD and save editing work as `.parfait`.
+
+## Opening
+
+Use **파일 → 열기…**, Command/Ctrl+O, recent files or the bounded file-drop queue. PSD is decoded by one cancellable background worker. A review shows the actual selected result over a transparency checker, original dimensions, layer count, warnings and two choices when available:
+
+- **레이어 유지** retains supported raster layers, folders, Unicode names, visibility, opacity, locks, clipping, label colors, supported blend modes and pixel masks. Text with cached pixels can be imported as raster appearance only when the stored merged image confirms the result; it does not become editable text.
+- **통합 이미지** opens the PSD's stored compatibility composite at its original size. Layer editability is lost. This is the offered path for unsupported effects, adjustment/fill layers, vector masks, smart objects, special blend settings or layer limits, when a real compatibility image is available.
+
+Both paths create an unbound, recoverable working document. Neither writes to the source PSD nor marks it as the current native save target. Cancel, failure and refusal to admit a new document leave existing drawings intact. Successful acceptance records the source in recent files; submitting or cancelling a review does not.
+
+The reader compares supported layers with the stored composite in cancellable strips. If they differ beyond the small rounding tolerance, the review warns and initially selects the stored composite. Missing or unsupported original edit data is never claimed to be preserved as native objects.
+
+### Canvas extents
+
+The current raster model stores full-canvas buffers. For layers or masks extending outside the source canvas, the layered choice expands the working canvas to retain all supported pixels. The preview outlines the original canvas. The merged choice retains original dimensions and only the stored visible composite. This explicit choice avoids silently cropping off-canvas content. Restoring a separate original viewport without changing document size is not yet supported.
+
+### Current limits
+
+- PSD version 1, RGB, 8 bits/channel, 1–4096 pixels per side. Raw, PackBits RLE, ZIP and ZIP with 8-bit prediction.
+- Input at most 512 MiB. Editable decoded layer/mask buffers at most 256 MiB, at most 64 real layers; all retained extents must fit 4096×4096. The caller reserves 512 MiB for reading/review and observes existing document/history budgets. These are bounded pixel budgets, not measured process-memory limits.
+- PSD opacity is stored as an 8-bit value; exporting an arbitrary floating-point opacity can introduce a one-step rounding difference. Native `.parfait` values are unaffected.
+- Supported blends: Normal, Multiply, Screen, Overlay, Darken, Lighten, Color Dodge/Burn, Hard/Soft Light, Difference, Exclusion, Add, Subtract, and folder Through.
+- ICC presence is reported; stored RGB values are used without profile conversion. CMYK, grayscale/indexed modes, 16/32-bit depth and PSB are rejected with an explanation.
+- Extra alpha/spot channels and application-specific edit metadata stay in the original PSD. Unsupported effects may require a real merged image; a file with neither supported layer data nor that image is rejected. Photoshop should save a compatibility composite when that fallback is needed.
+- The stored compatibility image is whatever the producer saved; it cannot be guaranteed to be current if the producer wrote a stale preview.
+
+## Exporting
+
+The two PSD export commands write layered RGB/8 or a single merged layer with a compatibility composite. Masks, folders, Unicode names, visibility, opacity, locks, clipping and supported blend modes are written. Native text, vectors, fill and paper layers are exported as raster appearance; `.parfait` retains their native editing data. Draft layers are excluded by default, with an option to include them.
+
+Exports use an immutable snapshot, one cancellable worker and a same-directory temporary file. A changed target, cancelled job or failed write preserves the previous destination. Export never rebinds the current project or changes its saved state.
+
+## Evidence and remaining checks
+
+See the [dated validation record](validation/ui-file-workflow-2026-12-15.md) for the checks actually run. Small independently produced fixtures distinguish interoperability from a writer/reader self-roundtrip. No claim of full Photoshop/CSP fidelity or cross-platform native validation follows from those fixtures. Larger real editor-produced documents, complex blend/folder combinations, color management and editable advanced objects remain follow-up work.

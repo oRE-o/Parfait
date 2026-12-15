@@ -277,7 +277,9 @@ impl Parfait {
         }
     }
     fn start_next_open(&mut self) {
-        if self.tabs.in_flight.is_some() {
+        if self.tabs.in_flight.is_some()
+            || self.psd_import.reserved_bytes() != 0
+        {
             return;
         }
         let Some(pending) = self.tabs.pending.first() else {

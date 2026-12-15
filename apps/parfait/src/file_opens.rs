@@ -13,6 +13,7 @@ use std::{
 pub(crate) enum Kind {
     Project,
     Image,
+    Psd,
 }
 impl Kind {
     fn for_path(path: &Path) -> anyhow::Result<Self> {
@@ -23,8 +24,11 @@ impl Kind {
             .as_deref()
         {
             Some("parfait") => Ok(Self::Project),
+            Some("psd") => Ok(Self::Psd),
             Some("png" | "jpg" | "jpeg") => Ok(Self::Image),
-            _ => anyhow::bail!("Parfait, PNG, JPEG 파일을 열 수 있습니다."),
+            _ => {
+                anyhow::bail!("Parfait, PSD, PNG, JPEG 파일을 열 수 있습니다.")
+            }
         }
     }
 }
@@ -118,6 +122,7 @@ impl Parfait {
         ctx.request_repaint_after(Duration::from_millis(100));
         if self.dialog_open()
             || self.image_import.reserved_bytes() != 0
+            || self.psd_import.reserved_bytes() != 0
             || !self.tabs.pending.is_empty()
             || self.workspace.resizing
             || self.workspace.dragging.is_some()
@@ -128,6 +133,7 @@ impl Parfait {
         let result = match request.kind {
             Kind::Project => self.open_project_from(request.path),
             Kind::Image => self.queue_image_import(request.path, false),
+            Kind::Psd => self.queue_psd_import(request.path),
         };
         if let Err(error) = result {
             self.file_opens.cancel_waiting();
@@ -197,7 +203,7 @@ impl Parfait {
         painter.text(
             rect.center() + egui::vec2(0., 20.),
             egui::Align2::CENTER_CENTER,
-            "Parfait · PNG · JPEG",
+            "Parfait · PSD · PNG · JPEG",
             egui::FontId::proportional(13.),
             Color32::LIGHT_GRAY,
         );

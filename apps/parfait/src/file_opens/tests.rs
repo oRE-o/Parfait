@@ -120,7 +120,7 @@ fn dropped_files_validate_together_respect_dialogs_and_bound_memory_without_disc
     };
     drop(
         &mut app,
-        vec![path.clone(), directory.path().join("unsupported.psd")],
+        vec![path.clone(), directory.path().join("unsupported.svg")],
     );
     assert!(app.file_opens.pending.is_empty());
     assert!(app.notice.as_ref().unwrap().contains("PNG"));

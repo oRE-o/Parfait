@@ -112,6 +112,8 @@ An unnamed drawing is protected from the first edit. Completed strokes request a
 
 The UI shows **Saved locally** only after the worker confirms a committed SQLite transaction. Three checksum-verified compressed snapshots are retained. An invalid newest payload falls back to an earlier valid generation, and the app reports that fallback. An unrecoverable database produces an error rather than silently starting over.
 
+Use **파일 → 열기…** or Command/Ctrl+O to open `.parfait`, PNG, JPEG and supported RGB/8 PSD files. PSD opens through a cancellable background reader and a review with actual layer/merged previews, preservation warnings and explicit off-canvas handling. It creates a recoverable `.parfait` working document without overwriting the PSD. See [PSD interoperability](docs/psd-interoperability.md) for layer, compression, size and feature limits; full Photoshop compatibility is not claimed.
+
 Use **파일 → 가져오기 → 이미지를 새 그림으로… / 이미지를 레이어로…** for local PNG/JPEG artwork. Imports are decoded on one bounded background job, limited to 32 MiB per file and 4096 pixels per side. New documents retain image size and alpha without binding the source image as a writable project. Layer imports are centered at original size, are undoable, and reject images larger than the canvas instead of cropping them. JPEG orientation metadata is applied; imported pixels use 8-bit RGBA without ICC color-profile conversion. Cancelled or failed imports preserve the existing artwork and source file.
 
 An unexpected exit restores the latest valid committed snapshot on next launch. Input not yet committed may be lost. Disk failure and real power-loss durability are not guaranteed by the process-kill tests. Keep exported project backups for important work.

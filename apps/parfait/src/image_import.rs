@@ -102,7 +102,10 @@ fn decode(path: &Path) -> anyhow::Result<DecodedImage> {
 }
 impl Parfait {
     pub(crate) fn import_image(&mut self, as_layer: bool) {
-        if self.dialog_open() || self.image_import.job.is_some() {
+        if self.dialog_open()
+            || self.image_import.job.is_some()
+            || self.psd_import.reserved_bytes() != 0
+        {
             return;
         }
         if let Some(path) = rfd::FileDialog::new()
@@ -120,7 +123,10 @@ impl Parfait {
         if !self.tabs.enabled {
             return Some("여러 그림을 여는 작업 공간에서 사용할 수 있습니다.");
         }
-        if self.dialog_open() || self.image_import.job.is_some() {
+        if self.dialog_open()
+            || self.image_import.job.is_some()
+            || self.psd_import.reserved_bytes() != 0
+        {
             return Some("현재 작업을 마쳐 주세요.");
         }
         if as_layer {

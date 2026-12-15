@@ -28,6 +28,7 @@ pub struct Parfait {
     pub(crate) screen_capture_busy:
         std::sync::Arc<std::sync::atomic::AtomicBool>,
     pub(crate) native_dialog: Option<crate::native_content::NativeDialog>,
+    pub(crate) psd_import: crate::psd_import::PsdImport,
     pub(crate) image_import: crate::image_import::ImageImport,
     pub(crate) image_edit: crate::image_edit::ImageEditState,
     pub(crate) tabs: crate::document_tabs::DocumentTabs,
@@ -124,6 +125,7 @@ impl Parfait {
             native_dialog: None,
             image_edit: Default::default(),
             image_import: Default::default(),
+            psd_import: Default::default(),
             tabs: Default::default(),
             render_cache: WindowRenderCache::default(),
             calibration: Default::default(),
@@ -176,7 +178,8 @@ impl Parfait {
                 session.layer_ui.rename.is_some()
                     || session.layer_ui.details.is_some()
             });
-        self.image_import.dialog_open()
+        self.psd_import.dialog_open()
+            || self.image_import.dialog_open()
             || self.tab_close_dialog_open()
             || self.settings.dialog.is_some()
             || self.exports.dialog.is_some()
@@ -458,8 +461,12 @@ impl Parfait {
         }
         if let Some(paths) = rfd::FileDialog::new()
             .set_title("그림 열기")
-            .add_filter("지원하는 그림", &["parfait", "png", "jpg", "jpeg"])
+            .add_filter(
+                "지원하는 그림",
+                &["parfait", "psd", "png", "jpg", "jpeg"],
+            )
             .add_filter("Parfait 작업 파일", &["parfait"])
+            .add_filter("Photoshop 문서", &["psd"])
             .add_filter("PNG / JPEG 이미지", &["png", "jpg", "jpeg"])
             .pick_files()
             && let Err(error) = self.queue_artwork_files(paths)
@@ -583,6 +590,7 @@ impl Parfait {
         let ctx = ui.ctx().clone();
         self.saving();
         self.poll_image_import();
+        self.poll_psd_import();
         self.file_drop_input(&ctx);
         self.poll_artwork_opens(&ctx);
         self.poll_exports(&ctx);
@@ -636,6 +644,7 @@ impl Parfait {
         self.image_edit_dialog_ui(&ctx);
         self.native_content_ui(&ctx);
         self.image_import_ui(&ctx);
+        self.psd_import_ui(&ctx);
         self.source_save_dialogs(&ctx);
         self.tab_close_prompt_ui(&ctx);
         self.brush_details_ui(&ctx);
