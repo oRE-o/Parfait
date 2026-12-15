@@ -7,7 +7,7 @@ Parfait uses independently authored Rust code based on the [Adobe public file fo
 Use **파일 → 열기…**, Command/Ctrl+O, recent files or the bounded file-drop queue. PSD is decoded by one cancellable background worker. A review shows the actual selected result over a transparency checker, original dimensions, layer count, warnings and two choices when available:
 
 - **레이어 유지** retains supported raster layers, folders, Unicode names, visibility, opacity, locks, clipping, label colors, supported blend modes and pixel masks. Text with cached pixels can be imported as raster appearance only when the stored merged image confirms the result; it does not become editable text.
-- **통합 이미지** opens the PSD's stored compatibility composite at its original size. Layer editability is lost. This is the offered path for unsupported effects, adjustment/fill layers, vector masks, smart objects, special blend settings or layer limits, when a real compatibility image is available.
+- **통합 이미지** opens the PSD's stored compatibility composite at its original size. The original separate layers are unavailable; the merged raster remains paintable. This is the offered path for unsupported effects, adjustment/fill layers, vector masks, smart objects, special blend settings or layer limits, when a real compatibility image is available.
 
 Both paths create an unbound, recoverable working document. Neither writes to the source PSD nor marks it as the current native save target. Cancel, failure and refusal to admit a new document leave existing drawings intact. Successful acceptance records the source in recent files; submitting or cancelling a review does not.
 

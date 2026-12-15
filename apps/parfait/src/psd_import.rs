@@ -395,7 +395,7 @@ impl Parfait {
                 }
             }
             if review.imported.merged.is_some() {
-                ui.radio_value(&mut review.layered, false, "통합 이미지 · 원본 크기 · 레이어 편집 불가");
+                ui.radio_value(&mut review.layered, false, "통합 이미지 · 원본 크기 · 한 개의 레이어");
             }
             if !review.imported.warnings.is_empty() {
                 ui.add_space(4.);
