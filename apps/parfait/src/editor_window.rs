@@ -28,7 +28,7 @@ pub(crate) fn window(
         Command::NewTextLayer | Command::NewVectorLayer => 500.,
         _ => 355.,
     };
-    let pos = if command.is_raster_transform() {
+    let pos = if command.is_raster_transform() || command.is_selection_edit() {
         egui::pos2(
             (screen.right() - width - 24.).max(screen.left() + 6.),
             screen.top() + 100.,
