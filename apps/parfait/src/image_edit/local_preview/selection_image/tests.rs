@@ -166,7 +166,9 @@ fn selection_image_reuses_artwork_with_exact_legacy_pixels_and_atomic_cancellati
 #[ignore]
 fn selection_preview_release_workload() {
     use std::{hint::black_box, time::Instant};
-    assert!(!cfg!(debug_assertions), "run this workload with --release");
+    if cfg!(debug_assertions) {
+        panic!("run this workload with --release");
+    }
     for (w, h, complex) in
         [(512, 384, false), (1024, 768, false), (1024, 768, true)]
     {
