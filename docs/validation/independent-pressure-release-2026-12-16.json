@@ -1,0 +1,1153 @@
+{
+  "date_utc": "2026-12-15T16:39:42Z",
+  "source_before": "6e551a7 plus pressure workload only",
+  "source_after": "6e551a7b02a92f4e795a67545d06928a1d6abc49",
+  "platform": "macOS-15.7.5-arm64-arm-64bit-Mach-O",
+  "hardware": "Apple M1",
+  "macos": "15.7.5",
+  "workload_sha256": "2020c0c023c91129d624c30f273c5e2d5a38618f74ea4c5cc42955a097071ab2",
+  "binaries": {
+    "before": "067b3f3824b25b166899c0a1186eccfebaf539063f9e95eb588321892afd0d91",
+    "after": "b21e051ea9c1d1c2d563587c9054fe591560f6f3eb68146824841c6b471f66cc"
+  },
+  "runs": [
+    {
+      "label": "before",
+      "pressure": false,
+      "repeat": 0,
+      "command": [
+        "/Users/oreo/Documents/ChatGPT/parfait-research/pressure-legacy-before-6e551a7",
+        "--selected"
+      ],
+      "wall_seconds": 1.4462087920401245,
+      "stdout": "operation,opacity_mode,p50_ms,p95_ms,scratch_bytes,checksum\nPaint,PerDab,1.829375,4.637625,0,11783255657017510486\nPaint,PerStroke,1.823583,1.914750,147968,2018187232866973702\nErase,PerDab,1.780708,1.821209,0,207674968663046897\nErase,PerStroke,1.495208,1.544792,147968,3521073366099935518\nBlend,PerDab,2.728959,2.795458,0,12775979127928622690\nBlend,PerStroke,2.728500,2.780500,0,12775979127928622690\nBlur,PerDab,4.594292,4.678750,37584,2786741002013403001\nBlur,PerStroke,4.611000,4.753208,37584,2786741002013403001\nSmudge,PerDab,4.447958,4.521625,43264,16191224982106300603\nSmudge,PerStroke,4.459208,4.631333,43264,16191224982106300603\n",
+      "stderr": "",
+      "cases": [
+        {
+          "operation": "Paint",
+          "opacity_mode": "PerDab",
+          "p50_ms": "1.829375",
+          "p95_ms": "4.637625",
+          "scratch_bytes": "0",
+          "checksum": "11783255657017510486"
+        },
+        {
+          "operation": "Paint",
+          "opacity_mode": "PerStroke",
+          "p50_ms": "1.823583",
+          "p95_ms": "1.914750",
+          "scratch_bytes": "147968",
+          "checksum": "2018187232866973702"
+        },
+        {
+          "operation": "Erase",
+          "opacity_mode": "PerDab",
+          "p50_ms": "1.780708",
+          "p95_ms": "1.821209",
+          "scratch_bytes": "0",
+          "checksum": "207674968663046897"
+        },
+        {
+          "operation": "Erase",
+          "opacity_mode": "PerStroke",
+          "p50_ms": "1.495208",
+          "p95_ms": "1.544792",
+          "scratch_bytes": "147968",
+          "checksum": "3521073366099935518"
+        },
+        {
+          "operation": "Blend",
+          "opacity_mode": "PerDab",
+          "p50_ms": "2.728959",
+          "p95_ms": "2.795458",
+          "scratch_bytes": "0",
+          "checksum": "12775979127928622690"
+        },
+        {
+          "operation": "Blend",
+          "opacity_mode": "PerStroke",
+          "p50_ms": "2.728500",
+          "p95_ms": "2.780500",
+          "scratch_bytes": "0",
+          "checksum": "12775979127928622690"
+        },
+        {
+          "operation": "Blur",
+          "opacity_mode": "PerDab",
+          "p50_ms": "4.594292",
+          "p95_ms": "4.678750",
+          "scratch_bytes": "37584",
+          "checksum": "2786741002013403001"
+        },
+        {
+          "operation": "Blur",
+          "opacity_mode": "PerStroke",
+          "p50_ms": "4.611000",
+          "p95_ms": "4.753208",
+          "scratch_bytes": "37584",
+          "checksum": "2786741002013403001"
+        },
+        {
+          "operation": "Smudge",
+          "opacity_mode": "PerDab",
+          "p50_ms": "4.447958",
+          "p95_ms": "4.521625",
+          "scratch_bytes": "43264",
+          "checksum": "16191224982106300603"
+        },
+        {
+          "operation": "Smudge",
+          "opacity_mode": "PerStroke",
+          "p50_ms": "4.459208",
+          "p95_ms": "4.631333",
+          "scratch_bytes": "43264",
+          "checksum": "16191224982106300603"
+        }
+      ]
+    },
+    {
+      "label": "after",
+      "pressure": false,
+      "repeat": 0,
+      "command": [
+        "/Users/oreo/Documents/ChatGPT/parfait/target/release/examples/selection_bench",
+        "--selected"
+      ],
+      "wall_seconds": 1.3694135830155574,
+      "stdout": "operation,opacity_mode,p50_ms,p95_ms,scratch_bytes,checksum\nPaint,PerDab,1.896375,4.009916,0,11783255657017510486\nPaint,PerStroke,1.817250,1.890667,147968,2018187232866973702\nErase,PerDab,1.881167,1.923750,0,207674968663046897\nErase,PerStroke,1.502250,1.612125,147968,3521073366099935518\nBlend,PerDab,2.712917,2.759708,0,12775979127928622690\nBlend,PerStroke,2.710083,2.814916,0,12775979127928622690\nBlur,PerDab,3.525500,3.565917,37584,2786741002013403001\nBlur,PerStroke,3.514000,3.584833,37584,2786741002013403001\nSmudge,PerDab,4.437500,4.508708,43264,16191224982106300603\nSmudge,PerStroke,4.430417,4.529375,43264,16191224982106300603\n",
+      "stderr": "",
+      "cases": [
+        {
+          "operation": "Paint",
+          "opacity_mode": "PerDab",
+          "p50_ms": "1.896375",
+          "p95_ms": "4.009916",
+          "scratch_bytes": "0",
+          "checksum": "11783255657017510486"
+        },
+        {
+          "operation": "Paint",
+          "opacity_mode": "PerStroke",
+          "p50_ms": "1.817250",
+          "p95_ms": "1.890667",
+          "scratch_bytes": "147968",
+          "checksum": "2018187232866973702"
+        },
+        {
+          "operation": "Erase",
+          "opacity_mode": "PerDab",
+          "p50_ms": "1.881167",
+          "p95_ms": "1.923750",
+          "scratch_bytes": "0",
+          "checksum": "207674968663046897"
+        },
+        {
+          "operation": "Erase",
+          "opacity_mode": "PerStroke",
+          "p50_ms": "1.502250",
+          "p95_ms": "1.612125",
+          "scratch_bytes": "147968",
+          "checksum": "3521073366099935518"
+        },
+        {
+          "operation": "Blend",
+          "opacity_mode": "PerDab",
+          "p50_ms": "2.712917",
+          "p95_ms": "2.759708",
+          "scratch_bytes": "0",
+          "checksum": "12775979127928622690"
+        },
+        {
+          "operation": "Blend",
+          "opacity_mode": "PerStroke",
+          "p50_ms": "2.710083",
+          "p95_ms": "2.814916",
+          "scratch_bytes": "0",
+          "checksum": "12775979127928622690"
+        },
+        {
+          "operation": "Blur",
+          "opacity_mode": "PerDab",
+          "p50_ms": "3.525500",
+          "p95_ms": "3.565917",
+          "scratch_bytes": "37584",
+          "checksum": "2786741002013403001"
+        },
+        {
+          "operation": "Blur",
+          "opacity_mode": "PerStroke",
+          "p50_ms": "3.514000",
+          "p95_ms": "3.584833",
+          "scratch_bytes": "37584",
+          "checksum": "2786741002013403001"
+        },
+        {
+          "operation": "Smudge",
+          "opacity_mode": "PerDab",
+          "p50_ms": "4.437500",
+          "p95_ms": "4.508708",
+          "scratch_bytes": "43264",
+          "checksum": "16191224982106300603"
+        },
+        {
+          "operation": "Smudge",
+          "opacity_mode": "PerStroke",
+          "p50_ms": "4.430417",
+          "p95_ms": "4.529375",
+          "scratch_bytes": "43264",
+          "checksum": "16191224982106300603"
+        }
+      ]
+    },
+    {
+      "label": "after",
+      "pressure": false,
+      "repeat": 1,
+      "command": [
+        "/Users/oreo/Documents/ChatGPT/parfait/target/release/examples/selection_bench",
+        "--selected"
+      ],
+      "wall_seconds": 1.1395214580115862,
+      "stdout": "operation,opacity_mode,p50_ms,p95_ms,scratch_bytes,checksum\nPaint,PerDab,1.579958,1.685167,0,11783255657017510486\nPaint,PerStroke,1.855792,1.946667,147968,2018187232866973702\nErase,PerDab,1.904208,2.395292,0,207674968663046897\nErase,PerStroke,1.501250,1.642042,147968,3521073366099935518\nBlend,PerDab,2.717916,2.800792,0,12775979127928622690\nBlend,PerStroke,2.718209,2.778708,0,12775979127928622690\nBlur,PerDab,3.523333,3.581459,37584,2786741002013403001\nBlur,PerStroke,3.765209,6.210958,37584,2786741002013403001\nSmudge,PerDab,4.446750,4.639541,43264,16191224982106300603\nSmudge,PerStroke,4.438375,4.649875,43264,16191224982106300603\n",
+      "stderr": "",
+      "cases": [
+        {
+          "operation": "Paint",
+          "opacity_mode": "PerDab",
+          "p50_ms": "1.579958",
+          "p95_ms": "1.685167",
+          "scratch_bytes": "0",
+          "checksum": "11783255657017510486"
+        },
+        {
+          "operation": "Paint",
+          "opacity_mode": "PerStroke",
+          "p50_ms": "1.855792",
+          "p95_ms": "1.946667",
+          "scratch_bytes": "147968",
+          "checksum": "2018187232866973702"
+        },
+        {
+          "operation": "Erase",
+          "opacity_mode": "PerDab",
+          "p50_ms": "1.904208",
+          "p95_ms": "2.395292",
+          "scratch_bytes": "0",
+          "checksum": "207674968663046897"
+        },
+        {
+          "operation": "Erase",
+          "opacity_mode": "PerStroke",
+          "p50_ms": "1.501250",
+          "p95_ms": "1.642042",
+          "scratch_bytes": "147968",
+          "checksum": "3521073366099935518"
+        },
+        {
+          "operation": "Blend",
+          "opacity_mode": "PerDab",
+          "p50_ms": "2.717916",
+          "p95_ms": "2.800792",
+          "scratch_bytes": "0",
+          "checksum": "12775979127928622690"
+        },
+        {
+          "operation": "Blend",
+          "opacity_mode": "PerStroke",
+          "p50_ms": "2.718209",
+          "p95_ms": "2.778708",
+          "scratch_bytes": "0",
+          "checksum": "12775979127928622690"
+        },
+        {
+          "operation": "Blur",
+          "opacity_mode": "PerDab",
+          "p50_ms": "3.523333",
+          "p95_ms": "3.581459",
+          "scratch_bytes": "37584",
+          "checksum": "2786741002013403001"
+        },
+        {
+          "operation": "Blur",
+          "opacity_mode": "PerStroke",
+          "p50_ms": "3.765209",
+          "p95_ms": "6.210958",
+          "scratch_bytes": "37584",
+          "checksum": "2786741002013403001"
+        },
+        {
+          "operation": "Smudge",
+          "opacity_mode": "PerDab",
+          "p50_ms": "4.446750",
+          "p95_ms": "4.639541",
+          "scratch_bytes": "43264",
+          "checksum": "16191224982106300603"
+        },
+        {
+          "operation": "Smudge",
+          "opacity_mode": "PerStroke",
+          "p50_ms": "4.438375",
+          "p95_ms": "4.649875",
+          "scratch_bytes": "43264",
+          "checksum": "16191224982106300603"
+        }
+      ]
+    },
+    {
+      "label": "before",
+      "pressure": false,
+      "repeat": 1,
+      "command": [
+        "/Users/oreo/Documents/ChatGPT/parfait-research/pressure-legacy-before-6e551a7",
+        "--selected"
+      ],
+      "wall_seconds": 1.1609250000328757,
+      "stdout": "operation,opacity_mode,p50_ms,p95_ms,scratch_bytes,checksum\nPaint,PerDab,1.517834,1.604333,0,11783255657017510486\nPaint,PerStroke,1.833792,1.964792,147968,2018187232866973702\nErase,PerDab,1.777833,1.818750,0,207674968663046897\nErase,PerStroke,1.492416,1.582250,147968,3521073366099935518\nBlend,PerDab,2.721834,2.820583,0,12775979127928622690\nBlend,PerStroke,2.726208,2.773917,0,12775979127928622690\nBlur,PerDab,4.621083,4.726500,37584,2786741002013403001\nBlur,PerStroke,4.602167,4.674958,37584,2786741002013403001\nSmudge,PerDab,4.453458,4.523792,43264,16191224982106300603\nSmudge,PerStroke,4.452834,4.512208,43264,16191224982106300603\n",
+      "stderr": "",
+      "cases": [
+        {
+          "operation": "Paint",
+          "opacity_mode": "PerDab",
+          "p50_ms": "1.517834",
+          "p95_ms": "1.604333",
+          "scratch_bytes": "0",
+          "checksum": "11783255657017510486"
+        },
+        {
+          "operation": "Paint",
+          "opacity_mode": "PerStroke",
+          "p50_ms": "1.833792",
+          "p95_ms": "1.964792",
+          "scratch_bytes": "147968",
+          "checksum": "2018187232866973702"
+        },
+        {
+          "operation": "Erase",
+          "opacity_mode": "PerDab",
+          "p50_ms": "1.777833",
+          "p95_ms": "1.818750",
+          "scratch_bytes": "0",
+          "checksum": "207674968663046897"
+        },
+        {
+          "operation": "Erase",
+          "opacity_mode": "PerStroke",
+          "p50_ms": "1.492416",
+          "p95_ms": "1.582250",
+          "scratch_bytes": "147968",
+          "checksum": "3521073366099935518"
+        },
+        {
+          "operation": "Blend",
+          "opacity_mode": "PerDab",
+          "p50_ms": "2.721834",
+          "p95_ms": "2.820583",
+          "scratch_bytes": "0",
+          "checksum": "12775979127928622690"
+        },
+        {
+          "operation": "Blend",
+          "opacity_mode": "PerStroke",
+          "p50_ms": "2.726208",
+          "p95_ms": "2.773917",
+          "scratch_bytes": "0",
+          "checksum": "12775979127928622690"
+        },
+        {
+          "operation": "Blur",
+          "opacity_mode": "PerDab",
+          "p50_ms": "4.621083",
+          "p95_ms": "4.726500",
+          "scratch_bytes": "37584",
+          "checksum": "2786741002013403001"
+        },
+        {
+          "operation": "Blur",
+          "opacity_mode": "PerStroke",
+          "p50_ms": "4.602167",
+          "p95_ms": "4.674958",
+          "scratch_bytes": "37584",
+          "checksum": "2786741002013403001"
+        },
+        {
+          "operation": "Smudge",
+          "opacity_mode": "PerDab",
+          "p50_ms": "4.453458",
+          "p95_ms": "4.523792",
+          "scratch_bytes": "43264",
+          "checksum": "16191224982106300603"
+        },
+        {
+          "operation": "Smudge",
+          "opacity_mode": "PerStroke",
+          "p50_ms": "4.452834",
+          "p95_ms": "4.512208",
+          "scratch_bytes": "43264",
+          "checksum": "16191224982106300603"
+        }
+      ]
+    },
+    {
+      "label": "before",
+      "pressure": false,
+      "repeat": 2,
+      "command": [
+        "/Users/oreo/Documents/ChatGPT/parfait-research/pressure-legacy-before-6e551a7",
+        "--selected"
+      ],
+      "wall_seconds": 1.158073833968956,
+      "stdout": "operation,opacity_mode,p50_ms,p95_ms,scratch_bytes,checksum\nPaint,PerDab,1.509375,1.577000,0,11783255657017510486\nPaint,PerStroke,1.829666,1.906917,147968,2018187232866973702\nErase,PerDab,1.782958,1.824292,0,207674968663046897\nErase,PerStroke,1.498834,1.544333,147968,3521073366099935518\nBlend,PerDab,2.734042,2.851917,0,12775979127928622690\nBlend,PerStroke,2.726959,2.782791,0,12775979127928622690\nBlur,PerDab,4.607792,4.674333,37584,2786741002013403001\nBlur,PerStroke,4.617041,4.698958,37584,2786741002013403001\nSmudge,PerDab,4.466000,4.512042,43264,16191224982106300603\nSmudge,PerStroke,4.459667,4.529750,43264,16191224982106300603\n",
+      "stderr": "",
+      "cases": [
+        {
+          "operation": "Paint",
+          "opacity_mode": "PerDab",
+          "p50_ms": "1.509375",
+          "p95_ms": "1.577000",
+          "scratch_bytes": "0",
+          "checksum": "11783255657017510486"
+        },
+        {
+          "operation": "Paint",
+          "opacity_mode": "PerStroke",
+          "p50_ms": "1.829666",
+          "p95_ms": "1.906917",
+          "scratch_bytes": "147968",
+          "checksum": "2018187232866973702"
+        },
+        {
+          "operation": "Erase",
+          "opacity_mode": "PerDab",
+          "p50_ms": "1.782958",
+          "p95_ms": "1.824292",
+          "scratch_bytes": "0",
+          "checksum": "207674968663046897"
+        },
+        {
+          "operation": "Erase",
+          "opacity_mode": "PerStroke",
+          "p50_ms": "1.498834",
+          "p95_ms": "1.544333",
+          "scratch_bytes": "147968",
+          "checksum": "3521073366099935518"
+        },
+        {
+          "operation": "Blend",
+          "opacity_mode": "PerDab",
+          "p50_ms": "2.734042",
+          "p95_ms": "2.851917",
+          "scratch_bytes": "0",
+          "checksum": "12775979127928622690"
+        },
+        {
+          "operation": "Blend",
+          "opacity_mode": "PerStroke",
+          "p50_ms": "2.726959",
+          "p95_ms": "2.782791",
+          "scratch_bytes": "0",
+          "checksum": "12775979127928622690"
+        },
+        {
+          "operation": "Blur",
+          "opacity_mode": "PerDab",
+          "p50_ms": "4.607792",
+          "p95_ms": "4.674333",
+          "scratch_bytes": "37584",
+          "checksum": "2786741002013403001"
+        },
+        {
+          "operation": "Blur",
+          "opacity_mode": "PerStroke",
+          "p50_ms": "4.617041",
+          "p95_ms": "4.698958",
+          "scratch_bytes": "37584",
+          "checksum": "2786741002013403001"
+        },
+        {
+          "operation": "Smudge",
+          "opacity_mode": "PerDab",
+          "p50_ms": "4.466000",
+          "p95_ms": "4.512042",
+          "scratch_bytes": "43264",
+          "checksum": "16191224982106300603"
+        },
+        {
+          "operation": "Smudge",
+          "opacity_mode": "PerStroke",
+          "p50_ms": "4.459667",
+          "p95_ms": "4.529750",
+          "scratch_bytes": "43264",
+          "checksum": "16191224982106300603"
+        }
+      ]
+    },
+    {
+      "label": "after",
+      "pressure": false,
+      "repeat": 2,
+      "command": [
+        "/Users/oreo/Documents/ChatGPT/parfait/target/release/examples/selection_bench",
+        "--selected"
+      ],
+      "wall_seconds": 1.1066618750337511,
+      "stdout": "operation,opacity_mode,p50_ms,p95_ms,scratch_bytes,checksum\nPaint,PerDab,1.537417,1.603583,0,11783255657017510486\nPaint,PerStroke,1.826500,1.896250,147968,2018187232866973702\nErase,PerDab,1.810917,1.843125,0,207674968663046897\nErase,PerStroke,1.496042,1.544542,147968,3521073366099935518\nBlend,PerDab,2.713750,2.802375,0,12775979127928622690\nBlend,PerStroke,2.721291,2.774166,0,12775979127928622690\nBlur,PerDab,3.512917,3.586709,37584,2786741002013403001\nBlur,PerStroke,3.539625,3.828333,37584,2786741002013403001\nSmudge,PerDab,4.434000,4.555917,43264,16191224982106300603\nSmudge,PerStroke,4.446667,4.523541,43264,16191224982106300603\n",
+      "stderr": "",
+      "cases": [
+        {
+          "operation": "Paint",
+          "opacity_mode": "PerDab",
+          "p50_ms": "1.537417",
+          "p95_ms": "1.603583",
+          "scratch_bytes": "0",
+          "checksum": "11783255657017510486"
+        },
+        {
+          "operation": "Paint",
+          "opacity_mode": "PerStroke",
+          "p50_ms": "1.826500",
+          "p95_ms": "1.896250",
+          "scratch_bytes": "147968",
+          "checksum": "2018187232866973702"
+        },
+        {
+          "operation": "Erase",
+          "opacity_mode": "PerDab",
+          "p50_ms": "1.810917",
+          "p95_ms": "1.843125",
+          "scratch_bytes": "0",
+          "checksum": "207674968663046897"
+        },
+        {
+          "operation": "Erase",
+          "opacity_mode": "PerStroke",
+          "p50_ms": "1.496042",
+          "p95_ms": "1.544542",
+          "scratch_bytes": "147968",
+          "checksum": "3521073366099935518"
+        },
+        {
+          "operation": "Blend",
+          "opacity_mode": "PerDab",
+          "p50_ms": "2.713750",
+          "p95_ms": "2.802375",
+          "scratch_bytes": "0",
+          "checksum": "12775979127928622690"
+        },
+        {
+          "operation": "Blend",
+          "opacity_mode": "PerStroke",
+          "p50_ms": "2.721291",
+          "p95_ms": "2.774166",
+          "scratch_bytes": "0",
+          "checksum": "12775979127928622690"
+        },
+        {
+          "operation": "Blur",
+          "opacity_mode": "PerDab",
+          "p50_ms": "3.512917",
+          "p95_ms": "3.586709",
+          "scratch_bytes": "37584",
+          "checksum": "2786741002013403001"
+        },
+        {
+          "operation": "Blur",
+          "opacity_mode": "PerStroke",
+          "p50_ms": "3.539625",
+          "p95_ms": "3.828333",
+          "scratch_bytes": "37584",
+          "checksum": "2786741002013403001"
+        },
+        {
+          "operation": "Smudge",
+          "opacity_mode": "PerDab",
+          "p50_ms": "4.434000",
+          "p95_ms": "4.555917",
+          "scratch_bytes": "43264",
+          "checksum": "16191224982106300603"
+        },
+        {
+          "operation": "Smudge",
+          "opacity_mode": "PerStroke",
+          "p50_ms": "4.446667",
+          "p95_ms": "4.523541",
+          "scratch_bytes": "43264",
+          "checksum": "16191224982106300603"
+        }
+      ]
+    },
+    {
+      "label": "before",
+      "pressure": true,
+      "repeat": 0,
+      "command": [
+        "/Users/oreo/Documents/ChatGPT/parfait-research/pressure-legacy-before-6e551a7",
+        "--selected",
+        "--pressure"
+      ],
+      "wall_seconds": 0.8006475410074927,
+      "stdout": "operation,opacity_mode,p50_ms,p95_ms,scratch_bytes,checksum\nPaint,PerDab,0.777417,0.874000,0,13089189532435971030\nPaint,PerStroke,0.763833,0.812334,147968,17422557385272297809\nErase,PerDab,0.900125,0.959834,0,15640400884098397912\nErase,PerStroke,0.668125,0.773250,147968,6841048286541110966\nBlend,PerDab,1.379125,1.426041,0,6974905529311893284\nBlend,PerStroke,1.459750,1.771292,0,6974905529311893284\nBlur,PerDab,2.230500,2.341458,37584,9123774976835994172\nBlur,PerStroke,2.211958,2.270208,37584,9123774976835994172\nSmudge,PerDab,2.645000,2.710208,43264,2457056130886988512\nSmudge,PerStroke,2.637375,2.708000,43264,2457056130886988512\n",
+      "stderr": "",
+      "cases": [
+        {
+          "operation": "Paint",
+          "opacity_mode": "PerDab",
+          "p50_ms": "0.777417",
+          "p95_ms": "0.874000",
+          "scratch_bytes": "0",
+          "checksum": "13089189532435971030"
+        },
+        {
+          "operation": "Paint",
+          "opacity_mode": "PerStroke",
+          "p50_ms": "0.763833",
+          "p95_ms": "0.812334",
+          "scratch_bytes": "147968",
+          "checksum": "17422557385272297809"
+        },
+        {
+          "operation": "Erase",
+          "opacity_mode": "PerDab",
+          "p50_ms": "0.900125",
+          "p95_ms": "0.959834",
+          "scratch_bytes": "0",
+          "checksum": "15640400884098397912"
+        },
+        {
+          "operation": "Erase",
+          "opacity_mode": "PerStroke",
+          "p50_ms": "0.668125",
+          "p95_ms": "0.773250",
+          "scratch_bytes": "147968",
+          "checksum": "6841048286541110966"
+        },
+        {
+          "operation": "Blend",
+          "opacity_mode": "PerDab",
+          "p50_ms": "1.379125",
+          "p95_ms": "1.426041",
+          "scratch_bytes": "0",
+          "checksum": "6974905529311893284"
+        },
+        {
+          "operation": "Blend",
+          "opacity_mode": "PerStroke",
+          "p50_ms": "1.459750",
+          "p95_ms": "1.771292",
+          "scratch_bytes": "0",
+          "checksum": "6974905529311893284"
+        },
+        {
+          "operation": "Blur",
+          "opacity_mode": "PerDab",
+          "p50_ms": "2.230500",
+          "p95_ms": "2.341458",
+          "scratch_bytes": "37584",
+          "checksum": "9123774976835994172"
+        },
+        {
+          "operation": "Blur",
+          "opacity_mode": "PerStroke",
+          "p50_ms": "2.211958",
+          "p95_ms": "2.270208",
+          "scratch_bytes": "37584",
+          "checksum": "9123774976835994172"
+        },
+        {
+          "operation": "Smudge",
+          "opacity_mode": "PerDab",
+          "p50_ms": "2.645000",
+          "p95_ms": "2.710208",
+          "scratch_bytes": "43264",
+          "checksum": "2457056130886988512"
+        },
+        {
+          "operation": "Smudge",
+          "opacity_mode": "PerStroke",
+          "p50_ms": "2.637375",
+          "p95_ms": "2.708000",
+          "scratch_bytes": "43264",
+          "checksum": "2457056130886988512"
+        }
+      ]
+    },
+    {
+      "label": "after",
+      "pressure": true,
+      "repeat": 0,
+      "command": [
+        "/Users/oreo/Documents/ChatGPT/parfait/target/release/examples/selection_bench",
+        "--selected",
+        "--pressure"
+      ],
+      "wall_seconds": 0.7699755000066943,
+      "stdout": "operation,opacity_mode,p50_ms,p95_ms,scratch_bytes,checksum\nPaint,PerDab,0.787042,0.820375,0,13089189532435971030\nPaint,PerStroke,0.762792,0.865625,147968,17422557385272297809\nErase,PerDab,0.909083,0.935667,0,15640400884098397912\nErase,PerStroke,0.668750,0.701167,147968,6841048286541110966\nBlend,PerDab,1.368417,1.394250,0,6974905529311893284\nBlend,PerStroke,1.372208,1.498083,0,6974905529311893284\nBlur,PerDab,1.770000,1.797834,37584,9123774976835994172\nBlur,PerStroke,1.758625,1.813875,37584,9123774976835994172\nSmudge,PerDab,2.621291,2.659375,43264,2457056130886988512\nSmudge,PerStroke,2.630250,2.713917,43264,2457056130886988512\n",
+      "stderr": "",
+      "cases": [
+        {
+          "operation": "Paint",
+          "opacity_mode": "PerDab",
+          "p50_ms": "0.787042",
+          "p95_ms": "0.820375",
+          "scratch_bytes": "0",
+          "checksum": "13089189532435971030"
+        },
+        {
+          "operation": "Paint",
+          "opacity_mode": "PerStroke",
+          "p50_ms": "0.762792",
+          "p95_ms": "0.865625",
+          "scratch_bytes": "147968",
+          "checksum": "17422557385272297809"
+        },
+        {
+          "operation": "Erase",
+          "opacity_mode": "PerDab",
+          "p50_ms": "0.909083",
+          "p95_ms": "0.935667",
+          "scratch_bytes": "0",
+          "checksum": "15640400884098397912"
+        },
+        {
+          "operation": "Erase",
+          "opacity_mode": "PerStroke",
+          "p50_ms": "0.668750",
+          "p95_ms": "0.701167",
+          "scratch_bytes": "147968",
+          "checksum": "6841048286541110966"
+        },
+        {
+          "operation": "Blend",
+          "opacity_mode": "PerDab",
+          "p50_ms": "1.368417",
+          "p95_ms": "1.394250",
+          "scratch_bytes": "0",
+          "checksum": "6974905529311893284"
+        },
+        {
+          "operation": "Blend",
+          "opacity_mode": "PerStroke",
+          "p50_ms": "1.372208",
+          "p95_ms": "1.498083",
+          "scratch_bytes": "0",
+          "checksum": "6974905529311893284"
+        },
+        {
+          "operation": "Blur",
+          "opacity_mode": "PerDab",
+          "p50_ms": "1.770000",
+          "p95_ms": "1.797834",
+          "scratch_bytes": "37584",
+          "checksum": "9123774976835994172"
+        },
+        {
+          "operation": "Blur",
+          "opacity_mode": "PerStroke",
+          "p50_ms": "1.758625",
+          "p95_ms": "1.813875",
+          "scratch_bytes": "37584",
+          "checksum": "9123774976835994172"
+        },
+        {
+          "operation": "Smudge",
+          "opacity_mode": "PerDab",
+          "p50_ms": "2.621291",
+          "p95_ms": "2.659375",
+          "scratch_bytes": "43264",
+          "checksum": "2457056130886988512"
+        },
+        {
+          "operation": "Smudge",
+          "opacity_mode": "PerStroke",
+          "p50_ms": "2.630250",
+          "p95_ms": "2.713917",
+          "scratch_bytes": "43264",
+          "checksum": "2457056130886988512"
+        }
+      ]
+    },
+    {
+      "label": "after",
+      "pressure": true,
+      "repeat": 1,
+      "command": [
+        "/Users/oreo/Documents/ChatGPT/parfait/target/release/examples/selection_bench",
+        "--selected",
+        "--pressure"
+      ],
+      "wall_seconds": 0.768857916991692,
+      "stdout": "operation,opacity_mode,p50_ms,p95_ms,scratch_bytes,checksum\nPaint,PerDab,0.787208,0.812792,0,13089189532435971030\nPaint,PerStroke,0.761542,0.869667,147968,17422557385272297809\nErase,PerDab,0.908917,0.950833,0,15640400884098397912\nErase,PerStroke,0.662542,0.695500,147968,6841048286541110966\nBlend,PerDab,1.372916,1.395875,0,6974905529311893284\nBlend,PerStroke,1.369916,1.425209,0,6974905529311893284\nBlur,PerDab,1.758083,1.794458,37584,9123774976835994172\nBlur,PerStroke,1.759375,1.800625,37584,9123774976835994172\nSmudge,PerDab,2.626541,2.724417,43264,2457056130886988512\nSmudge,PerStroke,2.622959,2.672167,43264,2457056130886988512\n",
+      "stderr": "",
+      "cases": [
+        {
+          "operation": "Paint",
+          "opacity_mode": "PerDab",
+          "p50_ms": "0.787208",
+          "p95_ms": "0.812792",
+          "scratch_bytes": "0",
+          "checksum": "13089189532435971030"
+        },
+        {
+          "operation": "Paint",
+          "opacity_mode": "PerStroke",
+          "p50_ms": "0.761542",
+          "p95_ms": "0.869667",
+          "scratch_bytes": "147968",
+          "checksum": "17422557385272297809"
+        },
+        {
+          "operation": "Erase",
+          "opacity_mode": "PerDab",
+          "p50_ms": "0.908917",
+          "p95_ms": "0.950833",
+          "scratch_bytes": "0",
+          "checksum": "15640400884098397912"
+        },
+        {
+          "operation": "Erase",
+          "opacity_mode": "PerStroke",
+          "p50_ms": "0.662542",
+          "p95_ms": "0.695500",
+          "scratch_bytes": "147968",
+          "checksum": "6841048286541110966"
+        },
+        {
+          "operation": "Blend",
+          "opacity_mode": "PerDab",
+          "p50_ms": "1.372916",
+          "p95_ms": "1.395875",
+          "scratch_bytes": "0",
+          "checksum": "6974905529311893284"
+        },
+        {
+          "operation": "Blend",
+          "opacity_mode": "PerStroke",
+          "p50_ms": "1.369916",
+          "p95_ms": "1.425209",
+          "scratch_bytes": "0",
+          "checksum": "6974905529311893284"
+        },
+        {
+          "operation": "Blur",
+          "opacity_mode": "PerDab",
+          "p50_ms": "1.758083",
+          "p95_ms": "1.794458",
+          "scratch_bytes": "37584",
+          "checksum": "9123774976835994172"
+        },
+        {
+          "operation": "Blur",
+          "opacity_mode": "PerStroke",
+          "p50_ms": "1.759375",
+          "p95_ms": "1.800625",
+          "scratch_bytes": "37584",
+          "checksum": "9123774976835994172"
+        },
+        {
+          "operation": "Smudge",
+          "opacity_mode": "PerDab",
+          "p50_ms": "2.626541",
+          "p95_ms": "2.724417",
+          "scratch_bytes": "43264",
+          "checksum": "2457056130886988512"
+        },
+        {
+          "operation": "Smudge",
+          "opacity_mode": "PerStroke",
+          "p50_ms": "2.622959",
+          "p95_ms": "2.672167",
+          "scratch_bytes": "43264",
+          "checksum": "2457056130886988512"
+        }
+      ]
+    },
+    {
+      "label": "before",
+      "pressure": true,
+      "repeat": 1,
+      "command": [
+        "/Users/oreo/Documents/ChatGPT/parfait-research/pressure-legacy-before-6e551a7",
+        "--selected",
+        "--pressure"
+      ],
+      "wall_seconds": 0.790106000029482,
+      "stdout": "operation,opacity_mode,p50_ms,p95_ms,scratch_bytes,checksum\nPaint,PerDab,0.777542,0.848625,0,13089189532435971030\nPaint,PerStroke,0.758875,0.794708,147968,17422557385272297809\nErase,PerDab,0.899375,0.939083,0,15640400884098397912\nErase,PerStroke,0.662125,0.757583,147968,6841048286541110966\nBlend,PerDab,1.372792,1.435625,0,6974905529311893284\nBlend,PerStroke,1.373625,1.427333,0,6974905529311893284\nBlur,PerDab,2.203958,2.246000,37584,9123774976835994172\nBlur,PerStroke,2.203416,2.238416,37584,9123774976835994172\nSmudge,PerDab,2.632416,2.745708,43264,2457056130886988512\nSmudge,PerStroke,2.633875,2.697042,43264,2457056130886988512\n",
+      "stderr": "",
+      "cases": [
+        {
+          "operation": "Paint",
+          "opacity_mode": "PerDab",
+          "p50_ms": "0.777542",
+          "p95_ms": "0.848625",
+          "scratch_bytes": "0",
+          "checksum": "13089189532435971030"
+        },
+        {
+          "operation": "Paint",
+          "opacity_mode": "PerStroke",
+          "p50_ms": "0.758875",
+          "p95_ms": "0.794708",
+          "scratch_bytes": "147968",
+          "checksum": "17422557385272297809"
+        },
+        {
+          "operation": "Erase",
+          "opacity_mode": "PerDab",
+          "p50_ms": "0.899375",
+          "p95_ms": "0.939083",
+          "scratch_bytes": "0",
+          "checksum": "15640400884098397912"
+        },
+        {
+          "operation": "Erase",
+          "opacity_mode": "PerStroke",
+          "p50_ms": "0.662125",
+          "p95_ms": "0.757583",
+          "scratch_bytes": "147968",
+          "checksum": "6841048286541110966"
+        },
+        {
+          "operation": "Blend",
+          "opacity_mode": "PerDab",
+          "p50_ms": "1.372792",
+          "p95_ms": "1.435625",
+          "scratch_bytes": "0",
+          "checksum": "6974905529311893284"
+        },
+        {
+          "operation": "Blend",
+          "opacity_mode": "PerStroke",
+          "p50_ms": "1.373625",
+          "p95_ms": "1.427333",
+          "scratch_bytes": "0",
+          "checksum": "6974905529311893284"
+        },
+        {
+          "operation": "Blur",
+          "opacity_mode": "PerDab",
+          "p50_ms": "2.203958",
+          "p95_ms": "2.246000",
+          "scratch_bytes": "37584",
+          "checksum": "9123774976835994172"
+        },
+        {
+          "operation": "Blur",
+          "opacity_mode": "PerStroke",
+          "p50_ms": "2.203416",
+          "p95_ms": "2.238416",
+          "scratch_bytes": "37584",
+          "checksum": "9123774976835994172"
+        },
+        {
+          "operation": "Smudge",
+          "opacity_mode": "PerDab",
+          "p50_ms": "2.632416",
+          "p95_ms": "2.745708",
+          "scratch_bytes": "43264",
+          "checksum": "2457056130886988512"
+        },
+        {
+          "operation": "Smudge",
+          "opacity_mode": "PerStroke",
+          "p50_ms": "2.633875",
+          "p95_ms": "2.697042",
+          "scratch_bytes": "43264",
+          "checksum": "2457056130886988512"
+        }
+      ]
+    },
+    {
+      "label": "before",
+      "pressure": true,
+      "repeat": 2,
+      "command": [
+        "/Users/oreo/Documents/ChatGPT/parfait-research/pressure-legacy-before-6e551a7",
+        "--selected",
+        "--pressure"
+      ],
+      "wall_seconds": 0.7919644580106251,
+      "stdout": "operation,opacity_mode,p50_ms,p95_ms,scratch_bytes,checksum\nPaint,PerDab,0.776958,0.855875,0,13089189532435971030\nPaint,PerStroke,0.761958,0.799083,147968,17422557385272297809\nErase,PerDab,0.901458,0.989000,0,15640400884098397912\nErase,PerStroke,0.668333,0.732166,147968,6841048286541110966\nBlend,PerDab,1.375667,1.400458,0,6974905529311893284\nBlend,PerStroke,1.373333,1.406833,0,6974905529311893284\nBlur,PerDab,2.203459,2.287334,37584,9123774976835994172\nBlur,PerStroke,2.222958,2.263584,37584,9123774976835994172\nSmudge,PerDab,2.636709,2.685250,43264,2457056130886988512\nSmudge,PerStroke,2.637625,2.699459,43264,2457056130886988512\n",
+      "stderr": "",
+      "cases": [
+        {
+          "operation": "Paint",
+          "opacity_mode": "PerDab",
+          "p50_ms": "0.776958",
+          "p95_ms": "0.855875",
+          "scratch_bytes": "0",
+          "checksum": "13089189532435971030"
+        },
+        {
+          "operation": "Paint",
+          "opacity_mode": "PerStroke",
+          "p50_ms": "0.761958",
+          "p95_ms": "0.799083",
+          "scratch_bytes": "147968",
+          "checksum": "17422557385272297809"
+        },
+        {
+          "operation": "Erase",
+          "opacity_mode": "PerDab",
+          "p50_ms": "0.901458",
+          "p95_ms": "0.989000",
+          "scratch_bytes": "0",
+          "checksum": "15640400884098397912"
+        },
+        {
+          "operation": "Erase",
+          "opacity_mode": "PerStroke",
+          "p50_ms": "0.668333",
+          "p95_ms": "0.732166",
+          "scratch_bytes": "147968",
+          "checksum": "6841048286541110966"
+        },
+        {
+          "operation": "Blend",
+          "opacity_mode": "PerDab",
+          "p50_ms": "1.375667",
+          "p95_ms": "1.400458",
+          "scratch_bytes": "0",
+          "checksum": "6974905529311893284"
+        },
+        {
+          "operation": "Blend",
+          "opacity_mode": "PerStroke",
+          "p50_ms": "1.373333",
+          "p95_ms": "1.406833",
+          "scratch_bytes": "0",
+          "checksum": "6974905529311893284"
+        },
+        {
+          "operation": "Blur",
+          "opacity_mode": "PerDab",
+          "p50_ms": "2.203459",
+          "p95_ms": "2.287334",
+          "scratch_bytes": "37584",
+          "checksum": "9123774976835994172"
+        },
+        {
+          "operation": "Blur",
+          "opacity_mode": "PerStroke",
+          "p50_ms": "2.222958",
+          "p95_ms": "2.263584",
+          "scratch_bytes": "37584",
+          "checksum": "9123774976835994172"
+        },
+        {
+          "operation": "Smudge",
+          "opacity_mode": "PerDab",
+          "p50_ms": "2.636709",
+          "p95_ms": "2.685250",
+          "scratch_bytes": "43264",
+          "checksum": "2457056130886988512"
+        },
+        {
+          "operation": "Smudge",
+          "opacity_mode": "PerStroke",
+          "p50_ms": "2.637625",
+          "p95_ms": "2.699459",
+          "scratch_bytes": "43264",
+          "checksum": "2457056130886988512"
+        }
+      ]
+    },
+    {
+      "label": "after",
+      "pressure": true,
+      "repeat": 2,
+      "command": [
+        "/Users/oreo/Documents/ChatGPT/parfait/target/release/examples/selection_bench",
+        "--selected",
+        "--pressure"
+      ],
+      "wall_seconds": 0.7718242090195417,
+      "stdout": "operation,opacity_mode,p50_ms,p95_ms,scratch_bytes,checksum\nPaint,PerDab,0.784625,0.888166,0,13089189532435971030\nPaint,PerStroke,0.760084,0.827500,147968,17422557385272297809\nErase,PerDab,0.904000,0.933917,0,15640400884098397912\nErase,PerStroke,0.663417,0.701791,147968,6841048286541110966\nBlend,PerDab,1.371209,1.466875,0,6974905529311893284\nBlend,PerStroke,1.368458,1.414667,0,6974905529311893284\nBlur,PerDab,1.759875,1.795875,37584,9123774976835994172\nBlur,PerStroke,1.759000,1.781959,37584,9123774976835994172\nSmudge,PerDab,2.722625,2.799500,43264,2457056130886988512\nSmudge,PerStroke,2.624958,2.676167,43264,2457056130886988512\n",
+      "stderr": "",
+      "cases": [
+        {
+          "operation": "Paint",
+          "opacity_mode": "PerDab",
+          "p50_ms": "0.784625",
+          "p95_ms": "0.888166",
+          "scratch_bytes": "0",
+          "checksum": "13089189532435971030"
+        },
+        {
+          "operation": "Paint",
+          "opacity_mode": "PerStroke",
+          "p50_ms": "0.760084",
+          "p95_ms": "0.827500",
+          "scratch_bytes": "147968",
+          "checksum": "17422557385272297809"
+        },
+        {
+          "operation": "Erase",
+          "opacity_mode": "PerDab",
+          "p50_ms": "0.904000",
+          "p95_ms": "0.933917",
+          "scratch_bytes": "0",
+          "checksum": "15640400884098397912"
+        },
+        {
+          "operation": "Erase",
+          "opacity_mode": "PerStroke",
+          "p50_ms": "0.663417",
+          "p95_ms": "0.701791",
+          "scratch_bytes": "147968",
+          "checksum": "6841048286541110966"
+        },
+        {
+          "operation": "Blend",
+          "opacity_mode": "PerDab",
+          "p50_ms": "1.371209",
+          "p95_ms": "1.466875",
+          "scratch_bytes": "0",
+          "checksum": "6974905529311893284"
+        },
+        {
+          "operation": "Blend",
+          "opacity_mode": "PerStroke",
+          "p50_ms": "1.368458",
+          "p95_ms": "1.414667",
+          "scratch_bytes": "0",
+          "checksum": "6974905529311893284"
+        },
+        {
+          "operation": "Blur",
+          "opacity_mode": "PerDab",
+          "p50_ms": "1.759875",
+          "p95_ms": "1.795875",
+          "scratch_bytes": "37584",
+          "checksum": "9123774976835994172"
+        },
+        {
+          "operation": "Blur",
+          "opacity_mode": "PerStroke",
+          "p50_ms": "1.759000",
+          "p95_ms": "1.781959",
+          "scratch_bytes": "37584",
+          "checksum": "9123774976835994172"
+        },
+        {
+          "operation": "Smudge",
+          "opacity_mode": "PerDab",
+          "p50_ms": "2.722625",
+          "p95_ms": "2.799500",
+          "scratch_bytes": "43264",
+          "checksum": "2457056130886988512"
+        },
+        {
+          "operation": "Smudge",
+          "opacity_mode": "PerStroke",
+          "p50_ms": "2.624958",
+          "p95_ms": "2.676167",
+          "scratch_bytes": "43264",
+          "checksum": "2457056130886988512"
+        }
+      ]
+    }
+  ],
+  "pixel_digest_and_scratch_match": true,
+  "source_after_dirty": true,
+  "source_after_core_sha256": "c46f01641264f81b45ef7ee0b12df466781acf608aa053744cf9d52e06a9320e",
+  "source_note": "Before binary uses 6e551a7 core plus the identical pressure benchmark extension. After binary uses that base with the independent-opacity working change identified by source digest."
+}

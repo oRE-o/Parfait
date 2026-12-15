@@ -161,8 +161,12 @@ pub struct Brush {
     pub pressure: bool,
     pub tip: BrushTip,
     pub pressure_curve: crate::ResponseCurve,
+    /// Missing in older presets: inherit the original shared response until edited.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub opacity_curve: Option<crate::ResponseCurve>,
     pub minimum_size: f32,
     pub pressure_opacity: bool,
+    pub minimum_opacity: f32,
     pub flow: f32,
     pub spacing: f32,
     pub pressure_spacing: bool,
@@ -191,8 +195,10 @@ impl Default for Brush {
             pressure: true,
             tip: BrushTip::Round,
             pressure_curve: Default::default(),
+            opacity_curve: None,
             minimum_size: 0.05,
             pressure_opacity: false,
+            minimum_opacity: 0.,
             flow: 1.,
             spacing: 0.1,
             pressure_spacing: false,
@@ -233,6 +239,45 @@ impl Brush {
         let p = if raw.is_finite() { raw.clamp(0., 1.) } else { 1. };
         self.pressure_curve.sample(p)
     }
+    pub fn effective_opacity_curve(&self) -> &crate::ResponseCurve {
+        self.opacity_curve.as_ref().unwrap_or(&self.pressure_curve)
+    }
+    /// Freeze an inherited opacity response before changing the size response.
+    pub fn set_size_curve(&mut self, curve: crate::ResponseCurve) -> bool {
+        if !curve.validate() || curve == self.pressure_curve {
+            return false;
+        }
+        if self.opacity_curve.is_none() {
+            self.opacity_curve = Some(self.pressure_curve.clone());
+        }
+        self.pressure_curve = curve;
+        true
+    }
+    pub fn set_opacity_curve(&mut self, curve: crate::ResponseCurve) -> bool {
+        if !curve.validate() || &curve == self.effective_opacity_curve() {
+            return false;
+        }
+        self.opacity_curve = Some(curve);
+        true
+    }
+    fn opacity_pressure(&self, raw: f32, size_response: f32) -> f32 {
+        if !self.pressure_opacity {
+            return 1.;
+        }
+        let mapped =
+            self.opacity_curve.as_ref().map_or(size_response, |curve| {
+                curve.sample(if raw.is_finite() {
+                    raw.clamp(0., 1.)
+                } else {
+                    1.
+                })
+            });
+        if self.minimum_opacity == 0. {
+            mapped
+        } else {
+            self.minimum_opacity + (1. - self.minimum_opacity) * mapped
+        }
+    }
     pub fn spacing_pixels_at(&self, pressure: f32) -> f32 {
         if self.gap_mode != GapMode::Fixed || !self.pressure_spacing {
             return self.spacing_pixels();
@@ -257,9 +302,14 @@ impl Brush {
             && bounded(self.angle, -180., 180.)
             && bounded(self.smoothing, 0., 0.95)
             && bounded(self.minimum_size, 0., 1.)
+            && bounded(self.minimum_opacity, 0., 1.)
             && bounded(self.color_stretch, 0., 1.)
             && bounded(self.blur_radius, 1., 32.)
             && self.pressure_curve.validate()
+            && self
+                .opacity_curve
+                .as_ref()
+                .is_none_or(crate::ResponseCurve::validate)
             && match &self.tip {
                 BrushTip::Image { width, height, mask } => {
                     *width > 0
@@ -462,7 +512,7 @@ impl Stroke {
 pub(crate) struct Dab {
     pub bounds: PixelRect,
     pub radius: f32,
-    mapped: f32,
+    opacity_pressure: f32,
     center: Point,
     sin: f32,
     cos: f32,
@@ -521,7 +571,7 @@ impl Dab {
                 y1: y1 as u32,
             },
             radius,
-            mapped,
+            opacity_pressure: brush.opacity_pressure(point.pressure, mapped),
             center: point,
             sin,
             cos,
@@ -566,15 +616,13 @@ impl Dab {
         self.coverage(brush, column, row)
             * brush.opacity
             * brush.flow
-            * if brush.pressure_opacity { self.mapped } else { 1. }
+            * self.opacity_pressure
     }
     pub fn has_strength(&self, brush: &Brush) -> bool {
-        brush.opacity > 0.
-            && brush.flow > 0.
-            && (!brush.pressure_opacity || self.mapped > 0.)
+        brush.opacity > 0. && brush.flow > 0. && self.opacity_pressure > 0.
     }
     pub fn opacity_limit(&self, brush: &Brush) -> f32 {
-        brush.opacity * if brush.pressure_opacity { self.mapped } else { 1. }
+        brush.opacity * self.opacity_pressure
     }
 }
 fn stamp(doc: &mut Document, brush: &Brush, point: Point) -> Option<PixelRect> {
@@ -873,6 +921,94 @@ mod tests {
                 .sum::<u64>()
         };
         assert!(total_alpha(&high) > total_alpha(&low) * 10);
+    }
+    #[test]
+    fn independent_pressure_preserves_legacy_pixels_and_separates_dab_strength()
+    {
+        let original = Brush {
+            size: 40.,
+            pressure_opacity: true,
+            pressure_curve: [0., 0.1, 0.4, 0.8, 1.].into(),
+            ..Default::default()
+        };
+        let mut changed = original.clone();
+        assert!(!changed.set_size_curve(changed.pressure_curve.clone()));
+        assert!(changed.opacity_curve.is_none());
+        assert!(changed.set_size_curve(Default::default()));
+        assert_eq!(changed.effective_opacity_curve(), &original.pressure_curve);
+        let point = Point { x: 32., y: 32., pressure: 0.5 };
+        let doc = Document::new(64, 64);
+        let before = Dab::new(&doc, &original, point).unwrap();
+        let resized = Dab::new(&doc, &changed, point).unwrap();
+        assert!(resized.radius > before.radius);
+        assert_eq!(
+            resized.opacity_limit(&changed),
+            before.opacity_limit(&original)
+        );
+        assert!(changed.set_opacity_curve([0., 0.5, 0.71, 0.87, 1.].into()));
+        let faded = Dab::new(&doc, &changed, point).unwrap();
+        assert_eq!(faded.radius, resized.radius);
+        assert!(
+            faded.opacity_limit(&changed) > resized.opacity_limit(&original)
+        );
+        changed.minimum_opacity = 0.3;
+        let zero =
+            Dab::new(&doc, &changed, Point { pressure: 0., ..point }).unwrap();
+        assert!(zero.has_strength(&changed));
+        assert_eq!(zero.opacity_limit(&changed), 0.3);
+        assert_eq!(
+            zero.alpha(&changed, 32, 32),
+            zero.coverage(&changed, 32, 32) * 0.3
+        );
+        changed.minimum_opacity = f32::NAN;
+        assert!(!changed.validate());
+
+        for operation in [
+            BrushOperation::Paint,
+            BrushOperation::Erase,
+            BrushOperation::Blend,
+            BrushOperation::Blur,
+            BrushOperation::Smudge,
+        ] {
+            for opacity_mode in [OpacityMode::PerDab, OpacityMode::PerStroke] {
+                let brush = Brush {
+                    operation,
+                    opacity_mode,
+                    flow: 0.6,
+                    ..original.clone()
+                };
+                let mut implicit = Document::new(64, 64);
+                implicit.layers[1].pixels = Arc::new(
+                    (0..64 * 64)
+                        .flat_map(|i| {
+                            [i as u8, (i * 17) as u8, (i * 31) as u8, 160]
+                        })
+                        .collect(),
+                );
+                let mut explicit = implicit.clone();
+                let mut detached = brush.clone();
+                detached.opacity_curve = Some(brush.pressure_curve.clone());
+                for (document, brush) in
+                    [(&mut implicit, brush), (&mut explicit, detached)]
+                {
+                    let mut stroke = Stroke::begin(document, brush, point);
+                    for i in 0..8 {
+                        stroke.extend(
+                            document,
+                            Point {
+                                x: 12. + i as f32 * 5.,
+                                y: 28.,
+                                pressure: 0.1 + i as f32 / 10.,
+                            },
+                        );
+                    }
+                }
+                assert_eq!(
+                    implicit.layers[1].pixels, explicit.layers[1].pixels,
+                    "{operation:?}/{opacity_mode:?}"
+                );
+            }
+        }
     }
     #[test]
     fn pressure_curve_controls_coverage_and_opacity() {

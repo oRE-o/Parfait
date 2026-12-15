@@ -111,6 +111,24 @@ fn capped_mask_strokes_share_spacing_pressure_spray_and_independent_baselines()
     Stroke::begin_mask(&mut high, options, Point { pressure: 0.8, ..point() })
         .unwrap();
     assert!(center(&high) > center(&low));
+
+    // The opacity floor and separate response also reach capped scalar masks.
+    for erase in [false, true] {
+        let mut document = document(if erase { 255 } else { 0 });
+        let mut options = Brush {
+            erase,
+            pressure_opacity: true,
+            minimum_opacity: 0.2,
+            opacity_mode: OpacityMode::PerStroke,
+            ..brush()
+        };
+        options.set_opacity_curve([0., 0.5, 0.75, 0.9, 1.].into());
+        let location = Point { pressure: 0.5, ..point() };
+        let mut stroke =
+            Stroke::begin_mask(&mut document, options, location).unwrap();
+        stroke.extend(&mut document, location);
+        assert_eq!(center(&document), if erase { 51 } else { 204 });
+    }
 }
 
 #[test]

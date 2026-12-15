@@ -8,6 +8,7 @@ fn main() {
         panic!("Use --release");
     }
     let selected = std::env::args().any(|argument| argument == "--selected");
+    let pressure = std::env::args().any(|argument| argument == "--pressure");
     let mut document = workload::fixture();
     if selected {
         document.set_selection(Some(MaskCoverage::Dense(Arc::new(
@@ -17,7 +18,7 @@ fn main() {
         ))));
     }
     println!("operation,opacity_mode,p50_ms,p95_ms,scratch_bytes,checksum");
-    workload::run(&document, |sample| {
+    workload::run(&document, pressure, |sample| {
         if document.selection.is_some() {
             for index in 0..512 * 512 {
                 if document.selection_value(index) == 0 {

@@ -26,7 +26,7 @@ pub fn checksum(bytes: &[u8]) -> u64 {
     })
 }
 
-pub fn run(document: &Document, verify: impl Fn(&Document)) {
+pub fn run(document: &Document, pressure: bool, verify: impl Fn(&Document)) {
     for operation in [
         BrushOperation::Paint,
         BrushOperation::Erase,
@@ -44,7 +44,9 @@ pub fn run(document: &Document, verify: impl Fn(&Document)) {
                     operation,
                     opacity_mode,
                     size: 48.,
-                    pressure: false,
+                    pressure,
+                    pressure_opacity: pressure,
+                    pressure_curve: [0., 0.1, 0.4, 0.8, 1.].into(),
                     opacity: 0.65,
                     flow: 0.6,
                     ..Default::default()
@@ -53,7 +55,11 @@ pub fn run(document: &Document, verify: impl Fn(&Document)) {
                 let mut stroke = Stroke::begin(
                     black_box(&mut sample),
                     brush,
-                    Point { x: 96., y: 192., pressure: 1. },
+                    Point {
+                        x: 96.,
+                        y: 192.,
+                        pressure: if pressure { 0.35 } else { 1. },
+                    },
                 );
                 for index in 1..=64 {
                     stroke.extend(
@@ -61,7 +67,11 @@ pub fn run(document: &Document, verify: impl Fn(&Document)) {
                         Point {
                             x: 96. + index as f32 * 4.,
                             y: 192. + index as f32 * 0.5,
-                            pressure: 1.,
+                            pressure: if pressure {
+                                0.35 + (index % 13) as f32 / 20.
+                            } else {
+                                1.
+                            },
                         },
                     );
                 }
