@@ -95,4 +95,5 @@ impl Base {
 }
 
 #[cfg(test)]
+#[path = "selection_image/tests.rs"]
 mod tests;

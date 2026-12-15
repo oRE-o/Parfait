@@ -16,6 +16,6 @@
 
 ## release 측정 계획
 
-[재현 도구](../../tools/selection-preview-bench/README.md)는 실제 앱 준비 소스를 직접 포함한다. 프로필은 workspace와 같은 release/thin LTO/strip이다. 창·클립보드·캡처 백엔드를 빌드하지 않는 CPU 도구이며 앱 전체의 지연 측정이 아니다. 잠금 파일은 현재 workspace 버전을 보존한다.
+[재현 도구](../../tools/selection-preview-bench/README.md)는 실제 앱 준비 소스를 직접 포함한다. 프로필은 workspace와 같은 release/thin LTO/strip이다. 창·클립보드·캡처 백엔드를 빌드하지 않는 CPU 도구이며 앱 전체의 지연 측정이 아니다. 잠금 파일은 현재 workspace 버전을 보존한다. 첫 standalone 빌드에서 공유 소스의 자식 테스트가 상위 앱 테스트 파일로 해석되는 경로 문제를 확인해 명시적 경로로 고쳤다. standalone release 빌드와 앱 all-target Clippy를 모두 통과했다.
 
 측정 전에 byte-exact 일치·캐시 용량의 예산 반영·세 표본 모두 warm median 개선·cold median이 짝을 이룬 기존 경로보다 25% 이상 느려지지 않을 것을 기준으로 정했다. 세 개의 새 프로세스로 확인하고 실패도 기록한다. 실제 측정 수치·도구 버전·바이너리 해시·조건과 한계를 이어서 기록한다.
