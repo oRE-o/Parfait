@@ -1,6 +1,70 @@
 use super::*;
 
 #[test]
+fn selection_preview_base_is_reused_and_charged_to_retained_memory() {
+    let (_dir, mut app, ctx) = setup(Command::EditHsl);
+    app.image_edit.dialog = None;
+    app.documents.active_session.document.set_selection(Some(
+        parfait_core::MaskCoverage::Dense(Arc::new(
+            (0..32 * 24).map(|i| if i % 32 < 12 { 255 } else { 0 }).collect(),
+        )),
+    ));
+    let before = app.documents.active_session.document.clone();
+    app.execute_command(Command::ExpandSelection, &ctx);
+    frame(&mut app, &ctx);
+    drain(&mut app, &ctx);
+    let base = app
+        .image_edit
+        .dialog
+        .as_ref()
+        .unwrap()
+        .local_preview
+        .base
+        .as_ref()
+        .unwrap()
+        .pixels
+        .clone();
+    app.image_edit.dialog.as_mut().unwrap().values[0] = 7.;
+    frame(&mut app, &ctx);
+    drain(&mut app, &ctx);
+    assert!(Arc::ptr_eq(
+        &base,
+        &app.image_edit
+            .dialog
+            .as_ref()
+            .unwrap()
+            .local_preview
+            .base
+            .as_ref()
+            .unwrap()
+            .pixels
+    ));
+    assert!(app.documents.active_session.document.same_edit_state(&before));
+    let floor = |app: &mut Parfait| {
+        let original = app.documents.retained_limit;
+        let (mut low, mut high) = (0, original);
+        assert!(app.can_reserve_pixel_headroom(0));
+        while low < high {
+            let mid = low + (high - low) / 2;
+            app.documents.retained_limit = mid;
+            if app.can_reserve_pixel_headroom(0) {
+                high = mid;
+            } else {
+                low = mid + 1;
+            }
+        }
+        app.documents.retained_limit = original;
+        low
+    };
+    let with_base = floor(&mut app);
+    let saved_base =
+        app.image_edit.dialog.as_mut().unwrap().local_preview.base.take();
+    let without_base = floor(&mut app);
+    assert_eq!(with_base - without_base, base.capacity() as u64);
+    app.image_edit.dialog.as_mut().unwrap().local_preview.base = saved_base;
+}
+
+#[test]
 fn selection_edit_preview_cancel_apply_undo_and_saved_coverage_preserve_artwork()
  {
     for command in [
@@ -312,8 +376,14 @@ fn each_editor_remembers_its_own_position_without_moving_other_tools() {
 fn latest_preview_rejects_stale_parameters_and_confirmation_reuses_exact_buffers()
  {
     let (_dir, mut app, ctx) = setup(Command::EditLevels);
-    frame(&mut app, &ctx);
-    app.image_edit.dialog.as_mut().unwrap().values[3] = 35.;
+    // Queue the old request without polling a second egui layout pass: on a
+    // small fixture that pass can already accept a completed result.
+    let mut draft = app.image_edit.dialog.take().unwrap();
+    let operation = draft.local_operation(&app).unwrap();
+    app.request_local_preview(&mut draft, &operation, &ctx);
+    assert!(app.image_edit.local_job.is_some());
+    draft.values[3] = 35.;
+    app.image_edit.dialog = Some(draft);
     drain(&mut app, &ctx);
     assert!(
         app.image_edit.dialog.as_ref().unwrap().local_preview.cached.is_none()

@@ -16,6 +16,9 @@ impl Parfait {
         remove: &HashMap<DocumentId, usize>,
     ) -> bool {
         let mut census = BufferCensus::default();
+        for buffer in self.selection_preview_buffers().into_iter().flatten() {
+            census.add_buffer(buffer);
+        }
         if let Some(job) = &self.exports.pending {
             census.add_document(&job.snapshot);
         }

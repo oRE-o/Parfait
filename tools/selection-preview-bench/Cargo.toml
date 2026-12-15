@@ -1,0 +1,18 @@
+[package]
+name = "parfait-selection-preview-bench"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+# Standalone CPU workload: compile the exact application preparation code
+# without platform windowing, clipboard or capture backends.
+[workspace]
+
+[dependencies]
+parfait-core = { path = "../../crates/parfait-core" }
+egui = { version = "=0.36.2", default-features = false }
+
+[profile.release]
+lto = "thin"
+strip = true

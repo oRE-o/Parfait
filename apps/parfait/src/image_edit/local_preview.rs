@@ -7,6 +7,7 @@ use std::sync::{
     mpsc,
 };
 use std::time::Duration;
+mod selection_image;
 #[cfg(test)]
 mod tests;
 
@@ -135,6 +136,7 @@ pub(super) struct LocalPreview {
     pub texture: Option<egui::TextureHandle>,
     pub cached: Option<(Operation, Document)>,
     requested: Option<Operation>,
+    base: Option<selection_image::Base>,
 }
 impl Default for LocalPreview {
     fn default() -> Self {
@@ -144,6 +146,7 @@ impl Default for LocalPreview {
             texture: None,
             cached: None,
             requested: None,
+            base: None,
         }
     }
 }
@@ -152,9 +155,19 @@ pub(super) struct Job {
     revision: u64,
     operation: Operation,
     pub source: Document,
-    receiver: mpsc::Receiver<(Document, Vec<u8>)>,
+    receiver: mpsc::Receiver<PreviewOutput>,
+    base: Option<selection_image::Base>,
     cancel: Arc<AtomicBool>,
     pub reservation: u64,
+}
+enum PreviewPixels {
+    Raw(Vec<u8>),
+    Ready(egui::ColorImage),
+}
+struct PreviewOutput {
+    document: Document,
+    pixels: PreviewPixels,
+    base: Option<selection_image::Base>,
 }
 impl Drop for Job {
     fn drop(&mut self) {
@@ -276,6 +289,22 @@ impl ImageEditState {
     }
 }
 impl Parfait {
+    pub(crate) fn selection_preview_buffers(
+        &self,
+    ) -> [Option<&Arc<Vec<u8>>>; 2] {
+        [
+            self.image_edit
+                .dialog
+                .as_ref()
+                .and_then(|d| d.local_preview.base.as_ref())
+                .map(|b| &b.pixels),
+            self.image_edit
+                .local_job
+                .as_ref()
+                .and_then(|j| j.base.as_ref())
+                .map(|b| &b.pixels),
+        ]
+    }
     pub(crate) fn local_preview_source(&self) -> Option<&Document> {
         self.image_edit.local_job.as_ref().map(|j| &j.source)
     }
@@ -338,6 +367,17 @@ impl Parfait {
         let Some(draft) = &mut self.image_edit.dialog else {
             return;
         };
+        if draft.owner == job.owner
+            && draft.revision == job.revision
+            && self.documents.active_key() == Some(job.owner)
+            && self.documents.active_session.document.revision == job.revision
+            && let Some(base) =
+                result.as_ref().and_then(|output| output.base.as_ref())
+        {
+            // Finished background pixels remain valid if only the next radius
+            // superseded this coverage calculation.
+            draft.local_preview.base = Some(base.clone());
+        }
         if job.cancel.load(Ordering::Acquire)
             || draft.owner != job.owner
             || draft.revision != job.revision
@@ -346,38 +386,37 @@ impl Parfait {
             draft.local_preview.requested = None;
             return;
         }
-        if let Some((doc, mut pixels)) = result {
-            let w = doc.width as usize;
-            for (i, p) in pixels.as_chunks_mut::<4>().0.iter_mut().enumerate() {
-                let bg = if (i % w / 16 + i / w / 16).is_multiple_of(2) {
-                    235.
-                } else {
-                    218.
-                };
-                let alpha = f32::from(p[3]) / 255.;
-                for c in &mut p[..3] {
-                    *c = (f32::from(*c) * alpha + bg * (1. - alpha)).round()
-                        as u8;
-                }
-                p[3] = 255;
-                if matches!(job.operation, Operation::Selection(_)) {
-                    let amount =
-                        f32::from(doc.selection_value(i)) / 255. * 0.38;
-                    for (channel, color) in
-                        p[..3].iter_mut().zip([85., 145., 245.])
+        if let Some(output) = result {
+            let doc = output.document;
+            let image = match output.pixels {
+                PreviewPixels::Ready(image) => image,
+                PreviewPixels::Raw(mut pixels) => {
+                    let w = doc.width as usize;
+                    for (i, p) in
+                        pixels.as_chunks_mut::<4>().0.iter_mut().enumerate()
                     {
-                        *channel = (f32::from(*channel) * (1. - amount)
-                            + color * amount)
-                            .round() as u8;
+                        let bg = if (i % w / 16 + i / w / 16).is_multiple_of(2)
+                        {
+                            235.
+                        } else {
+                            218.
+                        };
+                        let alpha = f32::from(p[3]) / 255.;
+                        for c in &mut p[..3] {
+                            *c = (f32::from(*c) * alpha + bg * (1. - alpha))
+                                .round() as u8;
+                        }
+                        p[3] = 255;
                     }
+                    egui::ColorImage::from_rgba_unmultiplied(
+                        [doc.width as usize, doc.height as usize],
+                        &pixels,
+                    )
                 }
-            }
+            };
             draft.local_preview.texture = Some(ctx.load_texture(
                 "local_edit_preview",
-                egui::ColorImage::from_rgba_unmultiplied(
-                    [doc.width as usize, doc.height as usize],
-                    &pixels,
-                ),
+                image,
                 egui::TextureOptions::LINEAR,
             ));
             draft.local_preview.cached = Some((job.operation.clone(), doc));
@@ -428,8 +467,13 @@ impl Parfait {
                         4
                     }
         };
+        let base = draft.local_preview.base.clone();
+        let base_bytes =
+            base.as_ref().map_or(0, |b| b.pixels.capacity() as u64);
         let reservation = if matches!(operation, Operation::Selection(_)) {
-            u64::from(doc.width) * u64::from(doc.height) * 16 + 32 * 1024 * 1024
+            (u64::from(doc.width) * u64::from(doc.height) * 16
+                + 32 * 1024 * 1024)
+                .saturating_sub(base_bytes)
         } else {
             output
                 .saturating_mul(2)
@@ -439,10 +483,12 @@ impl Parfait {
                 .saturating_add(32 * 1024 * 1024)
                 .saturating_add(draft.reference_bytes().unwrap_or(0))
         };
-        let carried =
-            draft.local_preview.cached.as_ref().map_or(0, |(_, cache)| {
-                transform_canvas::new_buffers(doc, cache)
-            });
+        let carried = draft
+            .local_preview
+            .cached
+            .as_ref()
+            .map_or(0, |(_, cache)| transform_canvas::new_buffers(doc, cache))
+            .saturating_add(base_bytes);
         draft.local_preview.requested = Some(operation.clone());
         if !self.can_reserve_pixel_headroom(reservation.saturating_add(carried))
         {
@@ -460,14 +506,43 @@ impl Parfait {
         let stop = cancel.clone();
         let context = ctx.clone();
         let (sender, receiver) = mpsc::sync_channel(1);
+        let worker_base = base.clone();
         match std::thread::Builder::new()
             .name("parfait-local-edit-preview".into())
             .spawn(move || {
                 op.apply(&mut work, || stop.load(Ordering::Acquire));
                 if !stop.load(Ordering::Acquire) {
-                    let pixels = work.composite();
-                    if !stop.load(Ordering::Acquire) {
-                        let _ = sender.send((work, pixels));
+                    let output = if matches!(op, Operation::Selection(_)) {
+                        worker_base
+                            .or_else(|| {
+                                selection_image::Base::build(&work, || {
+                                    stop.load(Ordering::Acquire)
+                                })
+                            })
+                            .and_then(|base| {
+                                base.image(&work, || {
+                                    stop.load(Ordering::Acquire)
+                                })
+                                .map(
+                                    |image| PreviewOutput {
+                                        document: work,
+                                        pixels: PreviewPixels::Ready(image),
+                                        base: Some(base),
+                                    },
+                                )
+                            })
+                    } else {
+                        let pixels = work.composite();
+                        Some(PreviewOutput {
+                            document: work,
+                            pixels: PreviewPixels::Raw(pixels),
+                            base: None,
+                        })
+                    };
+                    if !stop.load(Ordering::Acquire)
+                        && let Some(output) = output
+                    {
+                        let _ = sender.send(output);
                     }
                 }
                 context.request_repaint();
@@ -479,6 +554,7 @@ impl Parfait {
                     operation: operation.clone(),
                     source,
                     receiver,
+                    base,
                     cancel,
                     reservation,
                 })
@@ -571,7 +647,9 @@ impl Parfait {
         if reset {
             let histogram = draft.tone_ui.histogram;
             let reference = draft.reference.clone();
+            let base = draft.local_preview.base.take();
             draft = EditDialog::new(self, draft.command);
+            draft.local_preview.base = base;
             draft.tone_ui.histogram = histogram;
             draft.reference = reference;
             self.cancel_local_preview();
