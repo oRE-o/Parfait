@@ -51,7 +51,8 @@ impl Parfait {
             return;
         }
         if self.dialog_open()
-            || ctx.egui_wants_keyboard_input()
+            || ctx.text_edit_focused()
+            || egui::Popup::is_any_open(ctx)
             || (!self.documents.is_empty()
                 && (self.documents.active_session.editing.stroke.is_some()
                     || self
@@ -63,6 +64,10 @@ impl Parfait {
         {
             return;
         }
+        // Sliders and buttons also hold keyboard focus. Keep their navigation
+        // keys local, while primary-modifier commands (Save, Undo, etc.) remain
+        // available after adjusting a palette control.
+        let widget_focused = ctx.egui_wants_keyboard_input();
         // Native backends translate clipboard shortcuts to semantic events.
         // Keep them outside text fields and preserve configured Copy/Cut owners.
         let clipboard_events: Vec<_> = ctx.input(|input| {
@@ -113,11 +118,35 @@ impl Parfait {
                 .collect()
         });
         for (key, modifiers, repeat) in keys {
+            if widget_focused
+                && (!(modifiers.command || modifiers.ctrl)
+                    || matches!(
+                        key,
+                        Key::ArrowLeft
+                            | Key::ArrowRight
+                            | Key::ArrowUp
+                            | Key::ArrowDown
+                            | Key::Home
+                            | Key::End
+                            | Key::PageUp
+                            | Key::PageDown
+                            | Key::Space
+                            | Key::Enter
+                            | Key::Escape
+                            | Key::Delete
+                            | Key::Backspace
+                    ))
+            {
+                continue;
+            }
             if let Some(command) = self.keymap.resolve(
                 Chord::from_event(key, modifiers),
                 self.active_tool_command(),
             ) && (!repeat || command.repeatable())
             {
+                if widget_focused {
+                    ctx.input_mut(|input| input.consume_key(modifiers, key));
+                }
                 self.execute_command(command, ctx);
             }
             if self.dialog_open() {
@@ -129,6 +158,106 @@ impl Parfait {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn primary_commands_work_after_slider_focus_without_stealing_local_keys() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = Parfait::open_legacy(dir.path().to_owned()).unwrap();
+        app.documents.active_session.document =
+            parfait_core::Document::new(8, 8);
+        let artwork = app.documents.active_session.document.layers.clone();
+        let ctx = egui::Context::default();
+        let mut value = 12.;
+        let mut frame = |app: &mut Parfait, key, modifiers: egui::Modifiers| {
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    events: vec![
+                        egui::Event::ModifiersChanged(modifiers),
+                        egui::Event::Key {
+                            key,
+                            physical_key: None,
+                            pressed: true,
+                            repeat: false,
+                            modifiers,
+                        },
+                    ],
+                    ..Default::default()
+                },
+                |ui| {
+                    ui.add(egui::Slider::new(&mut value, 1.0..=100.0))
+                        .request_focus();
+                    assert!(ctx.egui_wants_keyboard_input());
+                    assert!(!ctx.text_edit_focused());
+                    app.shortcuts(ui.ctx());
+                },
+            );
+            output.textures_delta.clear();
+        };
+        let primary =
+            egui::Modifiers { command: true, ctrl: true, ..Default::default() };
+        frame(&mut app, Key::A, primary);
+        assert_eq!(
+            app.documents.active_session.document.selection,
+            Some(parfait_core::MaskCoverage::Uniform(255))
+        );
+        frame(&mut app, Key::D, primary);
+        assert!(app.documents.active_session.document.selection.is_none());
+        assert_eq!(app.documents.active_session.document.layers, artwork);
+
+        // The slider keeps Shift+arrows, Delete and bare tool letters.
+        for (key, modifiers) in [
+            (
+                Key::ArrowRight,
+                egui::Modifiers { shift: true, ..Default::default() },
+            ),
+            (Key::Delete, Default::default()),
+            (Key::E, Default::default()),
+        ] {
+            frame(&mut app, key, modifiers);
+        }
+        assert_eq!(app.documents.active_session.view.angle, 0.);
+        assert!(!app.brush.erase);
+        assert_eq!(app.documents.active_session.document.layers, artwork);
+        frame(&mut app, Key::N, primary);
+        assert!(app.confirm_new);
+    }
+
+    #[test]
+    fn popup_owns_primary_commands_until_it_closes() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = Parfait::open_legacy(dir.path().to_owned()).unwrap();
+        app.documents.active_session.document =
+            parfait_core::Document::new(8, 8);
+        let ctx = egui::Context::default();
+        let primary =
+            egui::Modifiers { command: true, ctrl: true, ..Default::default() };
+        egui::Popup::open_id(&ctx, egui::Id::new("shortcut-test-popup"));
+        key_frame(&mut app, &ctx, Key::A, primary, false, false);
+        assert!(app.documents.active_session.document.selection.is_none());
+        egui::Popup::close_all(&ctx);
+        assert!(!egui::Popup::is_any_open(&ctx));
+        // Release the blocked key before pressing it again: egui otherwise
+        // correctly treats the second key-down as a held-key repeat.
+        let mut output = ctx.run_ui(
+            egui::RawInput {
+                events: vec![egui::Event::Key {
+                    key: Key::A,
+                    physical_key: None,
+                    pressed: false,
+                    repeat: false,
+                    modifiers: primary,
+                }],
+                ..Default::default()
+            },
+            |_| {},
+        );
+        output.textures_delta.clear();
+        key_frame(&mut app, &ctx, Key::A, primary, false, false);
+        assert_eq!(
+            app.documents.active_session.document.selection,
+            Some(parfait_core::MaskCoverage::Uniform(255))
+        );
+    }
 
     #[test]
     fn selection_keys_respect_text_focus_and_preserve_artwork() {
