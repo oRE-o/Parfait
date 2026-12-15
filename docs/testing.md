@@ -1,5 +1,9 @@
 # Testing
 
+## Canvas creation and file workflow (2026-12-15)
+
+See [the targeted validation record](validation/ui-file-workflow-2026-12-15.md) for canvas presets/paper preview, asynchronous PNG/PSD export, independent PSD reading and unified file opening. It distinguishes automatic input checks, actual macOS picker/creation checks, and OS/Photoshop/CSP steps not verified. Full-suite and physical pen performance claims are not added by this work.
+
 ## File workflow and local image import (2026-10-22)
 
 See [the file-workflow validation record](validation/file-workflow-2026-10-22.md) for current targeted tests, native macOS import/save/exit checks, retained recovery coverage and pre-existing full-suite failures. This follow-up does not change the project format or claim Windows/Linux native validation.
