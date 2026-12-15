@@ -1,7 +1,9 @@
-//! Independently authored RGB/8-bit PSD writer based on Adobe's public format.
+//! Independently authored RGB/8-bit PSD reader/writer based on Adobe's public format.
 //! No document mutation, full-file buffer, Photoshop engine or network dependency.
+mod reader;
 use anyhow::{Result, ensure};
 use parfait_core::{BlendMode, Document, LayerKind};
+pub use reader::{Imported, MAX_DECODED_BYTES, read};
 use std::io::Write;
 
 pub const MAX_FILE_BYTES: u64 = 512 * 1024 * 1024;
