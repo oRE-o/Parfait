@@ -89,37 +89,37 @@ impl Property {
     fn help(self) -> &'static str {
         match self {
             Self::Size => {
-                "Diameter in document pixels. Zoom does not change the painted size. The preview caps the diameter at 38 px."
+                "문서의 픽셀을 기준으로 한 브러시 지름입니다. 화면을 확대해도 실제 선 두께는 바뀌지 않습니다. 미리보기 지름은 최대 38 px입니다."
             }
             Self::Opacity => {
-                "Per dab accumulates each stamp. Per stroke limits this stroke's contribution; another stroke can build up again. Pressure sets the local target without undoing stronger marks. Blending tools retain per-dab strength. This is not layer opacity."
+                "찍을 때마다 색을 쌓거나 한 획의 최대 불투명도를 제한합니다. 한 획 제한에서도 펜을 뗐다가 다시 그으면 색이 쌓입니다. 필압은 이미 진하게 그린 부분을 지우지 않습니다. 혼색 도구에서는 효과의 세기를 조절합니다."
             }
             Self::Flow => {
-                "Per-tip deposition (the saved flow value). In Per stroke mode each dab approaches the opacity limit; lower density builds up slowly without exceeding that limit. Blending tools use this as per-dab strength. Timed spraying is separate."
+                "브러시 끝이 한 번 찍힐 때 쌓이는 색의 양입니다. 농도가 낮으면 천천히 진해집니다. 한 획 제한에서는 불투명도 상한을 넘지 않으며, 혼색 도구에서는 효과의 세기로 사용합니다."
             }
             Self::Smoothing => {
-                "Filters pointer movement. Higher values smooth movement but can trail the cursor. The static tip preview does not simulate this."
+                "펜 위치의 움직임을 부드럽게 보정합니다. 값을 높이면 선이 매끄러워지지만 커서를 늦게 따라갈 수 있습니다. 정지된 미리보기에는 반영되지 않습니다."
             }
             Self::Minimum => {
-                "Fraction of brush size retained at the lightest pressure. Only used when pressure controls size."
+                "가장 약한 필압에서 남기는 브러시 크기의 비율입니다. 필압으로 크기를 조절할 때 사용합니다."
             }
             Self::Hardness => {
-                "Controls the edge of the Round tip. Soft, Pencil, Flat and imported image tips use their own coverage and do not use this setting."
+                "원형 브러시 끝의 가장자리 선명도를 조절합니다. 부드러움·연필·납작함·가져온 이미지 끝에는 적용하지 않습니다."
             }
             Self::Roundness => {
-                "Compresses the tip into an ellipse. 100% keeps its original proportions. Use Angle to rotate the compressed tip."
+                "브러시 끝을 타원으로 눌러 모양을 바꿉니다. 100%는 원래 비율이며, 각도로 회전할 수 있습니다."
             }
             Self::Angle => {
-                "Rotation of the brush tip in degrees. Most visible on flat, compressed or asymmetric image tips."
+                "브러시 끝의 회전 각도입니다. 납작하거나 타원인 끝, 비대칭 이미지 끝에서 차이가 잘 보입니다."
             }
             Self::Spacing => {
-                "Fixed-mode distance between dabs as a percentage of maximum brush diameter. Dynamics can vary this interval with pressure using an independent curve. Other Gap modes retain these values but use preset intervals. Small gaps cost more work."
+                "고정 방식에서 브러시가 찍히는 간격입니다. 최대 지름의 비율로 정하며 필압 설정에서 별도 곡선으로 바꿀 수 있습니다. 다른 간격 방식에서는 이 값을 기억해 둡니다. 간격이 좁으면 더 자주 찍습니다."
             }
             Self::Stretch => {
-                "Color blend retains a sampled average; Smudge carries a spatial pixel patch. Higher values retain the start color or texture farther; neither adds the drawing color. Smudge at 0% or without movement has no effect."
+                "혼색은 주변의 평균색을, 손가락은 주변 픽셀 모양을 끌어갑니다. 값을 높이면 시작한 색이나 질감을 더 멀리 유지합니다. 그리기색을 더하지 않으며, 손가락은 움직일 때 효과가 납니다."
             }
             Self::BlurRadius => {
-                "Local blur only. Box-filter radius in document pixels, used when Automatic blur size is off. The automatic mode retains this saved value."
+                "부분 흐리기의 반경을 문서 픽셀로 정합니다. 흐림 크기 자동 조절을 끈 경우에 사용하며, 자동 모드에서도 값을 기억해 둡니다."
             }
         }
     }
@@ -182,11 +182,13 @@ impl Category {
     fn summary(self) -> &'static str {
         match self {
             Self::Size => "브러시 크기와 필압에 따른 변화를 설정합니다.",
-            Self::Ink => "Choose a pixel operation and its strength.",
-            Self::Tip => "Set the brush tip shape and orientation.",
-            Self::Stroke => "Set dab intervals and continuous spraying.",
-            Self::Correction => "Smooth pointer movement.",
-            Self::Pressure => "Shape the response to pen pressure.",
+            Self::Ink => "그리기·지우기·혼색 방식과 효과의 세기를 설정합니다.",
+            Self::Tip => "브러시 끝의 모양과 방향을 설정합니다.",
+            Self::Stroke => "브러시가 찍히는 간격과 연속 분사를 설정합니다.",
+            Self::Correction => "펜 위치의 움직임을 부드럽게 보정합니다.",
+            Self::Pressure => {
+                "필압에 따라 크기와 불투명도가 변하는 곡선을 설정합니다."
+            }
         }
     }
     const ALL: [Self; 6] = [
@@ -210,22 +212,22 @@ impl Category {
     fn help(self) -> &'static str {
         match self {
             Self::Size => {
-                "Set the brush diameter and the minimum size retained at light pressure. The eye buttons choose which values appear in Tool property."
+                "브러시 지름과 약한 필압에서 남길 최소 크기를 설정합니다. 눈 아이콘으로 도구 속성에 표시할 항목을 고릅니다."
             }
             Self::Ink => {
-                "Paint and Erase change pigment coverage. Color blend carries an average, Smudge carries a pixel patch, and Local blur filters nearby pixels. Blending operations use only the active layer, not the drawing color. Pigment-adding wet mixing is not implemented."
+                "그리기와 지우기는 색의 양을 바꿉니다. 혼색은 평균색을 섞고 손가락은 픽셀 모양을 끌며 부분 흐리기는 주변을 흐립니다. 혼색 계열은 활성 레이어의 색을 사용합니다."
             }
             Self::Tip => {
-                "Choose a procedural tip or retain an imported image. Adjust edge hardness, roundness and angle. Import image tips from Sub tools → Manage."
+                "기본 끝 모양을 고르거나 가져온 이미지를 사용합니다. 경도·원형도·각도를 조절할 수 있습니다. 이미지 끝은 보조 도구 관리에서 가져옵니다."
             }
             Self::Stroke => {
-                "Choose a Gap mode, edit Fixed spacing, or keep depositing paint while stationary with Continuous spraying. Narrow gaps and higher rates increase work; pointer smoothing is separate."
+                "간격 방식을 고르거나 고정 간격을 직접 설정합니다. 연속 분사를 켜면 펜을 멈추고 있어도 효과가 쌓입니다. 좁은 간격과 높은 분사 속도는 더 많은 처리가 필요합니다."
             }
             Self::Correction => {
-                "Smooth pointer movement before dabs are placed. This filter can trail the cursor; predictive stabilization and stroke taper are not implemented."
+                "브러시를 찍기 전에 펜 위치를 부드럽게 보정합니다. 보정을 강하게 하면 선이 커서보다 늦게 따라갈 수 있습니다."
             }
             Self::Pressure => {
-                "Device calibration is applied before this brush response. Size and opacity share this curve. Mouse input uses full pressure."
+                "장치 필압 보정 뒤에 이 브러시의 곡선을 적용합니다. 크기와 불투명도는 같은 곡선을 사용하며 마우스는 최대 필압으로 입력합니다."
             }
         }
     }
@@ -315,9 +317,9 @@ fn property_control(
                         if *visible { Icon::Eye } else { Icon::EyeSlash },
                         *visible,
                         &format!(
-                            "{} {} in Tool property",
-                            if *visible { "Hide" } else { "Show" },
-                            property.label()
+                            "도구 속성에 {} {}",
+                            property.label(),
+                            if *visible { "숨기기" } else { "표시" }
                         ),
                         20.,
                     );
@@ -377,19 +379,19 @@ impl Parfait {
         );
         ui.add_enabled_ui(supported, |ui| {
             ui.horizontal(|ui| {
-                ui.label("Accumulation");
+                ui.label("색 쌓기");
                 let response = egui::ComboBox::from_id_salt("opacity_accumulation")
                     .selected_text(match self.brush.opacity_mode {
-                        OpacityMode::PerDab => "Per dab (build up)",
-                        OpacityMode::PerStroke => "Per stroke (capped)",
+                        OpacityMode::PerDab => "찍을 때마다 쌓기",
+                        OpacityMode::PerStroke => "한 획의 불투명도 제한",
                     }).width(ui.available_width()).show_ui(ui, |ui| {
-                        for (mode, label) in [(OpacityMode::PerDab, "Per dab (build up)"), (OpacityMode::PerStroke, "Per stroke (capped)")] {
+                        for (mode, label) in [(OpacityMode::PerDab, "찍을 때마다 쌓기"), (OpacityMode::PerStroke, "한 획의 불투명도 제한")] {
                             let response = ui.selectable_value(&mut self.brush.opacity_mode, mode, label);
                             #[cfg(test)]
                             ui.data_mut(|data| data.insert_temp(egui::Id::new(("opacity_mode", mode as u8)), response.rect));
                             let _ = response;
                         }
-                    }).response.on_hover_text("Per stroke keeps a tiled contribution mask until pen-up and shares the original layer pixels. Tiles are allocated as needed, up to 64 MiB for a fully covered 4096 × 4096 canvas, plus 32 KiB indexing and existing layer copy-on-write. Per dab adds no scratch.");
+                    }).response.on_hover_text("한 획 제한은 펜을 뗄 때까지 불투명도 상한을 유지합니다. 새 획을 그으면 색을 더 쌓을 수 있습니다.");
                 #[cfg(test)]
                 ui.data_mut(|data| data.insert_temp(egui::Id::new("opacity_mode_combo"), response.rect));
                 let _ = response;
@@ -397,21 +399,21 @@ impl Parfait {
         });
         if !supported {
             ui.weak(
-                "Blending uses per-dab strength; the saved mode is retained.",
+                "혼색 계열은 찍을 때마다 효과를 적용합니다. 색 쌓기 방식은 기억해 둡니다.",
             );
         }
     }
     fn brush_operation_ui(&mut self, ui: &mut egui::Ui) {
         let mut operation = self.brush.operation();
         let label = |operation| match operation {
-            BrushOperation::Paint => "Paint",
-            BrushOperation::Erase => "Erase",
-            BrushOperation::Blend => "Color blend",
-            BrushOperation::Blur => "Local blur",
-            BrushOperation::Smudge => "Smudge",
+            BrushOperation::Paint => "그리기",
+            BrushOperation::Erase => "지우기",
+            BrushOperation::Blend => "혼색",
+            BrushOperation::Blur => "부분 흐리기",
+            BrushOperation::Smudge => "손가락",
         };
         ui.horizontal(|ui| {
-            ui.label("Operation");
+            ui.label("처리 방식");
             let combo = egui::ComboBox::from_id_salt("brush_operation")
                 .selected_text(label(operation))
                 .width(ui.available_width())
@@ -489,12 +491,12 @@ impl Parfait {
         }
         if let Some((_, texture)) = &self.brush_details.preview {
             let preview = ui.add(egui::Image::new(texture).maintain_aspect_ratio(false).fit_to_exact_size(egui::vec2(ui.available_width(), height)))
-                .on_hover_text("Neutral ink; blending operations process seeded pixels, with stripes for Smudge · maximum 38 px · varying pressure · erasing, calibration, smoothing and stationary spraying are not simulated");
+                .on_hover_text("중립색으로 브러시 모양과 필압 변화를 미리 봅니다. 혼색은 예제 색을, 손가락은 줄무늬를 사용합니다. 최대 지름은 38 px이며 지우기·장치 보정·손떨림 보정·정지 분사는 이 그림에 반영하지 않습니다.");
             if show_name {
                 let name = format!(
                     "{}{}",
                     self.tip_name,
-                    if self.preset_modified() { " · Modified" } else { "" },
+                    if self.preset_modified() { " · 변경됨" } else { "" },
                 );
                 let mut job = egui::text::LayoutJob::simple_singleline(
                     name,
@@ -520,7 +522,7 @@ impl Parfait {
         }
     }
     pub fn brush_properties_ui(&mut self, ui: &mut egui::Ui, body_height: f32) {
-        ui.spacing_mut().item_spacing.y = 2.;
+        ui.spacing_mut().item_spacing.y = 1.;
         let height = (body_height - 31.).max(24.);
         egui::ScrollArea::vertical()
             .id_salt("property_controls")
@@ -599,7 +601,7 @@ impl Parfait {
                 ui,
                 Icon::Save,
                 false,
-                "Save brush settings and visible properties",
+                "브러시 설정과 표시 항목 저장",
                 24.,
             )
             .clicked()
@@ -613,7 +615,7 @@ impl Parfait {
             self.tool_properties(ui);
             return;
         }
-        self.brush_preview(ui, 34., true);
+        self.brush_preview(ui, 30., true);
         for property in Property::ALL {
             if self.brush_details.properties.visibility(property)
                 && property_control(
@@ -630,7 +632,7 @@ impl Parfait {
         if !self.brush_details.properties.visible.contains(&true)
             && !self.brush_details.properties.blending_visible.contains(&true)
         {
-            ui.weak("Use the eyes in Details to show properties here.");
+            ui.weak("보조 도구 상세의 눈 아이콘으로 표시할 항목을 고릅니다.");
         }
     }
     pub fn brush_details_ui(&mut self, ctx: &egui::Context) {
@@ -704,7 +706,7 @@ impl Parfait {
                         });
                         ui.vertical(|ui| {
                             ui.set_width(ui.available_width().max(240.));
-                            ui.label(self.brush_details.category.summary())
+                            ui.add(egui::Label::new(self.brush_details.category.summary()).truncate())
                                 .on_hover_text(self.brush_details.category.help());
                             ui.separator();
                             egui::ScrollArea::vertical()
@@ -715,7 +717,7 @@ impl Parfait {
                                 .auto_shrink([false, false])
                                 .show(ui, |ui| {
                                     if self.brush_details.category == Category::Pressure
-                                        && ui.button("Calibrate tablet…").clicked()
+                                        && ui.button("필압 보정…").clicked()
                                     {
                                         self.calibration_dialog =
                                             Some(crate::calibration::CalibrationDialog::new(
@@ -771,7 +773,7 @@ impl Parfait {
                                             let property = match self.brush.operation() {
                                                 BrushOperation::Blend | BrushOperation::Smudge => Some(Property::Stretch),
                                                 BrushOperation::Blur => {
-                                                    let automatic = ui.checkbox(&mut self.brush.blur_automatic, "Automatic blur size");
+                                                    let automatic = ui.checkbox(&mut self.brush.blur_automatic, "흐림 크기 자동 조절");
                                                     #[cfg(test)]
                                                     ui.data_mut(|data| data.insert_temp(egui::Id::new("automatic_blur_size"), automatic.rect));
                                                     let _ = automatic;
@@ -784,7 +786,7 @@ impl Parfait {
                                             }
                                             ui.checkbox(
                                                 &mut self.brush.pressure_opacity,
-                                                "Pressure controls opacity",
+                                                "필압으로 불투명도 조절",
                                             );
                                         }
                                         Category::Stroke => {
@@ -792,10 +794,10 @@ impl Parfait {
                                         }
                                         Category::Pressure => {
                                             ui.horizontal(|ui| {
-                                                ui.checkbox(&mut self.brush.pressure, "Size");
+                                                ui.checkbox(&mut self.brush.pressure, "크기");
                                                 ui.checkbox(
                                                     &mut self.brush.pressure_opacity,
-                                                    "Opacity",
+                                                    "불투명도",
                                                 );
                                             });
                                             pressure_graph(
@@ -805,13 +807,13 @@ impl Parfait {
                                             );
                                             ui.horizontal(|ui| {
                                                 for (name, curve) in [
-                                                    ("Linear", [0., 0.25, 0.5, 0.75, 1.]),
-                                                    ("Soft", [0., 0.5, 0.71, 0.87, 1.]),
-                                                    ("Firm", [0., 0.06, 0.25, 0.56, 1.]),
+                                                    ("선형", [0., 0.25, 0.5, 0.75, 1.]),
+                                                    ("부드럽게", [0., 0.5, 0.71, 0.87, 1.]),
+                                                    ("강하게", [0., 0.06, 0.25, 0.56, 1.]),
                                                 ] {
                                                     if ui.small_button(name).clicked() {
                                                         self.brush.pressure_curve =
-                                                            if name == "Linear" {
+                                                            if name == "선형" {
                                                                 Default::default()
                                                             } else {
                                                                 curve.into()
@@ -894,7 +896,7 @@ impl Parfait {
         };
         let mut open = true;
         let mut close = false;
-        egui::Window::new(format!("{} dynamics", property.label()))
+        egui::Window::new(format!("{} 필압 설정", property.label()))
             .id(egui::Id::new("brush_dynamics"))
             .open(&mut open)
             .collapsible(false)
@@ -905,21 +907,21 @@ impl Parfait {
             .show(ctx, |ui| {
                 let spacing = property == Property::Spacing;
                 let supported = !spacing || self.brush.gap_mode == parfait_core::GapMode::Fixed;
-                if !supported { ui.weak("Select Fixed Gap to edit spacing dynamics. Saved values are retained."); }
+                if !supported { ui.weak("간격 방식을 고정으로 바꾸면 필압 설정을 편집할 수 있습니다. 기존 값은 기억해 둡니다."); }
                 ui.add_enabled_ui(supported, |ui| {
                 let active = match property {
                     Property::Spacing => &mut self.brush.pressure_spacing,
                     Property::Opacity => &mut self.brush.pressure_opacity,
                     _ => &mut self.brush.pressure,
                 };
-                ui.checkbox(active, "Pen pressure");
+                ui.checkbox(active, "필압 사용");
                 if property == Property::Size {
                     property_control(ui, &mut self.brush, Property::Minimum, None, &mut self.brush_details.help);
                 }
                 if spacing {
                     let mut percent = self.brush.minimum_spacing * 100.;
                     crate::brush_widgets::parameter(ui, &mut percent, crate::brush_widgets::Parameter {
-                        label: "Minimum gap", range: 0. ..=100., decimals: 0, unit: "%", logarithmic: false, dynamics: None,
+                        label: "최소 간격", range: 0. ..=100., decimals: 0, unit: "%", logarithmic: false, dynamics: None,
                         layout: crate::brush_widgets::ParameterLayout::Detail,
                     });
                     self.brush.minimum_spacing = percent / 100.;
@@ -928,21 +930,21 @@ impl Parfait {
                 let curve = if spacing { &mut self.brush.spacing_curve } else { &mut self.brush.pressure_curve };
                 let _plot = ui.push_id(property.label(), |ui| pressure_graph(ui, curve, self.calibration.map(self.pressure))).inner;
                 ui.horizontal(|ui| {
-                    for (name, curve) in [("Linear", [0., 0.25, 0.5, 0.75, 1.]), ("Soft", [0., 0.5, 0.71, 0.87, 1.]), ("Firm", [0., 0.06, 0.25, 0.56, 1.])] {
+                    for (name, curve) in [("선형", [0., 0.25, 0.5, 0.75, 1.]), ("부드럽게", [0., 0.5, 0.71, 0.87, 1.]), ("강하게", [0., 0.06, 0.25, 0.56, 1.])] {
                         if ui.button(name).clicked() {
                             let target = if spacing { &mut self.brush.spacing_curve } else { &mut self.brush.pressure_curve };
-                            *target = if name == "Linear" { Default::default() } else { curve.into() };
+                            *target = if name == "선형" { Default::default() } else { curve.into() };
                         }
                     }
-                    if spacing && ui.button("Reverse").clicked() { self.brush.spacing_curve = [1., 0.75, 0.5, 0.25, 0.].into(); }
+                    if spacing && ui.button("반전").clicked() { self.brush.spacing_curve = [1., 0.75, 0.5, 0.25, 0.].into(); }
                 });
                 #[cfg(test)] { self.brush_details.dynamics_targets = Some((_plot, egui::Rect::NOTHING)); }
                 });
-                if spacing { ui.label(format!("Pressure 0%: {:.2} px · 100%: {:.2} px", self.brush.spacing_pixels_at(0.), self.brush.spacing_pixels_at(1.))); }
+                if spacing { ui.label(format!("필압 0%: {:.2} px · 100%: {:.2} px", self.brush.spacing_pixels_at(0.), self.brush.spacing_pixels_at(1.))); }
                 ui.separator();
-                ui.collapsing("Input behavior", |ui| {
-                    ui.label(if spacing { "Square anchors change the response; round handles bend it. This curve affects Fixed Gap only, independently of size and opacity. The interval after each dab uses that dab's pressure, with a 0.5 px minimum." } else { "Square anchors change the response. Round handles change curvature. Size and opacity share this response." });
-                    ui.weak("Device calibration is separate. Tilt, velocity and random dynamics are not supported.");
+                ui.collapsing("입력 방식", |ui| {
+                    ui.label(if spacing { "사각 점은 필압 반응을, 둥근 핸들은 곡률을 바꿉니다. 이 곡선은 크기·불투명도와 별개로 고정 간격에 적용됩니다. 각 지점의 필압으로 다음 간격을 정하며 최소 0.5 px입니다." } else { "사각 점은 필압 반응을, 둥근 핸들은 곡률을 바꿉니다. 크기와 불투명도는 같은 반응 곡선을 사용합니다." });
+                    ui.weak("장치 전체의 필압 감도는 필압 보정에서 별도로 설정합니다.");
                 });
                 widgets::action_row(ui, |ui| {
                     let response = widgets::action_button(ui, "닫기", 64.);
@@ -964,22 +966,22 @@ impl Parfait {
     }
     fn tip_shape_ui(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
-            ui.label("Tip shape");
+            ui.label("끝 모양");
             let label = match &self.brush.tip {
-                BrushTip::Round => "Round",
-                BrushTip::Soft => "Soft",
-                BrushTip::Pencil => "Pencil",
-                BrushTip::Flat => "Flat",
-                BrushTip::Image { .. } => "Imported image",
+                BrushTip::Round => "원형",
+                BrushTip::Soft => "부드러움",
+                BrushTip::Pencil => "연필",
+                BrushTip::Flat => "납작함",
+                BrushTip::Image { .. } => "가져온 이미지",
             };
             egui::ComboBox::from_id_salt("tip_shape")
                 .selected_text(label)
                 .show_ui(ui, |ui| {
                     for (name, tip) in [
-                        ("Round", BrushTip::Round),
-                        ("Soft", BrushTip::Soft),
-                        ("Pencil", BrushTip::Pencil),
-                        ("Flat", BrushTip::Flat),
+                        ("원형", BrushTip::Round),
+                        ("부드러움", BrushTip::Soft),
+                        ("연필", BrushTip::Pencil),
+                        ("납작함", BrushTip::Flat),
                     ] {
                         if ui.selectable_label(label == name, name).clicked() {
                             self.brush.tip = tip;
@@ -1261,9 +1263,9 @@ mod tests {
         frame(&mut app, vec![]);
         frame(&mut app, vec![]);
         for (label, operation, property) in [
-            ("Color blend", BrushOperation::Blend, Property::Stretch),
-            ("Smudge", BrushOperation::Smudge, Property::Stretch),
-            ("Local blur", BrushOperation::Blur, Property::BlurRadius),
+            ("혼색", BrushOperation::Blend, Property::Stretch),
+            ("손가락", BrushOperation::Smudge, Property::Stretch),
+            ("부분 흐리기", BrushOperation::Blur, Property::BlurRadius),
         ] {
             let combo = ctx
                 .data(|data| {
@@ -1374,7 +1376,7 @@ mod tests {
         let actions: Vec<egui::Rect> = [
             "보조 도구 상세",
             "저장된 브러시와 표시 항목으로 복원",
-            "Save brush settings and visible properties",
+            "브러시 설정과 표시 항목 저장",
         ]
         .iter()
         .map(|label| {
@@ -1449,7 +1451,7 @@ mod tests {
         };
         frame(&mut app, vec![]);
         frame(&mut app, vec![]);
-        for label in ["Fixed", "Wide", "Normal", "Narrow"] {
+        for label in ["고정", "넓게", "표준", "좁게"] {
             assert!(
                 screen.contains_rect(
                     ctx.data(|data| data.get_temp::<egui::Rect>(

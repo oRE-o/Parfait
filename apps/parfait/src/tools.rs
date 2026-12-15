@@ -501,7 +501,7 @@ impl Parfait {
             .find(|t| Some(t.id) == self.tools.active_id)
             .map_or("보조 도구", |t| t.name.as_str());
         ui.add_sized(
-            [ui.available_width(), 42.],
+            [ui.available_width(), 34.],
             egui::Label::new(egui::RichText::new(name).strong()).truncate(),
         );
         ui.separator();

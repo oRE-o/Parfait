@@ -25,6 +25,7 @@ pub struct ParameterResponse {
 struct ParameterGeometry {
     number: Rect,
     track: Rect,
+    track_hit: Rect,
     arrows: Rect,
     dynamics: Rect,
 }
@@ -32,14 +33,15 @@ struct ParameterGeometry {
 impl ParameterLayout {
     fn height(self) -> f32 {
         match self {
-            Self::Palette => 29.,
-            Self::Detail => 42.,
+            Self::Palette => 28.,
+            Self::Detail => 36.,
         }
     }
 
-    fn geometry(self, rect: Rect, has_dynamics: bool) -> ParameterGeometry {
+    fn geometry(self, rect: Rect) -> ParameterGeometry {
         let right = rect.right() - 2.;
-        let number_right = right - if has_dynamics { 36. } else { 15. };
+        // Keep a fixed dynamics column, including rows without that control.
+        let number_right = right - 36.;
         let (
             number_width,
             top,
@@ -48,26 +50,35 @@ impl ParameterLayout {
             dynamics_top,
             dynamics_height,
         ) = match self {
-            Self::Palette => (45., 2., 24., 19., 2., 23.),
-            Self::Detail => (49., 2., 23., 31., 2., 24.),
+            Self::Palette => (45., 1., 23., 19., 1., 23.),
+            Self::Detail => (49., 1., 22., 27., 1., 23.),
         };
         let number = Rect::from_min_max(
             egui::pos2(number_right - number_width, rect.top() + top),
             egui::pos2(number_right, rect.top() + bottom),
         );
+        let track = Rect::from_min_max(
+            rect.min + egui::vec2(8., track_top),
+            egui::pos2(
+                if self == Self::Palette {
+                    (number.left() - 12.).min(rect.left() + 100.)
+                } else {
+                    right - 26.
+                },
+                rect.top() + track_top + 5.,
+            ),
+        );
+        let track_hit = Rect::from_min_max(
+            egui::pos2(
+                track.left() - 1.,
+                track.top() - if self == Self::Palette { 2. } else { 4. },
+            ),
+            egui::pos2(track.right() + 1., rect.bottom() - 1.),
+        );
         ParameterGeometry {
             number,
-            track: Rect::from_min_max(
-                rect.min + egui::vec2(8., track_top),
-                egui::pos2(
-                    if self == Self::Palette {
-                        (number.left() - 14.).min(rect.left() + 100.)
-                    } else {
-                        right - if has_dynamics { 26. } else { 0. }
-                    },
-                    rect.top() + track_top + 6.,
-                ),
-            ),
+            track,
+            track_hit,
             arrows: Rect::from_min_max(
                 egui::pos2(number_right + 1., rect.top() + top),
                 egui::pos2(number_right + 14., rect.top() + bottom),
@@ -106,12 +117,26 @@ fn from_fraction(
     }
 }
 
-fn chevron(
-    ui: &mut egui::Ui,
-    rect: Rect,
-    upward: bool,
-    label: &str,
-) -> Response {
+// Preserve keyboard/accessibility activation, but require actual pointer presses
+// and releases inside these small controls rather than egui's nearest target.
+fn exact_clicked(ui: &egui::Ui, response: &Response) -> bool {
+    let admitted = crate::widgets::track_pointer_in(
+        ui,
+        response.id.with("exact_click"),
+        response.rect,
+        response.rect,
+    )
+    .is_some();
+    response.clicked()
+        && (!response.clicked_by(egui::PointerButton::Primary)
+            || (admitted
+                && response.interact_pointer_pos().is_some_and(|point| {
+                    response.rect.contains(point)
+                        && ui.clip_rect().contains(point)
+                })))
+}
+
+fn chevron(ui: &mut egui::Ui, rect: Rect, upward: bool, label: &str) -> bool {
     let response = ui.interact(rect, ui.id().with(upward), Sense::click());
     response.widget_info(|| {
         egui::WidgetInfo::labeled(
@@ -134,7 +159,9 @@ fn chevron(
         ],
         Stroke::new(1., visuals.text_color()),
     ));
-    response.on_hover_text(label)
+    let clicked = exact_clicked(ui, &response);
+    response.on_hover_text(label);
+    clicked
 }
 
 pub fn parameter(
@@ -147,8 +174,7 @@ pub fn parameter(
         egui::vec2(ui.available_width(), options.layout.height()),
         Sense::hover(),
     );
-    let geometry = options.layout.geometry(rect, options.dynamics.is_some());
-    let compact = options.layout == ParameterLayout::Detail;
+    let geometry = options.layout.geometry(rect);
     let number_rect = geometry.number;
     let mut label = egui::text::LayoutJob::simple_singleline(
         options.label.to_owned(),
@@ -166,37 +192,35 @@ pub fn parameter(
     );
     let track = geometry.track;
     let slider = ui.interact(
-        track.expand2(egui::vec2(1., 6.)),
+        geometry.track_hit,
         ui.id().with("bar"),
         Sense::click_and_drag(),
     );
-    if (slider.is_pointer_button_down_on()
-        || slider.clicked()
-        || slider.dragged()
-        || slider.drag_stopped())
-        && let Some(pointer) = slider.interact_pointer_pos()
-    {
-        *value = from_fraction(
-            (pointer.x - track.left()) / track.width(),
-            &options.range,
-            options.logarithmic,
-        );
-        let multiplier = 10_f32.powi(options.decimals as i32);
-        *value = (*value * multiplier).round() / multiplier;
-        slider.request_focus();
-    }
+    // egui may select the closest small widget outside its exact rectangle.
+    // The ordered tracker alone admits presses, clips them and keeps drag state.
     if let Some(f) = crate::widgets::track_pointer_in(
         ui,
         slider.id,
         track,
-        track.expand2(egui::vec2(1., 6.)),
+        geometry.track_hit,
     ) {
         *value = from_fraction(f, &options.range, options.logarithmic);
         let multiplier = 10_f32.powi(options.decimals as i32);
         *value = (*value * multiplier).round() / multiplier;
+        slider.request_focus();
     }
     let step = 10_f32.powi(-(options.decimals as i32));
-    if slider.has_focus() {
+    if ui.is_enabled() && slider.has_focus() {
+        ui.memory_mut(|memory| {
+            memory.set_focus_lock_filter(
+                slider.id,
+                egui::EventFilter {
+                    horizontal_arrows: true,
+                    vertical_arrows: true,
+                    ..Default::default()
+                },
+            )
+        });
         ui.input_mut(|input| {
             for (key, delta) in [
                 (egui::Key::ArrowRight, step),
@@ -204,7 +228,9 @@ pub fn parameter(
                 (egui::Key::ArrowLeft, -step),
                 (egui::Key::ArrowDown, -step),
             ] {
-                if input.consume_key(egui::Modifiers::NONE, key) {
+                if input.consume_key(egui::Modifiers::SHIFT, key) {
+                    *value += delta * 10.;
+                } else if input.consume_key(egui::Modifiers::NONE, key) {
                     *value += delta;
                 }
             }
@@ -245,22 +271,25 @@ pub fn parameter(
         Stroke::new(0.7, border),
         egui::StrokeKind::Inside,
     );
+    let caption = if options.unit.trim().is_empty() {
+        options.label.to_owned()
+    } else {
+        format!("{} ({})", options.label, options.unit.trim())
+    };
     slider.on_hover_text(format!(
-        "{} · {} · drag or use arrow keys",
-        options.label,
-        options.unit.trim()
+        "{caption}\n드래그 또는 방향키로 조절 · Shift+방향키는 10배"
     ));
     ui.scope_builder(
         egui::UiBuilder::new()
             .max_rect(number_rect)
             .layout(egui::Layout::right_to_left(egui::Align::Center)),
         |ui| {
+            // Detail rows can inherit taller pin buttons; the number editor
+            // must remain inside its own target above the slider.
+            ui.spacing_mut().interact_size.y = number_rect.height();
+            ui.set_clip_rect(number_rect.intersect(ui.clip_rect()));
             ui.style_mut().override_font_id =
-                Some(egui::FontId::proportional(if compact {
-                    12.5
-                } else {
-                    14.
-                }));
+                Some(egui::FontId::proportional(13.));
             ui.visuals_mut().button_frame = false;
             ui.add_sized(
                 number_rect.size(),
@@ -271,9 +300,7 @@ pub fn parameter(
                     .fixed_decimals(options.decimals),
             )
             .on_hover_text(format!(
-                "{} ({}) · drag to adjust; click to type",
-                options.label,
-                options.unit.trim()
+                "{caption}\n드래그로 조절 · 클릭하여 숫자 입력"
             ));
         },
     );
@@ -282,20 +309,16 @@ pub fn parameter(
         ui,
         Rect::from_min_max(arrows.min, arrows.right_center()),
         true,
-        &format!("Increase {}", options.label),
-    )
-    .clicked()
-    {
+        &format!("{} 높이기", options.label),
+    ) {
         *value += step;
     }
     if chevron(
         ui,
         Rect::from_min_max(arrows.left_center(), arrows.max),
         false,
-        &format!("Decrease {}", options.label),
-    )
-    .clicked()
-    {
+        &format!("{} 낮추기", options.label),
+    ) {
         *value -= step;
     }
     let mut dynamics_clicked = false;
@@ -314,19 +337,26 @@ pub fn parameter(
             egui::WidgetInfo::labeled(
                 egui::WidgetType::Button,
                 ui.is_enabled(),
-                format!("{} dynamics", options.label),
+                format!("{} 필압 설정", options.label),
             )
         });
         let visuals = ui.style().interact(&button);
         ui.painter().rect(
             button_rect,
             2.,
-            if button.hovered() {
+            if button.hovered() || button.has_focus() {
                 visuals.bg_fill
             } else {
                 Color32::from_gray(76)
             },
-            Stroke::new(0.7, Color32::from_gray(130)),
+            Stroke::new(
+                if button.has_focus() { 1.2 } else { 0.7 },
+                if button.has_focus() {
+                    crate::theme::ACCENT
+                } else {
+                    Color32::from_gray(130)
+                },
+            ),
             egui::StrokeKind::Inside,
         );
         let center = button_rect.center();
@@ -360,11 +390,11 @@ pub fn parameter(
                 ink,
             );
         }
-        dynamics_clicked = button.clicked();
+        dynamics_clicked = exact_clicked(ui, &button);
         button.on_hover_text(format!(
-            "{} dynamics · pen pressure {}",
+            "{} 필압 설정 · 현재 {}",
             options.label,
-            if active { "on" } else { "off" }
+            if active { "사용" } else { "사용 안 함" }
         ));
     }
     *value = value.clamp(*options.range.start(), *options.range.end());
@@ -427,7 +457,7 @@ mod tests {
         };
         let (rect, _, _) = frame(vec![]);
         assert_eq!(rect.height(), layout.height());
-        let geometry = layout.geometry(rect, true);
+        let geometry = layout.geometry(rect);
         let button = |pos, pressed| egui::Event::PointerButton {
             pos,
             pressed,
@@ -465,6 +495,19 @@ mod tests {
         frame(vec![egui::Event::PointerMoved(middle)]);
         let (_, dragged, _) = frame(vec![button(middle, false)]);
         assert!((dragged - 22.6).abs() < 0.001);
+        let key = |key, modifiers| egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        };
+        let (_, fine, _) =
+            frame(vec![key(egui::Key::ArrowRight, egui::Modifiers::NONE)]);
+        assert!((fine - dragged - 0.1).abs() < 0.001);
+        let (_, coarse, _) =
+            frame(vec![key(egui::Key::ArrowLeft, egui::Modifiers::SHIFT)]);
+        assert!((coarse - fine + 1.).abs() < 0.001);
         let (_, minimum, _) = frame(vec![egui::Event::Key {
             key: egui::Key::Home,
             physical_key: None,
@@ -542,7 +585,7 @@ mod tests {
                 (row_rect, value)
             };
             let (rect, _) = frame(vec![]);
-            let geometry = layout.geometry(rect, true);
+            let geometry = layout.geometry(rect);
             for target in [
                 geometry.track,
                 geometry.number,
@@ -551,7 +594,10 @@ mod tests {
             ] {
                 assert!(rect.contains_rect(target));
             }
-            assert!(geometry.track.top() - 6. > geometry.number.bottom());
+            assert!(rect.contains_rect(geometry.track_hit));
+            assert!(!geometry.track_hit.intersects(geometry.number));
+            assert!(!geometry.track_hit.intersects(geometry.arrows));
+            assert!(!geometry.track_hit.intersects(geometry.dynamics));
             assert!(geometry.track.right() < geometry.dynamics.left());
             assert!(geometry.number.right() < geometry.arrows.left());
             assert!(geometry.arrows.right() < geometry.dynamics.left());
@@ -574,6 +620,77 @@ mod tests {
                     assert_eq!(unchanged, 100.);
                 }
             }
+        }
+    }
+
+    #[test]
+    fn clicking_between_rows_does_not_change_either_parameter() {
+        for layout in [ParameterLayout::Palette, ParameterLayout::Detail] {
+            let ctx = egui::Context::default();
+            let mut values = [50., 60.];
+            let mut frame = |events| {
+                let mut rects = Vec::new();
+                let mut output = ctx.run_ui(
+                    egui::RawInput {
+                        screen_rect: Some(Rect::from_min_size(
+                            egui::Pos2::ZERO,
+                            egui::vec2(210., 160.),
+                        )),
+                        events,
+                        ..Default::default()
+                    },
+                    |ui| {
+                        ui.spacing_mut().item_spacing.y = 1.;
+                        for (index, value) in values.iter_mut().enumerate() {
+                            let row = ui
+                                .push_id(index, |ui| {
+                                    parameter(
+                                        ui,
+                                        value,
+                                        Parameter {
+                                            label: "불투명도",
+                                            range: 0. ..=100.,
+                                            decimals: 0,
+                                            unit: "%",
+                                            logarithmic: false,
+                                            dynamics: None,
+                                            layout,
+                                        },
+                                    )
+                                })
+                                .inner;
+                            rects.push(row.response.rect);
+                        }
+                    },
+                );
+                output.textures_delta.clear();
+                (rects, values)
+            };
+            let (rects, _) = frame(vec![]);
+            let point = egui::pos2(
+                layout.geometry(rects[0]).track.right(),
+                rects[0].bottom() + 0.5,
+            );
+            assert!(point.y < rects[1].top());
+            // One batched press/release must also obey the hit region; egui's
+            // end-of-frame pointer response alone does not cover this path.
+            let events = vec![
+                egui::Event::PointerMoved(point),
+                egui::Event::PointerButton {
+                    pos: point,
+                    button: egui::PointerButton::Primary,
+                    pressed: true,
+                    modifiers: Default::default(),
+                },
+                egui::Event::PointerButton {
+                    pos: point,
+                    button: egui::PointerButton::Primary,
+                    pressed: false,
+                    modifiers: Default::default(),
+                },
+            ];
+            let (_, unchanged) = frame(events);
+            assert_eq!(unchanged, [50., 60.]);
         }
     }
 
