@@ -27,6 +27,7 @@ pub(crate) struct Options {
     pub font_path: Option<PathBuf>,
     pub font_size: f32,
     pub controllers: ControllerOptions,
+    pub new_canvas: crate::new_drawing::Defaults,
 }
 impl Default for Options {
     fn default() -> Self {
@@ -54,6 +55,7 @@ impl Default for Options {
             font_path: None,
             font_size: 12.,
             controllers: Default::default(),
+            new_canvas: Default::default(),
         }
     }
 }
@@ -78,6 +80,7 @@ impl Options {
                 .as_ref()
                 .is_none_or(|p| p.as_os_str().len() <= 4096)
             && self.controllers.validate()
+            && self.new_canvas.validate()
     }
 }
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

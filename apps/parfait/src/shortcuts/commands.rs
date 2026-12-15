@@ -970,7 +970,7 @@ impl Parfait {
                 return;
             }
             if command == Command::NewDrawing {
-                self.new_document();
+                self.request_new_drawing();
             } else {
                 self.open_project();
             }

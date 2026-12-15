@@ -35,6 +35,7 @@ mod menus;
 #[cfg(test)]
 mod multi_document_tests;
 mod native_content;
+mod new_drawing;
 mod panels;
 mod pixel_selection;
 mod preferences;

@@ -17,6 +17,7 @@ pub struct Parfait {
     pub(crate) documents: DocumentManager,
     pub(crate) source_saves: crate::source_saves::SourceSaves,
     pub(crate) exports: crate::file_exports::Exports,
+    pub(crate) new_drawing: Option<crate::new_drawing::NewDrawing>,
     pub(crate) recovery_runtime:
         Option<crate::recovery_runtime::RecoveryRuntime>,
     pub(crate) options: crate::settings::Options,
@@ -110,6 +111,7 @@ impl Parfait {
             documents,
             source_saves: Default::default(),
             exports: Default::default(),
+            new_drawing: None,
             recovery_runtime: None,
             options: Default::default(),
             settings: Default::default(),
@@ -174,6 +176,7 @@ impl Parfait {
             || self.tab_close_dialog_open()
             || self.settings.dialog.is_some()
             || self.exports.dialog.is_some()
+            || self.new_drawing.is_some()
             || self.settings.quick_open
             || self.settings.about_open
             || self.screen_picker.is_some()
@@ -579,12 +582,15 @@ impl Parfait {
                     self.document_tabs_ui(ui);
                 }
                 egui::CentralPanel::default().show(ui, |ui| {
-                    ui.heading("No drawing open");
-                    if ui.button("New drawing").clicked() {
-                        self.new_document();
+                    ui.heading("열린 그림이 없습니다");
+                    if ui.button("새 그림…").clicked() {
+                        self.request_new_drawing();
                     }
-                    if ui.button("Open project").clicked() {
+                    if ui.button("작업 파일 열기…").clicked() {
                         self.open_project();
+                    }
+                    if ui.button("이미지 열기…").clicked() {
+                        self.import_image(false);
                     }
                     if let Some(message) = &self.notice {
                         ui.label(message);
@@ -608,6 +614,7 @@ impl Parfait {
                 });
         });
         self.settings_ui(&ctx);
+        self.new_drawing_ui(&ctx);
         self.export_ui(&ctx);
         self.screen_picker_ui(&ctx);
         self.image_edit_dialog_ui(&ctx);
