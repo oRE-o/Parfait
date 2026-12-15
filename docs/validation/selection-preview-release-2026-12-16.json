@@ -1,0 +1,276 @@
+{
+  "captured_utc": "2026-12-15T16:21:26.660415+00:00",
+  "commit": "37e1e305b200177c51d74c3026804396af0a0385",
+  "binary": "parfait_selection_preview_bench-0eade39979f9fe95",
+  "binary_sha256": "db6396c528dce50b8621a9f642aa3431f5cf0f30bc0f8c3aedebb468d29f91a7",
+  "platform": "macOS-15.7.5-arm64-arm-64bit-Mach-O",
+  "cpu": "Apple M1",
+  "profile": "release, opt-level 3, thin LTO, stripped",
+  "scope": "CPU coverage edit plus image preparation; GPU, native frame delivery and pen latency excluded",
+  "runs": [
+    {
+      "returncode": 0,
+      "stdout": "\nrunning 1 test\ntest selection_image::tests::selection_preview_release_workload ... selection_preview width=512 height=384 complex=false samples=27 before_ms=[7.633708, 9.540375000000001, 14.548125] cold_ms=[7.563292, 8.690709, 11.7765] warm_ms=[2.457792, 3.009417, 3.042375] former_ui_prepare_ms=[0.8366250000000001, 0.913583, 1.133083] base_bytes=786432 rgba_digest=e98a3c794d5805f6\nselection_preview width=1024 height=768 complex=false samples=27 before_ms=[30.908959, 35.87425, 35.906875] cold_ms=[30.494, 35.427665999999995, 35.981084] warm_ms=[9.726584, 14.717666000000001, 14.80275] former_ui_prepare_ms=[3.4881249999999997, 3.565959, 3.590792] base_bytes=3145728 rgba_digest=1807cb5a7581180d\nselection_preview width=1024 height=768 complex=true samples=27 before_ms=[36.969666, 42.141667, 42.392458] cold_ms=[36.635166, 41.734416, 43.541000000000004] warm_ms=[9.733291999999999, 14.884540999999999, 15.502167] former_ui_prepare_ms=[3.45375, 3.596125, 3.6971249999999998] base_bytes=3145728 rgba_digest=3ab00dccedeb29aa\nok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 7.31s\n\n",
+      "stderr": "",
+      "wall_seconds": 7.739059042010922,
+      "child_peak_rss_bytes": 126730240
+    },
+    {
+      "returncode": 0,
+      "stdout": "\nrunning 1 test\ntest selection_image::tests::selection_preview_release_workload ... selection_preview width=512 height=384 complex=false samples=27 before_ms=[7.644958, 8.455833, 8.472624999999999] cold_ms=[7.620125, 8.241458, 8.257125] warm_ms=[2.405125, 3.0216250000000002, 3.04775] former_ui_prepare_ms=[0.853625, 0.9053340000000001, 0.947459] base_bytes=786432 rgba_digest=e98a3c794d5805f6\nselection_preview width=1024 height=768 complex=false samples=27 before_ms=[30.9445, 36.190458, 36.4135] cold_ms=[30.566125, 35.59804200000001, 35.743416] warm_ms=[9.747250000000001, 14.826125000000001, 14.849875] former_ui_prepare_ms=[3.492208, 3.615875, 3.6163329999999996] base_bytes=3145728 rgba_digest=1807cb5a7581180d\nselection_preview width=1024 height=768 complex=true samples=27 before_ms=[36.909875, 42.152541, 42.277625] cold_ms=[36.646499999999996, 41.887333, 41.965209] warm_ms=[9.78975, 14.867375000000001, 15.029333000000001] former_ui_prepare_ms=[3.502875, 3.717166, 3.7188339999999998] base_bytes=3145728 rgba_digest=3ab00dccedeb29aa\nok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 7.29s\n\n",
+      "stderr": "",
+      "wall_seconds": 7.293699415982701,
+      "child_peak_rss_bytes": 112885760
+    },
+    {
+      "returncode": 0,
+      "stdout": "\nrunning 1 test\ntest selection_image::tests::selection_preview_release_workload ... selection_preview width=512 height=384 complex=false samples=27 before_ms=[7.753709, 8.384292, 8.401] cold_ms=[7.654375, 8.260292000000002, 8.338125] warm_ms=[2.4252499999999997, 3.053708, 3.179208] former_ui_prepare_ms=[0.840083, 0.866125, 0.925875] base_bytes=786432 rgba_digest=e98a3c794d5805f6\nselection_preview width=1024 height=768 complex=false samples=27 before_ms=[30.979042, 36.30125, 36.3615] cold_ms=[30.783458, 35.73225, 35.902] warm_ms=[9.700042000000002, 14.816167, 15.339749999999999] former_ui_prepare_ms=[3.500458, 3.617375, 3.753125] base_bytes=3145728 rgba_digest=1807cb5a7581180d\nselection_preview width=1024 height=768 complex=true samples=27 before_ms=[37.2335, 42.2065, 42.313667] cold_ms=[36.945667, 42.294708, 42.305417] warm_ms=[9.737582999999999, 15.000875, 15.094042] former_ui_prepare_ms=[3.518583, 3.62575, 3.8474160000000004] base_bytes=3145728 rgba_digest=3ab00dccedeb29aa\nok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 7.33s\n\n",
+      "stderr": "",
+      "wall_seconds": 7.334699333005119,
+      "child_peak_rss_bytes": 131268608
+    }
+  ],
+  "rustc": "1.99.1 (58cf8f9c35b355199727627d07ae34a4e2846d67)",
+  "llvm": "23.1.1",
+  "os": "macOS 15.7.5 (24G624)",
+  "conditions": "Ondo-gated sequential run; no concurrent Parfait build/test; other Mac apps retained.",
+  "parsed_cases": {
+    "512x384xfalse": [
+      {
+        "before_ms": [
+          7.633708,
+          9.540375000000001,
+          14.548125
+        ],
+        "cold_ms": [
+          7.563292,
+          8.690709,
+          11.7765
+        ],
+        "warm_ms": [
+          2.457792,
+          3.009417,
+          3.042375
+        ],
+        "former_ui_prepare_ms": [
+          0.8366250000000001,
+          0.913583,
+          1.133083
+        ],
+        "run": 1,
+        "base_bytes": 786432,
+        "rgba_digest": "e98a3c794d5805f6"
+      },
+      {
+        "before_ms": [
+          7.644958,
+          8.455833,
+          8.472624999999999
+        ],
+        "cold_ms": [
+          7.620125,
+          8.241458,
+          8.257125
+        ],
+        "warm_ms": [
+          2.405125,
+          3.0216250000000002,
+          3.04775
+        ],
+        "former_ui_prepare_ms": [
+          0.853625,
+          0.9053340000000001,
+          0.947459
+        ],
+        "run": 2,
+        "base_bytes": 786432,
+        "rgba_digest": "e98a3c794d5805f6"
+      },
+      {
+        "before_ms": [
+          7.753709,
+          8.384292,
+          8.401
+        ],
+        "cold_ms": [
+          7.654375,
+          8.260292000000002,
+          8.338125
+        ],
+        "warm_ms": [
+          2.4252499999999997,
+          3.053708,
+          3.179208
+        ],
+        "former_ui_prepare_ms": [
+          0.840083,
+          0.866125,
+          0.925875
+        ],
+        "run": 3,
+        "base_bytes": 786432,
+        "rgba_digest": "e98a3c794d5805f6"
+      }
+    ],
+    "1024x768xfalse": [
+      {
+        "before_ms": [
+          30.908959,
+          35.87425,
+          35.906875
+        ],
+        "cold_ms": [
+          30.494,
+          35.427665999999995,
+          35.981084
+        ],
+        "warm_ms": [
+          9.726584,
+          14.717666000000001,
+          14.80275
+        ],
+        "former_ui_prepare_ms": [
+          3.4881249999999997,
+          3.565959,
+          3.590792
+        ],
+        "run": 1,
+        "base_bytes": 3145728,
+        "rgba_digest": "1807cb5a7581180d"
+      },
+      {
+        "before_ms": [
+          30.9445,
+          36.190458,
+          36.4135
+        ],
+        "cold_ms": [
+          30.566125,
+          35.59804200000001,
+          35.743416
+        ],
+        "warm_ms": [
+          9.747250000000001,
+          14.826125000000001,
+          14.849875
+        ],
+        "former_ui_prepare_ms": [
+          3.492208,
+          3.615875,
+          3.6163329999999996
+        ],
+        "run": 2,
+        "base_bytes": 3145728,
+        "rgba_digest": "1807cb5a7581180d"
+      },
+      {
+        "before_ms": [
+          30.979042,
+          36.30125,
+          36.3615
+        ],
+        "cold_ms": [
+          30.783458,
+          35.73225,
+          35.902
+        ],
+        "warm_ms": [
+          9.700042000000002,
+          14.816167,
+          15.339749999999999
+        ],
+        "former_ui_prepare_ms": [
+          3.500458,
+          3.617375,
+          3.753125
+        ],
+        "run": 3,
+        "base_bytes": 3145728,
+        "rgba_digest": "1807cb5a7581180d"
+      }
+    ],
+    "1024x768xtrue": [
+      {
+        "before_ms": [
+          36.969666,
+          42.141667,
+          42.392458
+        ],
+        "cold_ms": [
+          36.635166,
+          41.734416,
+          43.541000000000004
+        ],
+        "warm_ms": [
+          9.733291999999999,
+          14.884540999999999,
+          15.502167
+        ],
+        "former_ui_prepare_ms": [
+          3.45375,
+          3.596125,
+          3.6971249999999998
+        ],
+        "run": 1,
+        "base_bytes": 3145728,
+        "rgba_digest": "3ab00dccedeb29aa"
+      },
+      {
+        "before_ms": [
+          36.909875,
+          42.152541,
+          42.277625
+        ],
+        "cold_ms": [
+          36.646499999999996,
+          41.887333,
+          41.965209
+        ],
+        "warm_ms": [
+          9.78975,
+          14.867375000000001,
+          15.029333000000001
+        ],
+        "former_ui_prepare_ms": [
+          3.502875,
+          3.717166,
+          3.7188339999999998
+        ],
+        "run": 2,
+        "base_bytes": 3145728,
+        "rgba_digest": "3ab00dccedeb29aa"
+      },
+      {
+        "before_ms": [
+          37.2335,
+          42.2065,
+          42.313667
+        ],
+        "cold_ms": [
+          36.945667,
+          42.294708,
+          42.305417
+        ],
+        "warm_ms": [
+          9.737582999999999,
+          15.000875,
+          15.094042
+        ],
+        "former_ui_prepare_ms": [
+          3.518583,
+          3.62575,
+          3.8474160000000004
+        ],
+        "run": 3,
+        "base_bytes": 3145728,
+        "rgba_digest": "3ab00dccedeb29aa"
+      }
+    ]
+  },
+  "criteria_results": {
+    "all_workload_processes_passed_pixel_assertions": true,
+    "all_warm_medians_lower": true,
+    "all_cold_medians_within_125_percent": true,
+    "all_base_capacities_four_bytes_per_pixel": true
+  }
+}

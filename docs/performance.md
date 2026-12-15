@@ -1,5 +1,17 @@
 # Stroke performance
 
+## Selection preview preparation, macOS 2026-12-16
+
+Apple M1, macOS 15.7.5, Rust 1.99.1, release/thin LTO/strip. Three fresh processes compare the retained `0075b92` full-composite/image-preparation reference with the actual cold and warm application preparation code. Every fixture has 27 samples per path (nine each of expand/shrink/feather), alternating execution order. Exact image assertions and per-fixture digests pass in every run. Values below are ranges of run medians, in milliseconds.
+
+| CPU edit + image preparation | Old reference | New cold | New warm |
+| --- | ---: | ---: | ---: |
+| 512×384, eight raster layers | 7.634–7.754 | 7.563–7.654 | 2.405–2.458 |
+| 1024×768, eight raster layers | 30.909–30.979 | 30.494–30.783 | 9.700–9.747 |
+| 1024×768, folder/vector/text | 36.910–37.234 | 36.635–36.946 | 9.733–9.790 |
+
+The immutable checked background is retained only during selection editing and costs 4 bytes/pixel (0.75/3 MiB here), included in the app's retained-buffer budget. Selection tinting and ColorImage preparation now complete in the single worker. The former UI pixel-preparation median was 0.837–0.854 ms / 3.454–3.519 ms; GPU upload and native event/frame delivery remain outside this CPU workload. Full comparison-process peak RSS was 107.656–125.188 MiB, not native application RSS or a before/after delta. Other Mac apps were retained and Ondo gated sequential work. No physical pen latency, 16.7-ms frame acceptance or competitive parity claim follows. [Protocol, p95/max, limits and raw observations](validation/selection-preview-performance-2026-12-16.md).
+
 ## Edit-menu CPU workload, Windows 2026-10-20
 
 Intel Core i7-8700 @ 3.20 GHz (6 cores / 12 logical processors), Windows x86_64 GNU, Rust 1.99.1, workspace release profile. Reproduce with `cargo run --release -p parfait-core --example edit_bench`. The deterministic fixture has eight layers including paper, a mask, dense partial selection and coordinate-generated alpha/color values. The native variant adds one vector and one embedded-font Korean/Latin text layer. Nine independent COW edits include full compositing; p95 below is the maximum of nine samples, a coarse observation rather than a production tail estimate. Validation and checksums occur outside the timed interval.
