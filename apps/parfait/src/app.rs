@@ -16,6 +16,7 @@ use std::{
 pub struct Parfait {
     pub(crate) documents: DocumentManager,
     pub(crate) source_saves: crate::source_saves::SourceSaves,
+    pub(crate) exports: crate::file_exports::Exports,
     pub(crate) recovery_runtime:
         Option<crate::recovery_runtime::RecoveryRuntime>,
     pub(crate) options: crate::settings::Options,
@@ -108,6 +109,7 @@ impl Parfait {
         let mut app = Self {
             documents,
             source_saves: Default::default(),
+            exports: Default::default(),
             recovery_runtime: None,
             options: Default::default(),
             settings: Default::default(),
@@ -171,6 +173,7 @@ impl Parfait {
         self.image_import.dialog_open()
             || self.tab_close_dialog_open()
             || self.settings.dialog.is_some()
+            || self.exports.dialog.is_some()
             || self.settings.quick_open
             || self.settings.about_open
             || self.screen_picker.is_some()
@@ -344,6 +347,11 @@ impl Parfait {
         }
     }
     pub fn request_close(&mut self, ctx: &egui::Context) {
+        if self.exports.pending.is_some() {
+            self.notice=Some("내보내기가 진행 중입니다. 완료를 기다리거나 취소한 뒤 종료해 주세요.".into());
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            return;
+        }
         if self.recovery_runtime.is_some() {
             match self.flush_document_recovery(true) {
                 Ok(()) => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
@@ -487,27 +495,25 @@ impl Parfait {
             }
         }
     }
-    pub fn export(&mut self) {
+    pub fn export(&mut self, ctx: &egui::Context) {
         if self.documents.is_empty() {
             return;
         }
-        let session = &*self.documents.active_session;
         if let Some(path) = rfd::FileDialog::new()
             .add_filter("PNG image", &["png"])
-            .set_file_name(format!("{}.png", session.document.name))
+            .set_file_name(format!(
+                "{}.png",
+                self.documents.active_session.document.name
+            ))
             .save_file()
-        {
-            match image::save_buffer_with_format(
+            && let Err(error) = self.queue_export(
                 path,
-                &session.document.composite_for_export(),
-                session.document.width,
-                session.document.height,
-                image::ColorType::Rgba8,
-                image::ImageFormat::Png,
-            ) {
-                Ok(()) => self.notice = Some("PNG exported.".into()),
-                Err(e) => self.error = Some(e.to_string()),
-            }
+                crate::file_exports::Format::Png,
+                parfait_storage::psd::Options::default(),
+                ctx,
+            )
+        {
+            self.error = Some(error.to_string());
         }
     }
     fn saving(&mut self) {
@@ -557,6 +563,7 @@ impl Parfait {
         let ctx = ui.ctx().clone();
         self.saving();
         self.poll_image_import();
+        self.poll_exports(&ctx);
         self.poll_transform_preview(&ctx);
         self.poll_local_preview(&ctx);
         self.poll_controllers(&ctx);
@@ -601,6 +608,7 @@ impl Parfait {
                 });
         });
         self.settings_ui(&ctx);
+        self.export_ui(&ctx);
         self.screen_picker_ui(&ctx);
         self.image_edit_dialog_ui(&ctx);
         self.native_content_ui(&ctx);
@@ -743,6 +751,12 @@ impl Parfait {
         {
             self.error = Some(format!("Screenshot failed: {error}"));
         }
+        if ctx.input(|i| i.viewport().close_requested())
+            && self.exports.pending.is_some()
+        {
+            self.request_close(&ctx);
+            return;
+        }
         if self.tabs.enabled {
             if ctx.input(|i| i.viewport().close_requested()) {
                 self.request_close(&ctx);
@@ -777,6 +791,7 @@ impl eframe::App for Parfait {
         self.draw_ui(ui);
     }
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        self.exports.pending.take();
         self.persist_preferences(true);
         if self.recovery_runtime.is_some() {
             if !self.recovery_runtime.as_ref().unwrap().shutdown_ready

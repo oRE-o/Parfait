@@ -200,6 +200,8 @@ pub enum Command {
     Quit,
     ImportImage,
     ImportImageLayer,
+    ExportPsd,
+    ExportPsdFlattened,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -432,6 +434,8 @@ impl Command {
         Self::Quit,
         Self::ImportImage,
         Self::ImportImageLayer,
+        Self::ExportPsd,
+        Self::ExportPsdFlattened,
     ];
 
     pub fn label(self) -> &'static str {
@@ -442,6 +446,8 @@ impl Command {
             Self::Quit => "Parfait 종료",
             Self::ImportImage => "이미지를 새 그림으로…",
             Self::ImportImageLayer => "이미지를 레이어로…",
+            Self::ExportPsd => "PSD로 복제 저장…",
+            Self::ExportPsdFlattened => "PSD로 통합 내보내기…",
             Self::EditTextInkBounds => "텍스트 그리기 경계 정렬",
             Self::EditVectorCenters => "벡터 중심선 정렬",
             Self::NewTextLayer => "텍스트 레이어…",
@@ -656,7 +662,9 @@ impl Command {
             | Self::OpenProject
             | Self::SaveProject
             | Self::SaveAs
-            | Self::ExportPng => Category::File,
+            | Self::ExportPng
+            | Self::ExportPsd
+            | Self::ExportPsdFlattened => Category::File,
             Self::Undo
             | Self::Redo
             | Self::ShortcutSettings
@@ -1005,7 +1013,9 @@ impl Parfait {
             Command::OpenProject => self.open_project(),
             Command::SaveProject => self.save_project(false),
             Command::SaveAs => self.save_project(true),
-            Command::ExportPng => self.export(),
+            Command::ExportPng => self.export(ctx),
+            Command::ExportPsd => self.psd_export_dialog(true),
+            Command::ExportPsdFlattened => self.psd_export_dialog(false),
             Command::NextCanvas => self.cycle_canvas(false),
             Command::PreviousCanvas => self.cycle_canvas(true),
             Command::CloseCanvas => {

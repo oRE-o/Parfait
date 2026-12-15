@@ -17,6 +17,7 @@ mod document_tabs;
 mod documents;
 mod editing;
 mod editor_window;
+mod file_exports;
 mod folder_ui;
 mod history_palette;
 mod image_edit;

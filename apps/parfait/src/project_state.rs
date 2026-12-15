@@ -91,6 +91,12 @@ impl Parfait {
             path,
             self.recovery_path.parent().unwrap(),
         )?;
+        anyhow::ensure!(
+            !self.exports.pending.as_ref().is_some_and(|job| {
+                crate::project_paths::same_source(&job.path, &target)
+            }),
+            "This target is reserved by an image export"
+        );
         for session in self.documents.sessions() {
             if session.key != owner {
                 anyhow::ensure!(

@@ -16,6 +16,9 @@ impl Parfait {
         remove: &HashMap<DocumentId, usize>,
     ) -> bool {
         let mut census = BufferCensus::default();
+        if let Some(job) = &self.exports.pending {
+            census.add_document(&job.snapshot);
+        }
         if let Some(job) = &self.render_cache.composite_job {
             census.add_document(&job.snapshot);
         }
@@ -91,6 +94,12 @@ impl Parfait {
             .saturating_add(additional)
             .saturating_add(self.tabs.reserved_pixels())
             .saturating_add(self.source_saves.reserved_pixels())
+            .saturating_add(
+                self.exports
+                    .pending
+                    .as_ref()
+                    .map_or(0, |job| job.reserved_bytes),
+            )
             .saturating_add(
                 self.documents
                     .sessions()

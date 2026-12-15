@@ -46,7 +46,7 @@ const FILE: &[MenuItem] = &[
             Planned("Targa…"),
             Planned("WebP…"),
             Planned("PSB…"),
-            Planned("PSD…"),
+            Action(Command::ExportPsd),
         ],
     ),
     Planned("저장된 상태로 되돌리기…"),
@@ -60,7 +60,7 @@ const FILE: &[MenuItem] = &[
             Planned("Targa…"),
             Planned("WebP…"),
             Planned("PSB…"),
-            Planned("PSD…"),
+            Action(Command::ExportPsdFlattened),
         ],
     ),
     Group(

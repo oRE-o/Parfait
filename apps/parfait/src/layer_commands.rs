@@ -62,6 +62,22 @@ impl Parfait {
             }
             return None;
         }
+        if matches!(
+            command,
+            Command::ExportPng
+                | Command::ExportPsd
+                | Command::ExportPsdFlattened
+        ) {
+            if self.exports.pending.is_some() {
+                return Some("진행 중인 내보내기를 마쳐 주세요.");
+            }
+            if self.dialog_open() {
+                return Some("현재 편집 창을 마쳐 주세요.");
+            }
+            if self.workspace.dragging.is_some() || self.workspace.resizing {
+                return Some("팔레트 이동·크기 조절을 마쳐 주세요.");
+            }
+        }
         if command.is_image_edit() {
             return self.image_edit_reason(command);
         }
