@@ -264,6 +264,7 @@ impl Parfait {
         Ok(())
     }
     pub(crate) fn cancel_project_open(&mut self, id: RequestId) {
+        self.file_opens.cancel_waiting();
         if self.tabs.in_flight == Some(id) {
             if let Some(pending) =
                 self.tabs.pending.iter_mut().find(|p| p.id == id)

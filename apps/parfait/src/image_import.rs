@@ -139,7 +139,7 @@ impl Parfait {
         }
         None
     }
-    fn queue_image_import(
+    pub(crate) fn queue_image_import(
         &mut self,
         path: PathBuf,
         as_layer: bool,
@@ -310,6 +310,7 @@ impl Parfait {
                 }))
         {
             self.image_import.job.as_mut().unwrap().cancelled = true;
+            self.file_opens.cancel_waiting();
         }
     }
 }

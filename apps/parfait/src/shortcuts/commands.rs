@@ -540,7 +540,7 @@ impl Command {
             Self::EditClearHistory => "작업 내역 비우기",
             Self::EditPressure => "장치 필압 설정…",
             Self::NewDrawing => "New drawing",
-            Self::OpenProject => "Open project",
+            Self::OpenProject => "그림 열기…",
             Self::SaveProject => "Save project",
             Self::SaveAs => "Save as",
             Self::ExportPng => "Export PNG",

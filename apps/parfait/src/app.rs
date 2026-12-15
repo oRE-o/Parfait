@@ -17,6 +17,7 @@ pub struct Parfait {
     pub(crate) documents: DocumentManager,
     pub(crate) source_saves: crate::source_saves::SourceSaves,
     pub(crate) exports: crate::file_exports::Exports,
+    pub(crate) file_opens: crate::file_opens::FileOpens,
     pub(crate) new_drawing: Option<crate::new_drawing::NewDrawing>,
     pub(crate) recovery_runtime:
         Option<crate::recovery_runtime::RecoveryRuntime>,
@@ -111,6 +112,7 @@ impl Parfait {
             documents,
             source_saves: Default::default(),
             exports: Default::default(),
+            file_opens: Default::default(),
             new_drawing: None,
             recovery_runtime: None,
             options: Default::default(),
@@ -355,6 +357,7 @@ impl Parfait {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             return;
         }
+        self.file_opens.cancel_waiting();
         if self.recovery_runtime.is_some() {
             match self.flush_document_recovery(true) {
                 Ok(()) => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
@@ -437,17 +440,29 @@ impl Parfait {
         )
     }
     pub fn open_project(&mut self) {
-        if !self.tabs.enabled && !self.documents.is_empty() {
-            self.finish_layer_edit();
+        if self.dialog_open() {
+            return;
         }
-        if let Some(path) = rfd::FileDialog::new()
-            .add_filter("Parfait project", &["parfait"])
-            .pick_file()
-        {
-            match self.open_project_from(path) {
-                Ok(()) => {}
-                Err(e) => self.error = Some(format!("Open failed: {e:#}")),
+        if !self.tabs.enabled {
+            self.finish_layer_edit();
+            if let Some(path) = rfd::FileDialog::new()
+                .add_filter("Parfait project", &["parfait"])
+                .pick_file()
+                && let Err(error) = self.open_project_from(path)
+            {
+                self.error = Some(format!("파일 열기 실패: {error:#}"));
             }
+            return;
+        }
+        if let Some(paths) = rfd::FileDialog::new()
+            .set_title("그림 열기")
+            .add_filter("지원하는 그림", &["parfait", "png", "jpg", "jpeg"])
+            .add_filter("Parfait 작업 파일", &["parfait"])
+            .add_filter("PNG / JPEG 이미지", &["png", "jpg", "jpeg"])
+            .pick_files()
+            && let Err(error) = self.queue_artwork_files(paths)
+        {
+            self.error = Some(format!("파일 열기 실패: {error:#}"));
         }
     }
     pub fn new_document(&mut self) {
@@ -566,6 +581,8 @@ impl Parfait {
         let ctx = ui.ctx().clone();
         self.saving();
         self.poll_image_import();
+        self.file_drop_input(&ctx);
+        self.poll_artwork_opens(&ctx);
         self.poll_exports(&ctx);
         self.poll_transform_preview(&ctx);
         self.poll_local_preview(&ctx);
@@ -586,11 +603,8 @@ impl Parfait {
                     if ui.button("새 그림…").clicked() {
                         self.request_new_drawing();
                     }
-                    if ui.button("작업 파일 열기…").clicked() {
+                    if ui.button("그림 열기…").clicked() {
                         self.open_project();
-                    }
-                    if ui.button("이미지 열기…").clicked() {
-                        self.import_image(false);
                     }
                     if let Some(message) = &self.notice {
                         ui.label(message);
@@ -747,6 +761,7 @@ impl Parfait {
                 },
             );
         }
+        self.file_open_ui(&ctx);
         ctx.request_repaint_after(self.maintenance_interval());
         crate::chrome::resize_edges(ui);
         if !ctx.input(|i| i.pointer.any_down()) {
