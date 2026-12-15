@@ -64,7 +64,8 @@ impl Document {
                         (0..w * h).map(|i| source.value(i)).collect();
                     // Three running-sum box kernels with total support == radius.
                     // Edge extension preserves a selection touching the canvas edge.
-                    for r in [radius / 3, (radius + 1) / 3, (radius + 2) / 3] {
+                    for r in [radius / 3, (radius + 1) / 3, radius.div_ceil(3)]
+                    {
                         if r == 0 {
                             continue;
                         }

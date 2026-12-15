@@ -651,7 +651,12 @@ impl Parfait {
         self.alignment_guides(ui, rect);
         self.render_cache.selection_boundary.paint(
             ui,
-            &self.documents.active_session.document,
+            self.image_edit
+                .selection_preview(
+                    self.documents.active_session.key,
+                    self.documents.active_session.document.revision,
+                )
+                .unwrap_or(&self.documents.active_session.document),
             &self.documents.active_session.view,
             rect,
         );

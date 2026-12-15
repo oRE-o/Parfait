@@ -202,6 +202,9 @@ pub enum Command {
     ImportImageLayer,
     ExportPsd,
     ExportPsdFlattened,
+    ExpandSelection,
+    ShrinkSelection,
+    FeatherSelection,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -436,10 +439,16 @@ impl Command {
         Self::ImportImageLayer,
         Self::ExportPsd,
         Self::ExportPsdFlattened,
+        Self::ExpandSelection,
+        Self::ShrinkSelection,
+        Self::FeatherSelection,
     ];
 
     pub fn label(self) -> &'static str {
         match self {
+            Self::ExpandSelection => "선택 범위 확장…",
+            Self::ShrinkSelection => "선택 범위 축소…",
+            Self::FeatherSelection => "경계 흐리기…",
             Self::NextCanvas => "다음 캔버스",
             Self::PreviousCanvas => "이전 캔버스",
             Self::CloseCanvas => "닫기",
@@ -778,6 +787,9 @@ impl Command {
         )
     }
     pub(crate) fn is_image_edit(self) -> bool {
+        if self.is_selection_edit() {
+            return true;
+        }
         if self.is_native_command()
             || matches!(self, Self::EditTextInkBounds | Self::EditVectorCenters)
         {
@@ -873,6 +885,14 @@ impl Command {
                 | Self::LayerMaskEnabled
                 | Self::ClearLayerMask
                 | Self::ShowMaskArea
+        )
+    }
+    pub(crate) fn is_selection_edit(self) -> bool {
+        matches!(
+            self,
+            Self::ExpandSelection
+                | Self::ShrinkSelection
+                | Self::FeatherSelection
         )
     }
     pub(crate) fn selection_mode(self) -> Option<parfait_core::SelectionMode> {

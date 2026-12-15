@@ -55,6 +55,13 @@ impl EditDialog {
         let mut height = document.height;
         let mut offset = [0, 0];
         match command {
+            Command::ExpandSelection
+            | Command::ShrinkSelection
+            | Command::FeatherSelection => {
+                values[0] = 3.;
+                values[1] = 1.;
+                values[2] = 1.;
+            }
             Command::EditSuperResolution => {
                 width = (document.width * 2).min(4096);
                 height = (document.height * 2).min(4096);
@@ -269,6 +276,11 @@ impl Parfait {
             return Some("현재 조작이나 대화상자를 마쳐 주세요.");
         }
         let document = &self.documents.active_session.document;
+        if command.is_selection_edit() {
+            return document.selection_edit_reason(
+                EditDialog::new(self, command).selection_edit().unwrap(),
+            );
+        }
         if command.is_settings_command()
             || matches!(
                 command,
@@ -883,6 +895,15 @@ impl Parfait {
                 .as_ref()
                 .filter(|(op, _)| *op == operation)
                 .map(|(_, doc)| doc);
+            if draft.command.is_selection_edit() && cached.is_none() {
+                self.notice = Some(
+                    "선택 범위를 계산 중입니다. 계산이 끝난 뒤 확인해 주세요."
+                        .into(),
+                );
+                return false;
+            }
+            let previous_revision =
+                self.documents.active_session.document.revision;
             if let Some(next) = cached {
                 let current = &self.documents.active_session.document;
                 if !next.validate()
@@ -936,6 +957,9 @@ impl Parfait {
                     .active_session
                     .view
                     .request_zoom(crate::canvas::ViewZoom::Fit);
+            }
+            if draft.command.is_selection_edit() {
+                self.retain_selection_render(previous_revision);
             }
             return true;
         }

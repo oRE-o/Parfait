@@ -15,6 +15,7 @@ pub(super) enum Operation {
     Tone(u64, ToneAdjustment),
     Pixel(u64, PixelEdit),
     Canvas(CanvasEdit),
+    Selection(parfait_core::SelectionEdit),
     Shade(usize, parfait_core::LocalShading),
     Assist {
         command: Command,
@@ -35,6 +36,7 @@ impl Operation {
                 .filter(|(i, _)| layers & (1_u64 << i) != 0)
                 .find_map(|(i, _)| doc.pixel_edit_reason(i, *edit)),
             Self::Canvas(edit) => doc.canvas_edit_reason(*edit),
+            Self::Selection(edit) => doc.selection_edit_reason(*edit),
             Self::Shade(index, options) => {
                 doc.local_shading_reason(*index, *options)
             }
@@ -89,6 +91,9 @@ impl Operation {
                 true
             }
             Self::Canvas(edit) => !cancelled() && doc.edit_canvas(*edit),
+            Self::Selection(edit) => {
+                doc.edit_selection_cancellable(*edit, cancelled)
+            }
             Self::Shade(index, options) => {
                 doc.add_local_shading_cancellable(*index, *options, cancelled)
             }
@@ -157,10 +162,62 @@ impl Drop for Job {
     }
 }
 impl EditDialog {
+    pub(super) fn selection_edit(&self) -> Option<parfait_core::SelectionEdit> {
+        use parfait_core::{SelectionEdit, SelectionShape};
+        let radius = self.values[0].round() as u32;
+        let shape = if self.values[1] > 0.5 {
+            SelectionShape::Round
+        } else {
+            SelectionShape::Square
+        };
+        Some(match self.command {
+            Command::ExpandSelection => SelectionEdit::Expand { radius, shape },
+            Command::ShrinkSelection => SelectionEdit::Shrink {
+                radius,
+                shape,
+                preserve_edges: self.values[2] > 0.5,
+            },
+            Command::FeatherSelection => SelectionEdit::Feather { radius },
+            _ => return None,
+        })
+    }
+    fn selection_controls(&mut self, ui: &mut egui::Ui) {
+        crate::widgets::numeric_slider(
+            ui,
+            &mut self.values[0],
+            1. ..=256.,
+            if self.command == Command::FeatherSelection {
+                "흐리기 반경"
+            } else {
+                "폭"
+            },
+            0,
+            "px",
+        );
+        if self.command != Command::FeatherSelection {
+            ui.horizontal(|ui| {
+                ui.label("모서리");
+                ui.selectable_value(&mut self.values[1], 0., "각지게");
+                ui.selectable_value(&mut self.values[1], 1., "둥글게");
+            });
+        }
+        if self.command == Command::ShrinkSelection {
+            let mut preserve = self.values[2] > 0.5;
+            ui.checkbox(&mut preserve, "캔버스 가장자리 유지");
+            self.values[2] = f32::from(preserve);
+        }
+        ui.label("파란색은 선택 범위의 미리보기입니다. 그림과 레이어 마스크는 바뀌지 않습니다.");
+        if self.command == Command::FeatherSelection {
+            ui.weak("선택 경계를 부드럽게 하여 이후 칠하기·변형에 적용합니다.");
+        }
+    }
     pub(crate) fn reference_bytes(&self) -> Option<u64> {
         self.reference.as_ref().map(|r| r.pixels.len() as u64)
     }
     pub(super) fn local_operation(&self, app: &Parfait) -> Option<Operation> {
+        if let Some(edit) = self.selection_edit() {
+            return Some(Operation::Selection(edit));
+        }
         if self.command == Command::EditAutoShade {
             return Some(Operation::Shade(
                 app.documents.active_session.document.active,
@@ -195,6 +252,29 @@ impl EditDialog {
         None
     }
 }
+impl ImageEditState {
+    pub(crate) fn selection_preview(
+        &self,
+        owner: SessionKey,
+        revision: u64,
+    ) -> Option<&Document> {
+        let draft = self.dialog.as_ref()?;
+        if draft.owner != owner
+            || draft.revision != revision
+            || !draft.local_preview.enabled
+            || draft.local_preview.compare
+        {
+            return None;
+        }
+        let edit = draft.selection_edit()?;
+        draft
+            .local_preview
+            .cached
+            .as_ref()
+            .filter(|(op, _)| *op == Operation::Selection(edit))
+            .map(|(_, doc)| doc)
+    }
+}
 impl Parfait {
     pub(crate) fn local_preview_source(&self) -> Option<&Document> {
         self.image_edit.local_job.as_ref().map(|j| &j.source)
@@ -221,6 +301,13 @@ impl Parfait {
             return None;
         }
         if matches!(draft.local_operation(self), Some(Operation::Canvas(_))) {
+            return None;
+        }
+        if draft.command.is_selection_edit()
+            && draft.local_preview.cached.as_ref().is_none_or(|(op, _)| {
+                Some(op) != draft.local_operation(self).as_ref()
+            })
+        {
             return None;
         }
         draft.local_preview.texture.as_ref()
@@ -273,6 +360,17 @@ impl Parfait {
                         as u8;
                 }
                 p[3] = 255;
+                if matches!(job.operation, Operation::Selection(_)) {
+                    let amount =
+                        f32::from(doc.selection_value(i)) / 255. * 0.38;
+                    for (channel, color) in
+                        p[..3].iter_mut().zip([85., 145., 245.])
+                    {
+                        *channel = (f32::from(*channel) * (1. - amount)
+                            + color * amount)
+                            .round() as u8;
+                    }
+                }
             }
             draft.local_preview.texture = Some(ctx.load_texture(
                 "local_edit_preview",
@@ -297,7 +395,9 @@ impl Parfait {
         operation: &Operation,
         ctx: &egui::Context,
     ) {
-        if !draft.local_preview.enabled {
+        if !draft.local_preview.enabled
+            && !matches!(operation, Operation::Selection(_))
+        {
             return;
         }
         if let Some(job) = &self.image_edit.local_job {
@@ -328,11 +428,17 @@ impl Parfait {
                         4
                     }
         };
-        let reservation = output
-            .saturating_mul(2)
-            .saturating_add(u64::from(doc.width) * u64::from(doc.height) * 24)
-            .saturating_add(32 * 1024 * 1024)
-            .saturating_add(draft.reference_bytes().unwrap_or(0));
+        let reservation = if matches!(operation, Operation::Selection(_)) {
+            u64::from(doc.width) * u64::from(doc.height) * 16 + 32 * 1024 * 1024
+        } else {
+            output
+                .saturating_mul(2)
+                .saturating_add(
+                    u64::from(doc.width) * u64::from(doc.height) * 24,
+                )
+                .saturating_add(32 * 1024 * 1024)
+                .saturating_add(draft.reference_bytes().unwrap_or(0))
+        };
         let carried =
             draft.local_preview.cached.as_ref().map_or(0, |(_, cache)| {
                 transform_canvas::new_buffers(doc, cache)
@@ -340,7 +446,11 @@ impl Parfait {
         draft.local_preview.requested = Some(operation.clone());
         if !self.can_reserve_pixel_headroom(reservation.saturating_add(carried))
         {
-            draft.error=Some("미리보기를 위한 메모리가 부족합니다. 크기를 줄이거나 미리보기를 꺼 주세요.".into());
+            draft.error=Some(if matches!(operation, Operation::Selection(_)) {
+                "선택 범위를 계산할 메모리가 부족합니다. 다른 그림을 닫거나 크기를 줄여 주세요."
+            } else {
+                "미리보기를 위한 메모리가 부족합니다. 크기를 줄이거나 미리보기를 꺼 주세요."
+            }.into());
             return;
         }
         let source = doc.clone();
@@ -400,7 +510,8 @@ impl Parfait {
             ui.set_width(350.);
             ui.spacing_mut().item_spacing.y = 8.;
             egui::ScrollArea::vertical().max_height((ctx.content_rect().height()-180.).clamp(110.,620.)).show(ui,|ui|{
-                if draft.command.is_tonal(){draft.tone_controls(ui);}
+                if draft.command.is_selection_edit(){draft.selection_controls(ui);}
+                else if draft.command.is_tonal(){draft.tone_controls(ui);}
                 else if draft.command.is_color_assist(){draft.assist_controls(ui);}
                 else if matches!(draft.command,Command::EditResolution|Command::EditCanvasSize|Command::EditCanvasBasic|Command::EditSuperResolution){
                     draft.geometry_controls(ui);
@@ -414,7 +525,8 @@ impl Parfait {
             ui.add_space(8.);
             ui.vertical(|ui| {
                 ui.set_width(100.);
-                let ok=crate::widgets::action_button(ui,"확인",100.);
+                let ready = !draft.command.is_selection_edit() || draft.local_preview.cached.as_ref().is_some_and(|(op,_)| Some(op)==draft.local_operation(self).as_ref());
+                let ok=ui.add_enabled_ui(ready, |ui| crate::widgets::action_button(ui,"확인",100.)).inner;
                 let no=crate::widgets::action_button(ui,"취소",100.);
                 #[cfg(test)] ui.data_mut(|d|{d.insert_temp(egui::Id::new("image_edit_accept"),ok.rect);d.insert_temp(egui::Id::new("image_edit_cancel"),no.rect);});
                 confirm=ok.clicked(); cancel=no.clicked();
@@ -423,7 +535,7 @@ impl Parfait {
                 ui.add_space(8.);
                 ui.checkbox(&mut draft.local_preview.enabled,"미리보기");
                 ui.checkbox(&mut draft.local_preview.compare,"원본 비교");
-                if draft.local_preview.cached.as_ref().is_none_or(|(op,_)|*op!=operation) && draft.local_preview.enabled { ui.weak("계산 중…"); }
+                if draft.local_preview.cached.as_ref().is_none_or(|(op,_)|*op!=operation) && (draft.local_preview.enabled || draft.command.is_selection_edit()) { ui.weak("계산 중…"); }
             });
             });
         });
@@ -465,7 +577,7 @@ impl Parfait {
             self.cancel_local_preview();
         }
         let operation = draft.local_operation(self).unwrap();
-        if !draft.local_preview.enabled {
+        if !draft.local_preview.enabled && !draft.command.is_selection_edit() {
             self.cancel_local_preview();
         }
         if confirm {

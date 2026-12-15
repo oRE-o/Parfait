@@ -1,4 +1,138 @@
 use super::*;
+
+#[test]
+fn selection_edit_preview_cancel_apply_undo_and_saved_coverage_preserve_artwork()
+ {
+    for command in [
+        Command::ExpandSelection,
+        Command::ShrinkSelection,
+        Command::FeatherSelection,
+    ] {
+        let (dir, mut app, ctx) = setup(Command::EditHsl);
+        app.image_edit.dialog = None;
+        let coverage: Vec<u8> = (0..32 * 24)
+            .map(|i| {
+                if (8..24).contains(&(i % 32)) && (6..18).contains(&(i / 32)) {
+                    255
+                } else {
+                    0
+                }
+            })
+            .collect();
+        app.documents.active_session.document.set_selection(Some(
+            parfait_core::MaskCoverage::Dense(Arc::new(coverage)),
+        ));
+        app.documents.active_session.document.layers[1].locked = true;
+        let before = app.documents.active_session.document.clone();
+        app.execute_command(command, &ctx);
+        frame(&mut app, &ctx);
+        drain(&mut app, &ctx);
+        frame(&mut app, &ctx);
+        assert!(app.local_canvas_texture().is_some());
+        assert!(
+            app.image_edit
+                .selection_preview(
+                    app.documents.active_session.key,
+                    before.revision
+                )
+                .is_some()
+        );
+        assert!(app.documents.active_session.document.same_edit_state(&before));
+        assert_eq!(app.local_preview_cached().unwrap().layers, before.layers);
+        assert_ne!(
+            app.local_preview_cached().unwrap().selection,
+            before.selection
+        );
+        let cancel = ctx
+            .data(|d| {
+                d.get_temp::<egui::Rect>(egui::Id::new("image_edit_cancel"))
+            })
+            .unwrap()
+            .center();
+        for pressed in [true, false] {
+            let mut out = input_frame(
+                &mut app,
+                &ctx,
+                vec![
+                    egui::Event::PointerMoved(cancel),
+                    pointer(cancel, pressed),
+                ],
+            );
+            out.textures_delta.clear();
+        }
+        assert!(app.image_edit.dialog.is_none());
+        assert!(app.documents.active_session.document.same_edit_state(&before));
+        assert!(!app.documents.active_session.history.can_undo());
+        app.execute_command(command, &ctx);
+        // Turning the overlay off must still compute asynchronously for Apply.
+        app.image_edit.dialog.as_mut().unwrap().local_preview.enabled = false;
+        frame(&mut app, &ctx);
+        drain(&mut app, &ctx);
+        assert!(app.local_canvas_texture().is_none());
+        let draft = app.image_edit.dialog.take().unwrap();
+        let expected = draft.local_preview.cached.as_ref().unwrap().1.clone();
+        assert!(app.apply_image_edit(&draft));
+        assert!(
+            app.documents.active_session.document.same_edit_state(&expected)
+        );
+        assert_eq!(app.documents.active_session.document.layers, before.layers);
+        assert!(Arc::ptr_eq(
+            &app.documents.active_session.document.layers[1].pixels,
+            &before.layers[1].pixels
+        ));
+        app.undo();
+        assert!(app.documents.active_session.document.same_edit_state(&before));
+        app.redo();
+        assert!(
+            app.documents.active_session.document.same_edit_state(&expected)
+        );
+        let mut store =
+            parfait_storage::Store::open(&dir.path().join("selection.parfait"))
+                .unwrap();
+        store.save(&app.documents.active_session.document).unwrap();
+        let reopened = store.load().unwrap().unwrap().document;
+        assert_eq!(reopened, app.documents.active_session.document);
+        assert_eq!(reopened.composite(), before.composite());
+    }
+}
+
+#[test]
+fn selection_edit_rejects_stale_preview_and_memory_refusal_without_losing_redo()
+{
+    let (_dir, mut app, ctx) = setup(Command::EditHsl);
+    app.image_edit.dialog = None;
+    app.documents.active_session.document.set_selection(Some(
+        parfait_core::MaskCoverage::Dense(Arc::new(
+            (0..32 * 24).map(|i| if i % 32 < 12 { 255 } else { 0 }).collect(),
+        )),
+    ));
+    app.edit_named("Opacity", |d| d.layers[1].opacity = 0.6);
+    app.undo();
+    let before = app.documents.active_session.document.clone();
+    app.execute_command(Command::ExpandSelection, &ctx);
+    app.documents.retained_limit = 1;
+    frame(&mut app, &ctx);
+    assert!(app.image_edit.local_job.is_none());
+    assert!(app.documents.active_session.history.can_redo());
+    assert!(app.documents.active_session.document.same_edit_state(&before));
+    app.documents.retained_limit = 512 * 1024 * 1024;
+    app.image_edit.dialog.as_mut().unwrap().local_preview.requested = None;
+    frame(&mut app, &ctx);
+    drain(&mut app, &ctx);
+    app.image_edit.dialog.as_mut().unwrap().values[0] = 8.;
+    assert!(app.local_canvas_texture().is_none());
+    let draft = app.image_edit.dialog.take().unwrap();
+    assert!(!app.apply_image_edit(&draft));
+    assert!(app.documents.active_session.history.can_redo());
+    assert!(app.documents.active_session.document.same_edit_state(&before));
+    app.image_edit.dialog = Some(draft);
+    frame(&mut app, &ctx);
+    drain(&mut app, &ctx);
+    let mut draft = app.image_edit.dialog.take().unwrap();
+    draft.revision += 1;
+    assert!(!app.apply_image_edit(&draft));
+    assert!(app.documents.active_session.document.same_edit_state(&before));
+}
 fn setup(command: Command) -> (tempfile::TempDir, Parfait, egui::Context) {
     let dir = tempfile::tempdir().unwrap();
     let mut app = Parfait::open_legacy(dir.path().into()).unwrap();

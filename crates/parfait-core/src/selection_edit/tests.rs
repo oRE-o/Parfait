@@ -99,9 +99,11 @@ fn feather_matches_box_reference_and_cancellation_is_atomic_even_when_empty() {
         (0..w * h).map(|i| if i % 7 < 3 { 255 } else { 0 }).collect();
     doc.set_selection(Some(MaskCoverage::Dense(Arc::new(values.clone()))));
     let original = doc.clone();
-    for radius in [1usize, 4, 8] {
+    for (radius, kernels) in
+        [(1usize, [0usize, 0, 1]), (4, [1, 1, 2]), (8, [2, 3, 3])]
+    {
         let mut expected = values.clone();
-        for r in [radius / 3, (radius + 1) / 3, (radius + 2) / 3] {
+        for r in kernels {
             for vertical in [false, true] {
                 let before = expected.clone();
                 for y in 0..h {
