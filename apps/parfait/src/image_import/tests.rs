@@ -277,8 +277,12 @@ fn empty_workspace_exposes_new_image_but_not_layer_import_and_escape_cancels() {
         .is_some()
     );
     let (sender, receiver) = mpsc::sync_channel(1);
-    app.image_import.job =
-        Some(ImportJob { target: Target::New, receiver, cancelled: false });
+    app.image_import.job = Some(ImportJob {
+        target: Target::New,
+        path: PathBuf::new(),
+        receiver,
+        cancelled: false,
+    });
     let ctx = egui::Context::default();
     crate::theme::apply(&ctx);
     for events in [

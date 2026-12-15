@@ -22,6 +22,7 @@ pub(crate) struct Options {
     pub layer_picker: bool,
     pub middle_pan: bool,
     pub clipboard_read: bool,
+    pub remember_recent_files: bool,
     pub clipboard_write: bool,
     pub autosave_delay_ms: u32,
     pub font_path: Option<PathBuf>,
@@ -50,6 +51,7 @@ impl Default for Options {
             layer_picker: true,
             middle_pan: true,
             clipboard_read: true,
+            remember_recent_files: true,
             clipboard_write: true,
             autosave_delay_ms: 400,
             font_path: None,
@@ -252,6 +254,7 @@ impl Parfait {
                     }
                     EditPrivacySettings=>{
                         ui.label("클립보드 이미지·SVG 읽기와 쓰기를 허용할지 정합니다. 계정이나 원격 전송 서비스는 사용하지 않습니다.");
+                        ui.checkbox(&mut dialog.candidate.remember_recent_files,"최근 사용 파일 기록 (끄면 기존 목록도 비웁니다)");
                         ui.checkbox(&mut dialog.candidate.clipboard_read,"운영체제 클립보드에서 읽기 허용");ui.checkbox(&mut dialog.candidate.clipboard_write,"운영체제 클립보드에 쓰기 허용");
                     }
                     EditSystemServices=>{
@@ -293,6 +296,7 @@ impl Parfait {
                     return;
                 }
                 let previous_options = self.options.clone();
+                let previous_recent = self.recent_files.clone();
                 let previous_display = self.display;
                 let previous_calibration = self.calibration.clone();
                 let previous_workspace = self.workspace.clone();
@@ -310,6 +314,9 @@ impl Parfait {
                     dialog.error = Some(error.to_string());
                 } else {
                     self.options = dialog.candidate.clone();
+                    if !self.options.remember_recent_files {
+                        self.recent_files = Default::default();
+                    }
                     self.display = dialog.display;
                     if dialog.command == Command::EditPreferences {
                         self.workspace = dialog.workspace.clone();
@@ -324,6 +331,7 @@ impl Parfait {
                         return;
                     }
                     self.options = previous_options;
+                    self.recent_files = previous_recent;
                     self.display = previous_display;
                     self.calibration = previous_calibration;
                     self.workspace = previous_workspace;

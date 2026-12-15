@@ -201,9 +201,10 @@ impl Parfait {
         self.tabs.pinned_save = None;
         saved?;
         session.document = candidate;
-        session.project = Some(path);
+        session.project = Some(path.clone());
         session.project_saved_state = Some(session.document.clone());
         self.force_save_for(target);
+        self.remember_file(&path, crate::file_opens::Kind::Project);
         Ok(())
     }
 
@@ -235,10 +236,11 @@ impl Parfait {
             })?;
         let mut session =
             crate::document_session::DocumentSession::new(document)?;
-        session.project = Some(path);
+        session.project = Some(path.clone());
         session.project_saved_state = Some(session.document.clone());
         self.documents.replace_single(session);
         self.force_save();
+        self.remember_file(&path, crate::file_opens::Kind::Project);
         Ok(())
     }
 }

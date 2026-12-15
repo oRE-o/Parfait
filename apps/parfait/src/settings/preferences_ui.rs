@@ -127,7 +127,8 @@ impl Parfait {
                         if ui.button("기본 글꼴로 복원").clicked() {dialog.candidate.font_path=None;}
                         crate::widgets::numeric_slider(ui,&mut dialog.candidate.font_size,8. ..=24.,"UI 글꼴 크기",1,"");
                     }),
-                    Page::Privacy => group(ui,"운영체제 클립보드",|ui| {
+                    Page::Privacy => group(ui,"로컬 기록과 클립보드",|ui| {
+                        ui.checkbox(&mut dialog.candidate.remember_recent_files,"최근 사용 파일 기록 (끄면 기존 목록도 비웁니다)");
                         ui.checkbox(&mut dialog.candidate.clipboard_read,"이미지·SVG 읽기 허용");
                         ui.checkbox(&mut dialog.candidate.clipboard_write,"이미지·SVG 쓰기 허용");
                         ui.label("계정이나 원격 전송 서비스는 사용하지 않습니다.");

@@ -154,11 +154,14 @@ impl DocumentSession {
             && self.editing.layer_edit.is_none()
     }
     pub fn title(&self) -> String {
-        self.project
-            .as_ref()
-            .and_then(|p| p.file_name())
-            .map(|s| s.to_string_lossy().into_owned())
-            .unwrap_or_else(|| self.document.name.clone())
+        crate::ui_text::display_name(
+            &self
+                .project
+                .as_ref()
+                .and_then(|p| p.file_name())
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_else(|| self.document.name.clone()),
+        )
     }
 }
 

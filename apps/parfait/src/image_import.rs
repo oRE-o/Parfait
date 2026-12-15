@@ -26,6 +26,7 @@ struct DecodedImage {
 }
 struct ImportJob {
     target: Target,
+    path: PathBuf,
     receiver: mpsc::Receiver<Result<DecodedImage, String>>,
     cancelled: bool,
 }
@@ -165,6 +166,7 @@ impl Parfait {
             self.can_reserve_pixel_headroom(IMPORT_RESERVATION),
             "이미지를 가져올 메모리 여유가 없습니다."
         );
+        let source_path = path.clone();
         let (sender, receiver) = mpsc::sync_channel(1);
         std::thread::Builder::new().name("parfait-image-import".into()).spawn(
             move || {
@@ -176,8 +178,12 @@ impl Parfait {
                 let _ = sender.send(result);
             },
         )?;
-        self.image_import.job =
-            Some(ImportJob { target, receiver, cancelled: false });
+        self.image_import.job = Some(ImportJob {
+            target,
+            path: source_path,
+            receiver,
+            cancelled: false,
+        });
         Ok(())
     }
     pub(crate) fn poll_image_import(&mut self) {
@@ -200,8 +206,17 @@ impl Parfait {
             .map_err(anyhow::Error::msg)
             .and_then(|image| self.apply_import(job.target, image));
         self.image_import.applying = false;
-        if let Err(error) = result {
-            self.error = Some(format!("이미지 가져오기 실패: {error:#}"));
+        match result {
+            Ok(()) if matches!(job.target, Target::New) => {
+                self.remember_file(&job.path, crate::file_opens::Kind::Image)
+            }
+            Ok(()) => {}
+            Err(error) => {
+                self.error = Some(format!(
+                    "이미지 가져오기 실패: {}\n{error:#}",
+                    job.path.display()
+                ))
+            }
         }
     }
     fn apply_import(

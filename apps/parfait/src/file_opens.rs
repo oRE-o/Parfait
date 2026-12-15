@@ -7,8 +7,10 @@ use std::{
     time::Duration,
 };
 
-#[derive(Clone, Copy)]
-enum Kind {
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize,
+)]
+pub(crate) enum Kind {
     Project,
     Image,
 }
@@ -44,6 +46,23 @@ impl Parfait {
         &mut self,
         paths: Vec<PathBuf>,
     ) -> anyhow::Result<()> {
+        let requests = paths
+            .into_iter()
+            .map(|path| Kind::for_path(&path).map(|kind| (path, kind)))
+            .collect::<anyhow::Result<_>>()?;
+        self.queue_typed_files(requests)
+    }
+    pub(crate) fn queue_recent_file(
+        &mut self,
+        path: PathBuf,
+        kind: Kind,
+    ) -> anyhow::Result<()> {
+        self.queue_typed_files(vec![(path, kind)])
+    }
+    fn queue_typed_files(
+        &mut self,
+        paths: Vec<(PathBuf, Kind)>,
+    ) -> anyhow::Result<()> {
         anyhow::ensure!(
             self.tabs.enabled,
             "여러 그림을 여는 작업 공간에서 사용할 수 있습니다."
@@ -66,12 +85,11 @@ impl Parfait {
         let mut requests: Vec<Request> = Vec::with_capacity(paths.len());
         // Validate the whole submission before changing the queue. Keep the
         // requested type when resolving an alias whose target has no extension.
-        for path in paths {
+        for (path, kind) in paths {
             anyhow::ensure!(
                 path.as_os_str().len() <= 4096,
                 "파일 경로가 너무 깁니다."
             );
-            let kind = Kind::for_path(&path)?;
             let path = crate::project_paths::allowed(
                 &path,
                 self.recovery_path.parent().unwrap(),

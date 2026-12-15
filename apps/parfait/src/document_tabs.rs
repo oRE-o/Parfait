@@ -226,6 +226,7 @@ impl Parfait {
             .map(|s| s.key.document_id);
         if let Some(id) = existing {
             self.activate_document(id, true);
+            self.remember_file(&path, crate::file_opens::Kind::Project);
             return Ok(());
         }
         anyhow::ensure!(
@@ -327,6 +328,7 @@ impl Parfait {
         if request.cancelled {
             return;
         }
+        let recent_path = request.path.clone();
         let result = (|| -> anyhow::Result<DocumentId> {
             let document = loaded.result.map_err(anyhow::Error::msg)?;
             self.documents
@@ -362,6 +364,10 @@ impl Parfait {
         })();
         match result {
             Ok(id) => {
+                self.remember_file(
+                    &recent_path,
+                    crate::file_opens::Kind::Project,
+                );
                 if request.focus == self.documents.focus_generation
                     && self.tabs.latest_focus == Some(request.id)
                 {

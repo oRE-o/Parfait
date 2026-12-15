@@ -252,6 +252,9 @@ impl Parfait {
                             });
                             let _ = response;
                         }
+                        catalog::MenuItem::RecentFiles => {
+                            ui.menu_button("최근 사용 파일", |ui| self.recent_files_menu(ui));
+                        }
                         catalog::MenuItem::Separator => {
                             ui.separator();
                         }

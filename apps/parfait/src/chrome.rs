@@ -34,7 +34,9 @@ impl Parfait {
                 egui::Align2::CENTER_CENTER,
                 format!(
                     "{}{}",
-                    self.documents.active_session.document.name,
+                    crate::ui_text::display_name(
+                        &self.documents.active_session.document.name
+                    ),
                     if self.project_is_modified() { " *" } else { "" }
                 ),
                 egui::FontId::proportional(11.),

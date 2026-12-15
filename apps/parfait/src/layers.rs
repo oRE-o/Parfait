@@ -1011,7 +1011,8 @@ impl Parfait {
                         Sense::click_and_drag(),
                     );
                     let doc = &self.documents.active_session.document;
-                    let row_label = doc.layers[layer].name.as_str();
+                    let row_label =
+                        crate::ui_text::display_name(&doc.layers[layer].name);
                     if let Some([r, g, b]) =
                         doc.layer_color(doc.layers[layer].id)
                     {
@@ -1047,7 +1048,7 @@ impl Parfait {
                             egui::WidgetType::SelectableLabel,
                             ui.is_enabled(),
                             chosen,
-                            row_label,
+                            &row_label,
                         )
                     });
                     let name = Rect::from_min_max(
@@ -1109,7 +1110,7 @@ impl Parfait {
                         clipped_text(
                             ui,
                             name.min,
-                            row_label,
+                            &row_label,
                             12.,
                             name.width(),
                             ui.visuals().text_color(),

@@ -165,6 +165,10 @@ impl Parfait {
                         session.recovery.failed = true;
                         session.recovery.submitted = 0;
                     }
+                    self.remember_file(
+                        &request.path,
+                        crate::file_opens::Kind::Project,
+                    );
                 }
                 Err(SourceFailure::Changed(observed)) => self
                     .source_saves

@@ -1,9 +1,11 @@
 use crate::{app::Parfait, brushes::Preset, workspace::Workspace};
 use serde::{Deserialize, Serialize};
-pub(crate) const VERSION: u32 = 26;
+pub(crate) const VERSION: u32 = 27;
 
 #[derive(Serialize, Deserialize)]
 pub struct Preferences {
+    #[serde(default)]
+    pub recent_files: crate::recent_files::RecentFiles,
     #[serde(default)]
     pub options: crate::settings::Options,
     #[serde(default)]
@@ -31,6 +33,7 @@ impl Preferences {
     fn current(app: &Parfait) -> Self {
         Self {
             options: app.options.clone(),
+            recent_files: app.recent_files.clone(),
             calibration: app.calibration.clone(),
             version: VERSION,
             tools: {
@@ -52,6 +55,7 @@ impl Preferences {
 
     pub(crate) fn matches(&self, app: &Parfait) -> bool {
         self.version == VERSION
+            && self.recent_files == app.recent_files
             && self.tools == app.tools
             && self.options == app.options
             && self.keymap == app.keymap
@@ -70,6 +74,7 @@ impl Preferences {
 
     pub fn validate(&self) -> bool {
         (1..=VERSION).contains(&self.version)
+            && self.recent_files.validate()
             && self.tools.validate()
             && self.options.validate()
             && self.keymap.validate()
@@ -130,6 +135,11 @@ impl Parfait {
                     .find(|t| Some(t.id) == self.tools.active_id)
                     .map_or(0, |t| t.kind as u8);
                 self.options = pref.options.clone();
+                self.recent_files = if self.options.remember_recent_files {
+                    pref.recent_files.clone()
+                } else {
+                    Default::default()
+                };
                 self.calibration = pref.calibration.clone();
                 self.display = pref.display;
                 self.keymap = pref.keymap.clone();

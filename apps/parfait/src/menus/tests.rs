@@ -579,6 +579,10 @@ fn static_menu_catalog_is_bounded_unique_and_separates_actions_from_plans() {
                     counts.2 += children.2 + 1;
                     label
                 }
+                MenuItem::RecentFiles => {
+                    counts.2 += 1;
+                    "최근 사용 파일"
+                }
                 MenuItem::Separator => continue,
             };
             assert!(labels.insert(label), "Duplicate sibling: {label}");
@@ -600,7 +604,7 @@ fn static_menu_catalog_is_bounded_unique_and_separates_actions_from_plans() {
         counts.1 += current.1;
         counts.2 += current.2;
     }
-    assert_eq!(counts, (182, 216, 41));
+    assert_eq!(counts, (182, 215, 41));
     assert_eq!(Command::ALL.len(), 193);
     eprintln!(
         "catalog: {} action routes, {} planned leaves, {} groups",

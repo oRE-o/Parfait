@@ -18,6 +18,7 @@ pub struct Parfait {
     pub(crate) source_saves: crate::source_saves::SourceSaves,
     pub(crate) exports: crate::file_exports::Exports,
     pub(crate) file_opens: crate::file_opens::FileOpens,
+    pub(crate) recent_files: crate::recent_files::RecentFiles,
     pub(crate) new_drawing: Option<crate::new_drawing::NewDrawing>,
     pub(crate) recovery_runtime:
         Option<crate::recovery_runtime::RecoveryRuntime>,
@@ -113,6 +114,7 @@ impl Parfait {
             source_saves: Default::default(),
             exports: Default::default(),
             file_opens: Default::default(),
+            recent_files: Default::default(),
             new_drawing: None,
             recovery_runtime: None,
             options: Default::default(),

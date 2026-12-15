@@ -8,6 +8,7 @@ pub(super) enum MenuItem {
     Planned(&'static str),
     Group(&'static str, &'static [MenuItem]),
     Separator,
+    RecentFiles,
 }
 
 use MenuItem::{Action, Group, Planned, Separator, Toggle};
@@ -30,7 +31,7 @@ const FILE: &[MenuItem] = &[
     Planned("클립보드에서 새 그림"),
     Separator,
     Action(Command::OpenProject),
-    Group("최근 사용 파일", &[Planned("최근 파일 목록")]),
+    MenuItem::RecentFiles,
     Action(Command::CloseCanvas),
     Separator,
     Action(Command::SaveProject),
