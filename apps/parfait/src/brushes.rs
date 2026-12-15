@@ -836,7 +836,7 @@ impl Parfait {
                     let file: BrushFile =
                         serde_json::from_slice(&std::fs::read(&path)?)?;
                     anyhow::ensure!(
-                        (1..=8).contains(&file.version),
+                        (1..=9).contains(&file.version),
                         "Unsupported brush format version"
                     );
                     file.preset
@@ -931,7 +931,7 @@ impl Parfait {
             .save_file()
         {
             let file = BrushFile {
-                version: 8,
+                version: 9,
                 preset: Preset {
                     name: self.tip_name.clone(),
                     brush: self.brush.clone(),
@@ -1344,6 +1344,8 @@ mod tests {
             app.brush.pressure_curve.points,
             vec![[0., 0.], [0.25, 0.1], [0.5, 0.4], [0.75, 0.8], [1., 1.]]
         );
+        assert!(app.brush.opacity_curve.is_none());
+        assert_eq!(app.brush.minimum_opacity, 0.);
         let original = app.documents.active_session.document.clone();
         let curve = parfait_core::ResponseCurve {
             points: vec![
@@ -1361,6 +1363,10 @@ mod tests {
             ]),
         };
         app.brush.pressure_curve = curve.clone();
+        let opacity_curve =
+            parfait_core::ResponseCurve::from([0., 0.5, 0.71, 0.87, 1.]);
+        app.brush.set_opacity_curve(opacity_curve.clone());
+        app.brush.minimum_opacity = 0.2;
         app.brush.gap_mode = parfait_core::GapMode::Narrow;
         app.brush.spacing = 2.5;
         app.brush.continuous_spray = true;
@@ -1375,11 +1381,18 @@ mod tests {
         app.restore_current_preset();
         assert_eq!(app.brush.pressure_curve, curve);
         assert_eq!(app.documents.active_session.document, original);
-        let portable = BrushFile { version: 4, preset: app.presets[0].clone() };
+        assert_eq!(app.brush.opacity_curve.as_ref(), Some(&opacity_curve));
+        assert_eq!(app.brush.minimum_opacity, 0.2);
+        let portable = BrushFile { version: 9, preset: app.presets[0].clone() };
         let encoded = serde_json::to_vec(&portable).unwrap();
         let decoded: BrushFile = serde_json::from_slice(&encoded).unwrap();
-        assert_eq!(decoded.version, 4);
+        assert_eq!(decoded.version, 9);
         assert_eq!(decoded.preset.brush.pressure_curve, curve);
+        assert_eq!(
+            decoded.preset.brush.opacity_curve.as_ref(),
+            Some(&opacity_curve)
+        );
+        assert_eq!(decoded.preset.brush.minimum_opacity, 0.2);
         assert_eq!(
             decoded.preset.brush.gap_mode,
             parfait_core::GapMode::Narrow
@@ -1412,10 +1425,12 @@ mod tests {
         assert!(app.error.is_none());
         let saved: serde_json::Value =
             serde_json::from_str(&app.saved_preferences_json()).unwrap();
-        assert_eq!(saved["version"], 22);
+        assert_eq!(saved["version"], crate::preferences::VERSION);
         drop(app);
         let restored = Parfait::open_legacy(dir.path().to_owned()).unwrap();
         assert_eq!(restored.brush.pressure_curve, curve);
+        assert_eq!(restored.brush.opacity_curve.as_ref(), Some(&opacity_curve));
+        assert_eq!(restored.brush.minimum_opacity, 0.2);
         assert_eq!(restored.presets[0].brush.pressure_curve, curve);
         assert_eq!(restored.brush.gap_mode, parfait_core::GapMode::Narrow);
         assert!(restored.brush.continuous_spray);

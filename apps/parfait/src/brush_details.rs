@@ -43,8 +43,9 @@ impl PropertyLayout {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum Property {
+    #[default]
     Size,
     Opacity,
     Flow,
@@ -187,7 +188,7 @@ impl Category {
             Self::Stroke => "브러시가 찍히는 간격과 연속 분사를 설정합니다.",
             Self::Correction => "펜 위치의 움직임을 부드럽게 보정합니다.",
             Self::Pressure => {
-                "필압에 따라 크기와 불투명도가 변하는 곡선을 설정합니다."
+                "필압에 따른 크기·불투명도·간격의 반응을 각각 설정합니다."
             }
         }
     }
@@ -227,7 +228,7 @@ impl Category {
                 "브러시를 찍기 전에 펜 위치를 부드럽게 보정합니다. 보정을 강하게 하면 선이 커서보다 늦게 따라갈 수 있습니다."
             }
             Self::Pressure => {
-                "장치 필압 보정 뒤에 이 브러시의 곡선을 적용합니다. 크기와 불투명도는 같은 곡선을 사용하며 마우스는 최대 필압으로 입력합니다."
+                "장치 필압 보정 뒤에 속성별 곡선을 적용합니다. 크기·불투명도·간격은 각각 조절하며 마우스는 최대 필압으로 입력합니다."
             }
         }
     }
@@ -254,6 +255,7 @@ pub struct BrushDetails {
     pub properties: PropertyLayout,
     dynamics: Option<Property>,
     category: Category,
+    pressure_target: Property,
     help: Option<Property>,
     preview: Option<(Brush, egui::TextureHandle)>,
     #[cfg(test)]
@@ -277,6 +279,56 @@ impl BrushDetails {
     pub fn open_pressure_dynamics(&mut self) {
         self.dynamics = Some(Property::Size);
     }
+}
+
+/// Edit a temporary response so opening a dialog never modifies a legacy preset.
+fn pressure_response_editor(
+    ui: &mut egui::Ui,
+    brush: &mut Brush,
+    property: Property,
+    pressure: f32,
+) -> egui::Rect {
+    let mut curve = match property {
+        Property::Opacity => brush.effective_opacity_curve().clone(),
+        Property::Spacing => brush.spacing_curve.clone(),
+        _ => brush.pressure_curve.clone(),
+    };
+    let plot = ui
+        .push_id(property.label(), |ui| {
+            pressure_graph(ui, &mut curve, pressure)
+        })
+        .inner;
+    ui.horizontal(|ui| {
+        for (name, samples) in [
+            ("선형", [0., 0.25, 0.5, 0.75, 1.]),
+            ("부드럽게", [0., 0.5, 0.71, 0.87, 1.]),
+            ("강하게", [0., 0.06, 0.25, 0.56, 1.]),
+        ] {
+            if ui.small_button(name).clicked() {
+                curve = if name == "선형" {
+                    Default::default()
+                } else {
+                    samples.into()
+                };
+            }
+        }
+        if property == Property::Spacing && ui.small_button("반전").clicked()
+        {
+            curve = [1., 0.75, 0.5, 0.25, 0.].into();
+        }
+    });
+    match property {
+        Property::Opacity => {
+            brush.set_opacity_curve(curve);
+        }
+        Property::Spacing => {
+            brush.spacing_curve = curve;
+        }
+        _ => {
+            brush.set_size_curve(curve);
+        }
+    }
+    plot
 }
 
 fn property_control(
@@ -809,33 +861,25 @@ impl Parfait {
                                         }
                                         Category::Pressure => {
                                             ui.horizontal(|ui| {
-                                                ui.checkbox(&mut self.brush.pressure, "크기");
-                                                ui.checkbox(
-                                                    &mut self.brush.pressure_opacity,
-                                                    "불투명도",
-                                                );
-                                            });
-                                            pressure_graph(
-                                                ui,
-                                                &mut self.brush.pressure_curve,
-                                                self.calibration.map(self.pressure),
-                                            );
-                                            ui.horizontal(|ui| {
-                                                for (name, curve) in [
-                                                    ("선형", [0., 0.25, 0.5, 0.75, 1.]),
-                                                    ("부드럽게", [0., 0.5, 0.71, 0.87, 1.]),
-                                                    ("강하게", [0., 0.06, 0.25, 0.56, 1.]),
-                                                ] {
-                                                    if ui.small_button(name).clicked() {
-                                                        self.brush.pressure_curve =
-                                                            if name == "선형" {
-                                                                Default::default()
-                                                            } else {
-                                                                curve.into()
-                                                            };
-                                                    }
+                                                for target in [Property::Size, Property::Opacity, Property::Spacing] {
+                                                    ui.selectable_value(&mut self.brush_details.pressure_target, target, target.label());
                                                 }
                                             });
+                                            let target = self.brush_details.pressure_target;
+                                            let supported = target != Property::Spacing || self.brush.gap_mode == parfait_core::GapMode::Fixed;
+                                            if !supported {
+                                                ui.weak("간격 방식을 고정으로 바꾸면 필압 설정을 편집할 수 있습니다. 기존 값은 기억해 둡니다.");
+                                            }
+                                            ui.add_enabled_ui(supported, |ui| {
+                                            let active = match target {
+                                                Property::Opacity => &mut self.brush.pressure_opacity,
+                                                Property::Spacing => &mut self.brush.pressure_spacing,
+                                                _ => &mut self.brush.pressure,
+                                            };
+                                            ui.checkbox(active, "필압 사용");
+                                            pressure_response_editor(ui, &mut self.brush, target, self.calibration.map(self.pressure));
+                                            });
+                                            ui.weak("크기·불투명도·간격의 반응 곡선을 각각 설정합니다.");
                                         }
                                         _ => {}
                                     }
@@ -936,6 +980,14 @@ impl Parfait {
                 if property == Property::Size {
                     property_control(ui, &mut self.brush, Property::Minimum, None, &mut self.brush_details.help);
                 }
+                if property == Property::Opacity {
+                    let mut percent = self.brush.minimum_opacity * 100.;
+                    let response = crate::brush_widgets::parameter(ui, &mut percent, crate::brush_widgets::Parameter {
+                        label: "최소 불투명도", range: 0. ..=100., decimals: 0, unit: "%", logarithmic: false, dynamics: None,
+                        layout: crate::brush_widgets::ParameterLayout::Detail,
+                    });
+                    if response.response.changed() { self.brush.minimum_opacity = percent / 100.; }
+                }
                 if spacing {
                     let mut percent = self.brush.minimum_spacing * 100.;
                     crate::brush_widgets::parameter(ui, &mut percent, crate::brush_widgets::Parameter {
@@ -945,23 +997,13 @@ impl Parfait {
                     self.brush.minimum_spacing = percent / 100.;
                 }
                 ui.separator();
-                let curve = if spacing { &mut self.brush.spacing_curve } else { &mut self.brush.pressure_curve };
-                let _plot = ui.push_id(property.label(), |ui| pressure_graph(ui, curve, self.calibration.map(self.pressure))).inner;
-                ui.horizontal(|ui| {
-                    for (name, curve) in [("선형", [0., 0.25, 0.5, 0.75, 1.]), ("부드럽게", [0., 0.5, 0.71, 0.87, 1.]), ("강하게", [0., 0.06, 0.25, 0.56, 1.])] {
-                        if ui.button(name).clicked() {
-                            let target = if spacing { &mut self.brush.spacing_curve } else { &mut self.brush.pressure_curve };
-                            *target = if name == "선형" { Default::default() } else { curve.into() };
-                        }
-                    }
-                    if spacing && ui.button("반전").clicked() { self.brush.spacing_curve = [1., 0.75, 0.5, 0.25, 0.].into(); }
-                });
+                let _plot = pressure_response_editor(ui, &mut self.brush, property, self.calibration.map(self.pressure));
                 #[cfg(test)] { self.brush_details.dynamics_targets = Some((_plot, egui::Rect::NOTHING)); }
                 });
                 if spacing { ui.label(format!("필압 0%: {:.2} px · 100%: {:.2} px", self.brush.spacing_pixels_at(0.), self.brush.spacing_pixels_at(1.))); }
                 ui.separator();
                 ui.collapsing("입력 방식", |ui| {
-                    ui.label(if spacing { "사각 점은 필압 반응을, 둥근 핸들은 곡률을 바꿉니다. 이 곡선은 크기·불투명도와 별개로 고정 간격에 적용됩니다. 각 지점의 필압으로 다음 간격을 정하며 최소 0.5 px입니다." } else { "사각 점은 필압 반응을, 둥근 핸들은 곡률을 바꿉니다. 크기와 불투명도는 같은 반응 곡선을 사용합니다." });
+                    ui.label(if spacing { "사각 점은 필압 반응을, 둥근 핸들은 곡률을 바꿉니다. 이 곡선은 크기·불투명도와 별개로 고정 간격에 적용됩니다. 각 지점의 필압으로 다음 간격을 정하며 최소 0.5 px입니다." } else { "사각 점은 필압 반응을, 둥근 핸들은 곡률을 바꿉니다. 이 곡선은 선택한 속성에만 적용되며 다른 속성의 반응은 유지됩니다." });
                     ui.weak("장치 전체의 필압 감도는 필압 보정에서 별도로 설정합니다.");
                 });
                 widgets::action_row(ui, |ui| {
@@ -1623,6 +1665,66 @@ mod tests {
         assert!(!app.brush_details.dialog_open());
         assert_eq!(app.documents.active_session.document, artwork);
         assert!(app.brush == brush);
+    }
+
+    #[test]
+    fn opacity_graph_input_leaves_size_and_spacing_unchanged_and_survives_restart()
+     {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = Parfait::open_legacy(dir.path().to_owned()).unwrap();
+        let original = app.brush.clone();
+        let artwork = app.documents.active_session.document.clone();
+        app.brush_details.dynamics = Some(Property::Opacity);
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx);
+        let screen =
+            egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(960., 640.));
+        let frame = |app: &mut Parfait, events| {
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(screen),
+                    events,
+                    ..Default::default()
+                },
+                |ui| app.brush_details_ui(ui.ctx()),
+            );
+            output.textures_delta.clear();
+        };
+        for _ in 0..3 {
+            frame(&mut app, vec![]);
+        }
+        assert!(
+            app.brush == original,
+            "opening must not detach legacy pressure"
+        );
+        let (plot, close) = app.brush_details.dynamics_targets.unwrap();
+        assert!(screen.contains_rect(close));
+        let position =
+            egui::pos2(plot.center().x, plot.top() + plot.height() * 0.2);
+        let event = |pressed| egui::Event::PointerButton {
+            pos: position,
+            pressed,
+            button: egui::PointerButton::Primary,
+            modifiers: Default::default(),
+        };
+        frame(&mut app, vec![egui::Event::PointerMoved(position), event(true)]);
+        frame(&mut app, vec![event(false)]);
+        let opacity =
+            app.brush.opacity_curve.clone().expect("opacity graph input");
+        assert!(opacity.sample(0.5) > original.pressure_curve.sample(0.5));
+        assert_eq!(app.brush.pressure_curve, original.pressure_curve);
+        assert_eq!(app.brush.spacing_curve, original.spacing_curve);
+        app.save_current_preset();
+        app.brush = original.clone();
+        app.restore_current_preset();
+        assert_eq!(app.brush.opacity_curve.as_ref(), Some(&opacity));
+        app.persist_preferences(true);
+        drop(app);
+        let reopened = Parfait::open_legacy(dir.path().to_owned()).unwrap();
+        assert_eq!(reopened.brush.opacity_curve.as_ref(), Some(&opacity));
+        assert_eq!(reopened.brush.pressure_curve, original.pressure_curve);
+        assert_eq!(reopened.brush.spacing_curve, original.spacing_curve);
+        assert_eq!(reopened.documents.active_session.document, artwork);
     }
 
     #[test]

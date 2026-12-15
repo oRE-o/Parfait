@@ -1149,5 +1149,12 @@
   "pixel_digest_and_scratch_match": true,
   "source_after_dirty": true,
   "source_after_core_sha256": "c46f01641264f81b45ef7ee0b12df466781acf608aa053744cf9d52e06a9320e",
-  "source_note": "Before binary uses 6e551a7 core plus the identical pressure benchmark extension. After binary uses that base with the independent-opacity working change identified by source digest."
+  "source_note": "Before binary uses 6e551a7 core plus the identical pressure benchmark extension. After binary uses that base with the independent-opacity working change identified by source digest.",
+  "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13)\nbinary: rustc\ncommit-hash: 58cf8f9c35b355199727627d07ae34a4e2846d67\ncommit-date: 2026-10-13\nhost: aarch64-apple-darwin\nrelease: 1.99.1\nLLVM version: 23.1.1",
+  "source_after_core_commit": "c1af8d62ee2ff97c0bd703e47c9662ef0e811e76",
+  "release_profile": {
+    "opt_level": 3,
+    "lto": "thin",
+    "strip": true
+  }
 }
