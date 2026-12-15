@@ -40,6 +40,7 @@ mod layer_settings;
 mod raster_brush;
 mod raster_conversion;
 mod selection;
+mod selection_edit;
 mod smudge;
 mod wash;
 pub use brush::{
@@ -52,6 +53,7 @@ pub use layer_mask::{LayerMask, MaskCoverage};
 pub use layer_ops::LayerCombine;
 pub use raster_conversion::RasterConversion;
 pub use selection::SelectionMode;
+pub use selection_edit::{SelectionEdit, SelectionShape};
 
 mod pressure;
 mod procedural;
