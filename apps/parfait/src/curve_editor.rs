@@ -16,8 +16,8 @@ pub struct Options<'a> {
 impl Default for Options<'_> {
     fn default() -> Self {
         Self {
-            input: "Input",
-            output: "Output",
+            input: "입력",
+            output: "출력",
             side: 180.,
             fixed_x: false,
             fixed_endpoints: true,
@@ -105,9 +105,9 @@ pub fn edit_brush(
     if ui
         .add_enabled(
             curve.controls.is_some(),
-            egui::Button::new("Auto curvature"),
+            egui::Button::new("곡률 자동 조절"),
         )
-        .on_hover_text("Reset tangent handles without moving anchors")
+        .on_hover_text("기준점 위치를 유지하며 곡률 핸들을 초기화합니다")
         .clicked()
     {
         curve.controls = None;
@@ -134,7 +134,11 @@ fn edit_inner(
         });
     if !valid {
         return (
-            ui.colored_label(Color32::LIGHT_RED, "Invalid response curve").rect,
+            ui.colored_label(
+                Color32::LIGHT_RED,
+                "반응 곡선 자료가 올바르지 않습니다",
+            )
+            .rect,
             false,
         );
     }
@@ -151,7 +155,7 @@ fn edit_inner(
             egui::WidgetInfo::labeled(
                 egui::WidgetType::Other,
                 true,
-                format!("{} response curve", options.input),
+                format!("{} 반응 곡선", options.input),
             )
         });
         let r = Rect::from_min_size(outer.min + egui::vec2(30., 12.), egui::vec2(side, side));
@@ -387,7 +391,7 @@ fn edit_inner(
             );
         }
         if outside {
-            painter.text(r.center_top() + egui::vec2(0., 5.), egui::Align2::CENTER_TOP, "Release to delete point", egui::FontId::proportional(11.), Color32::LIGHT_RED);
+            painter.text(r.center_top() + egui::vec2(0., 5.), egui::Align2::CENTER_TOP, "놓으면 기준점 삭제", egui::FontId::proportional(11.), Color32::LIGHT_RED);
         }
         if let Some(raw) = options.marker.filter(|p| p.is_finite()) {
             let x = raw.clamp(0., 1.);
@@ -398,11 +402,11 @@ fn edit_inner(
             );
         }
         response.on_hover_text(if options.fixed_x {
-            "Drag a square vertically. ↑/↓ adjust output; ←/→ select a sample. Shift changes output by 10%."
+            "사각 점을 위아래로 움직입니다. ↑/↓는 출력 조절, ←/→는 점 선택입니다. Shift를 누르면 10%씩 조절합니다."
         } else if controls.is_some() {
-            "Square: move anchor. Round handle: bend the curve without moving its anchor. Click empty space to add an anchor. Delete removes the selected interior anchor."
+            "사각 점은 기준점을 이동하고 둥근 핸들은 곡률을 바꿉니다. 빈 곳을 누르면 기준점을 추가하며 Delete로 선택한 내부 점을 삭제합니다."
         } else {
-            "Click to add; drag in both axes. Arrow keys move 1%, Shift moves 10%. Delete removes an interior point."
+            "클릭하여 점을 추가하고 드래그하여 이동합니다. 방향키는 1%, Shift와 함께 누르면 10%씩 조절합니다. Delete로 내부 점을 삭제합니다."
         });
         {
             let index = selected.unwrap_or(0);
@@ -412,7 +416,7 @@ fn edit_inner(
             let fixed_endpoint = options.fixed_endpoints && (index == 0 || index + 1 == points.len());
             let mut coordinate_changed = false;
             ui.horizontal(|ui| {
-                ui.label(if active_handle.is_some() { "Handle X" } else { options.input });
+                ui.label(if active_handle.is_some() { "핸들 X" } else { options.input });
                 coordinate_changed |= ui.add_enabled(active && (active_handle.is_some() || (!options.fixed_x && index > 0 && index + 1 < points.len())), egui::DragValue::new(&mut shown[0]).range(0. ..=100.).update_while_editing(false).speed(1.).suffix("%")).changed();
                 ui.label(if active_handle.is_some() { "Y" } else { options.output });
                 coordinate_changed |= ui.add_enabled(active && (active_handle.is_some() || !fixed_endpoint), egui::DragValue::new(&mut shown[1]).range(0. ..=100.).update_while_editing(false).speed(1.).suffix("%")).changed();
@@ -427,7 +431,7 @@ fn edit_inner(
         }
         if !options.fixed_x {
             let clicked = ui
-                .add_enabled(removable, egui::Button::new(if histogram.is_some(){"선택한 점 삭제"}else{"Delete selected point"}))
+                .add_enabled(removable, egui::Button::new("선택한 점 삭제"))
                 .clicked();
             if removable
                 && (delete || clicked)

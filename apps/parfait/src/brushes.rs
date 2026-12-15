@@ -965,7 +965,7 @@ pub(crate) fn pressure_graph(
         curve,
         &mut selected,
         crate::curve_editor::Options {
-            input: "Pressure",
+            input: "필압",
             side: 200.,
             fixed_x: false,
             fixed_endpoints: false,
@@ -978,7 +978,7 @@ pub(crate) fn pressure_graph(
     );
     ui.data_mut(|d| d.insert_temp(id, selected));
     ui.weak(format!(
-        "{} / {} anchors · select an anchor for handles",
+        "기준점 {}/{} · 선택하여 핸들 조절",
         curve.points.len(),
         parfait_core::MAX_CURVE_POINTS
     ));

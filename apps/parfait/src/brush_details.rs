@@ -371,6 +371,20 @@ fn property_control(
     .inner
 }
 
+// Egui's in-window menus do not all consume Escape themselves. Give the
+// current popup first refusal before either level of the brush editor closes.
+fn dismiss_editor_popup(ctx: &egui::Context, was_open: bool) -> bool {
+    let active = was_open || egui::Popup::is_any_open(ctx);
+    if active
+        && ctx.input_mut(|input| {
+            input.consume_key(egui::Modifiers::NONE, egui::Key::Escape)
+        })
+    {
+        egui::Popup::close_all(ctx);
+    }
+    active
+}
+
 impl Parfait {
     fn opacity_mode_ui(&mut self, ui: &mut egui::Ui) {
         let supported = matches!(
@@ -637,6 +651,7 @@ impl Parfait {
     }
     pub fn brush_details_ui(&mut self, ctx: &egui::Context) {
         let dynamics_was_open = self.brush_details.dynamics.is_some();
+        let popup_was_open = egui::Popup::is_any_open(ctx);
         if !self.brush_details.open {
             self.brush_dynamics_ui(ctx);
             return;
@@ -881,7 +896,9 @@ impl Parfait {
                     ui.weak("눈 아이콘: 도구 속성에 표시 · 변경 즉시 적용");
                 });
             });
+        let popup_active = dismiss_editor_popup(ctx, popup_was_open);
         if !calibration_open
+            && !popup_active
             && !dynamics_was_open
             && ctx.input(|input| input.key_pressed(egui::Key::Escape))
         {
@@ -896,6 +913,7 @@ impl Parfait {
         };
         let mut open = true;
         let mut close = false;
+        let popup_was_open = egui::Popup::is_any_open(ctx);
         egui::Window::new(format!("{} 필압 설정", property.label()))
             .id(egui::Id::new("brush_dynamics"))
             .open(&mut open)
@@ -953,7 +971,9 @@ impl Parfait {
                     if widgets::action_button(ui, "브러시 저장", 90.).clicked() { self.save_current_preset(); }
                 });
             });
+        let popup_active = dismiss_editor_popup(ctx, popup_was_open);
         if self.calibration_dialog.is_none()
+            && !popup_active
             && ctx.input_mut(|input| {
                 input.consume_key(egui::Modifiers::NONE, egui::Key::Escape)
             })
@@ -1535,6 +1555,74 @@ mod tests {
         );
         frame(&mut app, vec![button(close.center(), false)]);
         assert!(!app.brush_details.dialog_open());
+    }
+
+    #[test]
+    fn escape_closes_dropdown_before_details_and_keeps_brush_and_artwork() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = Parfait::open_legacy(dir.path().to_owned()).unwrap();
+        let artwork = app.documents.active_session.document.clone();
+        let brush = app.brush.clone();
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx);
+        app.brush_details.open = true;
+        app.brush_details.category = Category::Ink;
+        let frame = |app: &mut Parfait, events| {
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(960., 640.),
+                    )),
+                    events,
+                    ..Default::default()
+                },
+                |ui| app.brush_details_ui(ui.ctx()),
+            );
+            output.textures_delta.clear();
+        };
+        let escape = || egui::Event::Key {
+            key: egui::Key::Escape,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Default::default(),
+        };
+        frame(&mut app, vec![]);
+        frame(&mut app, vec![]);
+        for id in ["operation_combo", "opacity_mode_combo"] {
+            let point = ctx
+                .data(|data| data.get_temp::<egui::Rect>(egui::Id::new(id)))
+                .unwrap()
+                .center();
+            for pressed in [true, false] {
+                frame(
+                    &mut app,
+                    vec![
+                        egui::Event::PointerMoved(point),
+                        egui::Event::PointerButton {
+                            pos: point,
+                            button: egui::PointerButton::Primary,
+                            pressed,
+                            modifiers: Default::default(),
+                        },
+                    ],
+                );
+            }
+            frame(&mut app, vec![]);
+            assert!(ctx.any_popup_open());
+            frame(&mut app, vec![escape()]);
+            assert!(!egui::Popup::is_any_open(&ctx));
+            assert!(app.brush_details.open);
+            // Rendering metadata may retain a closing popup. Memory is the
+            // authority for whether it can accept another input next frame.
+            frame(&mut app, vec![]);
+            assert!(!egui::Popup::is_any_open(&ctx));
+        }
+        frame(&mut app, vec![escape()]);
+        assert!(!app.brush_details.dialog_open());
+        assert_eq!(app.documents.active_session.document, artwork);
+        assert!(app.brush == brush);
     }
 
     #[test]

@@ -209,6 +209,9 @@ pub fn parameter(
         *value = (*value * multiplier).round() / multiplier;
         slider.request_focus();
     }
+    if slider.clicked() && !slider.clicked_by(egui::PointerButton::Primary) {
+        slider.request_focus();
+    }
     let step = 10_f32.powi(-(options.decimals as i32));
     if ui.is_enabled() && slider.has_focus() {
         ui.memory_mut(|memory| {
