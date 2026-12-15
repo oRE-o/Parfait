@@ -197,6 +197,7 @@ impl Parfait {
                                         ).clicked() {
                                             draft.candidate.width = width;
                                             draft.candidate.height = height;
+                                            ui.close();
                                         }
                                     }
                                 });
@@ -235,11 +236,11 @@ impl Parfait {
                 }
                 ui.separator();
                 crate::widgets::action_row(ui, |ui| {
-                    cancel = crate::widgets::action_button(ui, "취소", 80.).clicked();
                     let button = ui.add_sized([100., 24.], egui::Button::new(
                         egui::RichText::new("만들기").color(Color32::WHITE),
                     ).fill(ACCENT));
                     accept |= button.clicked();
+                    cancel = crate::widgets::action_button(ui, "취소", 80.).clicked();
                 });
             });
         if !egui::Popup::is_any_open(ctx) {
