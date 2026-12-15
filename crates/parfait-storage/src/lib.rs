@@ -1,6 +1,7 @@
 //! Transactional project snapshots. No UI dependency; disk work belongs to the worker.
 mod budget;
 mod coordinator;
+pub mod psd;
 mod source;
 pub use source::{SavedSource, SourceEvent, SourceFailure, SourceRequest};
 mod legacy;

@@ -1,0 +1,418 @@
+//! Independently authored RGB/8-bit PSD writer based on Adobe's public format.
+//! No document mutation, full-file buffer, Photoshop engine or network dependency.
+use anyhow::{Result, ensure};
+use parfait_core::{BlendMode, Document, LayerKind};
+use std::io::Write;
+
+pub const MAX_FILE_BYTES: u64 = 512 * 1024 * 1024;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Options {
+    pub layered: bool,
+    pub include_drafts: bool,
+}
+impl Default for Options {
+    fn default() -> Self {
+        Self { layered: true, include_drafts: false }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Record {
+    layer: usize,
+    section: u32,
+}
+impl Record {
+    fn has_pixels(self, doc: &Document) -> bool {
+        self.section == 0 && doc.layers[self.layer].kind != LayerKind::Folder
+    }
+    fn has_mask(self, doc: &Document) -> bool {
+        self.section != 3 && doc.layers[self.layer].mask.is_some()
+    }
+}
+
+fn blend_key(mode: BlendMode) -> &'static [u8; 4] {
+    match mode {
+        BlendMode::Normal => b"norm",
+        BlendMode::Multiply => b"mul ",
+        BlendMode::Screen => b"scrn",
+        BlendMode::Overlay => b"over",
+        BlendMode::Darken => b"dark",
+        BlendMode::Lighten => b"lite",
+        BlendMode::ColorDodge => b"div ",
+        BlendMode::ColorBurn => b"idiv",
+        BlendMode::HardLight => b"hLit",
+        BlendMode::SoftLight => b"sLit",
+        BlendMode::Difference => b"diff",
+        BlendMode::Exclusion => b"smud",
+        BlendMode::Add => b"lddg",
+        BlendMode::Subtract => b"fsub",
+        BlendMode::Through => b"pass",
+    }
+}
+fn u16be(w: &mut impl Write, value: u16) -> Result<()> {
+    Ok(w.write_all(&value.to_be_bytes())?)
+}
+fn u32be(w: &mut impl Write, value: u32) -> Result<()> {
+    Ok(w.write_all(&value.to_be_bytes())?)
+}
+fn tagged(w: &mut Vec<u8>, key: &[u8; 4], data: &[u8]) -> Result<()> {
+    w.write_all(b"8BIM")?;
+    w.write_all(key)?;
+    u32be(w, u32::try_from(data.len())?)?;
+    w.write_all(data)?;
+    if !data.len().is_multiple_of(2) {
+        w.push(0);
+    }
+    Ok(())
+}
+
+fn records(
+    doc: &Document,
+    parent: Option<parfait_core::LayerId>,
+    out: &mut Vec<Record>,
+) {
+    // Construct a UI-order tree, then reverse the complete sequence for the
+    // bottom-up PSD stack. Each folder needs a lower bounding-section marker.
+    for (index, layer) in
+        doc.layers.iter().enumerate().rev().filter(|(_, l)| l.parent == parent)
+    {
+        if layer.kind == LayerKind::Folder {
+            out.push(Record { layer: index, section: 1 });
+            records(doc, Some(layer.id), out);
+            out.push(Record { layer: index, section: 3 });
+        } else {
+            out.push(Record { layer: index, section: 0 });
+        }
+    }
+}
+fn extra(doc: &Document, record: Record) -> Result<Vec<u8>> {
+    let layer = &doc.layers[record.layer];
+    let mut data = Vec::new();
+    if record.has_mask(doc) {
+        u32be(&mut data, 20)?;
+        for value in [0, 0, doc.height, doc.width] {
+            u32be(&mut data, value)?;
+        }
+        data.extend([
+            255,
+            if layer.mask.as_ref().unwrap().enabled { 0 } else { 2 },
+            0,
+            0,
+        ]);
+    } else {
+        u32be(&mut data, 0)?;
+    }
+    u32be(&mut data, 0)?; // No custom blend ranges.
+    let name = if record.section == 3 { "</Layer group>" } else { &layer.name };
+    let fallback: Vec<_> = name
+        .chars()
+        .take(255)
+        .map(|c| if c.is_ascii() { c as u8 } else { b'?' })
+        .collect();
+    data.push(fallback.len() as u8);
+    data.extend(&fallback);
+    while !data.len().is_multiple_of(4) {
+        data.push(0);
+    }
+    let utf16: Vec<_> = name.encode_utf16().collect();
+    let mut unicode = Vec::new();
+    u32be(&mut unicode, u32::try_from(utf16.len())?)?;
+    for unit in utf16 {
+        u16be(&mut unicode, unit)?;
+    }
+    tagged(&mut data, b"luni", &unicode)?;
+    if record.section != 0 {
+        let mut divider = record.section.to_be_bytes().to_vec();
+        divider.extend(b"8BIM");
+        divider.extend(if record.section == 3 {
+            b"norm"
+        } else {
+            blend_key(layer.blend_mode)
+        });
+        tagged(&mut data, b"lsct", &divider)?;
+    }
+    if layer.locked && record.section != 3 {
+        tagged(&mut data, b"lspf", &0x80000007u32.to_be_bytes())?;
+    }
+    Ok(data)
+}
+
+/// Validate and bound uncompressed size before creating an output file.
+pub fn estimated_bytes(doc: &Document, options: Options) -> Result<u64> {
+    ensure!(doc.validate(), "Cannot export an invalid document");
+    if !options.layered {
+        let size = u64::from(doc.width) * u64::from(doc.height) * 8 + 1024;
+        ensure!(
+            size <= MAX_FILE_BYTES,
+            "PSD output exceeds the 512 MiB export limit"
+        );
+        return Ok(size);
+    }
+    let mut layers = Vec::new();
+    if options.layered {
+        records(doc, None, &mut layers);
+    }
+    let pixels = u64::from(doc.width) * u64::from(doc.height);
+    let mut size = 26 + 4 + 4 + 4 + 2 + pixels * 4;
+    if !layers.is_empty() {
+        size += 4 + 2 + 4;
+        for record in layers {
+            let mask = u64::from(record.has_mask(doc));
+            size += 16
+                + 2
+                + (4 + mask) * 6
+                + 12
+                + 4
+                + extra(doc, record)?.len() as u64;
+            size += 8
+                + u64::from(record.has_pixels(doc)) * pixels * 4
+                + mask * (pixels + 2);
+        }
+        // Layer-info padding, if needed. All channel rows are stored tightly.
+        if !size.is_multiple_of(2) {
+            size += 1;
+        }
+    }
+    ensure!(
+        size <= MAX_FILE_BYTES,
+        "PSD output exceeds the 512 MiB export limit"
+    );
+    Ok(size)
+}
+
+/// Stream an RGB/8-bit PSD, retaining folders, rasterized content, masks and flags.
+/// The merged compatibility image uses Parfait's own export compositor.
+pub fn write(
+    doc: &Document,
+    w: &mut impl Write,
+    options: Options,
+    cancelled: impl Fn() -> bool,
+) -> Result<()> {
+    estimated_bytes(doc, options)?;
+    let check = || -> Result<()> {
+        ensure!(!cancelled(), "Export cancelled");
+        Ok(())
+    };
+    check()?;
+    if !options.layered {
+        let merged = if options.include_drafts {
+            doc.composite()
+        } else {
+            doc.composite_for_export()
+        };
+        check()?;
+        let mut flat = doc.clone();
+        flat.layers.truncate(1);
+        flat.active = 0;
+        flat.selection = None;
+        flat.contents.clear();
+        flat.layer_colors.clear();
+        let layer = &mut flat.layers[0];
+        layer.name = "Merged image".into();
+        layer.kind = LayerKind::Raster;
+        layer.parent = None;
+        layer.opacity = 1.;
+        layer.blend_mode = BlendMode::Normal;
+        layer.visible = true;
+        layer.mask = None;
+        layer.locked = false;
+        layer.alpha_locked = false;
+        layer.clipped = false;
+        layer.draft = false;
+        layer.reference = false;
+        layer.pixels = std::sync::Arc::new(merged);
+        // A single layer and negative count preserve merged transparency;
+        // four channels alone would be read as an extra alpha channel.
+        return write(
+            &flat,
+            w,
+            Options { layered: true, include_drafts: true },
+            cancelled,
+        );
+    }
+    w.write_all(b"8BPS")?;
+    u16be(w, 1)?;
+    w.write_all(&[0; 6])?;
+    u16be(w, 4)?;
+    u32be(w, doc.height)?;
+    u32be(w, doc.width)?;
+    u16be(w, 8)?;
+    u16be(w, 3)?;
+    u32be(w, 0)?;
+    u32be(w, 0)?; // RGB has no color-mode payload; no ICC profile is invented.
+    let count = doc.width * doc.height;
+    let mut layers = Vec::new();
+    if options.layered {
+        records(doc, None, &mut layers);
+    }
+    layers.reverse();
+    if layers.is_empty() {
+        u32be(w, 0)?;
+    } else {
+        let mut info = Vec::new();
+        info.write_all(&(-(layers.len() as i16)).to_be_bytes())?;
+        let mut image_bytes = 0u64;
+        for record in &layers {
+            check()?;
+            let layer = &doc.layers[record.layer];
+            let pixels = record.has_pixels(doc);
+            for value in [
+                0,
+                0,
+                if pixels { doc.height } else { 0 },
+                if pixels { doc.width } else { 0 },
+            ] {
+                u32be(&mut info, value)?;
+            }
+            let mask = record.has_mask(doc);
+            u16be(&mut info, if mask { 5 } else { 4 })?;
+            for channel in
+                [-1i16, 0, 1, 2].into_iter().chain(mask.then_some(-2))
+            {
+                info.write_all(&channel.to_be_bytes())?;
+                let bytes = 2 + if channel == -2 || pixels { count } else { 0 };
+                u32be(&mut info, bytes)?;
+                image_bytes += u64::from(bytes);
+            }
+            info.write_all(b"8BIM")?;
+            info.write_all(if record.section == 3 {
+                b"norm"
+            } else {
+                blend_key(layer.blend_mode)
+            })?;
+            let hidden = !layer.visible
+                || (!options.include_drafts && layer.draft)
+                || record.section == 3;
+            info.extend([
+                if record.section == 3 {
+                    255
+                } else {
+                    (layer.opacity * 255.).round() as u8
+                },
+                u8::from(layer.clipped && record.section != 3),
+                u8::from(layer.alpha_locked) | if hidden { 2 } else { 0 },
+                0,
+            ]);
+            let extra = extra(doc, *record)?;
+            u32be(&mut info, u32::try_from(extra.len())?)?;
+            info.extend(extra);
+        }
+        let length = info.len() as u64 + image_bytes;
+        let pad = length % 2;
+        u32be(w, u32::try_from(4 + length + pad + 4)?)?;
+        u32be(w, u32::try_from(length + pad)?)?;
+        w.write_all(&info)?;
+        let mut row = vec![0; doc.width as usize];
+        for record in &layers {
+            let layer = &doc.layers[record.layer];
+            for channel in [3usize, 0, 1, 2] {
+                u16be(w, 0)?;
+                if record.has_pixels(doc) {
+                    for y in 0..doc.height as usize {
+                        check()?;
+                        for (x, value) in row.iter_mut().enumerate() {
+                            *value = layer
+                                .source_pixel(y * doc.width as usize + x)
+                                [channel];
+                        }
+                        w.write_all(&row)?;
+                    }
+                }
+            }
+            if record.has_mask(doc) {
+                u16be(w, 0)?;
+                let mask = layer.mask.as_ref().unwrap();
+                for y in 0..doc.height as usize {
+                    check()?;
+                    for (x, value) in row.iter_mut().enumerate() {
+                        *value =
+                            mask.coverage.value(y * doc.width as usize + x);
+                    }
+                    w.write_all(&row)?;
+                }
+            }
+        }
+        if pad != 0 {
+            w.write_all(&[0])?;
+        }
+        u32be(w, 0)?; // No global layer mask.
+    }
+    check()?;
+    let merged = if options.include_drafts {
+        doc.composite()
+    } else {
+        doc.composite_for_export()
+    };
+    check()?;
+    u16be(w, 0)?;
+    let mut row = vec![0; doc.width as usize];
+    for channel in 0..4 {
+        for y in 0..doc.height as usize {
+            check()?;
+            for (x, value) in row.iter_mut().enumerate() {
+                let pixel = &merged[(y * doc.width as usize + x) * 4..][..4];
+                // The PSD merged preview stores RGB over white; the fourth
+                // plane carries transparency. Individual layer RGB is straight.
+                *value = if channel == 3 {
+                    pixel[3]
+                } else {
+                    ((u32::from(pixel[channel]) * u32::from(pixel[3])
+                        + 255 * (255 - u32::from(pixel[3]))
+                        + 127)
+                        / 255) as u8
+                };
+            }
+            w.write_all(&row)?;
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn psd_size_channels_and_partial_alpha_match_merged_export_without_mutation()
+     {
+        let mut doc = Document::new(7, 3);
+        doc.layers[0].pixels = std::sync::Arc::new(vec![0; 84]);
+        doc.layers[1].pixels =
+            std::sync::Arc::new([30, 100, 180, 128].repeat(21));
+        doc.layers[1].name = "한글 🖌".into();
+        doc.layers[1].mask = Some(parfait_core::LayerMask {
+            enabled: false,
+            coverage: parfait_core::MaskCoverage::Uniform(127),
+        });
+        let before = doc.clone();
+        for layered in [true, false] {
+            let options = Options { layered, include_drafts: false };
+            let mut data = Vec::new();
+            write(&doc, &mut data, options, || false).unwrap();
+            assert_eq!(&data[..6], b"8BPS\0\x01");
+            assert!(
+                data.len() as u64 <= estimated_bytes(&doc, options).unwrap()
+            );
+            let merged = &data[data.len() - 84..];
+            assert_eq!(&merged[63..], &[128; 21]);
+            for (channel, color) in [30u32, 100, 180].into_iter().enumerate() {
+                let expected = ((color * 128 + 255 * 127 + 127) / 255) as u8;
+                assert_eq!(
+                    &merged[channel * 21..(channel + 1) * 21],
+                    &[expected; 21]
+                );
+            }
+        }
+        assert!(doc.same_edit_state(&before));
+    }
+    #[test]
+    fn psd_rejects_invalid_documents_and_cancellation_before_writing() {
+        let mut doc = Document::new(2, 2);
+        let mut data = Vec::new();
+        assert!(write(&doc, &mut data, Options::default(), || true).is_err());
+        assert!(data.is_empty());
+        doc.width = 0;
+        assert!(write(&doc, &mut data, Options::default(), || false).is_err());
+        assert!(data.is_empty());
+    }
+}
