@@ -986,6 +986,10 @@ impl Workspace {
             Location::Left | Location::Right | Location::Top | Location::Rail
         ) {
             (ui.max_rect().height() - 29.).max(60.)
+        } else if p.location == Location::Window {
+            p.window_rect
+                .filter(|rect| rect[3] >= 89.)
+                .map_or(p.height, |rect| (rect[3] - 29.).max(60.))
         } else {
             p.height
         };
@@ -1346,6 +1350,12 @@ impl Workspace {
             .collect();
         for p in windows {
             let visible = app.native_palettes_visible();
+            let minimum = egui::vec2(
+                p.palette.minimum_width(),
+                if p.collapsed { 23. } else { 89. },
+            );
+            let maximum =
+                egui::vec2(800., if p.collapsed { 23. } else { 2029. });
             let mut builder = egui::ViewportBuilder::default()
                 .with_visible(visible)
                 .with_title(format!("Parfait · {}", p.palette.title()))
@@ -1355,14 +1365,8 @@ impl Workspace {
                     p.rect[2],
                     if p.collapsed { 23. } else { p.height + 29. },
                 ])
-                .with_min_inner_size([
-                    p.palette.minimum_width(),
-                    if p.collapsed { 23. } else { 89. },
-                ])
-                .with_max_inner_size([
-                    800.,
-                    if p.collapsed { 23. } else { 2029. },
-                ])
+                .with_min_inner_size(minimum)
+                .with_max_inner_size(maximum)
                 .with_resizable(true);
             if let Some(r) = p.window_rect {
                 builder =
@@ -1405,18 +1409,19 @@ impl Workspace {
                         let expanded = if !item.collapsed && r.height() >= 89. {
                             r.height()
                         } else {
-                            item.height + 29.
+                            item.window_rect
+                                .filter(|rect| rect[3] >= 89.)
+                                .map_or(item.height + 29., |rect| rect[3])
                         };
+                        // Native window geometry is independent of the dock's
+                        // preferred height and the in-app floating rectangle.
+                        // Keep its expanded height while collapsed/transient.
                         item.window_rect = Some([
                             r.left(),
                             r.top(),
                             r.width().max(p.palette.minimum_width()),
                             expanded,
                         ]);
-                        item.rect[2] = r.width().max(p.palette.minimum_width());
-                        if !item.collapsed && r.height() >= 89. {
-                            item.height = (r.height() - 29.).clamp(60., 2000.);
-                        }
                     }
                     ui.multiply_opacity(detached_opacity(
                         ui,
@@ -1432,7 +1437,9 @@ impl Workspace {
                             })
                         });
                     if class != egui::ViewportClass::EmbeddedWindow {
-                        crate::chrome::resize_edges(ui);
+                        crate::chrome::resize_edges_with_limits(
+                            ui, minimum, maximum,
+                        );
                     }
                 },
             );

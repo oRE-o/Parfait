@@ -6,13 +6,17 @@ use crate::{
     workspace::Location,
 };
 use eframe::egui::{
-    self, Color32, Pos2, Rect, ResizeDirection, ViewportCommand,
+    self, Color32, Pos2, Rect, ResizeDirection, Vec2, ViewportCommand,
 };
+
+#[cfg(any(target_os = "macos", test))]
+mod mac_resize;
 
 #[cfg(test)]
 mod tests;
 
 const PENDING_PALETTE_FOCUS: &str = "parfait_pending_palette_focus";
+pub(crate) const MAIN_MIN_SIZE: Vec2 = egui::vec2(960., 640.);
 
 impl Parfait {
     pub(crate) fn native_palettes_visible(&self) -> bool {
@@ -186,7 +190,20 @@ impl Parfait {
     }
 }
 pub fn resize_edges(ui: &mut egui::Ui) {
-    if ui.ctx().input(|i| i.viewport().maximized.unwrap_or(false)) {
+    resize_edges_with_limits(ui, MAIN_MIN_SIZE, Vec2::INFINITY);
+}
+
+pub(crate) fn resize_edges_with_limits(
+    ui: &mut egui::Ui,
+    minimum: Vec2,
+    maximum: Vec2,
+) {
+    if ui.ctx().input(|i| {
+        i.viewport().maximized.unwrap_or(false)
+            || i.viewport().fullscreen.unwrap_or(false)
+    }) {
+        #[cfg(target_os = "macos")]
+        mac_resize::cancel(ui.ctx());
         return;
     }
     let r = ui.ctx().content_rect();
@@ -252,7 +269,7 @@ pub fn resize_edges(ui: &mut egui::Ui) {
             egui::CursorIcon::ResizeHorizontal,
         ),
     ];
-    for (i, (rect, dir, cursor)) in edges.into_iter().enumerate() {
+    for (i, &(rect, dir, cursor)) in edges.iter().enumerate() {
         let response = ui
             .interact(
                 rect,
@@ -260,8 +277,15 @@ pub fn resize_edges(ui: &mut egui::Ui) {
                 egui::Sense::drag(),
             )
             .on_hover_cursor(cursor);
-        if response.drag_started() {
+        if !cfg!(target_os = "macos") && response.drag_started() {
             ui.ctx().send_viewport_cmd(ViewportCommand::BeginResize(dir));
         }
     }
+    #[cfg(target_os = "macos")]
+    if let Some(rect) = mac_resize::track(ui, &edges, minimum, maximum) {
+        ui.ctx().send_viewport_cmd(ViewportCommand::OuterPosition(rect.min));
+        ui.ctx().send_viewport_cmd(ViewportCommand::InnerSize(rect.size()));
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = (minimum, maximum);
 }

@@ -194,7 +194,7 @@ fn run() -> anyhow::Result<()> {
         viewport: eframe::egui::ViewportBuilder::default()
             .with_decorations(false)
             .with_inner_size([1440., 920.])
-            .with_min_inner_size([960., 640.]),
+            .with_min_inner_size(chrome::MAIN_MIN_SIZE),
         ..Default::default()
     };
     eframe::run_native(
