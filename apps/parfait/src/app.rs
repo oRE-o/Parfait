@@ -49,6 +49,7 @@ pub struct Parfait {
     pub tools: crate::tools::ToolSettings,
     pub brush: Brush,
     pub display: crate::display::DisplaySettings,
+    pub(crate) selection_launcher: crate::selection_launcher::Launcher,
     pub show_display_settings: bool,
     pub keymap: crate::shortcuts::Keymap,
     pub shortcut_editor: Option<crate::shortcuts::ShortcutEditor>,
@@ -144,6 +145,7 @@ impl Parfait {
             tools: Default::default(),
             brush: Brush::default(),
             display: Default::default(),
+            selection_launcher: Default::default(),
             show_display_settings: false,
             keymap: Default::default(),
             shortcut_editor: None,
@@ -178,7 +180,8 @@ impl Parfait {
                 session.layer_ui.rename.is_some()
                     || session.layer_ui.details.is_some()
             });
-        self.psd_import.dialog_open()
+        self.selection_launcher.settings_open
+            || self.psd_import.dialog_open()
             || self.image_import.dialog_open()
             || self.tab_close_dialog_open()
             || self.settings.dialog.is_some()
@@ -650,6 +653,7 @@ impl Parfait {
         self.brush_details_ui(&ctx);
         self.calibration_ui(&ctx);
         self.display_settings_ui(&ctx);
+        self.selection_launcher_settings_ui(&ctx);
         self.shortcut_settings_ui(&ctx);
         if !self.documents.is_empty() {
             self.layer_rename_ui(&ctx);

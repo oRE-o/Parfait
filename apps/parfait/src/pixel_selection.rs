@@ -62,6 +62,9 @@ impl Parfait {
             self.notice = Some(reason.into());
             return;
         }
+        if command == Command::SelectAll {
+            self.reset_selection_launcher_position();
+        }
         let selected = self.selected_layer_mask();
         let revision = self.documents.active_session.document.revision;
         self.edit_named(command.label(), |document| {

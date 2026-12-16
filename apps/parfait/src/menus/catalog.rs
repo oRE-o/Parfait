@@ -9,6 +9,7 @@ pub(super) enum MenuItem {
     Group(&'static str, &'static [MenuItem]),
     Separator,
     RecentFiles,
+    SelectionLauncher(bool),
 }
 
 use MenuItem::{Action, Group, Planned, Separator, Toggle};
@@ -417,8 +418,8 @@ pub(super) const VIEW: &[MenuItem] = &[
     Separator,
     Planned("스크롤 바"),
     Planned("선택 범위 경계선"),
-    Planned("선택 범위 런처"),
-    Planned("선택 범위 런처 설정…"),
+    MenuItem::SelectionLauncher(false),
+    MenuItem::SelectionLauncher(true),
     Planned("변형 런처"),
     Planned("텍스트 런처"),
     Planned("오브젝트 런처"),

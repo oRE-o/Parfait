@@ -21,6 +21,8 @@ pub enum Icon {
     Save,
     Folder,
     Copy,
+    Cut,
+    Crop,
     Trash,
     Up,
     Down,
@@ -56,6 +58,8 @@ pub enum Icon {
 impl Icon {
     pub fn glyph(self) -> &'static str {
         match self {
+            Icon::Cut => "\u{f0c4}",
+            Icon::Crop => "\u{f125}",
             Icon::Text => "\u{f031}",
             Icon::Vector => "\u{f5cb}",
             Icon::Move => "\u{f0b2}",

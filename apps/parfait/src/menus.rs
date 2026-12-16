@@ -252,6 +252,10 @@ impl Parfait {
                             });
                             let _ = response;
                         }
+                        catalog::MenuItem::SelectionLauncher(settings) => {
+                            if *settings { if ui.button("선택 범위 런처 설정…").clicked() {self.selection_launcher.settings_open=true;ui.close();} }
+                            else {ui.checkbox(&mut self.display.selection_launcher.visible,"선택 범위 런처");}
+                        }
                         catalog::MenuItem::RecentFiles => {
                             ui.menu_button("최근 사용 파일", |ui| self.recent_files_menu(ui));
                         }

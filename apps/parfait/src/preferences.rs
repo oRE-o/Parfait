@@ -1,6 +1,6 @@
 use crate::{app::Parfait, brushes::Preset, workspace::Workspace};
 use serde::{Deserialize, Serialize};
-pub(crate) const VERSION: u32 = 29;
+pub(crate) const VERSION: u32 = 30;
 
 #[derive(Serialize, Deserialize)]
 pub struct Preferences {
@@ -514,6 +514,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let mut app = Parfait::open_legacy(dir.path().to_owned()).unwrap();
         app.display = crate::display::DisplaySettings {
+            selection_launcher: Default::default(),
             rulers: false,
             pixel_grid: true,
             brush_cursor: false,

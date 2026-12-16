@@ -49,6 +49,7 @@ mod recent_files;
 mod recovery_runtime;
 mod rulers;
 mod screen_picker;
+mod selection_launcher;
 #[cfg(test)]
 mod session_target_tests;
 mod settings;

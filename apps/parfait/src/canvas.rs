@@ -161,7 +161,9 @@ impl Parfait {
                 self.options.space_pan
             })
             || self.navigation_tool == 1;
-        let blocked = self.dialog_open()
+        let launcher_owns = self.selection_launcher_ui(ui, rect, size);
+        let blocked = launcher_owns
+            || self.dialog_open()
             || self.workspace.dragging.is_some()
             || self.workspace.resizing
             || self.documents.active_session.layer_ui.list.owns_pointer();

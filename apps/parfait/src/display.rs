@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct DisplaySettings {
+    pub selection_launcher: crate::selection_launcher::Options,
     pub rulers: bool,
     pub pixel_grid: bool,
     pub brush_cursor: bool,
@@ -140,6 +141,7 @@ mod tests {
 impl Default for DisplaySettings {
     fn default() -> Self {
         Self {
+            selection_launcher: Default::default(),
             rulers: true,
             pixel_grid: false,
             brush_cursor: true,
@@ -151,7 +153,8 @@ impl Default for DisplaySettings {
 
 impl DisplaySettings {
     pub fn validate(self) -> bool {
-        (20..=96).contains(&self.background)
+        self.selection_launcher.validate()
+            && (20..=96).contains(&self.background)
             && self.rotation_step.is_finite()
             && (1.0..=90.).contains(&self.rotation_step)
     }

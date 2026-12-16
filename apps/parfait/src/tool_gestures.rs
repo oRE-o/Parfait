@@ -64,6 +64,9 @@ impl Parfait {
                 _ => SelectionMode::Replace,
             }
         };
+        if kind.is_selection() && mode == SelectionMode::Replace {
+            self.reset_selection_launcher_position();
+        }
         self.tools.drag = Some(ToolDrag {
             owner: self.documents.active_session.key,
             revision: self.documents.active_session.document.revision,
