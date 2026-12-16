@@ -1267,10 +1267,20 @@ impl Parfait {
                         if self.selected_layer_mask() & (1 << layer) == 0 {
                             self.layer_click(layer, Default::default(), false);
                         }
-                        if ui.button("Rename layer").clicked() {
+                        if ui.button("레이어 이름 변경…").clicked() {
                             self.begin_layer_rename(layer);
                             ui.close();
                         }
+                        egui::containers::menu::SubMenuButton::new(
+                            "레이어 구분 색상",
+                        )
+                        .config(
+                            egui::containers::menu::MenuConfig::new()
+                                .close_behavior(
+                                egui::PopupCloseBehavior::CloseOnClickOutside,
+                            ),
+                        )
+                        .ui(ui, |ui| self.layer_palette_color_choices(ui));
                         ui.separator();
                         for command in [
                             Command::NewTextLayer,
@@ -1289,7 +1299,7 @@ impl Parfait {
                         }
                         ui.separator();
                         self.layer_operations_menu(ui);
-                        ui.menu_button("Layer mask", |ui| {
+                        ui.menu_button("레이어 마스크", |ui| {
                             self.layer_mask_menu(ui)
                         });
                         ui.separator();
