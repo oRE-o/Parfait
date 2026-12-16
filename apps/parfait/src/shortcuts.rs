@@ -3,9 +3,11 @@ use eframe::egui::{self, Key};
 mod commands;
 mod editor;
 mod keymap;
+mod palette;
 pub use commands::{Category, Command};
 pub use editor::ShortcutEditor;
 pub use keymap::{Chord, Keymap};
+pub(crate) use palette::PaletteShortcuts;
 pub const HELP: &[&str] = &[
     "Fixed pointer gestures (not key bindings):",
     "Space + drag    Pan canvas",
@@ -17,6 +19,10 @@ pub const HELP: &[&str] = &[
 ];
 impl Parfait {
     pub fn shortcuts(&mut self, ctx: &egui::Context) {
+        self.handle_shortcuts(ctx, false);
+    }
+
+    fn handle_shortcuts(&mut self, ctx: &egui::Context, deferred: bool) {
         if self.shortcut_editor.is_some() {
             return;
         }
@@ -95,7 +101,7 @@ impl Parfait {
                 .collect()
         });
         for command in clipboard_events {
-            self.execute_command(command, ctx);
+            self.dispatch_shortcut(command, ctx, deferred);
         }
         let keys: Vec<_> = ctx.input(|input| {
             input
@@ -162,7 +168,7 @@ impl Parfait {
                         memory.move_focus(egui::FocusDirection::None)
                     });
                 }
-                self.execute_command(command, ctx);
+                self.dispatch_shortcut(command, ctx, deferred);
             }
             if self.dialog_open() {
                 break;

@@ -1388,6 +1388,13 @@ impl Workspace {
                         return;
                     }
                     if class != egui::ViewportClass::EmbeddedWindow
+                        && enabled
+                        && self.dragging.is_none()
+                        && !self.resizing
+                    {
+                        app.capture_palette_shortcuts(ui.ctx());
+                    }
+                    if class != egui::ViewportClass::EmbeddedWindow
                         && let Some(r) = ui.input(|i| i.viewport().inner_rect)
                     {
                         let item = self

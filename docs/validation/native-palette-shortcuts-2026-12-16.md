@@ -1,0 +1,26 @@
+# Native palette shortcuts — 2026-12-16
+
+## Behavior and ownership
+
+Independent OS palettes previously rendered their controls without calling the application's shortcut resolver. A user could click a color or adjust a palette control and then lose Save, Undo/Redo, tool switching and configured window commands until returning to the main window.
+
+Native palette callbacks now use the same keymap and input-ownership rules as the main window. Text editors and popups keep their keys and backend clipboard events; focused buttons/sliders keep local navigation and bare tool keys, while primary-modifier application commands remain available. Disabled palettes and active palette gestures do not collect shortcuts. Commands run on the next root UI frame, after the real workspace is available, with the root context. This also directs application dialogs and window commands to the main drawing window.
+
+The runtime-only queue holds at most 32 commands. Each captures the current document/session identity, so switching or closing a drawing cannot apply a delayed edit to another drawing. Root delivery rechecks dialogs, active root text input/popups, strokes and layer/palette gestures. A newly opened modal stops the remaining batch. Layout passes cannot enqueue the same frame twice. Existing key assignments and persistent document/brush/preference formats are unchanged. This is no measured pen-latency or rendering-performance claim.
+
+## Verification
+
+- Initial focused run: three checks passed; the new edit-route check expected a one-layer starting document, whereas the existing document constructor has Paper and Layer 1. The expected baseline was corrected to the actual initial layer count; no product behavior or document invariant was changed to satisfy it. Initial compile 54.63 s, checks 0.33 s.
+- Second focused run: the same three checks passed; the route harness used egui's default embedded-window mode and removed/recreated the explicitly driven child viewport between frames. The harness now selects native viewport mode, as the desktop backend does. Frame deduplication also includes the root frame so reopening a viewport cannot reuse an old child-frame marker. Second compile 55.01 s, checks 0.32 s. Intermediate all-target Clippy passed (6.17 s). Third run passed the edit/window route but found that the popup guard check had opened a popup on the root rather than the source child viewport. The check now opens the source popup in its child frame and separately verifies cancellation when a root popup opens before delivery (third compile 55.12 s, checks 0.33 s). Final four focused checks passed (54.86 s compile, 0.33 s runtime): both new native-input checks plus the existing root Tab-cycle and slider-focus shortcut checks. Final app all-target Clippy passed with `-D warnings` (5.98 s), and the native build passed (36.53 s), one build job at a time through Ondo. Formatting/whitespace checks passed.
+
+The automated checks distinguish child capture from root execution, exercise actual viewport key input, New Layer/Undo/Redo, configured layout-reset and maximize commands, local text/clipboard/slider guards, stale document identity, intervening dialogs, bounded bursts and cancellation after a modal opens. Native OS input, save dialogs and actual palette focus require the separate execution check. Windows/Linux native behavior and physical tablet input are not established by macOS observations. OS-to-OS-window drag docking remains separate work.
+
+## Isolated macOS execution
+
+- Restarted the QA bundle normally into the new binary, with four original synthetic documents and no unexpected-exit warning.
+- Detached Color Wheel. With that OS window focused, Cmd+Shift+N created Layer 2 in the 128×96 drawing. The main layer list showed the new row and enabled Undo. Returning keyboard focus to Color Wheel, Cmd+Z removed the row and enabled Redo; Cmd+Shift+Z restored it. A final child-window Cmd+Z restored the two original layers. Focus was observed on the child before sending each command.
+- Child-window Cmd+S opened the native Save dialog with the expected synthetic drawing name. Cancel returned to the color window. No file was written or overwritten by this check; save serialization is covered by existing storage checks, not claimed from cancelling a dialog.
+- Tab from the independent color window hid all palettes and focused the root. Tab from the root restored the independent window and docks.
+- Redocked Color Wheel on the left, quit normally and reopened after `ondo wait`. Four tabs, the original raster plus hidden Paper, dense selection/launcher, Round pen 12, 100% opacity and original dock layout were present. Undo/Redo were empty after restart, as expected for session-only history. No new recovery warning or panic; the QA log remained 4809 bytes with its one previously documented uncommitted AccessKit-draft panic.
+
+The actual OS sample covers a color-window shortcut sequence and save-dialog cancellation, not every command, device, platform or native text editor. Automated guards cover local text, clipboard, slider navigation and source/root popups. No rendering engine or storage format changed, and no full suite or rendering benchmark was run.

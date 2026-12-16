@@ -53,6 +53,7 @@ pub struct Parfait {
     pub show_display_settings: bool,
     pub keymap: crate::shortcuts::Keymap,
     pub shortcut_editor: Option<crate::shortcuts::ShortcutEditor>,
+    pub(crate) palette_shortcuts: crate::shortcuts::PaletteShortcuts,
     pub autosave: Autosave,
     pub error: Option<String>,
     pub notice: Option<String>,
@@ -149,6 +150,7 @@ impl Parfait {
             show_display_settings: false,
             keymap: Default::default(),
             shortcut_editor: None,
+            palette_shortcuts: Default::default(),
             autosave,
             error: None,
             notice,
@@ -603,6 +605,7 @@ impl Parfait {
         if !self.documents.is_empty() {
             self.prepare_layer_list(&ctx);
         }
+        self.process_palette_shortcuts(&ctx);
         self.shortcuts(&ctx);
         // Native window controls remain usable while an editor dialog is open.
         self.menu_bar(ui);
