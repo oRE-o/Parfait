@@ -221,6 +221,9 @@ impl Parfait {
         }
         let reserve = if label.starts_with("Brush:") {
             canvas * 4
+        } else if label.starts_with("Selection brush:") {
+            // One COW output and one maximum-coverage stroke union; artwork is shared.
+            canvas * 2
         } else if label.starts_with("Mask brush:") {
             canvas
         } else {

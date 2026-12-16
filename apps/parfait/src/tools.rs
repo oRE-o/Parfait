@@ -11,6 +11,8 @@ use serde::{Deserialize, Serialize};
 #[cfg(test)]
 mod polyline_tests;
 mod selection_antialias;
+#[cfg(test)]
+mod selection_brush_tests;
 
 #[derive(
     Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize,
@@ -132,6 +134,8 @@ pub enum ToolKind {
     PickerLayer = 22,
     FillReference = 23,
     PolylineSelect = 24,
+    SelectionPen = 25,
+    SelectionEraser = 26,
 }
 impl ToolKind {
     pub fn icon(self) -> Icon {
@@ -146,6 +150,8 @@ impl ToolKind {
             Self::EllipseSelect => Icon::SelectEllipse,
             Self::Lasso => Icon::SelectLasso,
             Self::PolylineSelect => Icon::SelectPolygon,
+            Self::SelectionPen => Icon::SelectionPen,
+            Self::SelectionEraser => Icon::SelectionEraser,
             Self::AutoAll | Self::AutoLayer | Self::AutoReference => {
                 Icon::Magic
             }
@@ -164,6 +170,8 @@ impl ToolKind {
                 | Self::EllipseSelect
                 | Self::Lasso
                 | Self::PolylineSelect
+                | Self::SelectionPen
+                | Self::SelectionEraser
                 | Self::AutoAll
                 | Self::AutoLayer
                 | Self::AutoReference
@@ -177,6 +185,9 @@ impl ToolKind {
                 | Self::Lasso
                 | Self::PolylineSelect
         )
+    }
+    pub fn is_selection_brush(self) -> bool {
+        matches!(self, Self::SelectionPen | Self::SelectionEraser)
     }
 }
 #[derive(
@@ -218,6 +229,7 @@ pub struct NativeOptions {
     selection_mode: u8,
     shape_fill: bool,
     zoom_drag: bool,
+    size_pressure: bool,
 }
 impl Default for NativeOptions {
     fn default() -> Self {
@@ -235,6 +247,7 @@ impl Default for NativeOptions {
             selection_mode: 0,
             shape_fill: false,
             zoom_drag: true,
+            size_pressure: false,
         }
     }
 }
@@ -276,6 +289,7 @@ pub struct ToolSettings {
     pub anti_alias: bool,
     pub selection_antialias: parfait_core::SelectionAntialias,
     pub zoom_drag: bool,
+    pub size_pressure: bool,
     pub selection_mode: u8,
     pub shape_fill: bool,
     pub primary: [u8; 3],
@@ -315,6 +329,8 @@ impl Default for ToolSettings {
             ("타원", K::Ellipse, C::Figure),
             ("텍스트", K::Text, C::Text),
             ("꺾은선 선택", K::PolylineSelect, C::Selection),
+            ("선택 펜", K::SelectionPen, C::Selection),
+            ("선택 지우개", K::SelectionEraser, C::Selection),
         ];
         Self {
             category: C::Pen,
@@ -330,6 +346,10 @@ impl Default for ToolSettings {
                         let mut options = NativeOptions::default();
                         if kind == K::Text {
                             options.size = 32.;
+                        }
+                        if kind.is_selection_brush() {
+                            options.size = 20.;
+                            options.selection_mode = 1;
                         }
                         options
                     },
@@ -349,6 +369,7 @@ impl Default for ToolSettings {
             anti_alias: false,
             selection_antialias: parfait_core::SelectionAntialias::None,
             zoom_drag: true,
+            size_pressure: false,
             selection_mode: 0,
             shape_fill: false,
             primary: [46, 43, 54],
@@ -362,6 +383,23 @@ impl Default for ToolSettings {
 // Runtime gestures do not participate in preference comparisons.
 
 impl ToolSettings {
+    pub(crate) fn upgrade_selection_brushes(&mut self) {
+        for mut tool in Self::default()
+            .subtools
+            .into_iter()
+            .filter(|t| t.kind.is_selection_brush())
+        {
+            if self.subtools.len() >= 128
+                || self.subtools.iter().any(|t| t.kind == tool.kind)
+            {
+                continue;
+            }
+            tool.id = (1..=129)
+                .find(|id| !self.subtools.iter().any(|t| t.id == *id))
+                .unwrap();
+            self.subtools.push(tool);
+        }
+    }
     pub(crate) fn upgrade_polyline(&mut self) {
         if self.subtools.len() >= 128
             || self.subtools.iter().any(|t| t.kind == ToolKind::PolylineSelect)
@@ -481,6 +519,8 @@ impl Parfait {
                     22 => PickerLayer,
                     23 => FillReference,
                     24 => PolylineSelect,
+                    25 => SelectionPen,
+                    26 => SelectionEraser,
                     _ => return None,
                 })
             })
@@ -503,6 +543,7 @@ impl Parfait {
             selection_mode: self.tools.selection_mode,
             shape_fill: self.tools.shape_fill,
             zoom_drag: self.tools.zoom_drag,
+            size_pressure: self.tools.size_pressure,
         };
         if let Some(t) = self
             .tools
@@ -533,6 +574,7 @@ impl Parfait {
             self.tools.selection_mode = tool.options.selection_mode;
             self.tools.shape_fill = tool.options.shape_fill;
             self.tools.zoom_drag = tool.options.zoom_drag;
+            self.tools.size_pressure = tool.options.size_pressure;
             self.navigation_tool = tool.kind as u8;
             self.tools.active_id = Some(id);
             self.remember_tool(tool.name);
@@ -644,7 +686,7 @@ impl Parfait {
                 );
             }
             _ => {
-                if kind.is_selection() {
+                if kind.is_selection() && kind != K::SelectionEraser {
                     ui.horizontal_wrapped(|ui| {
                         ui.label("작성 방법");
                         for (i, (icon, label)) in [
@@ -673,10 +715,33 @@ impl Parfait {
                 if kind == K::PolylineSelect {
                     ui.label(egui::RichText::new("클릭: 점 추가 · 시작점/두 번 클릭 또는 Enter: 확정 · Delete/Backspace: 마지막 점 삭제 · Esc: 취소").small());
                 }
-                if kind.is_geometric_selection() {
+                if kind.is_geometric_selection() || kind.is_selection_brush() {
                     selection_antialias::controls(
                         ui,
                         &mut self.tools.selection_antialias,
+                    );
+                }
+                if kind.is_selection_brush() {
+                    tool_parameter(
+                        ui,
+                        "브러시 크기",
+                        &mut self.tools.size,
+                        1. ..=512.,
+                    );
+                    ui.checkbox(
+                        &mut self.tools.size_pressure,
+                        "크기에 필압 적용",
+                    );
+                    let mut opacity = self.tools.opacity * 100.;
+                    tool_parameter(ui, "선택 농도", &mut opacity, 0. ..=100.);
+                    self.tools.opacity = opacity / 100.;
+                    ui.label(
+                        egui::RichText::new(if kind == K::SelectionEraser {
+                            "드래그: 선택 범위 지우기 · Esc: 이번 획 취소"
+                        } else {
+                            "드래그: 선택 범위 칠하기 · Esc: 이번 획 취소"
+                        })
+                        .small(),
                     );
                 }
                 if matches!(

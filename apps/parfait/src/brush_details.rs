@@ -614,6 +614,11 @@ impl Parfait {
                         == Some(crate::tools::ToolKind::Text)
                     {
                         32.
+                    } else if self
+                        .active_tool()
+                        .is_some_and(crate::tools::ToolKind::is_selection_brush)
+                    {
+                        20.
                     } else {
                         4.
                     };
@@ -634,7 +639,11 @@ impl Parfait {
                         parfait_core::SelectionAntialias::None;
                     self.tools.contiguous = true;
                     self.tools.zoom_drag = true;
-                    self.tools.selection_mode = 0;
+                    self.tools.size_pressure = false;
+                    self.tools.selection_mode =
+                        u8::from(self.active_tool().is_some_and(
+                            crate::tools::ToolKind::is_selection_brush,
+                        ));
                     self.tools.shape_fill = false;
                 }
             });

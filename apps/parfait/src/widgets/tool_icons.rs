@@ -16,6 +16,15 @@ pub(super) fn paint(
         Rect::from_min_max(point(x, y), point(x + width, y + height))
     };
     match kind {
+        Icon::SelectionPen | Icon::SelectionEraser => {
+            paint(painter, bounds, Icon::SelectEllipse, color, side);
+            let badge = rectangle(1., 0., 9., 10.);
+            painter.rect_filled(badge, 1., Color32::from_gray(65));
+            painter.line_segment([point(3., 5.), point(9., 5.)], stroke);
+            if matches!(kind, Icon::SelectionPen) {
+                painter.line_segment([point(6., 2.), point(6., 8.)], stroke);
+            }
+        }
         Icon::Select
         | Icon::SelectEllipse
         | Icon::SelectLasso

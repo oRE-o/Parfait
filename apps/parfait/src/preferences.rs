@@ -1,6 +1,6 @@
 use crate::{app::Parfait, brushes::Preset, workspace::Workspace};
 use serde::{Deserialize, Serialize};
-pub(crate) const VERSION: u32 = 40;
+pub(crate) const VERSION: u32 = 41;
 
 #[derive(Serialize, Deserialize)]
 pub struct Preferences {
@@ -132,6 +132,9 @@ impl Parfait {
                 }
                 if pref.version < 40 {
                     pref.tools.upgrade_polyline();
+                }
+                if pref.version < 41 {
+                    pref.tools.upgrade_selection_brushes();
                 }
                 self.tools = pref.tools.clone();
                 self.navigation_tool = self

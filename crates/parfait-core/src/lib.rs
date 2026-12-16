@@ -46,6 +46,7 @@ mod raster_brush;
 mod raster_conversion;
 mod selection;
 mod selection_edit;
+mod selection_paint;
 mod smudge;
 mod wash;
 pub use brush::{

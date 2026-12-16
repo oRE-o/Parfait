@@ -1,5 +1,33 @@
 use super::*;
 
+#[test]
+fn selection_brush_contours_keep_weak_identity_without_copying_the_mask_pixels()
+{
+    let mut document = Document::new(32, 24);
+    document.selection = Some(MaskCoverage::Dense(Arc::new(
+        (0..32 * 24).map(|i| if i % 32 < 12 { 255 } else { 0 }).collect(),
+    )));
+    let mut cache = BoundaryCache::default();
+    let context = egui::Context::default();
+    let view = View::default();
+    frame(&mut cache, &document, &view, &context);
+    let Some(MaskCoverage::Dense(values)) = &mut document.selection else {
+        unreachable!()
+    };
+    let pointer = values.as_ptr();
+    assert_eq!(Arc::strong_count(values), 1);
+    Arc::make_mut(values)[15] = 255;
+    assert_eq!(
+        values.as_ptr(),
+        pointer,
+        "contour caching must not copy the full selection Vec"
+    );
+    frame(&mut cache, &document, &view, &context);
+    assert_eq!(cache.rebuilds, 2);
+    frame(&mut cache, &document, &view, &context);
+    assert_eq!(cache.rebuilds, 2);
+}
+
 fn frame(
     cache: &mut BoundaryCache,
     document: &Document,

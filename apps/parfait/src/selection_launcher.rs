@@ -85,6 +85,13 @@ impl Parfait {
         size: Vec2,
         events: &[egui::Event],
     ) -> bool {
+        // A live selection brush changes its mask on each input frame. Bounds
+        // are only needed when the launcher can actually be used, after release.
+        if self.documents.active_session.editing.stroke.is_some() {
+            self.selection_launcher.owns_pointer = false;
+            self.selection_launcher.grip_drag = None;
+            return false;
+        }
         let state = &mut self.selection_launcher;
         let doc = &self.documents.active_session.document;
         let dimensions = [doc.width, doc.height];

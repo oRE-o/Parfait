@@ -6,6 +6,8 @@ use parfait_core::{PixelRect, Point, Stroke};
 
 #[cfg(test)]
 mod polyline_tests;
+#[cfg(test)]
+mod selection_brush_tests;
 
 #[derive(Clone, Copy)]
 enum Gesture {
@@ -363,6 +365,20 @@ impl Parfait {
                                         modifiers,
                                         ui.ctx(),
                                     );
+                                } else if self.active_tool().is_some_and(
+                                    crate::tools::ToolKind::is_selection_brush,
+                                ) {
+                                    stroke_started = self
+                                        .begin_selection_stroke(
+                                            Point {
+                                                x: p.x,
+                                                y: p.y,
+                                                pressure: self
+                                                    .calibration
+                                                    .map(self.pressure),
+                                            },
+                                            modifiers,
+                                        );
                                 } else if self.tool_pointer_down(p, modifiers) {
                                     // The sub tool owns this gesture through pointer-up.
                                 } else if self.navigation_tool == 0
@@ -452,6 +468,8 @@ impl Parfait {
                             .view
                             .document(pos, rect, size);
                         self.tool_pointer_move(p, modifiers.shift);
+                        let previous =
+                            self.documents.active_session.document.revision;
                         let session = &mut *self.documents.active_session;
                         let p = session.view.document(pos, rect, size);
                         if let Some(stroke) = &mut session.editing.stroke {
@@ -466,6 +484,14 @@ impl Parfait {
                                 },
                             );
                         }
+                        if session
+                            .editing
+                            .stroke
+                            .as_ref()
+                            .is_some_and(Stroke::edits_selection)
+                        {
+                            self.retain_selection_render(previous);
+                        }
                     }
                 }
                 _ => {}
@@ -473,6 +499,7 @@ impl Parfait {
             if let Some(stroke) =
                 &mut self.documents.active_session.editing.stroke
                 && let Some(r) = stroke.take_damage()
+                && !stroke.edits_selection()
             {
                 damage = Some(damage.map_or(r, |old| old.union(r)));
             }
@@ -719,7 +746,11 @@ impl Parfait {
                 ctx.set_cursor_icon(egui::CursorIcon::Grab);
             } else if modifiers.alt || self.navigation_tool == 2 {
                 ctx.set_cursor_icon(egui::CursorIcon::Crosshair);
-            } else if self.navigation_tool != 0 {
+            } else if self.navigation_tool != 0
+                && !self
+                    .active_tool()
+                    .is_some_and(crate::tools::ToolKind::is_selection_brush)
+            {
                 ctx.set_cursor_icon(if self.navigation_tool == 1 {
                     egui::CursorIcon::Grab
                 } else {
@@ -729,10 +760,10 @@ impl Parfait {
                 && let Some(pos) = ctx.input(|i| i.pointer.hover_pos())
             {
                 ctx.set_cursor_icon(egui::CursorIcon::None);
-                let radius = (self.brush.size
-                    * self.documents.active_session.view.zoom
-                    / 2.)
-                    .max(2.);
+                let brush_size = self.active_brush_size();
+                let radius =
+                    (brush_size * self.documents.active_session.view.zoom / 2.)
+                        .max(2.);
                 ui.painter().circle_stroke(
                     pos,
                     radius,

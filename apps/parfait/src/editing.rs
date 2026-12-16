@@ -26,13 +26,20 @@ impl Parfait {
             return false;
         };
         let owner = session.editing.stroke_owner.take();
-        if session.editing.stroke.take().is_none() {
+        let Some(stroke) = session.editing.stroke.take() else {
             return false;
-        }
+        };
         if owner.is_some_and(|owner| owner != target) {
             return true;
         }
-        if session.commit_edit() {
+        let selection = stroke.edits_selection();
+        let revision = session.document.revision;
+        stroke.finish(&mut session.document);
+        let changed = session.commit_edit();
+        if selection {
+            self.retain_selection_render(revision);
+        }
+        if changed {
             self.force_save_for(target);
         }
         true

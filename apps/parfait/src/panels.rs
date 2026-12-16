@@ -404,7 +404,8 @@ impl Parfait {
                                     format!("Brush size {size} pixels"),
                                 )
                             });
-                            let selected = (self.brush.size - size).abs() < 0.1;
+                            let selected =
+                                (self.active_brush_size() - size).abs() < 0.1;
                             ui.painter().rect_filled(
                                 r,
                                 0.,
@@ -427,7 +428,7 @@ impl Parfait {
                                 Color32::from_gray(206),
                             );
                             if response.clicked() {
-                                self.brush.size = size;
+                                self.set_active_brush_size(size);
                             }
                             if i % 6 == 5 {
                                 ui.end_row();

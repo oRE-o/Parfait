@@ -56,6 +56,8 @@ pub enum Icon {
     SelectEllipse,
     SelectLasso,
     SelectPolygon,
+    SelectionPen,
+    SelectionEraser,
     SelectionNew,
     SelectionAdd,
     SelectionSubtract,
@@ -131,6 +133,8 @@ impl Icon {
             | Icon::SelectEllipse
             | Icon::SelectLasso
             | Icon::SelectPolygon
+            | Icon::SelectionPen
+            | Icon::SelectionEraser
             | Icon::SelectionNew
             | Icon::SelectionAdd
             | Icon::SelectionSubtract

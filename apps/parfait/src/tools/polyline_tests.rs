@@ -78,7 +78,7 @@ fn polyline_upgrade_preserves_existing_tools_and_settings_and_respects_current_d
     app.persist_preferences(true);
     let saved: serde_json::Value =
         serde_json::from_str(&app.saved_preferences_json()).unwrap();
-    assert_eq!(saved["version"], 40);
+    assert_eq!(saved["version"], crate::preferences::VERSION);
     assert_eq!(saved["keymap"], old_keys);
     assert_eq!(saved["workspace"], old_workspace);
     drop(app);

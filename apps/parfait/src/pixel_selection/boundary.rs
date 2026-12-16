@@ -1,7 +1,10 @@
 use crate::canvas::View;
 use eframe::egui::{self, Color32, Pos2, Rect, Vec2};
 use parfait_core::{Document, MaskCoverage};
-use std::{sync::Arc, time::Duration};
+use std::{
+    sync::{Arc, Weak},
+    time::Duration,
+};
 
 const MAX_CELLS: f32 = 262144.;
 const MAX_QUADS: usize = 16384;
@@ -20,12 +23,19 @@ struct GeometryKey {
 
 #[derive(Default)]
 pub(crate) struct BoundaryCache {
-    source: Option<MaskCoverage>,
+    source: Option<Source>,
     key: Option<GeometryKey>,
     meshes: [Arc<egui::Mesh>; 2],
     step: u32,
     #[cfg(test)]
     pub(super) rebuilds: usize,
+}
+
+// A contour cache must not keep the editable selection buffer shared. A Weak
+// identity still invalidates on Arc::make_mut without copying the canvas Vec.
+enum Source {
+    Uniform(u8),
+    Dense(Weak<Vec<u8>>),
 }
 
 struct Segment {
@@ -46,20 +56,15 @@ struct Contours<'a> {
     quads: usize,
 }
 
-fn same_source(
-    first: &Option<MaskCoverage>,
-    second: &Option<MaskCoverage>,
-) -> bool {
+fn same_source(first: &Option<Source>, second: &Option<MaskCoverage>) -> bool {
     match (first, second) {
         (None, None) => true,
-        (
-            Some(MaskCoverage::Uniform(first)),
-            Some(MaskCoverage::Uniform(second)),
-        ) => first == second,
-        (
-            Some(MaskCoverage::Dense(first)),
-            Some(MaskCoverage::Dense(second)),
-        ) => Arc::ptr_eq(first, second),
+        (Some(Source::Uniform(first)), Some(MaskCoverage::Uniform(second))) => {
+            first == second
+        }
+        (Some(Source::Dense(first)), Some(MaskCoverage::Dense(second))) => {
+            first.ptr_eq(&Arc::downgrade(second))
+        }
         _ => false,
     }
 }
@@ -386,7 +391,13 @@ impl BoundaryCache {
             || !same_source(&self.source, &document.selection)
         {
             self.rebuild(document, view, key);
-            self.source = document.selection.clone();
+            self.source =
+                document.selection.as_ref().map(|source| match source {
+                    MaskCoverage::Uniform(value) => Source::Uniform(*value),
+                    MaskCoverage::Dense(values) => {
+                        Source::Dense(Arc::downgrade(values))
+                    }
+                });
             self.key = Some(key);
             #[cfg(test)]
             {

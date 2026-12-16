@@ -50,6 +50,7 @@ mod recovery_runtime;
 mod region_tools;
 mod rulers;
 mod screen_picker;
+mod selection_brush;
 mod selection_launcher;
 #[cfg(test)]
 mod session_target_tests;

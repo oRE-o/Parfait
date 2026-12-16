@@ -364,6 +364,44 @@ impl Stroke {
         );
         Some(Self::begin_with_scratch(doc, brush, point, scratch))
     }
+    /// Paint selection coverage with a hard round tip, independently of layers.
+    /// Dabs form a maximum-coverage union within this stroke; the captured mode
+    /// combines that union with the original selection, once per affected pixel.
+    pub fn begin_selection(
+        doc: &mut Document,
+        brush: Brush,
+        point: Point,
+        mode: crate::SelectionMode,
+        antialias: crate::SelectionAntialias,
+    ) -> Option<Self> {
+        if !doc.validate()
+            || doc.selection_creation_reason().is_some()
+            || (mode == crate::SelectionMode::Subtract
+                && doc.selection.is_none())
+            || !brush.validate()
+            || brush.operation() != BrushOperation::Paint
+            || !matches!(brush.tip, BrushTip::Round)
+            || brush.hardness != 1.
+            || brush.aspect != 1.
+        {
+            return None;
+        }
+        let scratch = crate::raster_brush::Scratch::Selection(
+            crate::selection_paint::SelectionPaint::new(doc, mode, antialias),
+        );
+        Some(Self::begin_with_scratch(doc, brush, point, scratch))
+    }
+    pub fn edits_selection(&self) -> bool {
+        matches!(self.scratch, crate::raster_brush::Scratch::Selection(_))
+    }
+    /// Normalize selection coverage and restore its original shared buffer for
+    /// a pixel-identical replacement. Other stroke targets need no finalization.
+    pub fn finish(self, doc: &mut Document) {
+        if let crate::raster_brush::Scratch::Selection(selection) = self.scratch
+        {
+            selection.finish(doc);
+        }
+    }
     fn begin_with_scratch(
         doc: &mut Document,
         brush: Brush,
@@ -385,6 +423,11 @@ impl Stroke {
         stroke
     }
     fn stamp(&mut self, doc: &mut Document, point: Point) -> Option<PixelRect> {
+        if let crate::raster_brush::Scratch::Selection(selection) =
+            &mut self.scratch
+        {
+            return selection.stamp(doc, &self.brush, point);
+        }
         if doc
             .layers
             .get(doc.active)
@@ -519,32 +562,43 @@ pub(crate) struct Dab {
 }
 impl Dab {
     pub fn new(doc: &Document, brush: &Brush, point: Point) -> Option<Self> {
-        Self::new_target(doc, brush, point, false)
+        Self::new_target(doc, brush, point, false, false)
     }
     pub(crate) fn new_mask(
         doc: &Document,
         brush: &Brush,
         point: Point,
     ) -> Option<Self> {
-        Self::new_target(doc, brush, point, true)
+        Self::new_target(doc, brush, point, true, false)
+    }
+    pub(crate) fn new_selection(
+        doc: &Document,
+        brush: &Brush,
+        point: Point,
+    ) -> Option<Self> {
+        Self::new_target(doc, brush, point, true, true)
     }
     fn new_target(
         doc: &Document,
         brush: &Brush,
         point: Point,
         mask: bool,
+        selection: bool,
     ) -> Option<Self> {
-        if matches!(doc.selection, Some(crate::MaskCoverage::Uniform(0))) {
+        if !selection
+            && matches!(doc.selection, Some(crate::MaskCoverage::Uniform(0)))
+        {
             return None;
         }
         if !point.x.is_finite() || !point.y.is_finite() {
             return None;
         }
         let layer = &doc.layers[doc.active];
-        if (!mask
-            && (layer.kind != crate::LayerKind::Raster
-                || doc.native_content(doc.active).is_some()))
-            || !doc.layer_ancestors_allow_edit(doc.active)
+        if !selection
+            && ((!mask
+                && (layer.kind != crate::LayerKind::Raster
+                    || doc.native_content(doc.active).is_some()))
+                || !doc.layer_ancestors_allow_edit(doc.active))
         {
             return None;
         }

@@ -26,6 +26,7 @@ pub(crate) enum Scratch {
     Blur(BlurScratch),
     Smudge(crate::smudge::Patch),
     Mask(crate::layer_mask::paint::MaskPaint),
+    Selection(crate::selection_paint::SelectionPaint),
 }
 pub(crate) struct BlurScratch {
     source: Vec<[u8; 4]>,
@@ -63,6 +64,7 @@ impl Scratch {
             }
             Self::Smudge(patch) => patch.capacity_bytes(),
             Self::Mask(mask) => mask.capacity_bytes(),
+            Self::Selection(selection) => selection.capacity_bytes(),
         }
     }
 }

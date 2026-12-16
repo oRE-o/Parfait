@@ -1198,11 +1198,15 @@ impl Parfait {
             Command::ToolPicker => {
                 self.choose_tool_category(crate::tools::ToolCategory::Picker)
             }
-            Command::BrushSmaller => {
-                self.brush.size = (self.brush.size / 1.2).max(1.)
-            }
-            Command::BrushLarger => {
-                self.brush.size = (self.brush.size * 1.2).min(512.)
+            Command::BrushSmaller | Command::BrushLarger => {
+                let size = self.active_brush_size();
+                self.set_active_brush_size(
+                    if command == Command::BrushSmaller {
+                        (size / 1.2).max(1.)
+                    } else {
+                        (size * 1.2).min(512.)
+                    },
+                );
             }
             Command::SubToolDetail => self.brush_details.open = true,
             Command::ShortcutGuide => self.show_help = true,
