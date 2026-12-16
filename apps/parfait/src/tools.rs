@@ -170,6 +170,8 @@ pub struct NativeOptions {
     opacity: f32,
     tolerance: f32,
     area_scaling: f32,
+    gap_closing: f32,
+    fill_narrow_areas: bool,
     contiguous: bool,
     selection_mode: u8,
     shape_fill: bool,
@@ -182,6 +184,8 @@ impl Default for NativeOptions {
             opacity: 1.,
             tolerance: 10.,
             area_scaling: 0.,
+            gap_closing: 0.,
+            fill_narrow_areas: true,
             contiguous: true,
             selection_mode: 0,
             shape_fill: false,
@@ -220,6 +224,8 @@ pub struct ToolSettings {
     pub opacity: f32,
     pub tolerance: f32,
     pub area_scaling: f32,
+    pub gap_closing: f32,
+    pub fill_narrow_areas: bool,
     pub contiguous: bool,
     pub zoom_drag: bool,
     pub selection_mode: u8,
@@ -287,6 +293,8 @@ impl Default for ToolSettings {
             opacity: 1.,
             tolerance: 10.,
             area_scaling: 0.,
+            gap_closing: 0.,
+            fill_narrow_areas: true,
             contiguous: true,
             zoom_drag: true,
             selection_mode: 0,
@@ -314,6 +322,8 @@ impl ToolSettings {
             && (0. ..=100.).contains(&self.tolerance)
             && self.area_scaling.is_finite()
             && (-64. ..=64.).contains(&self.area_scaling)
+            && self.gap_closing.is_finite()
+            && (0. ..=16.).contains(&self.gap_closing)
             && self
                 .active_id
                 .is_none_or(|id| self.subtools.iter().any(|t| t.id == id))
@@ -333,6 +343,8 @@ impl ToolSettings {
                     && (0. ..=100.).contains(&t.options.tolerance)
                     && t.options.area_scaling.is_finite()
                     && (-64. ..=64.).contains(&t.options.area_scaling)
+                    && t.options.gap_closing.is_finite()
+                    && (0. ..=16.).contains(&t.options.gap_closing)
                     && t.options.selection_mode <= 3
                     && !self.subtools[..i].iter().any(|p| p.id == t.id)
             })
@@ -413,6 +425,8 @@ impl Parfait {
             opacity: self.tools.opacity,
             tolerance: self.tools.tolerance,
             area_scaling: self.tools.area_scaling,
+            gap_closing: self.tools.gap_closing,
+            fill_narrow_areas: self.tools.fill_narrow_areas,
             contiguous: self.tools.contiguous,
             selection_mode: self.tools.selection_mode,
             shape_fill: self.tools.shape_fill,
@@ -438,6 +452,8 @@ impl Parfait {
             self.tools.opacity = tool.options.opacity;
             self.tools.tolerance = tool.options.tolerance;
             self.tools.area_scaling = tool.options.area_scaling;
+            self.tools.gap_closing = tool.options.gap_closing;
+            self.tools.fill_narrow_areas = tool.options.fill_narrow_areas;
             self.tools.contiguous = tool.options.contiguous;
             self.tools.selection_mode = tool.options.selection_mode;
             self.tools.shape_fill = tool.options.shape_fill;
@@ -595,6 +611,14 @@ impl Parfait {
                         0. ..=100.,
                     );
                     ui.checkbox(&mut self.tools.contiguous, "인접 픽셀 선택");
+                    ui.add_enabled_ui(self.tools.contiguous, |ui| {
+                        tool_parameter_row(ui, "틈 닫기", &mut self.tools.gap_closing, 0. ..=16., 0, " px")
+                            .on_hover_text("좁은 통로를 막는 반경입니다. 0은 끔입니다. 인접 픽셀 선택에만 적용하며, 선을 직접 고치지 않고 선택·채우기 경계를 계산합니다.");
+                        ui.add_enabled_ui(self.tools.gap_closing > 0., |ui| {
+                            ui.checkbox(&mut self.tools.fill_narrow_areas, "좁은 영역 채우기")
+                                .on_hover_text("선 안쪽의 모서리와 가느다란 가지까지 채웁니다. 해석이 모호한 열린 통로에서는 틈 닫기 반경을 줄이거나 영역 안쪽을 눌러 주세요.");
+                        });
+                    });
                     tool_parameter_row(
                         ui, "영역 확대/축소", &mut self.tools.area_scaling,
                         -64. ..=64., 0, " px",
@@ -950,8 +974,8 @@ mod tests {
     use super::*;
     use std::sync::Arc;
     #[test]
-    fn area_scaling_is_per_subtool_persistent_and_old_profiles_default_to_zero()
-    {
+    fn region_options_are_per_subtool_persistent_and_old_profiles_default_to_disabled()
+     {
         let dir = tempfile::tempdir().unwrap();
         let mut app = Parfait::open_legacy(dir.path().to_owned()).unwrap();
         let auto = app
@@ -970,26 +994,41 @@ mod tests {
             .id;
         app.choose_subtool(auto);
         app.tools.area_scaling = 12.;
+        app.tools.gap_closing = 2.;
+        app.tools.fill_narrow_areas = false;
         app.choose_subtool(fill);
         assert_eq!(app.tools.area_scaling, 0.);
+        assert_eq!(app.tools.gap_closing, 0.);
+        assert!(app.tools.fill_narrow_areas);
         app.tools.area_scaling = -3.;
+        app.tools.gap_closing = 4.;
         app.choose_subtool(auto);
         assert_eq!(app.tools.area_scaling, 12.);
+        assert_eq!(app.tools.gap_closing, 2.);
+        assert!(!app.tools.fill_narrow_areas);
         app.persist_preferences(true);
         let expected_keys = app.keymap.clone();
         drop(app);
         let mut app = Parfait::open_legacy(dir.path().to_owned()).unwrap();
         assert!(!app.preferences_read_failed);
         assert_eq!(app.tools.area_scaling, 12.);
+        assert_eq!(app.tools.gap_closing, 2.);
+        assert!(!app.tools.fill_narrow_areas);
         app.choose_subtool(fill);
         assert_eq!(app.tools.area_scaling, -3.);
+        assert_eq!(app.tools.gap_closing, 4.);
+        assert!(app.tools.fill_narrow_areas);
         let mut old: serde_json::Value =
             serde_json::from_str(&app.saved_preferences_json()).unwrap();
         assert_eq!(old["version"], crate::preferences::VERSION);
         old["version"] = 33.into();
-        old["tools"].as_object_mut().unwrap().remove("area_scaling");
+        for field in ["area_scaling", "gap_closing", "fill_narrow_areas"] {
+            old["tools"].as_object_mut().unwrap().remove(field);
+        }
         for tool in old["tools"]["subtools"].as_array_mut().unwrap() {
-            tool["options"].as_object_mut().unwrap().remove("area_scaling");
+            for field in ["area_scaling", "gap_closing", "fill_narrow_areas"] {
+                tool["options"].as_object_mut().unwrap().remove(field);
+            }
         }
         drop(app);
         parfait_storage::save_preferences(
@@ -1000,8 +1039,12 @@ mod tests {
         let app = Parfait::open_legacy(dir.path().to_owned()).unwrap();
         assert!(!app.preferences_read_failed);
         assert_eq!(app.tools.area_scaling, 0.);
+        assert_eq!(app.tools.gap_closing, 0.);
+        assert!(app.tools.fill_narrow_areas);
         assert!(
-            app.tools.subtools.iter().all(|t| t.options.area_scaling == 0.)
+            app.tools.subtools.iter().all(|t| t.options.area_scaling == 0.
+                && t.options.gap_closing == 0.
+                && t.options.fill_narrow_areas)
         );
         assert!(app.keymap == expected_keys);
         let mut invalid = app.tools.clone();
@@ -1009,6 +1052,12 @@ mod tests {
         assert!(!invalid.validate());
         invalid.area_scaling = 0.;
         invalid.subtools[0].options.area_scaling = 65.;
+        assert!(!invalid.validate());
+        invalid.subtools[0].options.area_scaling = 0.;
+        invalid.gap_closing = 17.;
+        assert!(!invalid.validate());
+        invalid.gap_closing = 0.;
+        invalid.subtools[0].options.gap_closing = f32::NAN;
         assert!(!invalid.validate());
     }
     #[test]

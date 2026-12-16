@@ -123,6 +123,7 @@ fn async_regions_publish_exact_selection_fill_undo_redo_and_saved_pixels() {
 #[test]
 fn escape_and_latest_click_cancel_without_publishing_the_old_result() {
     let (_dir, mut app, ctx) = setup();
+    app.tools.gap_closing = 1.;
     app.new_layer();
     app.undo();
     let before = app.documents.active_session.document.clone();
@@ -340,4 +341,110 @@ fn scaling_regions_precedes_selection_combination_and_clipped_fill() {
             }
         }
     }
+}
+
+#[test]
+fn gap_assistance_publishes_exact_regions_clipped_pixels_and_one_undo() {
+    for kind in [ToolKind::AutoLayer, ToolKind::FillLayer] {
+        let (dir, mut app, ctx) = setup();
+        let doc = &mut app.documents.active_session.document;
+        *doc = Document::new(32, 32);
+        doc.layers[0].visible = false;
+        doc.layers[1].reference = true;
+        doc.layers[1].pixels = Arc::new(
+            (0..1024)
+                .flat_map(|i| {
+                    let (x, y) = (i % 32, i / 32);
+                    if (((x == 8 || x == 23) && (8..=23).contains(&y))
+                        || ((y == 8 || y == 23) && (8..=23).contains(&x)))
+                        && !(x == 16 && y == 8)
+                    {
+                        [15, 20, 30, 255]
+                    } else {
+                        [90, 45, 170, 0]
+                    }
+                })
+                .collect(),
+        );
+        if kind == ToolKind::FillLayer {
+            doc.selection = Some(MaskCoverage::Uniform(128));
+        }
+        let before = doc.clone();
+        let coverage = MaskCoverage::Dense(Arc::new(
+            (0..1024)
+                .map(|i| {
+                    if (9..23).contains(&(i % 32))
+                        && (9..23).contains(&(i / 32))
+                    {
+                        255
+                    } else {
+                        0
+                    }
+                })
+                .collect(),
+        ));
+        let mut expected = before.clone();
+        if kind.is_selection() {
+            expected.combine_selection(coverage, SelectionMode::Replace);
+        } else {
+            expected.paint_tool(
+                Some(&coverage),
+                app.brush.color,
+                None,
+                None,
+                app.tools.opacity,
+                false,
+            );
+        }
+        app.tools.gap_closing = 1.;
+        let p = egui::vec2(16., 16.);
+        app.tools.drag = Some(ToolDrag {
+            owner: app.documents.active_session.key,
+            revision: before.revision,
+            kind,
+            start: p,
+            end: p,
+            points: vec![[16., 16.]],
+            mode: SelectionMode::Replace,
+        });
+        app.tool_pointer_up(p, false, &ctx);
+        app.tools.gap_closing = 0.; // capture the click's options, not later UI edits
+        drain(&mut app, &ctx);
+        assert_document(&app.documents.active_session.document, &expected);
+        assert_eq!(history(&app).len(), 2);
+        app.undo();
+        assert_document(&app.documents.active_session.document, &before);
+        app.redo();
+        assert_document(&app.documents.active_session.document, &expected);
+        let mut store = parfait_storage::Store::open(
+            &dir.path().join("closed-gap.parfait"),
+        )
+        .unwrap();
+        store.save(&app.documents.active_session.document).unwrap();
+        assert_document(&store.load().unwrap().unwrap().document, &expected);
+    }
+}
+
+#[test]
+fn ambiguous_gap_click_does_not_evict_redo_or_fall_back_to_an_open_fill() {
+    let (_dir, mut app, ctx) = setup();
+    let doc = &mut app.documents.active_session.document;
+    *doc = Document::new(8, 6);
+    doc.layers[1].pixels = Arc::new(
+        (0..48)
+            .flat_map(|i| if i % 8 == 1 { [0; 4] } else { [0, 0, 0, 255] })
+            .collect(),
+    );
+    app.new_layer();
+    app.undo();
+    let before = app.documents.active_session.document.clone();
+    let rows = history(&app);
+    app.tools.gap_closing = 2.;
+    app.tools.fill_narrow_areas = true;
+    click(&mut app, &ctx, ToolKind::FillLayer, 1.);
+    drain(&mut app, &ctx);
+    assert_eq!(app.documents.active_session.document, before);
+    assert_eq!(history(&app), rows);
+    assert!(app.documents.active_session.history.can_redo());
+    assert!(app.notice.as_ref().unwrap().contains("반경을 줄이거나"));
 }

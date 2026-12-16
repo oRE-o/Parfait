@@ -1,5 +1,7 @@
 //! Reproducible region + selection/fill workload, not end-to-end pen latency.
-use parfait_core::{Document, MaskCoverage, SampleSource, SelectionMode};
+use parfait_core::{
+    Document, MaskCoverage, RegionOptions, SampleSource, SelectionMode,
+};
 use std::{hint::black_box, sync::Arc, time::Instant};
 
 fn hash(bytes: impl IntoIterator<Item = u8>) -> u64 {
@@ -48,8 +50,22 @@ fn main() {
         eprintln!("Use --release");
         std::process::exit(1);
     }
+    let mut gap_radius = 0;
+    let mut fill_narrow_areas = true;
+    for argument in std::env::args().skip(1) {
+        if let Some(radius) = argument.strip_prefix("--gap=") {
+            gap_radius = radius
+                .parse::<u8>()
+                .expect("Gap radius must be an integer in 0..=16");
+            assert!(gap_radius <= 16, "Gap radius must be in 0..=16");
+        } else if argument == "--no-narrow" {
+            fill_narrow_areas = false;
+        } else {
+            panic!("Unknown benchmark option: {argument}");
+        }
+    }
     println!(
-        "size,source,contiguous,p50_total_ms,max_total_ms,coverage_checksum,selection_checksum,pixel_checksum"
+        "size,source,contiguous,gap_radius,fill_narrow_areas,p50_total_ms,max_total_ms,coverage_checksum,selection_checksum,pixel_checksum"
     );
     for size in [512, 1024, 2048] {
         let doc = fixture(size);
@@ -66,7 +82,18 @@ fn main() {
                 let mut filled = doc.clone();
                 let started = Instant::now();
                 let coverage = black_box(&doc)
-                    .region_at(8, 8, 12., contiguous, source)
+                    .region_at_with_options_cancellable(
+                        8,
+                        8,
+                        RegionOptions {
+                            tolerance: 12.,
+                            contiguous,
+                            source,
+                            gap_radius,
+                            fill_narrow_areas,
+                        },
+                        || false,
+                    )
                     .unwrap();
                 selected
                     .combine_selection(coverage.clone(), SelectionMode::Add);
@@ -95,7 +122,7 @@ fn main() {
             elapsed.sort_by(f64::total_cmp);
             let (coverage, selection, pixels) = expected.unwrap();
             println!(
-                "{size},{name},{contiguous},{:.3},{:.3},{coverage:016x},{selection:016x},{pixels:016x}",
+                "{size},{name},{contiguous},{gap_radius},{fill_narrow_areas},{:.3},{:.3},{coverage:016x},{selection:016x},{pixels:016x}",
                 elapsed[3], elapsed[6]
             );
         }

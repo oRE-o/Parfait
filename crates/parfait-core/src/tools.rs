@@ -1,11 +1,35 @@
 //! Bounded region selection and raster tool operations shared by desktop inputs.
 use crate::{Document, LayerKind, MaskCoverage, SelectionMode, composite_over};
 use std::sync::Arc;
-#[derive(Clone, Copy, PartialEq, Eq)]
+
+mod region;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SampleSource {
     Composite,
     Active,
     Reference,
+}
+/// Runtime region options; no artwork or document format changes.
+#[derive(Clone, Copy, Debug)]
+pub struct RegionOptions {
+    pub tolerance: f32,
+    pub contiguous: bool,
+    pub source: SampleSource,
+    /// Radius in pixels. Zero preserves the ordinary color flood.
+    pub gap_radius: u8,
+    pub fill_narrow_areas: bool,
+}
+impl Default for RegionOptions {
+    fn default() -> Self {
+        Self {
+            tolerance: 10.,
+            contiguous: true,
+            source: SampleSource::Composite,
+            gap_radius: 0,
+            fill_narrow_areas: true,
+        }
+    }
 }
 impl Document {
     pub fn region_at(
@@ -31,7 +55,34 @@ impl Document {
         source: SampleSource,
         cancelled: impl Fn() -> bool,
     ) -> Option<MaskCoverage> {
+        self.region_at_with_options_cancellable(
+            x,
+            y,
+            RegionOptions {
+                tolerance,
+                contiguous,
+                source,
+                ..Default::default()
+            },
+            cancelled,
+        )
+    }
+    pub fn region_at_with_options_cancellable(
+        &self,
+        x: u32,
+        y: u32,
+        options: RegionOptions,
+        cancelled: impl Fn() -> bool,
+    ) -> Option<MaskCoverage> {
+        let RegionOptions {
+            tolerance,
+            contiguous,
+            source,
+            gap_radius,
+            fill_narrow_areas,
+        } = options;
         if cancelled()
+            || gap_radius > 16
             || !self.validate()
             || x >= self.width
             || y >= self.height
@@ -112,76 +163,34 @@ impl Document {
                     (i16::from(*a) - i16::from(*b)).abs() <= limit
                 })
         };
-        let mut values = vec![0; count];
-        if contiguous {
-            let width = self.width as usize;
-            // Document validation caps the canvas at 4096²: u32 is sufficient.
-            let mut stack = vec![seed as u32];
-            values[seed] = 1; // queued, distinct from the final coverage 255
-            while let Some(i) = stack.pop() {
-                if cancelled() {
-                    return None;
-                }
-                let i = i as usize;
-                if values[i] == 255 || !matches(i) {
-                    continue;
-                }
-                let row = i / width;
-                let (mut left, mut right) = (i, i);
-                while left > row * width
-                    && values[left - 1] != 255
-                    && matches(left - 1)
-                {
-                    left -= 1;
-                }
-                while right + 1 < (row + 1) * width
-                    && values[right + 1] != 255
-                    && matches(right + 1)
-                {
-                    right += 1;
-                }
-                values[left..=right].fill(255);
-                for next_row in [
-                    row.checked_sub(1),
-                    (row + 1 < self.height as usize).then_some(row + 1),
-                ]
-                .into_iter()
-                .flatten()
-                {
-                    let mut run = false;
-                    for x in left % width..=right % width {
-                        let next = next_row * width + x;
-                        let open = values[next] == 0 && matches(next);
-                        if open && !run {
-                            values[next] = 1;
-                            stack.push(next as u32);
-                        }
-                        run = open;
-                    }
-                }
-            }
-        } else {
-            for (i, value) in values.iter_mut().enumerate() {
+        if contiguous && gap_radius > 0 {
+            let mut matching = Vec::with_capacity(count);
+            for i in 0..count {
                 if i.is_multiple_of(4096) && cancelled() {
                     return None;
                 }
-                if matches(i) {
-                    *value = 255;
-                }
+                matching.push(if matches(i) { 255 } else { 0 });
             }
+            // Sampling no longer pins a full RGBA buffer during morphology/labels.
+            drop(pixels);
+            return region::close_gaps(
+                [self.width, self.height],
+                seed,
+                region::coverage(matching, &cancelled)?,
+                gap_radius,
+                fill_narrow_areas,
+                &cancelled,
+            );
         }
-        let mut full = true;
-        for chunk in values.chunks(4096) {
-            if cancelled() {
-                return None;
-            }
-            full &= chunk.iter().all(|value| *value == 255);
-        }
-        Some(if full {
-            MaskCoverage::Uniform(255)
-        } else {
-            MaskCoverage::Dense(Arc::new(values))
-        })
+        let values = region::flood_values(
+            self.width as usize,
+            self.height as usize,
+            seed,
+            contiguous,
+            matches,
+            &cancelled,
+        )?;
+        region::coverage(values, &cancelled)
     }
     pub fn combine_selection(
         &mut self,

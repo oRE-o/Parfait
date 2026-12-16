@@ -625,6 +625,8 @@ impl Parfait {
                     }
                     self.tools.tolerance = 10.;
                     self.tools.area_scaling = 0.;
+                    self.tools.gap_closing = 0.;
+                    self.tools.fill_narrow_areas = true;
                     self.tools.contiguous = true;
                     self.tools.zoom_drag = true;
                     self.tools.selection_mode = 0;

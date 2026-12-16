@@ -33,6 +33,8 @@ struct Request {
     navigation: u8,
     tolerance: f32,
     area_scaling: i16,
+    gap_radius: u8,
+    fill_narrow_areas: bool,
     contiguous: bool,
     color: [u8; 3],
     opacity: f32,
@@ -82,18 +84,26 @@ impl Request {
             }
             _ => SampleSource::Composite,
         };
-        let Some(mut coverage) = source.region_at_cancellable(
+        let Some(mut coverage) = source.region_at_with_options_cancellable(
             self.gesture.start.x as u32,
             self.gesture.start.y as u32,
-            self.tolerance,
-            self.contiguous,
-            sample,
+            parfait_core::RegionOptions {
+                tolerance: self.tolerance,
+                contiguous: self.contiguous,
+                source: sample,
+                gap_radius: self.gap_radius,
+                fill_narrow_areas: self.fill_narrow_areas,
+            },
             &stop,
         ) else {
             return if stop() {
                 Ok(None)
             } else {
-                Err("영역을 계산하지 못했습니다.")
+                Err(if self.contiguous && self.gap_radius > 0 {
+                    "틈 닫기 반경을 줄이거나 영역 안쪽을 눌러 주세요."
+                } else {
+                    "영역을 계산하지 못했습니다."
+                })
             };
         };
         if stop() {
@@ -218,6 +228,8 @@ impl Parfait {
             navigation: self.navigation_tool,
             tolerance: self.tools.tolerance,
             area_scaling: self.tools.area_scaling.round() as i16,
+            gap_radius: self.tools.gap_closing.round() as u8,
+            fill_narrow_areas: self.tools.fill_narrow_areas,
             contiguous: self.tools.contiguous,
             color: self.brush.color,
             opacity: self.tools.opacity,
@@ -302,8 +314,11 @@ impl Parfait {
         }
         let request = self.region_tools.pending.take().unwrap();
         let doc = &self.documents.active_session.document;
-        let reservation = u64::from(doc.width) * u64::from(doc.height) * 20
-            + 32 * 1024 * 1024;
+        let bytes_per_pixel =
+            if request.contiguous && request.gap_radius > 0 { 24 } else { 20 };
+        let reservation =
+            u64::from(doc.width) * u64::from(doc.height) * bytes_per_pixel
+                + 32 * 1024 * 1024;
         // Starting, cancelling, superseding and no-op calculations never evict Undo.
         if !self.can_reserve_pixel_headroom(reservation) {
             self.notice = Some("영역을 계산할 메모리가 부족합니다. 다른 그림을 닫거나 크기를 줄여 주세요.".into());

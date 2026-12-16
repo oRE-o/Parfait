@@ -17,7 +17,7 @@ mod image_edit;
 mod image_import;
 pub use image_edit::{PixelClipboard, PixelEdit};
 mod tools;
-pub use tools::SampleSource;
+pub use tools::{RegionOptions, SampleSource};
 mod tone;
 pub use tone::{
     GradientStop, ToneAdjustment, ToneLevels, automatic_tone_range,
