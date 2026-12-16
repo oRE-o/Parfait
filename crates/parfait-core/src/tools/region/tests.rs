@@ -246,3 +246,70 @@ fn every_gap_cancellation_checkpoint_is_atomic_and_invalid_radius_is_rejected()
         .is_none()
     );
 }
+
+#[test]
+fn antialias_regions_preserve_straight_edges_and_sample_corners_for_all_sources()
+ {
+    let mut doc = Document::new(7, 7);
+    doc.layers[0].visible = false;
+    doc.layers[1].reference = true;
+    doc.layers[1].pixels = Arc::new(
+        (0..49)
+            .flat_map(|i| {
+                if (2..=4).contains(&(i % 7)) && (2..=4).contains(&(i / 7)) {
+                    [255; 4]
+                } else {
+                    [0, 0, 0, 255]
+                }
+            })
+            .collect(),
+    );
+    let before = doc.clone();
+    for source in
+        [SampleSource::Active, SampleSource::Composite, SampleSource::Reference]
+    {
+        for gap_radius in [0, 1] {
+            for contiguous in [false, true] {
+                let options = RegionOptions {
+                    tolerance: 0.,
+                    source,
+                    gap_radius,
+                    contiguous,
+                    anti_alias: true,
+                    ..Default::default()
+                };
+                let smooth = doc
+                    .region_at_with_options_cancellable(3, 3, options, || false)
+                    .unwrap();
+                let hard = doc
+                    .region_at_with_options_cancellable(
+                        3,
+                        3,
+                        RegionOptions { anti_alias: false, ..options },
+                        || false,
+                    )
+                    .unwrap();
+                let legacy =
+                    doc.region_at(3, 3, 0., contiguous, source).unwrap();
+                for i in 0..49 {
+                    let (x, y) = (i % 7, i / 7);
+                    let inside = (2..=4).contains(&x) && (2..=4).contains(&y);
+                    let corner = [2, 4].contains(&x) && [2, 4].contains(&y);
+                    assert_eq!(hard.value(i), legacy.value(i));
+                    assert_eq!(
+                        smooth.value(i),
+                        if !inside {
+                            0
+                        } else if corner {
+                            231
+                        } else {
+                            255
+                        },
+                        "{source:?} {gap_radius} {contiguous} {i}"
+                    );
+                }
+            }
+        }
+    }
+    assert_eq!(doc, before);
+}

@@ -19,6 +19,9 @@ pub struct RegionOptions {
     /// Radius in pixels. Zero preserves the ordinary color flood.
     pub gap_radius: u8,
     pub fill_narrow_areas: bool,
+    /// Reconstruct and sample the binary contour at subpixel positions.
+    /// Off by default so pixel-art and existing callers retain exact coverage.
+    pub anti_alias: bool,
 }
 impl Default for RegionOptions {
     fn default() -> Self {
@@ -28,6 +31,7 @@ impl Default for RegionOptions {
             source: SampleSource::Composite,
             gap_radius: 0,
             fill_narrow_areas: true,
+            anti_alias: false,
         }
     }
 }
@@ -80,6 +84,7 @@ impl Document {
             source,
             gap_radius,
             fill_narrow_areas,
+            anti_alias,
         } = options;
         if cancelled()
             || gap_radius > 16
@@ -163,7 +168,7 @@ impl Document {
                     (i16::from(*a) - i16::from(*b)).abs() <= limit
                 })
         };
-        if contiguous && gap_radius > 0 {
+        let coverage = if contiguous && gap_radius > 0 {
             let mut matching = Vec::with_capacity(count);
             for i in 0..count {
                 if i.is_multiple_of(4096) && cancelled() {
@@ -173,24 +178,34 @@ impl Document {
             }
             // Sampling no longer pins a full RGBA buffer during morphology/labels.
             drop(pixels);
-            return region::close_gaps(
+            region::close_gaps(
                 [self.width, self.height],
                 seed,
                 region::coverage(matching, &cancelled)?,
                 gap_radius,
                 fill_narrow_areas,
                 &cancelled,
-            );
+            )?
+        } else {
+            let values = region::flood_values(
+                self.width as usize,
+                self.height as usize,
+                seed,
+                contiguous,
+                matches,
+                &cancelled,
+            )?;
+            region::coverage(values, &cancelled)?
+        };
+        if anti_alias {
+            region::antialias::apply(
+                &coverage,
+                [self.width, self.height],
+                &cancelled,
+            )
+        } else {
+            Some(coverage)
         }
-        let values = region::flood_values(
-            self.width as usize,
-            self.height as usize,
-            seed,
-            contiguous,
-            matches,
-            &cancelled,
-        )?;
-        region::coverage(values, &cancelled)
     }
     pub fn combine_selection(
         &mut self,

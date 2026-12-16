@@ -197,6 +197,7 @@ pub struct NativeOptions {
     gap_closing: f32,
     fill_narrow_areas: bool,
     contiguous: bool,
+    anti_alias: bool,
     selection_mode: u8,
     shape_fill: bool,
     zoom_drag: bool,
@@ -212,6 +213,7 @@ impl Default for NativeOptions {
             gap_closing: 0.,
             fill_narrow_areas: true,
             contiguous: true,
+            anti_alias: false,
             selection_mode: 0,
             shape_fill: false,
             zoom_drag: true,
@@ -253,6 +255,7 @@ pub struct ToolSettings {
     pub gap_closing: f32,
     pub fill_narrow_areas: bool,
     pub contiguous: bool,
+    pub anti_alias: bool,
     pub zoom_drag: bool,
     pub selection_mode: u8,
     pub shape_fill: bool,
@@ -323,6 +326,7 @@ impl Default for ToolSettings {
             gap_closing: 0.,
             fill_narrow_areas: true,
             contiguous: true,
+            anti_alias: false,
             zoom_drag: true,
             selection_mode: 0,
             shape_fill: false,
@@ -456,6 +460,7 @@ impl Parfait {
             gap_closing: self.tools.gap_closing,
             fill_narrow_areas: self.tools.fill_narrow_areas,
             contiguous: self.tools.contiguous,
+            anti_alias: self.tools.anti_alias,
             selection_mode: self.tools.selection_mode,
             shape_fill: self.tools.shape_fill,
             zoom_drag: self.tools.zoom_drag,
@@ -484,6 +489,7 @@ impl Parfait {
             self.tools.gap_closing = tool.options.gap_closing;
             self.tools.fill_narrow_areas = tool.options.fill_narrow_areas;
             self.tools.contiguous = tool.options.contiguous;
+            self.tools.anti_alias = tool.options.anti_alias;
             self.tools.selection_mode = tool.options.selection_mode;
             self.tools.shape_fill = tool.options.shape_fill;
             self.tools.zoom_drag = tool.options.zoom_drag;
@@ -640,6 +646,8 @@ impl Parfait {
                         0. ..=100.,
                     );
                     ui.checkbox(&mut self.tools.contiguous, "인접 픽셀 선택");
+                    ui.checkbox(&mut self.tools.anti_alias, "안티에일리어싱")
+                        .on_hover_text("선택·채우기 경계의 계단 모서리를 부드럽게 합니다. 가로·세로의 곧은 경계는 유지합니다. 픽셀 단위 경계를 원하면 끄세요.");
                     ui.add_enabled_ui(self.tools.contiguous, |ui| {
                         tool_parameter_row(ui, "틈 닫기", &mut self.tools.gap_closing, 0. ..=16., 0, " px")
                             .on_hover_text("좁은 통로를 막는 반경입니다. 0은 끔입니다. 인접 픽셀 선택에만 적용하며, 선을 직접 고치지 않고 선택·채우기 경계를 계산합니다.");
@@ -1043,11 +1051,13 @@ mod tests {
         app.tools.area_scaling_mode = AreaScalingMode::Square;
         app.tools.gap_closing = 2.;
         app.tools.fill_narrow_areas = false;
+        app.tools.anti_alias = true;
         app.choose_subtool(fill);
         assert_eq!(app.tools.area_scaling, 0.);
         assert_eq!(app.tools.area_scaling_mode, AreaScalingMode::Round);
         assert_eq!(app.tools.gap_closing, 0.);
         assert!(app.tools.fill_narrow_areas);
+        assert!(!app.tools.anti_alias);
         app.tools.area_scaling = -3.;
         app.tools.gap_closing = 4.;
         app.choose_subtool(auto);
@@ -1055,6 +1065,7 @@ mod tests {
         assert_eq!(app.tools.area_scaling_mode, AreaScalingMode::Square);
         assert_eq!(app.tools.gap_closing, 2.);
         assert!(!app.tools.fill_narrow_areas);
+        assert!(app.tools.anti_alias);
         app.persist_preferences(true);
         let expected_keys = app.keymap.clone();
         drop(app);
@@ -1064,16 +1075,20 @@ mod tests {
         assert_eq!(app.tools.area_scaling_mode, AreaScalingMode::Square);
         assert_eq!(app.tools.gap_closing, 2.);
         assert!(!app.tools.fill_narrow_areas);
+        assert!(app.tools.anti_alias);
         app.choose_subtool(fill);
         assert_eq!(app.tools.area_scaling, -3.);
         assert_eq!(app.tools.gap_closing, 4.);
         assert!(app.tools.fill_narrow_areas);
+        assert!(!app.tools.anti_alias);
         app.persist_preferences(true);
         let mut previous: serde_json::Value =
             serde_json::from_str(&app.saved_preferences_json()).unwrap();
         previous["version"] = 35.into();
         previous["tools"].as_object_mut().unwrap().remove("area_scaling_mode");
+        previous["tools"].as_object_mut().unwrap().remove("anti_alias");
         for tool in previous["tools"]["subtools"].as_array_mut().unwrap() {
+            tool["options"].as_object_mut().unwrap().remove("anti_alias");
             tool["options"]
                 .as_object_mut()
                 .unwrap()
@@ -1102,6 +1117,8 @@ mod tests {
         assert_eq!(app.tools.gap_closing, 2.);
         assert!(!app.tools.fill_narrow_areas);
         assert_eq!(app.tools.area_scaling_mode, AreaScalingMode::Round);
+        assert!(!app.tools.anti_alias);
+        assert!(app.tools.subtools.iter().all(|t| !t.options.anti_alias));
         app.choose_subtool(fill);
         app.persist_preferences(true);
         let mut old: serde_json::Value =
@@ -1113,6 +1130,7 @@ mod tests {
             "area_scaling_mode",
             "gap_closing",
             "fill_narrow_areas",
+            "anti_alias",
         ] {
             old["tools"].as_object_mut().unwrap().remove(field);
         }
@@ -1122,6 +1140,7 @@ mod tests {
                 "area_scaling_mode",
                 "gap_closing",
                 "fill_narrow_areas",
+                "anti_alias",
             ] {
                 tool["options"].as_object_mut().unwrap().remove(field);
             }
@@ -1137,6 +1156,7 @@ mod tests {
         assert_eq!(app.tools.area_scaling, 0.);
         assert_eq!(app.tools.gap_closing, 0.);
         assert!(app.tools.fill_narrow_areas);
+        assert!(!app.tools.anti_alias);
         assert!(app.tools.subtools.iter().all(|t| t.options.area_scaling
             == 0.
             && t.options.area_scaling_mode == AreaScalingMode::Round

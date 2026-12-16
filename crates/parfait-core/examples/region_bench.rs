@@ -51,6 +51,7 @@ fn main() {
         std::process::exit(1);
     }
     let mut gap_radius = 0;
+    let mut anti_alias = false;
     let mut fill_narrow_areas = true;
     for argument in std::env::args().skip(1) {
         if let Some(radius) = argument.strip_prefix("--gap=") {
@@ -58,6 +59,8 @@ fn main() {
                 .parse::<u8>()
                 .expect("Gap radius must be an integer in 0..=16");
             assert!(gap_radius <= 16, "Gap radius must be in 0..=16");
+        } else if argument == "--anti-alias" {
+            anti_alias = true;
         } else if argument == "--no-narrow" {
             fill_narrow_areas = false;
         } else {
@@ -65,7 +68,7 @@ fn main() {
         }
     }
     println!(
-        "size,source,contiguous,gap_radius,fill_narrow_areas,p50_total_ms,max_total_ms,coverage_checksum,selection_checksum,pixel_checksum"
+        "size,source,contiguous,gap_radius,fill_narrow_areas,anti_alias,p50_total_ms,max_total_ms,coverage_checksum,selection_checksum,pixel_checksum"
     );
     for size in [512, 1024, 2048] {
         let doc = fixture(size);
@@ -91,6 +94,7 @@ fn main() {
                             source,
                             gap_radius,
                             fill_narrow_areas,
+                            anti_alias,
                         },
                         || false,
                     )
@@ -122,7 +126,7 @@ fn main() {
             elapsed.sort_by(f64::total_cmp);
             let (coverage, selection, pixels) = expected.unwrap();
             println!(
-                "{size},{name},{contiguous},{gap_radius},{fill_narrow_areas},{:.3},{:.3},{coverage:016x},{selection:016x},{pixels:016x}",
+                "{size},{name},{contiguous},{gap_radius},{fill_narrow_areas},{anti_alias},{:.3},{:.3},{coverage:016x},{selection:016x},{pixels:016x}",
                 elapsed[3], elapsed[6]
             );
         }

@@ -494,3 +494,81 @@ fn ambiguous_gap_click_does_not_evict_redo_or_fall_back_to_an_open_fill() {
     assert!(app.documents.active_session.history.can_redo());
     assert!(app.notice.as_ref().unwrap().contains("반경을 줄이거나"));
 }
+
+#[test]
+fn antialias_click_is_captured_and_publishes_partial_coverage_with_undo_and_recovery()
+ {
+    for kind in
+        [ToolKind::AutoLayer, ToolKind::FillLayer, ToolKind::FillReference]
+    {
+        let (dir, mut app, ctx) = setup();
+        app.documents.active_session.document.layers[0].visible = false;
+        app.documents.active_session.document.layers[1].pixels = Arc::new(
+            (0..48)
+                .flat_map(|i| {
+                    if (2..=4).contains(&(i % 8)) && (1..=3).contains(&(i / 8))
+                    {
+                        [255; 4]
+                    } else {
+                        [0, 0, 0, 255]
+                    }
+                })
+                .collect(),
+        );
+        app.tools.anti_alias = true;
+        app.tools.tolerance = 0.;
+        app.tools.color_slot =
+            if kind == ToolKind::FillReference { 2 } else { 0 };
+        if !kind.is_selection() {
+            app.documents.active_session.document.selection =
+                Some(MaskCoverage::Dense(Arc::new(
+                    (0..48).map(|i| if i % 8 >= 3 { 128 } else { 0 }).collect(),
+                )));
+        }
+        let before = app.documents.active_session.document.clone();
+        let coverage = MaskCoverage::Dense(Arc::new(
+            (0..48)
+                .map(|i| {
+                    let (x, y) = (i % 8, i / 8);
+                    if !(2..=4).contains(&x) || !(1..=3).contains(&y) {
+                        0
+                    } else if [2, 4].contains(&x) && [1, 3].contains(&y) {
+                        231
+                    } else {
+                        255
+                    }
+                })
+                .collect(),
+        ));
+        let mut expected = before.clone();
+        if kind.is_selection() {
+            assert!(
+                expected.combine_selection(coverage, SelectionMode::Replace)
+            );
+        } else {
+            assert!(expected.paint_tool(
+                Some(&coverage),
+                app.brush.color,
+                None,
+                None,
+                app.tools.opacity,
+                kind == ToolKind::FillReference
+            ));
+        }
+        click(&mut app, &ctx, kind, 3.);
+        assert!(app.documents.active_session.document.same_edit_state(&before));
+        app.tools.anti_alias = false; // The worker uses the clicked property snapshot.
+        drain(&mut app, &ctx);
+        assert_document(&app.documents.active_session.document, &expected);
+        assert_eq!(history(&app).len(), 2);
+        app.undo();
+        assert!(app.documents.active_session.document.same_edit_state(&before));
+        app.redo();
+        assert_document(&app.documents.active_session.document, &expected);
+        let mut store =
+            parfait_storage::Store::open(&dir.path().join("antialias.parfait"))
+                .unwrap();
+        store.save(&app.documents.active_session.document).unwrap();
+        assert_document(&store.load().unwrap().unwrap().document, &expected);
+    }
+}

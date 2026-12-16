@@ -37,6 +37,7 @@ struct Request {
     gap_radius: u8,
     fill_narrow_areas: bool,
     contiguous: bool,
+    anti_alias: bool,
     color: [u8; 3],
     opacity: f32,
     erase: bool,
@@ -94,6 +95,7 @@ impl Request {
                 source: sample,
                 gap_radius: self.gap_radius,
                 fill_narrow_areas: self.fill_narrow_areas,
+                anti_alias: self.anti_alias,
             },
             &stop,
         ) else {
@@ -233,6 +235,7 @@ impl Parfait {
             gap_radius: self.tools.gap_closing.round() as u8,
             fill_narrow_areas: self.tools.fill_narrow_areas,
             contiguous: self.tools.contiguous,
+            anti_alias: self.tools.anti_alias,
             color: self.brush.color,
             opacity: self.tools.opacity,
             erase: self.tools.color_slot == 2,

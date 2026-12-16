@@ -629,6 +629,7 @@ impl Parfait {
                         crate::tools::AreaScalingMode::Round;
                     self.tools.gap_closing = 0.;
                     self.tools.fill_narrow_areas = true;
+                    self.tools.anti_alias = false;
                     self.tools.contiguous = true;
                     self.tools.zoom_drag = true;
                     self.tools.selection_mode = 0;

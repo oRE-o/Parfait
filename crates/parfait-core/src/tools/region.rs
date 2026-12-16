@@ -2,6 +2,8 @@
 use crate::{MaskCoverage, SelectionEdit, SelectionShape};
 use std::sync::Arc;
 
+pub(super) mod antialias;
+
 pub(super) fn flood_values(
     width: usize,
     height: usize,
