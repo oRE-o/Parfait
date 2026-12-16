@@ -24,7 +24,7 @@ impl Parfait {
         if self.documents.active_session.editing.stroke.is_some()
             || self.documents.active_session.layer_ui.list.owns_pointer()
             || self.dialog_open()
-            || self.workspace.dragging.is_some()
+            || self.workspace.has_drag()
             || self.workspace.resizing
         {
             return Some("그리기와 창 조작을 마친 뒤 선택 범위를 바꿔 주세요.");

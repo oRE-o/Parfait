@@ -134,7 +134,7 @@ impl Parfait {
         if !self.display.selection_launcher.visible
             || !state.selected
             || self.dialog_open()
-            || self.workspace.dragging.is_some()
+            || self.workspace.has_drag()
             || self.workspace.resizing
             || self.tools.drag.is_some()
             || self.documents.active_session.editing.stroke.is_some()

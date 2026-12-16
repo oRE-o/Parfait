@@ -111,9 +111,6 @@ impl Parfait {
         if let Some(reason) = self.image_import_reason(false) {
             return Some(reason);
         }
-        if self.workspace.dragging.is_some() || self.workspace.resizing {
-            return Some("팔레트 이동·크기 조절을 마쳐 주세요.");
-        }
         if !self.documents.is_empty()
             && (self.documents.active_session.editing.stroke.is_some()
                 || self.documents.active_session.layer_ui.list.owns_pointer()
@@ -212,6 +209,9 @@ impl Parfait {
             || self.psd_import.reserved_bytes() != 0
         {
             return Some("현재 작업을 마쳐 주세요.");
+        }
+        if self.workspace.has_drag() || self.workspace.resizing {
+            return Some("팔레트 이동·크기 조절을 마쳐 주세요.");
         }
         if as_layer {
             let Some(key) = self.documents.active_key() else {

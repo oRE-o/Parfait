@@ -129,7 +129,7 @@ impl Parfait {
     pub(crate) fn select_layer_target(&mut self, layer: usize, mask: bool) {
         if self.documents.active_session.editing.stroke.is_some()
             || self.dialog_open()
-            || self.workspace.dragging.is_some()
+            || self.workspace.has_drag()
             || self.workspace.resizing
             || self.documents.active_session.layer_ui.list.owns_pointer()
             || layer >= self.documents.active_session.document.layers.len()

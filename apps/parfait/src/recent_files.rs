@@ -66,7 +66,7 @@ impl Parfait {
     pub(crate) fn recent_files_menu(&mut self, ui: &mut egui::Ui) {
         let enabled = !self.dialog_open()
             && self.tabs.enabled
-            && self.workspace.dragging.is_none()
+            && !self.workspace.has_drag()
             && !self.workspace.resizing;
         ui.set_width(360.);
         if !self.options.remember_recent_files {

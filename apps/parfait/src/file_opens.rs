@@ -76,7 +76,7 @@ impl Parfait {
             "현재 편집 창을 마친 뒤 파일을 열어 주세요."
         );
         anyhow::ensure!(
-            !self.workspace.resizing && self.workspace.dragging.is_none(),
+            !self.workspace.resizing && !self.workspace.has_drag(),
             "팔레트 이동·크기 조절을 마쳐 주세요."
         );
         anyhow::ensure!(!paths.is_empty(), "열 파일을 선택해 주세요.");
@@ -125,7 +125,7 @@ impl Parfait {
             || self.psd_import.reserved_bytes() != 0
             || !self.tabs.pending.is_empty()
             || self.workspace.resizing
-            || self.workspace.dragging.is_some()
+            || self.workspace.has_drag()
         {
             return;
         }

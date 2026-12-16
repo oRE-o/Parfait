@@ -521,6 +521,123 @@ mod tests {
         assert!(app.documents.active_session.history.can_redo());
     }
     #[test]
+    fn export_guards_keep_dialog_options_pending_jobs_and_history_intact() {
+        use crate::shortcuts::Command;
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = Parfait::open_legacy(dir.path().to_owned()).unwrap();
+        app.documents.active_session.document = Document::new(2, 2);
+        app.edit(|doc| doc.layers[1].opacity = 0.5);
+        app.undo();
+        let before = app.documents.active_session.document.clone();
+        let state = app.documents.active_session.history.state_id();
+        let ctx = egui::Context::default();
+        let owner = app.documents.active_session.key;
+        let commands = [
+            Command::ExportPng,
+            Command::ExportJpeg,
+            Command::ExportPsd,
+            Command::ExportPsdFlattened,
+        ];
+        for blocker in 0..6 {
+            app.settings.about_open = blocker == 0;
+            app.workspace.resizing = blocker == 1;
+            app.workspace.dragging =
+                (blocker == 2).then_some(crate::workspace::Palette::Color);
+            if blocker == 3 {
+                app.documents.active_session.editing.stroke =
+                    Some(parfait_core::Stroke::begin(
+                        &mut app.documents.active_session.document,
+                        parfait_core::Brush {
+                            opacity: 0.,
+                            ..Default::default()
+                        },
+                        parfait_core::Point { x: 1., y: 1., pressure: 1. },
+                    ));
+            }
+            if blocker == 4 {
+                app.exports.dialog = Some(ExportDialog {
+                    owner,
+                    options: psd::Options {
+                        layered: false,
+                        include_drafts: true,
+                    },
+                    format: Format::Jpeg(JpegOptions {
+                        quality: 37,
+                        background: [3, 6, 9],
+                    }),
+                });
+            }
+            let (_sender, receiver) = mpsc::channel();
+            if blocker == 5 {
+                app.exports.pending = Some(ExportJob {
+                    snapshot: before.clone(),
+                    reserved_bytes: 1234,
+                    path: dir.path().join("pending.jpg"),
+                    format: Format::Jpeg(JpegOptions::default()),
+                    cancel: Arc::new(AtomicBool::new(false)),
+                    receiver,
+                    thread: None,
+                });
+            }
+            let during = app.documents.active_session.document.clone();
+            for command in commands {
+                assert!(
+                    app.command_disabled_reason(command).is_some(),
+                    "{command:?}/{blocker}"
+                );
+                // Both dispatch paths must return before opening an OS picker
+                // or replacing an in-progress export dialog.
+                app.execute_command(command, &ctx);
+                app.execute_command_for(owner, command, &ctx);
+                assert!(
+                    app.documents
+                        .active_session
+                        .document
+                        .same_edit_state(&during)
+                );
+                assert_eq!(
+                    app.documents.active_session.history.state_id(),
+                    state
+                );
+                assert!(app.documents.active_session.history.can_redo());
+                if blocker == 4 {
+                    let dialog = app.exports.dialog.as_ref().unwrap();
+                    assert_eq!(dialog.owner, owner);
+                    assert!(dialog.options.include_drafts);
+                    assert!(!dialog.options.layered);
+                    assert!(
+                        dialog.format
+                            == Format::Jpeg(JpegOptions {
+                                quality: 37,
+                                background: [3, 6, 9]
+                            })
+                    );
+                } else {
+                    assert!(app.exports.dialog.is_none());
+                }
+                if blocker == 5 {
+                    let job = app.exports.pending.as_ref().unwrap();
+                    assert_eq!(job.reserved_bytes, 1234);
+                    assert!(!job.cancel.load(Ordering::Acquire));
+                    assert!(job.snapshot.same_edit_state(&before));
+                    assert!(!job.path.exists());
+                } else {
+                    assert!(app.exports.pending.is_none());
+                }
+            }
+            if blocker == 3 {
+                assert!(app.documents.active_session.editing.stroke.is_some());
+                app.documents.active_session.editing.stroke = None;
+                app.documents.active_session.document = before.clone();
+            }
+            app.exports.dialog = None;
+            app.exports.pending = None;
+        }
+        for command in commands {
+            assert!(app.command_disabled_reason(command).is_none());
+        }
+    }
+    #[test]
     fn psd_and_jpeg_commands_open_cancellable_export_choices() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = Parfait::open_legacy(dir.path().to_owned()).unwrap();

@@ -268,7 +268,7 @@ impl Parfait {
                 .then_some("진행 중인 변형이 없습니다.");
         }
         if self.dialog_open()
-            || self.workspace.dragging.is_some()
+            || self.workspace.has_drag()
             || self.workspace.resizing
             || self.documents.active_session.layer_ui.list.owns_pointer()
             || self.documents.active_session.editing.stroke.is_some()

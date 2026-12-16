@@ -70,7 +70,7 @@ impl Parfait {
         if self.dialog_open()
             || (ctx.input(|input| input.raw.focused) && ctx.text_edit_focused())
             || egui::Popup::is_any_open(ctx)
-            || self.workspace.dragging.is_some()
+            || self.workspace.has_drag()
             || self.workspace.resizing
             || (!self.documents.is_empty()
                 && (self.documents.active_session.editing.stroke.is_some()

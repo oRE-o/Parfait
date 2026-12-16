@@ -27,7 +27,7 @@ impl Parfait {
             if self.dialog_open() {
                 return Some("현재 편집 창을 마쳐 주세요.");
             }
-            if self.workspace.dragging.is_some() || self.workspace.resizing {
+            if self.workspace.has_drag() || self.workspace.resizing {
                 return Some("팔레트 이동·크기 조절을 마쳐 주세요.");
             }
             if !self.documents.is_empty()
@@ -88,6 +88,7 @@ impl Parfait {
         if matches!(
             command,
             Command::ExportPng
+                | Command::ExportJpeg
                 | Command::ExportPsd
                 | Command::ExportPsdFlattened
         ) {
@@ -97,7 +98,7 @@ impl Parfait {
             if self.dialog_open() {
                 return Some("현재 편집 창을 마쳐 주세요.");
             }
-            if self.workspace.dragging.is_some() || self.workspace.resizing {
+            if self.workspace.has_drag() || self.workspace.resizing {
                 return Some("팔레트 이동·크기 조절을 마쳐 주세요.");
             }
         }
@@ -168,7 +169,7 @@ impl Parfait {
                         .layer_ui
                         .list
                         .owns_pointer()
-                    || self.workspace.dragging.is_some()
+                    || self.workspace.has_drag()
                     || self.workspace.resizing
                 {
                     return Some("Finish the current gesture or dialog first.");
@@ -259,7 +260,7 @@ impl Parfait {
         if self.dialog_open() {
             return Some("Close the current dialog before editing layers.");
         }
-        if self.workspace.dragging.is_some() || self.workspace.resizing {
+        if self.workspace.has_drag() || self.workspace.resizing {
             return Some("Finish moving or resizing the palette first.");
         }
         if let Some(action) = command.layer_combine() {

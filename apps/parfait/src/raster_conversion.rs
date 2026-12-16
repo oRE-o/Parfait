@@ -8,7 +8,7 @@ impl Parfait {
     ) -> Option<&'static str> {
         if self.dialog_open()
             || self.documents.active_session.layer_ui.list.owns_pointer()
-            || self.workspace.dragging.is_some()
+            || self.workspace.has_drag()
             || self.workspace.resizing
         {
             return Some(

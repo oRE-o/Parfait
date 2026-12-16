@@ -1771,6 +1771,9 @@ impl Parfait {
 }
 
 #[cfg(test)]
+mod command_guards;
+
+#[cfg(test)]
 mod tests {
     #[test]
     fn native_palette_drop_uses_root_screen_origin_and_shared_column_feedback()

@@ -76,6 +76,8 @@ impl Parfait {
             return;
         }
         if self.dialog_open()
+            || self.workspace.has_drag()
+            || self.workspace.resizing
             || ctx.text_edit_focused()
             || egui::Popup::is_any_open(ctx)
             || (!self.documents.is_empty()
