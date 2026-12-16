@@ -149,7 +149,11 @@ impl Parfait {
                         self.documents.active_session.view.angle = 0.;
                     }
                     if ui.available_width() > 260. {
-                        ui.weak("Space 이동 · Shift+Space 회전 · Alt 색 취득");
+                        ui.weak(if cfg!(target_os = "macos") {
+                            "Space 이동 · Shift+Space 회전 · Option 색 취득"
+                        } else {
+                            "Space 이동 · Shift+Space 회전 · Alt 색 취득"
+                        });
                     }
                 });
             });

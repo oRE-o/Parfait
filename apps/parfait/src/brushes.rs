@@ -772,14 +772,12 @@ impl Parfait {
             egui::WidgetInfo::labeled(
                 egui::WidgetType::Button,
                 ui.is_enabled(),
-                "Manage brushes",
+                "브러시 관리",
             )
         });
         #[cfg(test)]
         self.brush_library.targets.push(("Manage brushes".into(), menu.rect));
-        menu.on_hover_text(
-            "Manage brushes · import, export and preset settings",
-        );
+        menu.on_hover_text("브러시 관리 · 가져오기, 내보내기, 프리셋 설정");
     }
     pub(crate) fn save_current_preset(&mut self) {
         self.tip_name = self.tip_name.trim().to_owned();

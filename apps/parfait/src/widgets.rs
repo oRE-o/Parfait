@@ -76,7 +76,7 @@ impl Icon {
             Icon::Vector => "\u{f5cb}",
             Icon::Move => "\u{f0b2}",
             Icon::Select => "\u{f0c8}",
-            Icon::Magic => "\u{f0d0}",
+            Icon::Magic => "\u{e2ca}",
             Icon::Fill => "\u{f576}",
             Icon::Gradient => "\u{f042}",
             Icon::Shape => "\u{f61f}",

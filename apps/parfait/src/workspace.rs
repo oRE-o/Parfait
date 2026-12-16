@@ -739,7 +739,7 @@ impl Workspace {
             egui::WidgetInfo::labeled(
                 egui::WidgetType::Button,
                 true,
-                format!("Move {} palette", palette.title()),
+                format!("{} 팔레트 이동", palette.title()),
             )
         });
         #[cfg(test)]

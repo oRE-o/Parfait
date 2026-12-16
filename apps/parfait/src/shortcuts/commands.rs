@@ -1227,7 +1227,11 @@ impl Parfait {
     }
 
     pub fn command_menu_item(&mut self, ui: &mut egui::Ui, command: Command) {
-        self.command_menu_item_named(ui, command, command.label());
+        self.command_menu_item_named(
+            ui,
+            command,
+            crate::menus::menu_label(command),
+        );
     }
 
     pub(crate) fn command_menu_item_named(
@@ -1266,7 +1270,12 @@ impl Parfait {
         command: Command,
         selected: bool,
     ) {
-        self.command_toggle_named(ui, command, selected, command.label());
+        self.command_toggle_named(
+            ui,
+            command,
+            selected,
+            crate::menus::menu_label(command),
+        );
     }
 
     pub(crate) fn command_toggle_named(

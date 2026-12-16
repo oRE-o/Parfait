@@ -91,7 +91,11 @@ impl Parfait {
                 egui::WidgetType::SelectableLabel,
                 ui.is_enabled(),
                 selected,
-                if mask { "Edit layer mask" } else { "Edit layer content" },
+                if mask {
+                    "레이어 마스크 편집"
+                } else {
+                    "레이어 원본 편집"
+                },
             )
         });
         if response.clicked() {
@@ -103,9 +107,9 @@ impl Parfait {
             data.insert_temp(egui::Id::new(("layer_target", layer, mask)), rect)
         });
         response.on_hover_text(if mask {
-            "Edit layer mask: Paint restores coverage; Erase hides it. Drawing color is ignored. Enable a disabled mask before drawing. Blend, blur and smudge are not supported on masks."
+            "마스크에 그리면 영역을 표시하고 지우면 숨깁니다. 그리기색은 사용하지 않습니다. 비활성 마스크는 먼저 활성화해 주세요. 색 혼합·흐리기·문지르기는 마스크에서 지원하지 않습니다."
         } else {
-            "Edit original layer content. Drag the layer name to reorder."
+            "레이어의 원본을 편집합니다. 레이어 이름을 드래그하면 순서를 바꿉니다."
         });
     }
 

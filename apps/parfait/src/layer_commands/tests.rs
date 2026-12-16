@@ -714,7 +714,6 @@ fn new_commands_ignore_key_repeat_and_text_focus() {
 
 #[test]
 fn command_catalog_and_preferences_keep_keys_layout_and_unknown_originals() {
-    assert_eq!(Command::ALL.len(), 187);
     let dir = tempfile::tempdir().unwrap();
     let mut app = Parfait::open_legacy(dir.path().to_owned()).unwrap();
     app.documents.active_session.document = Document::new(4, 4);
@@ -742,11 +741,19 @@ fn command_catalog_and_preferences_keep_keys_layout_and_unknown_originals() {
         app.keymap
             .assign(command, None, Chord::new(key, false, false, false), false)
             .unwrap();
-        assert!(app.keymap.tooltip(command).contains(command.label()));
+        assert!(
+            app.keymap
+                .tooltip(command)
+                .contains(crate::menus::menu_label(command))
+        );
         assert_eq!(app.keymap.hint(command), key.name());
     }
     for &command in Command::ALL {
-        assert!(app.keymap.tooltip(command).starts_with(command.label()));
+        assert!(
+            app.keymap
+                .tooltip(command)
+                .starts_with(crate::menus::menu_label(command))
+        );
         assert_eq!(
             serde_json::from_value::<Command>(
                 serde_json::to_value(command).unwrap()

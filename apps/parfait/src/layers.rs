@@ -567,7 +567,7 @@ impl Parfait {
                 egui::WidgetType::Checkbox,
                 ui.is_enabled(),
                 self.documents.active_session.document.layers[layer].visible,
-                "Layer visible",
+                crate::menus::menu_label(Command::LayerVisibility),
             )
         });
         #[cfg(test)]
@@ -594,7 +594,7 @@ impl Parfait {
                 self.execute_layer_command(Command::LayerVisibility, layer);
             }
         }
-        response.on_hover_text("Show / hide layer · Alt-click: solo / restore");
+        response.on_hover_text(if cfg!(target_os = "macos") { "레이어 표시 / 숨기기 · Option+클릭: 이 레이어만 표시 / 이전 표시로 복원" } else { "레이어 표시 / 숨기기 · Alt+클릭: 이 레이어만 표시 / 이전 표시로 복원" });
     }
     fn solo_layer(&mut self, layer: usize) {
         let previous =
@@ -734,7 +734,7 @@ impl Parfait {
                             egui::WidgetType::Checkbox,
                             ui.is_enabled(),
                             chosen,
-                            "Select additional layer",
+                            "레이어 추가 선택",
                         )
                     });
                     if layer == self.documents.active_session.document.active {
@@ -770,7 +770,7 @@ impl Parfait {
                         );
                         ui.ctx().request_repaint();
                     }
-                    check.on_hover_text("Add / remove layer selection");
+                    check.on_hover_text("레이어 추가 선택 / 선택에서 제외");
                     let has_mask =
                         self.documents.active_session.document.layers[layer]
                             .mask
@@ -1137,7 +1137,7 @@ impl Parfait {
                             self.documents.active_session.document.layers
                                 [layer]
                                 .locked,
-                            "Layer locked",
+                            crate::menus::menu_label(Command::LayerLock),
                         )
                     });
                     if self.documents.active_session.document.layers[layer]
@@ -1193,7 +1193,7 @@ impl Parfait {
                             self.documents.active_session.document.layers
                                 [layer]
                                 .alpha_locked,
-                            "Lock transparent pixels",
+                            crate::menus::menu_label(Command::LayerAlphaLock),
                         )
                     });
                     if alpha_enabled
