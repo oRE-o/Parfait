@@ -84,6 +84,7 @@ pub(crate) struct DocumentSession {
     pub edit_reservation: u64,
     pub document: Document,
     pub history: History,
+    pub(crate) selection_recall: crate::pixel_selection::SelectionRecall,
     // Retain the existing baseline semantics until original-save baseline migration (4A).
     pub binding_epoch: u64,
     pub source_head: Option<parfait_storage::SnapshotHead>,
@@ -108,6 +109,7 @@ impl DocumentSession {
             history: History::try_new().map_err(|error| {
                 anyhow::anyhow!("Could not create edit state: {error}")
             })?,
+            selection_recall: Default::default(),
             binding_epoch: 0,
             source_head: None,
             saved_edit_state: None,
@@ -168,7 +170,15 @@ impl DocumentSession {
 impl DocumentSession {
     pub fn commit_edit(&mut self) -> bool {
         self.edit_reservation = 0;
-        self.history.commit(&self.document)
+        let before = self
+            .history
+            .pending_before()
+            .map(crate::pixel_selection::SelectionState::capture);
+        let changed = self.history.commit(&self.document);
+        if changed && let Some(before) = before {
+            self.selection_recall.observe(before, &self.document);
+        }
+        changed
     }
     pub fn cancel_pending(&mut self) -> bool {
         self.edit_reservation = 0;

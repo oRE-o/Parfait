@@ -93,6 +93,10 @@ impl History {
             .as_ref()
             .is_some_and(|p| !p.before.same_edit_state(document))
     }
+    /// The immutable source of the current edit, while it is still pending.
+    pub fn pending_before(&self) -> Option<&Document> {
+        self.pending.as_ref().map(|pending| &pending.before)
+    }
     pub fn state_id(&self) -> EditStateId {
         self.current_state
     }

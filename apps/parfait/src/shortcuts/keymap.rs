@@ -164,6 +164,7 @@ impl Default for Keymap {
             (Undo, Key::Z, primary, false, false),
             (SelectAll, Key::A, primary, false, false),
             (Deselect, Key::D, primary, false, false),
+            (Reselect, Key::D, primary, true, false),
             (InvertSelection, Key::I, primary, true, false),
             (Redo, Key::Y, primary, false, false),
             (Redo, Key::Z, primary, true, false),
@@ -261,6 +262,9 @@ impl Keymap {
                 };
                 if command == Command::ToolHand {
                     tooltip.push_str("; Space temporarily");
+                }
+                if command == Command::Reselect {
+                    tooltip.push_str("\n이 그림에서 마지막으로 해제한 선택 범위를 복원합니다. 캔버스 크기가 바뀌거나 그림을 다시 열면 기억을 비웁니다.");
                 }
                 if matches!(command, Command::MinimizeWindow | Command::ToggleMaximizeWindow) {
                     tooltip.push_str("\n메인 그림 창에 적용합니다.");

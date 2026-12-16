@@ -208,6 +208,7 @@ pub enum Command {
     MinimizeWindow,
     ToggleMaximizeWindow,
     BringAllWindowsForward,
+    Reselect,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -448,10 +449,12 @@ impl Command {
         Self::MinimizeWindow,
         Self::ToggleMaximizeWindow,
         Self::BringAllWindowsForward,
+        Self::Reselect,
     ];
 
     pub fn label(self) -> &'static str {
         match self {
+            Self::Reselect => "다시 선택",
             Self::MinimizeWindow => "최소화",
             Self::ToggleMaximizeWindow => "최대화 / 복원",
             Self::BringAllWindowsForward => "모든 창 앞으로",
@@ -662,9 +665,10 @@ impl Command {
             return Category::Edit;
         }
         match self {
-            Self::SelectAll | Self::Deselect | Self::InvertSelection => {
-                Category::Edit
-            }
+            Self::SelectAll
+            | Self::Deselect
+            | Self::Reselect
+            | Self::InvertSelection => Category::Edit,
             Self::LayerSelectionCreate
             | Self::LayerSelectionAdd
             | Self::LayerSelectionSubtract
@@ -924,6 +928,7 @@ impl Command {
                 self,
                 Self::SelectAll
                     | Self::Deselect
+                    | Self::Reselect
                     | Self::InvertSelection
                     | Self::LayerMaskOutsideSelection
                     | Self::LayerMaskSelection

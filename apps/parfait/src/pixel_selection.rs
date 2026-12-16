@@ -1,7 +1,9 @@
 use crate::{app::Parfait, shortcuts::Command};
 use parfait_core::SelectionMode;
 mod boundary;
+mod recall;
 pub(crate) use boundary::BoundaryCache;
+pub(crate) use recall::{SelectionRecall, SelectionState};
 
 impl Parfait {
     pub(crate) fn retain_selection_render(&mut self, previous: u64) {
@@ -24,6 +26,28 @@ impl Parfait {
             || self.workspace.resizing
         {
             return Some("그리기와 창 조작을 마친 뒤 선택 범위를 바꿔 주세요.");
+        }
+        if command == Command::Reselect {
+            let session = &self.documents.active_session;
+            let document = &session.document;
+            if document.selection.is_some() {
+                return Some("현재 선택 범위를 먼저 해제해 주세요.");
+            }
+            let Some(coverage) = session.selection_recall.coverage(document)
+            else {
+                return Some("이 그림에서 다시 선택할 영역이 없습니다.");
+            };
+            let canvas = u64::from(document.width) * u64::from(document.height);
+            if self.tabs.enabled
+                && self.documents.logical_bytes().saturating_add(canvas)
+                    > self.documents.logical_limit
+            {
+                return Some("열린 그림의 선택 범위 메모리 한도를 초과합니다.");
+            }
+            return parfait_storage::selection_update_error(
+                document,
+                matches!(coverage, parfait_core::MaskCoverage::Dense(_)),
+            );
         }
         if matches!(
             command,
@@ -67,6 +91,15 @@ impl Parfait {
         }
         let selected = self.selected_layer_mask();
         let revision = self.documents.active_session.document.revision;
+        let recalled = if command == Command::Reselect {
+            self.documents
+                .active_session
+                .selection_recall
+                .coverage(&self.documents.active_session.document)
+                .cloned()
+        } else {
+            None
+        };
         self.edit_named(command.label(), |document| {
             if let Some(mode) = command.selection_mode() {
                 document.selection_from_layers(selected, mode);
@@ -77,6 +110,9 @@ impl Parfait {
                     }
                     Command::Deselect => {
                         document.deselect_pixels();
+                    }
+                    Command::Reselect => {
+                        document.set_selection(recalled);
                     }
                     Command::InvertSelection => {
                         document.invert_pixel_selection();

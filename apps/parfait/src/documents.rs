@@ -175,6 +175,7 @@ impl DocumentManager {
         let mut census = parfait_core::BufferCensus::default();
         for session in self.sessions() {
             census.add_document(&session.document);
+            session.selection_recall.add_buffers(&mut census);
             if let Some(saved) = &session.project_saved_state {
                 census.add_document(saved);
             }

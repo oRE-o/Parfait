@@ -62,6 +62,7 @@ impl Parfait {
         }
         for session in self.documents.sessions() {
             census.add_document(&session.document);
+            session.selection_recall.add_buffers(&mut census);
             if let Some(saved) = &session.project_saved_state {
                 census.add_document(saved);
             }
@@ -244,8 +245,14 @@ impl Parfait {
         let Some(session) = self.documents.get_by_key_mut(target) else {
             return false;
         };
+        let before =
+            crate::pixel_selection::SelectionState::capture(&session.document);
         if !self.tabs.enabled {
-            return action(&mut session.history, &mut session.document);
+            let changed = action(&mut session.history, &mut session.document);
+            if changed {
+                session.selection_recall.observe(before, &session.document);
+            }
+            return changed;
         }
         let mut history = session.history.clone();
         let mut document = session.document.clone();
@@ -263,6 +270,7 @@ impl Parfait {
         }
         session.history = history;
         session.document = document;
+        session.selection_recall.observe(before, &session.document);
         true
     }
 }

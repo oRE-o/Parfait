@@ -1,6 +1,6 @@
 use crate::{app::Parfait, brushes::Preset, workspace::Workspace};
 use serde::{Deserialize, Serialize};
-pub(crate) const VERSION: u32 = 31;
+pub(crate) const VERSION: u32 = 32;
 
 #[derive(Serialize, Deserialize)]
 pub struct Preferences {

@@ -376,7 +376,7 @@ const LAYER: &[MenuItem] = &[
 const SELECT: &[MenuItem] = &[
     Action(Command::SelectAll),
     Action(Command::Deselect),
-    Planned("다시 선택"),
+    Action(Command::Reselect),
     Action(Command::InvertSelection),
     Separator,
     Action(Command::ExpandSelection),

@@ -296,6 +296,9 @@ fn command_results_reopen_with_exact_layers_masks_and_selection() {
                 .document
                 .set_selection(Some(MaskCoverage::Uniform(64)));
         }
+        if command == Command::Reselect {
+            app.execute_command(Command::Deselect, &egui::Context::default());
+        }
         app.execute_command(command, &egui::Context::default());
         let expected = app.documents.active_session.document.clone();
         let path = directory.path().join("command.parfait");
