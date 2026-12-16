@@ -1,6 +1,8 @@
 //! Compact palette controls with bundled Font Awesome Free icons shared by the desktop palettes.
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke, Vec2};
 
+mod tool_icons;
+
 #[derive(Clone, Copy)]
 pub enum Icon {
     Grip,
@@ -32,7 +34,8 @@ pub enum Icon {
     Close,
     Maximize,
     Restore,
-    Search,
+    ZoomIn,
+    ZoomOut,
     Favorite,
     More,
     Material,
@@ -49,10 +52,19 @@ pub enum Icon {
     Vector,
     Move,
     Select,
+    SelectEllipse,
+    SelectLasso,
+    SelectionNew,
+    SelectionAdd,
+    SelectionSubtract,
+    SelectionIntersect,
     Magic,
     Fill,
     Gradient,
     Shape,
+    Line,
+    Rectangle,
+    Ellipse,
     Rotate,
 }
 impl Icon {
@@ -96,7 +108,11 @@ impl Icon {
             Icon::Close => "\u{f00d}",
             Icon::Maximize => "\u{f2d0}",
             Icon::Restore => "\u{f2d2}",
-            Icon::Search => "\u{f002}",
+            Icon::ZoomIn => "\u{f00e}",
+            Icon::ZoomOut => "\u{f010}",
+            Icon::Line => "\u{f715}",
+            Icon::Rectangle => "\u{f5cb}",
+            Icon::Ellipse => "\u{f111}",
             Icon::Favorite => "\u{f005}",
             Icon::More => "\u{f141}",
             Icon::Material => "\u{f03e}",
@@ -108,7 +124,13 @@ impl Icon {
             | Icon::Clipping
             | Icon::Reference
             | Icon::NewLayer
-            | Icon::LayerMask => "",
+            | Icon::LayerMask
+            | Icon::SelectEllipse
+            | Icon::SelectLasso
+            | Icon::SelectionNew
+            | Icon::SelectionAdd
+            | Icon::SelectionSubtract
+            | Icon::SelectionIntersect => "",
         }
     }
 }
@@ -354,17 +376,7 @@ pub fn icon(
         visuals.bg_stroke,
         egui::StrokeKind::Inside,
     );
-    ui.painter().text(
-        rect.center(),
-        egui::Align2::CENTER_CENTER,
-        kind.glyph(),
-        egui::FontId::new(14., egui::FontFamily::Name("icons".into())),
-        if ui.is_enabled() {
-            Color32::from_gray(203)
-        } else {
-            Color32::from_gray(100)
-        },
-    );
+    paint_flat_icon(ui, rect, kind, selected, 24.);
     response.on_hover_text(label)
 }
 
@@ -382,6 +394,9 @@ pub(crate) fn paint_flat_icon(
     } else {
         Color32::from_gray(196)
     };
+    if tool_icons::paint(ui.painter(), rect, kind, color, side) {
+        return;
+    }
     if matches!(kind, Icon::NewLayer | Icon::LayerMask) {
         let center = rect.center();
         let stroke = Stroke::new(1.2, color);
@@ -621,12 +636,12 @@ pub fn brush_row(
             Color32::WHITE,
         );
     }
-    painter.text(
-        r.min + egui::vec2(12., 13.),
-        egui::Align2::CENTER_CENTER,
-        kind.glyph(),
-        egui::FontId::new(13., egui::FontFamily::Name("icons".into())),
-        Color32::from_gray(190),
+    paint_flat_icon(
+        ui,
+        Rect::from_center_size(r.min + egui::vec2(13., 13.), Vec2::splat(24.)),
+        kind,
+        selected,
+        24.,
     );
     let mut job = egui::text::LayoutJob::simple_singleline(
         name.to_owned(),

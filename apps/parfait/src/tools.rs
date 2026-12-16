@@ -134,17 +134,20 @@ impl ToolKind {
             Self::Hand => Icon::Hand,
             Self::Picker | Self::PickerLayer => Icon::Picker,
             Self::Rotate => Icon::Rotate,
-            Self::ZoomIn | Self::ZoomOut => Icon::Search,
+            Self::ZoomIn => Icon::ZoomIn,
+            Self::ZoomOut => Icon::ZoomOut,
             Self::Object | Self::MoveLayer => Icon::Move,
-            Self::RectangleSelect | Self::EllipseSelect | Self::Lasso => {
-                Icon::Select
-            }
+            Self::RectangleSelect => Icon::Select,
+            Self::EllipseSelect => Icon::SelectEllipse,
+            Self::Lasso => Icon::SelectLasso,
             Self::AutoAll | Self::AutoLayer | Self::AutoReference => {
                 Icon::Magic
             }
             Self::FillAll | Self::FillLayer | Self::FillReference => Icon::Fill,
             Self::LinearGradient | Self::RadialGradient => Icon::Gradient,
-            Self::Line | Self::Rectangle | Self::Ellipse => Icon::Shape,
+            Self::Line => Icon::Line,
+            Self::Rectangle => Icon::Rectangle,
+            Self::Ellipse => Icon::Ellipse,
             Self::Text => Icon::Text,
         }
     }
@@ -501,7 +504,7 @@ impl Parfait {
             .find(|t| Some(t.id) == self.tools.active_id)
             .map_or("보조 도구", |t| t.name.as_str());
         ui.add_sized(
-            [ui.available_width(), 34.],
+            [ui.available_width(), 26.],
             egui::Label::new(egui::RichText::new(name).strong()).truncate(),
         );
         ui.separator();
@@ -543,15 +546,26 @@ impl Parfait {
                 if kind.is_selection() {
                     ui.horizontal_wrapped(|ui| {
                         ui.label("작성 방법");
-                        for (i, label) in ["새로", "추가", "빼기", "교차"]
-                            .into_iter()
-                            .enumerate()
+                        for (i, (icon, label)) in [
+                            (Icon::SelectionNew, "새 선택"),
+                            (Icon::SelectionAdd, "선택 추가 (Shift)"),
+                            (Icon::SelectionSubtract, "선택 빼기"),
+                            (Icon::SelectionIntersect, "선택 교차 (Shift+Alt)"),
+                        ]
+                        .into_iter()
+                        .enumerate()
                         {
-                            ui.selectable_value(
-                                &mut self.tools.selection_mode,
-                                i as u8,
+                            if widgets::flat_icon(
+                                ui,
+                                icon,
+                                self.tools.selection_mode == i as u8,
                                 label,
-                            );
+                                23.,
+                            )
+                            .clicked()
+                            {
+                                self.tools.selection_mode = i as u8;
+                            }
                         }
                     });
                 }
