@@ -112,6 +112,56 @@ impl Parfait {
         {
             return;
         }
+        // Reservations may evict old undo snapshots. Reject known non-edits first.
+        if matches!(d.kind, K::AutoReference | K::FillReference)
+            && !self
+                .documents
+                .active_session
+                .document
+                .layers
+                .iter()
+                .any(|layer| layer.reference)
+        {
+            self.notice = Some("참조할 레이어가 없습니다.".into());
+            return;
+        }
+        if matches!(d.kind, K::Object | K::MoveLayer) {
+            let doc = &self.documents.active_session.document;
+            if !doc.layer_ancestors_unlocked(doc.active) {
+                self.notice = Some("레이어 잠금을 해제해 주세요.".into());
+                return;
+            }
+            let delta = d.end - d.start;
+            if delta.x.round() == 0. && delta.y.round() == 0. {
+                return;
+            }
+        }
+        if d.kind == K::Lasso && d.points.len() < 3 {
+            return;
+        }
+        if matches!(
+            d.kind,
+            K::FillAll
+                | K::FillLayer
+                | K::FillReference
+                | K::LinearGradient
+                | K::RadialGradient
+                | K::Line
+                | K::Rectangle
+                | K::Ellipse
+        ) {
+            if !self.tool_raster_allowed() {
+                return;
+            }
+            if self.tools.opacity == 0.
+                || matches!(
+                    self.documents.active_session.document.selection,
+                    Some(MaskCoverage::Uniform(0))
+                )
+            {
+                return;
+            }
+        }
         let doc = &self.documents.active_session.document;
         let count = u64::from(doc.width) * u64::from(doc.height);
         // Bound temporary coverage, composited reference, output and undo headroom.
@@ -207,10 +257,6 @@ impl Parfait {
             let doc = &self.documents.active_session.document;
             let active = doc.active;
             let id = doc.layers[active].id;
-            if !doc.layer_ancestors_unlocked(active) {
-                self.notice = Some("레이어 잠금을 해제해 주세요.".into());
-                return;
-            }
             if let Some(node) = doc.native_content(active) {
                 if let Ok(node) =
                     node.transformed(parfait_core::Affine::translation(
@@ -238,9 +284,6 @@ impl Parfait {
                 )),
             );
         } else if matches!(d.kind, K::Line | K::Rectangle | K::Ellipse) {
-            if !self.tool_raster_allowed() {
-                return;
-            }
             let mut points = vec![[d.start.x, d.start.y]];
             let b = Rect::from_two_pos(d.start.to_pos2(), d.end.to_pos2());
             if d.kind == K::Line {
@@ -435,3 +478,6 @@ fn polygon_contains(points: &[[f32; 2]], p: Vec2) -> bool {
     }
     inside
 }
+
+#[cfg(test)]
+mod tests;
