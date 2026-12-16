@@ -24,7 +24,8 @@ fn reselect_restores_fractional_coverage_after_edits_without_undoing_artwork() {
     let composite = app.documents.active_session.document.composite();
     let modifiers = Modifiers {
         command: true,
-        ctrl: true,
+        ctrl: !cfg!(target_os = "macos"),
+        mac_cmd: cfg!(target_os = "macos"),
         shift: true,
         ..Default::default()
     };

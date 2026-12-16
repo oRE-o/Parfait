@@ -30,3 +30,5 @@ QA 로그는 시작 5,031→종료 5,142 bytes, 이전 미커밋 AccessKit draft
 ## 지원 한계
 
 Windows/Linux의 실제 키보드와 물리 IME는 이 Mac 검사로 검증했다고 세지 않는다. Windows Insert/Shift+Delete는 portable 이벤트 표본과 플랫폼 분기를 구분한다. OS가 가로채는 키는 전달할 수 없으며, Chord의 Ctrl/Command primary 통합 및 macOS 문서 전환 힌트는 별도 후속 과제다. clipboard 내용 인식/이미지 크기·메모리/읽기·쓰기 설정은 기존 명령의 제한을 유지한다. 렌더링·저장 형식/필압 경로를 바꾸지 않아 렌더링 성능 향상이나 장치 지연 수치를 주장하지 않는다.
+
+Subsequent modifier work: [Mac Control/Cmd validation](mac-control-shortcuts-2026-12-16.md) records independent Mac modifiers, exact search, Control+Tab hints, preferences v33 migration and native execution/restart. Earlier model limitations above describe the preceding round.

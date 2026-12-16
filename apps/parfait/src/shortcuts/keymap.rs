@@ -10,6 +10,10 @@ pub struct Chord {
     )]
     pub key: Key,
     pub primary: bool,
+    /// Physical Control in addition to portable primary (Command on macOS).
+    /// Other desktop targets use primary for their Control key.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub control: bool,
     pub shift: bool,
     pub alt: bool,
 }
@@ -35,18 +39,36 @@ fn deserialize_key<'de, D: Deserializer<'de>>(
 impl Chord {
     pub fn new(key: Key, primary: bool, shift: bool, alt: bool) -> Self {
         let key = if key == Key::Equals && shift { Key::Plus } else { key };
-        Self { key, primary, shift: shift && key != Key::Plus, alt }
+        Self {
+            key,
+            primary,
+            control: false,
+            shift: shift && key != Key::Plus,
+            alt,
+        }
+    }
+    pub fn control(key: Key, shift: bool, alt: bool) -> Self {
+        if cfg!(target_os = "macos") {
+            Self { control: true, ..Self::new(key, false, shift, alt) }
+        } else {
+            Self::new(key, true, shift, alt)
+        }
     }
     pub fn from_event(key: Key, modifiers: egui::Modifiers) -> Self {
-        Self::new(
+        let mut chord = Self::new(
             key,
-            modifiers.command || modifiers.ctrl,
+            modifiers.command || (!cfg!(target_os = "macos") && modifiers.ctrl),
             modifiers.shift,
             modifiers.alt,
-        )
+        );
+        chord.control = cfg!(target_os = "macos") && modifiers.ctrl;
+        chord
     }
     pub fn validate(self) -> bool {
-        self == Self::new(self.key, self.primary, self.shift, self.alt)
+        self == Self {
+            control: self.control,
+            ..Self::new(self.key, self.primary, self.shift, self.alt)
+        } && (!self.control || cfg!(target_os = "macos"))
             && !matches!(
                 self.key,
                 Key::Space
@@ -57,10 +79,17 @@ impl Chord {
                     | Key::Paste
             )
             && !(self.primary && self.key == Key::Q)
+            && !(cfg!(target_os = "macos")
+                && self.primary
+                && !self.control
+                && self.key == Key::Tab)
             && !(self.alt && self.key == Key::F4)
     }
     pub fn label(self) -> String {
         let mut label = String::new();
+        if self.control {
+            label.push_str("Ctrl+");
+        }
         if self.primary {
             label.push_str(if cfg!(target_os = "macos") {
                 "Cmd+"
@@ -202,7 +231,11 @@ impl Default for Keymap {
         ] {
             bindings.push(Binding {
                 command,
-                chord: Chord::new(key, primary, shift, alt),
+                chord: if matches!(command, NextCanvas | PreviousCanvas) {
+                    Chord::control(key, shift, alt)
+                } else {
+                    Chord::new(key, primary, shift, alt)
+                },
             });
         }
         let mut keymap = Self { bindings, hints: Vec::new() };
@@ -212,6 +245,21 @@ impl Default for Keymap {
 }
 
 impl Keymap {
+    /// v32 had a single Ctrl/Command bit. Tab was effectively Control on Mac
+    /// because the OS owns Command+Tab. Preserve that usable gesture and owner.
+    pub(crate) fn upgrade_mac_control_tab(&mut self) {
+        if cfg!(target_os = "macos") {
+            for binding in &mut self.bindings {
+                if binding.chord.key == Key::Tab
+                    && binding.chord.primary
+                    && !binding.chord.control
+                {
+                    binding.chord.primary = false;
+                    binding.chord.control = true;
+                }
+            }
+        }
+    }
     pub fn preferences(&self) -> Self {
         Self { bindings: self.bindings.clone(), hints: Vec::new() }
     }
@@ -241,6 +289,7 @@ impl Keymap {
                 binding.command as u8,
                 binding.chord.key,
                 binding.chord.primary,
+                binding.chord.control,
                 binding.chord.shift,
                 binding.chord.alt,
             )
@@ -422,6 +471,79 @@ impl Keymap {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn platform_control_and_command_have_exact_owners_and_tab_hints() {
+        let mut map = Keymap::default();
+        let control = Chord::control(Key::L, true, false);
+        let primary = Chord::new(Key::L, true, true, false);
+        assert_eq!(
+            map.resolve(Chord::control(Key::Tab, false, false), None),
+            Some(Command::NextCanvas)
+        );
+        assert_eq!(map.hint(Command::NextCanvas), "Ctrl+Tab");
+        assert_eq!(map.hint(Command::PreviousCanvas), "Ctrl+Shift+Tab");
+        let physical_control = egui::Modifiers {
+            ctrl: true,
+            shift: true,
+            command: !cfg!(target_os = "macos"),
+            ..Default::default()
+        };
+        assert_eq!(Chord::from_event(Key::L, physical_control), control);
+        if !cfg!(target_os = "macos") {
+            assert_eq!(control, primary);
+            return;
+        }
+        let command = egui::Modifiers {
+            command: true,
+            mac_cmd: true,
+            shift: true,
+            ..Default::default()
+        };
+        assert_eq!(Chord::from_event(Key::L, command), primary);
+        assert_ne!(control, primary);
+        assert_eq!(control.label(), "Ctrl+Shift+L");
+        assert_eq!(primary.label(), "Cmd+Shift+L");
+        assert_eq!(
+            map.resolve(Chord::new(Key::Tab, true, false, false), None),
+            None
+        );
+        assert!(!Chord::new(Key::Tab, true, false, false).validate());
+        assert_eq!(
+            map.resolve(Chord::control(Key::Tab, false, true), None),
+            None
+        );
+        map.assign(Command::NewLayer, None, control, false).unwrap();
+        map.assign(Command::Undo, None, primary, false).unwrap();
+        let both = Chord::from_event(
+            Key::L,
+            egui::Modifiers { ctrl: true, ..command },
+        );
+        assert_ne!(both, control);
+        assert_ne!(both, primary);
+        map.assign(Command::Redo, None, both, false).unwrap();
+        for (chord, expected) in [
+            (control, Command::NewLayer),
+            (primary, Command::Undo),
+            (both, Command::Redo),
+        ] {
+            assert_eq!(map.resolve(chord, None), Some(expected));
+            assert!(chord.validate());
+        }
+        let restored: Keymap = serde_json::from_str(
+            &serde_json::to_string(&map.preferences()).unwrap(),
+        )
+        .unwrap();
+        assert!(restored.validate());
+        assert!(restored == map);
+        let legacy: Chord = serde_json::from_str(
+            r#"{"key":"S","primary":true,"shift":false,"alt":false}"#,
+        )
+        .unwrap();
+        assert_eq!(legacy, Chord::new(Key::S, true, false, false));
+        assert!(!Chord::new(Key::Q, true, false, false).validate());
+        assert!(Chord::control(Key::Q, false, false).validate());
+    }
 
     #[test]
     fn defaults_cache_and_serialization_stay_in_catalog_order() {

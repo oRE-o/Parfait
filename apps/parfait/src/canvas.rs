@@ -1256,7 +1256,8 @@ mod tests {
             );
             let zoom = app.documents.active_session.view.zoom;
             let modifiers = egui::Modifiers {
-                ctrl: true,
+                ctrl: !cfg!(target_os = "macos"),
+                mac_cmd: cfg!(target_os = "macos"),
                 command: true,
                 shift,
                 ..Default::default()

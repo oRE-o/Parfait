@@ -135,7 +135,7 @@ impl ShortcutEditor {
                             let search = ui.add(egui::TextEdit::singleline(&mut self.query)
                                 .id_salt("shortcut_search").hint_text("명령·단축키 검색")
                                 .char_limit(128).desired_width(search_width))
-                                .on_hover_text("메뉴 이름·기존 영문 이름 또는 Cmd+S / Ctrl+S로 검색합니다. Ctrl/Cmd+F로 검색창에 이동합니다.");
+                                .on_hover_text(if cfg!(target_os = "macos") { "메뉴 이름·기존 영문 이름 또는 Cmd+S / Ctrl+Tab로 검색합니다. Control과 Cmd는 구분합니다. Cmd+F로 검색창에 이동합니다." } else { "메뉴 이름·기존 영문 이름 또는 Ctrl+S로 검색합니다. Ctrl+F로 검색창에 이동합니다." });
                             changed |= search.changed();
                             if self.focus_search {
                                 search.request_focus();
@@ -309,9 +309,17 @@ impl ShortcutEditor {
                 );
             });
         } else {
-            ui.allocate_ui_with_layout(egui::vec2(ui.available_width(), 24.), egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                ui.weak("변경 내용은 ‘적용 후 닫기’에서 저장합니다. Ctrl/Cmd+F 검색");
-            });
+            ui.allocate_ui_with_layout(
+                egui::vec2(ui.available_width(), 24.),
+                egui::Layout::left_to_right(egui::Align::Center),
+                |ui| {
+                    ui.weak(if cfg!(target_os = "macos") {
+                        "변경 내용은 ‘적용 후 닫기’에서 저장합니다. Cmd+F 검색"
+                    } else {
+                        "변경 내용은 ‘적용 후 닫기’에서 저장합니다. Ctrl+F 검색"
+                    });
+                },
+            );
         }
     }
 }

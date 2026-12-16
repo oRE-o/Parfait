@@ -267,7 +267,7 @@ fn shortcut_search_uses_menu_names_aliases_exact_keys_and_blocks_empty_results()
     let active = app.keymap.clone();
     let artwork = app.documents.active_session.document.clone();
     app.open_shortcut_settings();
-    for query in ["실행 취소", "Undo", " Ctrl + Z ", "Cmd+Z"] {
+    for query in ["실행 취소", "Undo", " Command + Z ", "Cmd+Z"] {
         let editor = app.shortcut_editor.as_mut().unwrap();
         editor.query = query.into();
         assert_eq!(editor.filtered_commands(), vec![Command::Undo]);
@@ -279,11 +279,24 @@ fn shortcut_search_uses_menu_names_aliases_exact_keys_and_blocks_empty_results()
     }
     {
         let editor = app.shortcut_editor.as_mut().unwrap();
-        editor.query = "Ctrl+S".into();
+        if cfg!(target_os = "macos") {
+            editor.query = "Control+Z".into();
+            assert!(editor.filtered_commands().is_empty());
+            let control = Chord::control(Key::Z, false, false);
+            editor
+                .draft
+                .assign(Command::NewLayer, None, control, false)
+                .unwrap();
+            assert_eq!(editor.filtered_commands(), vec![Command::NewLayer]);
+            editor.query = "Cmd+Z".into();
+            assert_eq!(editor.filtered_commands(), vec![Command::Undo]);
+            editor.draft.remove(Command::NewLayer, control);
+        }
+        editor.query = "Cmd+S".into();
         assert_eq!(editor.filtered_commands(), vec![Command::SaveProject]);
-        editor.query = "Ctrl+Shift+S".into();
+        editor.query = "Cmd+Shift+S".into();
         assert_eq!(editor.filtered_commands(), vec![Command::SaveAs]);
-        editor.query = "Shift+Ctrl+Alt+K".into();
+        editor.query = "Shift+Cmd+Alt+K".into();
         assert_eq!(editor.filtered_commands(), vec![Command::ShortcutSettings]);
         editor.query = "브러시크기줄이기".into();
         assert_eq!(editor.filtered_commands(), vec![Command::BrushSmaller]);

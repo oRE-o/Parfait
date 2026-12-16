@@ -31,7 +31,9 @@ fn key_query(value: &str) -> Vec<String> {
         .split('+')
         .map(|part| {
             match part {
-                "cmd" | "command" | "ctrl" | "control" => "primary",
+                "cmd" | "command" => "primary",
+                "ctrl" | "control" if cfg!(target_os = "macos") => "control",
+                "ctrl" | "control" => "primary",
                 "option" => "alt",
                 _ => part,
             }

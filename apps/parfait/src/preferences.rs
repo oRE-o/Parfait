@@ -1,6 +1,6 @@
 use crate::{app::Parfait, brushes::Preset, workspace::Workspace};
 use serde::{Deserialize, Serialize};
-pub(crate) const VERSION: u32 = 32;
+pub(crate) const VERSION: u32 = 33;
 
 #[derive(Serialize, Deserialize)]
 pub struct Preferences {
@@ -109,6 +109,9 @@ impl Parfait {
                 }
                 if pref.version < 25 {
                     pref.workspace.upgrade_columns();
+                }
+                if pref.version < 33 {
+                    pref.keymap.upgrade_mac_control_tab();
                 }
                 anyhow::ensure!(
                     pref.validate(),
@@ -334,6 +337,68 @@ mod history_migration_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn version_32_control_tab_upgrade_preserves_custom_owners_and_removed_keys()
+    {
+        use crate::shortcuts::{Chord, Command};
+        use eframe::egui::Key;
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = Parfait::open_legacy(dir.path().to_owned()).unwrap();
+        app.keymap
+            .assign(
+                Command::Undo,
+                Some(Chord::new(Key::Z, true, false, false)),
+                Chord::new(Key::F8, true, false, false),
+                false,
+            )
+            .unwrap();
+        app.keymap
+            .assign(
+                Command::NewLayer,
+                None,
+                Chord::control(Key::Tab, false, false),
+                true,
+            )
+            .unwrap();
+        let expected = app.keymap.clone();
+        let mut legacy =
+            serde_json::to_value(Preferences::current(&app)).unwrap();
+        legacy["version"] = 32.into();
+        for binding in legacy["keymap"]["bindings"].as_array_mut().unwrap() {
+            let chord = binding["chord"].as_object_mut().unwrap();
+            if chord.remove("control") == Some(serde_json::Value::Bool(true)) {
+                chord.insert("primary".into(), true.into());
+            }
+        }
+        let path = dir.path().join("preferences.sqlite");
+        parfait_storage::save_preferences(&path, &legacy.to_string()).unwrap();
+        drop(app);
+        let mut restored = Parfait::open_legacy(dir.path().to_owned()).unwrap();
+        assert!(!restored.preferences_read_failed);
+        assert!(restored.keymap == expected);
+        assert!(restored.keymap.chords(Command::NextCanvas).next().is_none());
+        assert_eq!(
+            restored
+                .keymap
+                .resolve(Chord::control(Key::Tab, false, false), None),
+            Some(Command::NewLayer)
+        );
+        assert_eq!(
+            restored
+                .keymap
+                .resolve(Chord::new(Key::Z, true, false, false), None),
+            None
+        );
+        restored.persist_preferences(true);
+        let saved: serde_json::Value =
+            serde_json::from_str(&restored.saved_preferences_json()).unwrap();
+        assert_eq!(saved["version"], 33);
+        drop(restored);
+        let restored = Parfait::open_legacy(dir.path().to_owned()).unwrap();
+        assert!(!restored.preferences_read_failed);
+        assert!(restored.keymap == expected);
+    }
 
     #[test]
     fn cached_preferences_cover_persisted_fields_and_ignore_session_state() {

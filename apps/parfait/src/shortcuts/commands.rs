@@ -951,10 +951,7 @@ impl Command {
         self.is_tool()
             || matches!(
                 self,
-                Self::BrushSmaller
-                    | Self::BrushLarger
-                    | Self::HidePalettes
-                    | Self::ShortcutGuide
+                Self::BrushSmaller | Self::BrushLarger | Self::ShortcutGuide
             )
     }
     pub fn repeatable(self) -> bool {

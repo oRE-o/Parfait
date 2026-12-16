@@ -196,6 +196,14 @@
 - pure bridge 검사 1개와 앱 대상 5개가 최종 통과했다(앱 컴파일 1분 07초/실행 0.43초). 초기 호출 인자/target 오류와 held-key fixture의 잘못된 key-up을 보완했으며 전 과정을 기록했다. 최종 all-target Clippy 7.55초/native 빌드 55.26초가 통과했다. 무관한 vendor fmt는 원문으로 복원해 기존 파일 중 lib.rs의 의도한 분기만 변경했다. 추가 helper와 원본 라이선스/전체 패치를 함께 남긴다.
 - macOS 실제 Cmd+C/X/V와 Cmd+Option+Shift+C 후보/충돌 표시, 검색 붙여넣기 단일 처리·캡처 중 검색 유지·단계별 Esc를 확인했다. 임시 Cmd+V를 Undo에 지정/적용하고 새 레이어 추가를 실제 붙여넣기 키로 되돌렸다. CUA paste의 기존 클립보드 복원을 사용했다. 임시 키만 제거/적용한 뒤 정상 재시작으로 원래 네 탭·두 레이어·선택/런처·펜 12/100%·도킹/빈 Undo·Redo를 확인했다. 새 panic/복구 경고는 없고 IMK mach-port 메시지 한 건 추가를 기록했다. 새 묶음 세 번째 커밋으로 남기며 다음 실제 변경 한 개가 완성되면 네 개를 함께 푸시한다. [검증 범위](validation/clipboard-shortcuts-2026-12-16.md).
 
+### 19회차 — Mac Control/Cmd의 독립 지정과 문서 전환 안내
+
+- 직전 회차는 490d2ea와 대상 6개 검사/Clippy/macOS 실제 캡처·임시 Paste 키 실행·설정/문서 복원까지 마쳐 진전으로 분류한다. 이번 시작 작업 트리는 깨끗했고 원격 뒤 세 커밋이다. 이번 실제 변경이 검증되면 네 개를 묶어 푸시한다.
+- 기존 Chord는 Mac의 Control과 Cmd를 같은 primary bit로 합쳤다. 실제 Control+Tab은 문서를 넘기지만 힌트는 OS 앱 전환인 Cmd+Tab이었다. Mac physical Control을 별도 필드로 보존해 Control/Cmd/동시 조합을 독립 지정하고, 기본 다음/이전 문서 키와 힌트는 Control+Tab/Control+Shift+Tab으로 연결한다. Windows/Linux primary Control 경로는 기존대로 둔다.
+- 설정 v33은 새 필드가 없는 키를 그대로 읽고 이전 primary Tab의 사용자 지정 소유자를 Control Tab으로 옮긴다. 제거한 키를 다시 추가하거나 다른 명령·팔레트·브러시를 초기화하지 않는다. 예전 primary 비-Tab 조합은 Mac 표준 Cmd로 읽는다. v32의 자료에는 물리 키 구분 자체가 없어 이전의 우연한 Control 별칭까지 복원할 수는 없으며 새 Control 조합은 따로 지정한다. v33 보호로 이전 앱이 새 키 설정을 덮어쓰지 않게 한다.
+- Mac 검색도 Ctrl/Control과 Cmd/Command를 분리하며 조합 순서·Option/Alt 별칭은 유지한다. 실제 기본 modifier 형태로 키 검사 표본을 보완했다. 처음 23개 검사 중 21개가 통과했고 modified Tab이 bare 팔레트 숨김으로 흐르던 실제 fallback 문제를 발견해 제거했다. Cmd+Tab 예약과 함께 해당 세 검사를 다시 통과했으며 창/Tab 검사를 합한 고유 관련 검사 25개를 확인했다. 최종 Clippy 5.92초/native 빌드 44.56초가 통과했다.
+- macOS에서 실제 Ctrl+Shift+L 새 레이어와 Cmd+Shift+L Undo를 구분해 실행했다. v33/52개 지정 저장·정상 재시작 후 두 키 복원과 정확한 조합별 검색을 확인했다. 두 임시 키를 제거/적용하고 SQLite의 50개 지정이 원래 baseline에 의도한 Tab 이전만 반영한 자료와 정확히 같음을 확인했다. Ctrl+Tab/역방향으로 4×3→128×96 문서 왕복, 기본 Tab 숨김/복원을 확인했고 원래 네 문서·두 레이어·선택/런처·펜 12/100%·도킹/빈 Undo·Redo를 유지했다. 초기 관찰 지연/포커스 재선택과 CUA 선언 오류를 기록했으며 입력 지연 개선으로 주장하지 않는다. 새 panic/복구 경고는 없고 IMK mach-port 한 건 추가를 기록했다. [검증 범위](validation/mac-control-shortcuts-2026-12-16.md). 네 번째 실제 커밋으로 남긴 뒤 39ec1c1·9fb4beb·490d2ea와 함께 푸시한다.
+
 ## 확인한 추가 격차와 다음 회차
 
 - 일반 열기의 `.parfait` 전용 제한은 2회차에서 해소했다. PNG/JPEG는 기존 가져오기와 동일하게 원본을 연결하지 않은 새 작업 문서로 열며 원본 이미지 바이트를 보존한다.
@@ -207,9 +215,9 @@
 - 새 그림은 픽셀 단위만 다룬다. 물리 단위·DPI·ICC는 UI 숫자만 추가할 항목이 아니며 문서 형식/내보내기의 실제 메타데이터 지원과 함께 진행해야 한다.
 - CSP의 공개 [필압 조정 안내](https://help.clip-studio.com/en-us/manual_en/240_brushes/Adjusting_pen_pressure.htm)는 전 도구에 적용되는 감도 곡선을, [손떨림 보정 안내](https://support.clip-studio.com/en-us/faq/articles/20200030)는 선 보정을 설명한다. 공개 설명만으로 **필압 값의 시간축 저역통과 필터가 내부에 있는지**는 확정할 수 없다. Parfait에는 전역 필압 보정, 브러시별 응답 곡선, 포인터 smoothing이 이미 있으며 이를 서로 구분하여 평가한다.
 
-- CSP 공개 메뉴 단축키 안내는 macOS의 다음/이전 캔버스를 Control+Tab / Control+Shift+Tab으로 구분한다. 현재 Chord는 Ctrl/Command를 primary로 묶어 처리하므로 Mac Control+Tab 경로는 코드상 해석되지만 화면 힌트는 Cmd+Tab이다. 17회차 대기 중 기존 39ec1c1 QA 앱에서 Control+Tab으로 첫 한글 문서(4×3)로 이동하고 Control+Shift+Tab으로 원래 선택 문서(128×96)로 복귀하는 것을 확인했다. 키맵/픽셀/Undo·Redo는 바꾸지 않았다. 화면 표기는 후속 수정하며, 운영체제의 Cmd+Tab 앱 전환과 구분한다.
+- CSP 공개 메뉴 단축키 안내는 macOS의 다음/이전 캔버스를 Control+Tab / Control+Shift+Tab으로 구분한다. 당시 Chord는 Ctrl/Command를 primary로 묶어 처리했으므로 Mac Control+Tab 경로는 코드상 해석되지만 화면 힌트는 Cmd+Tab이다. 17회차 대기 중 기존 39ec1c1 QA 앱에서 Control+Tab으로 첫 한글 문서(4×3)로 이동하고 Control+Shift+Tab으로 원래 선택 문서(128×96)로 복귀하는 것을 확인했다. 키맵/픽셀/Undo·Redo는 바꾸지 않았다. 이 격차는 19회차에서 Mac Control/Cmd 독립 지정과 정확한 Control+Tab 힌트로 수정하고 실제 왕복도 확인했다. 운영체제의 Cmd+Tab 앱 전환과 구분한다.
 
-- 클립보드 키 누름 보존·semantic/raw 단일 처리·빈 Paste 키 경로는 18회차에서 구현하고 pure/portable 검사와 macOS 실제 캡처·임시 키 실행을 확인했다. Windows/Linux 실제 키보드, OS 이미지-only 붙여넣기 및 물리 IME는 후속 검증이다. Mac Control/Cmd 모델과 문서 전환 힌트도 다음 입력/UI 후보로 유지한다.
+- 클립보드 키 누름 보존·semantic/raw 단일 처리·빈 Paste 키 경로는 18회차에서 구현하고 pure/portable 검사와 macOS 실제 캡처·임시 키 실행을 확인했다. Windows/Linux 실제 키보드, OS 이미지-only 붙여넣기 및 물리 IME는 후속 검증이다. Mac Control/Cmd 모델과 문서 전환 힌트는 19회차에서 수정했다. 다음 UI 후보는 자동 선택/채우기의 속성·멈춤과 실제 누락 옵션이다.
 
 ## 최종 보고에 포함할 것
 

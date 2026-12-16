@@ -203,8 +203,12 @@ mod tests {
             );
             output.textures_delta.clear();
         };
-        let primary =
-            egui::Modifiers { command: true, ctrl: true, ..Default::default() };
+        let primary = egui::Modifiers {
+            command: true,
+            ctrl: !cfg!(target_os = "macos"),
+            mac_cmd: cfg!(target_os = "macos"),
+            ..Default::default()
+        };
         frame(&mut app, Key::A, primary);
         assert_eq!(
             app.documents.active_session.document.selection,
@@ -239,8 +243,12 @@ mod tests {
         app.documents.active_session.document =
             parfait_core::Document::new(8, 8);
         let ctx = egui::Context::default();
-        let primary =
-            egui::Modifiers { command: true, ctrl: true, ..Default::default() };
+        let primary = egui::Modifiers {
+            command: true,
+            ctrl: !cfg!(target_os = "macos"),
+            mac_cmd: cfg!(target_os = "macos"),
+            ..Default::default()
+        };
         egui::Popup::open_id(&ctx, egui::Id::new("shortcut-test-popup"));
         key_frame(&mut app, &ctx, Key::A, primary, false, false);
         assert!(app.documents.active_session.document.selection.is_none());
@@ -278,8 +286,12 @@ mod tests {
             parfait_core::Document::new(8, 8);
         let original = app.documents.active_session.document.layers.clone();
         let context = egui::Context::default();
-        let primary =
-            egui::Modifiers { ctrl: true, command: true, ..Default::default() };
+        let primary = egui::Modifiers {
+            ctrl: !cfg!(target_os = "macos"),
+            mac_cmd: cfg!(target_os = "macos"),
+            command: true,
+            ..Default::default()
+        };
         key_frame(&mut app, &context, Key::A, primary, false, false);
         assert_eq!(
             app.documents.active_session.document.selection,
@@ -350,8 +362,12 @@ mod tests {
         let mut app = Parfait::open_legacy(dir.path().to_owned()).unwrap();
         let ctx = egui::Context::default();
         let shift = egui::Modifiers { shift: true, ..Default::default() };
-        let control =
-            egui::Modifiers { ctrl: true, command: true, ..Default::default() };
+        let control = egui::Modifiers {
+            ctrl: !cfg!(target_os = "macos"),
+            mac_cmd: cfg!(target_os = "macos"),
+            command: true,
+            ..Default::default()
+        };
         key_frame(&mut app, &ctx, Key::H, shift, false, false);
         assert!(app.documents.active_session.view.flip_horizontal);
         assert_eq!(app.navigation_tool, 0);
@@ -423,7 +439,8 @@ mod tests {
         let ctx = egui::Context::default();
         let frame = |app: &mut Parfait, key, shift| {
             let modifiers = egui::Modifiers {
-                ctrl: true,
+                ctrl: !cfg!(target_os = "macos"),
+                mac_cmd: cfg!(target_os = "macos"),
                 command: true,
                 shift,
                 ..Default::default()
@@ -456,7 +473,7 @@ mod tests {
         frame(&mut app, Key::Tab, false);
         assert!(
             !app.hide_panels,
-            "Ctrl+Tab is a canvas command and must not fall through to plain Tab"
+            "Modified Tab must not fall through to the plain palette toggle"
         );
         let layers = app.documents.active_session.document.layers.len();
         frame(&mut app, Key::N, true);

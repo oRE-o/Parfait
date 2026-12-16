@@ -33,7 +33,8 @@ fn frame(
 fn key(key: Key, primary: bool, shift: bool) -> Vec<Event> {
     let modifiers = Modifiers {
         command: primary,
-        ctrl: primary,
+        ctrl: primary && !cfg!(target_os = "macos"),
+        mac_cmd: primary && cfg!(target_os = "macos"),
         shift,
         ..Default::default()
     };
