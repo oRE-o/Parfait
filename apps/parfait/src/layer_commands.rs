@@ -20,6 +20,26 @@ impl Parfait {
         &self,
         command: Command,
     ) -> Option<&'static str> {
+        if command.is_window_command() {
+            if self.dialog_open() {
+                return Some("현재 편집 창을 마쳐 주세요.");
+            }
+            if self.workspace.dragging.is_some() || self.workspace.resizing {
+                return Some("팔레트 이동·크기 조절을 마쳐 주세요.");
+            }
+            if !self.documents.is_empty()
+                && (self.documents.active_session.editing.stroke.is_some()
+                    || self
+                        .documents
+                        .active_session
+                        .layer_ui
+                        .list
+                        .owns_pointer())
+            {
+                return Some("현재 그리기·레이어 이동을 마쳐 주세요.");
+            }
+            return None;
+        }
         if matches!(command, Command::ImportImage | Command::ImportImageLayer) {
             if command == Command::ImportImageLayer && self.documents.is_empty()
             {

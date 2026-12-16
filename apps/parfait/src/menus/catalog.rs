@@ -541,9 +541,9 @@ const FILTER: &[MenuItem] = &[
 ];
 
 const WINDOW: &[MenuItem] = &[
-    Planned("최소화"),
-    Planned("확대 / 복원"),
-    Planned("모든 창 앞으로"),
+    Action(Command::MinimizeWindow),
+    Action(Command::ToggleMaximizeWindow),
+    Action(Command::BringAllWindowsForward),
     Group(
         "앱 표시",
         &[

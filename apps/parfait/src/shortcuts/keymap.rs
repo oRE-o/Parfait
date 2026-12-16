@@ -262,6 +262,12 @@ impl Keymap {
                 if command == Command::ToolHand {
                     tooltip.push_str("; Space temporarily");
                 }
+                if matches!(command, Command::MinimizeWindow | Command::ToggleMaximizeWindow) {
+                    tooltip.push_str("\n메인 그림 창에 적용합니다.");
+                }
+                if command == Command::BringAllWindowsForward {
+                    tooltip.push_str("\n메인 창과 표시 중인 독립 팔레트를 앞으로 가져옵니다. 숨긴 팔레트는 열지 않습니다.");
+                }
                 if command == Command::ToolPicker {
                     tooltip.push_str("; Alt temporarily");
                 }

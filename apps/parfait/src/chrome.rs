@@ -1,13 +1,107 @@
 //! Application-owned window chrome; native viewport commands keep OS window behavior.
 use crate::{
     app::Parfait,
+    shortcuts::Command,
     widgets::{self, Icon},
+    workspace::Location,
 };
 use eframe::egui::{
     self, Color32, Pos2, Rect, ResizeDirection, ViewportCommand,
 };
 
+#[cfg(test)]
+mod tests;
+
+const PENDING_PALETTE_FOCUS: &str = "parfait_pending_palette_focus";
+
 impl Parfait {
+    pub(crate) fn native_palettes_visible(&self) -> bool {
+        !self.hide_panels
+            && self.screen_picker.as_ref().is_none_or(|picker| !picker.hidden)
+    }
+
+    pub(crate) fn execute_window_command(
+        &self,
+        command: Command,
+        ctx: &egui::Context,
+    ) {
+        let root = egui::ViewportId::ROOT;
+        match command {
+            Command::MinimizeWindow => {
+                ctx.send_viewport_cmd_to(
+                    root,
+                    ViewportCommand::Minimized(true),
+                );
+            }
+            Command::ToggleMaximizeWindow => {
+                let maximized = ctx
+                    .input(|input| {
+                        input
+                            .raw
+                            .viewports
+                            .get(&root)
+                            .and_then(|info| info.maximized)
+                    })
+                    .unwrap_or(false);
+                ctx.send_viewport_cmd_to(
+                    root,
+                    ViewportCommand::Maximized(!maximized),
+                );
+            }
+            Command::BringAllWindowsForward => {
+                ctx.send_viewport_cmd_to(
+                    root,
+                    ViewportCommand::Minimized(false),
+                );
+                ctx.send_viewport_cmd_to(root, ViewportCommand::Focus);
+                // Immediate children apply their output before the parent's.
+                // Raise them on the following frame, after root focus lands.
+                let frame = ctx.cumulative_frame_nr_for(root);
+                ctx.data_mut(|data| {
+                    data.insert_temp(
+                        egui::Id::new(PENDING_PALETTE_FOCUS),
+                        frame,
+                    )
+                });
+                ctx.request_repaint_of(root);
+            }
+            _ => {}
+        }
+    }
+
+    pub(crate) fn process_pending_window_focus(&self, ctx: &egui::Context) {
+        let id = egui::Id::new(PENDING_PALETTE_FOCUS);
+        let frame = ctx.cumulative_frame_nr_for(egui::ViewportId::ROOT);
+        let pending = ctx.data(|data| data.get_temp::<u64>(id));
+        if !pending.is_some_and(|requested| requested < frame) {
+            return;
+        }
+        ctx.data_mut(|data| data.remove::<u64>(id));
+        if self.documents.is_empty()
+            || !self.native_palettes_visible()
+            || self
+                .command_disabled_reason(Command::BringAllWindowsForward)
+                .is_some()
+            || ctx.input(|input| input.pointer.any_down())
+        {
+            return;
+        }
+        for placement in &self.workspace.panels {
+            if placement.visible && placement.location == Location::Window {
+                let viewport = placement.palette.viewport_id();
+                if ctx
+                    .input(|input| input.raw.viewports.contains_key(&viewport))
+                {
+                    ctx.send_viewport_cmd_to(
+                        viewport,
+                        ViewportCommand::Minimized(false),
+                    );
+                    ctx.send_viewport_cmd_to(viewport, ViewportCommand::Focus);
+                }
+            }
+        }
+    }
+
     pub(crate) fn window_drag(
         &self,
         ui: &mut egui::Ui,
@@ -51,9 +145,10 @@ impl Parfait {
             )
         });
         if response.double_clicked() {
-            let maximized =
-                ui.input(|i| i.viewport().maximized.unwrap_or(false));
-            ui.ctx().send_viewport_cmd(ViewportCommand::Maximized(!maximized));
+            self.execute_window_command(
+                Command::ToggleMaximizeWindow,
+                ui.ctx(),
+            );
         } else if response.is_pointer_button_down_on()
             && ui.input(|i| i.pointer.delta() != egui::Vec2::ZERO)
         {
@@ -69,14 +164,24 @@ impl Parfait {
             ui,
             if maximized { Icon::Restore } else { Icon::Maximize },
             false,
-            "최대화 / 복원",
+            self.keymap.tooltip(Command::ToggleMaximizeWindow),
         )
         .clicked()
         {
-            ui.ctx().send_viewport_cmd(ViewportCommand::Maximized(!maximized));
+            self.execute_window_command(
+                Command::ToggleMaximizeWindow,
+                ui.ctx(),
+            );
         }
-        if widgets::icon(ui, Icon::Minus, false, "최소화").clicked() {
-            ui.ctx().send_viewport_cmd(ViewportCommand::Minimized(true));
+        if widgets::icon(
+            ui,
+            Icon::Minus,
+            false,
+            self.keymap.tooltip(Command::MinimizeWindow),
+        )
+        .clicked()
+        {
+            self.execute_window_command(Command::MinimizeWindow, ui.ctx());
         }
     }
 }

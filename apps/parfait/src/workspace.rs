@@ -115,6 +115,9 @@ impl Palette {
     pub(super) fn minimum_width(self) -> f32 {
         if self == Self::Tools { 64. } else { 180. }
     }
+    pub(crate) fn viewport_id(self) -> egui::ViewportId {
+        egui::ViewportId::from_hash_of(("palette_window", self))
+    }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Location {
@@ -1342,10 +1345,9 @@ impl Workspace {
             .cloned()
             .collect();
         for p in windows {
+            let visible = app.native_palettes_visible();
             let mut builder = egui::ViewportBuilder::default()
-                .with_visible(
-                    app.screen_picker.as_ref().is_none_or(|p| !p.hidden),
-                )
+                .with_visible(visible)
                 .with_title(format!("Parfait · {}", p.palette.title()))
                 .with_transparent(true)
                 .with_decorations(false)
@@ -1371,7 +1373,7 @@ impl Workspace {
             }
             let enabled = ui.is_enabled();
             ctx.show_viewport_immediate(
-                egui::ViewportId::from_hash_of(("palette_window", p.palette)),
+                p.palette.viewport_id(),
                 builder,
                 |ui, class| {
                     if ui.input(|i| i.viewport().close_requested()) {
@@ -1380,6 +1382,9 @@ impl Workspace {
                             .find(|s| s.palette == p.palette)
                             .unwrap()
                             .visible = false;
+                        return;
+                    }
+                    if !visible {
                         return;
                     }
                     if class != egui::ViewportClass::EmbeddedWindow

@@ -205,6 +205,9 @@ pub enum Command {
     ExpandSelection,
     ShrinkSelection,
     FeatherSelection,
+    MinimizeWindow,
+    ToggleMaximizeWindow,
+    BringAllWindowsForward,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -442,10 +445,16 @@ impl Command {
         Self::ExpandSelection,
         Self::ShrinkSelection,
         Self::FeatherSelection,
+        Self::MinimizeWindow,
+        Self::ToggleMaximizeWindow,
+        Self::BringAllWindowsForward,
     ];
 
     pub fn label(self) -> &'static str {
         match self {
+            Self::MinimizeWindow => "최소화",
+            Self::ToggleMaximizeWindow => "최대화 / 복원",
+            Self::BringAllWindowsForward => "모든 창 앞으로",
             Self::ExpandSelection => "선택 범위 확장…",
             Self::ShrinkSelection => "선택 범위 축소…",
             Self::FeatherSelection => "경계 흐리기…",
@@ -666,7 +675,11 @@ impl Command {
             | Self::Quit
             | Self::ImportImage
             | Self::ImportImageLayer => Category::File,
-            Self::NextCanvas | Self::PreviousCanvas => Category::Window,
+            Self::NextCanvas
+            | Self::PreviousCanvas
+            | Self::MinimizeWindow
+            | Self::ToggleMaximizeWindow
+            | Self::BringAllWindowsForward => Category::Window,
             Self::NewDrawing
             | Self::OpenProject
             | Self::SaveProject
@@ -954,6 +967,14 @@ impl Command {
                 | Self::SelectLayerBelow
         )
     }
+    pub(crate) fn is_window_command(self) -> bool {
+        matches!(
+            self,
+            Self::MinimizeWindow
+                | Self::ToggleMaximizeWindow
+                | Self::BringAllWindowsForward
+        )
+    }
     pub fn palette(self) -> Option<Palette> {
         Some(match self {
             Self::PaletteTools => Palette::Tools,
@@ -971,6 +992,14 @@ impl Command {
 
 impl Parfait {
     pub fn execute_command(&mut self, command: Command, ctx: &egui::Context) {
+        if command.is_window_command() {
+            if let Some(reason) = self.command_disabled_reason(command) {
+                self.notice = Some(reason.into());
+            } else {
+                self.execute_window_command(command, ctx);
+            }
+            return;
+        }
         if matches!(command, Command::ImportImage | Command::ImportImageLayer) {
             if self.command_disabled_reason(command).is_none() {
                 self.import_image(command == Command::ImportImageLayer);
@@ -1019,6 +1048,9 @@ impl Parfait {
             return;
         }
         match command {
+            command if command.is_window_command() => {
+                self.execute_window_command(command, ctx)
+            }
             command if command.is_image_edit() => {
                 self.execute_image_edit(command, ctx)
             }

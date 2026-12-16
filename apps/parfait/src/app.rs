@@ -606,6 +606,7 @@ impl Parfait {
         self.shortcuts(&ctx);
         // Native window controls remain usable while an editor dialog is open.
         self.menu_bar(ui);
+        self.process_pending_window_focus(&ctx);
         ui.add_enabled_ui(!self.dialog_open(), |ui| {
             if self.documents.is_empty() {
                 if self.tabs.enabled {

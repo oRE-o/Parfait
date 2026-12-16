@@ -144,8 +144,23 @@ impl Parfait {
                 self.active_tool_command(),
             ) && (!repeat || command.repeatable())
             {
-                if widget_focused {
-                    ctx.input_mut(|input| input.consume_key(modifiers, key));
+                // A handled shortcut must not also navigate/focus later UI.
+                // In particular, the first Tab must not focus a button and
+                // prevent the next Tab from restoring hidden palettes.
+                ctx.input_mut(|input| input.consume_key(modifiers, key));
+                if matches!(
+                    key,
+                    Key::Tab
+                        | Key::ArrowLeft
+                        | Key::ArrowRight
+                        | Key::ArrowUp
+                        | Key::ArrowDown
+                ) {
+                    // egui chooses navigation direction at frame start,
+                    // before this key can be consumed by application code.
+                    ctx.memory_mut(|memory| {
+                        memory.move_focus(egui::FocusDirection::None)
+                    });
                 }
                 self.execute_command(command, ctx);
             }
