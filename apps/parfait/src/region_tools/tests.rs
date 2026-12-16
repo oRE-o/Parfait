@@ -268,76 +268,122 @@ fn discarded_layout_passes_do_not_restart_or_publish_a_fill_twice() {
 
 #[test]
 fn scaling_regions_precedes_selection_combination_and_clipped_fill() {
+    use crate::tools::AreaScalingMode;
     for kind in [ToolKind::AutoLayer, ToolKind::FillLayer] {
-        for amount in [1, -1, -16] {
-            let (_dir, mut app, ctx) = setup();
-            app.tools.area_scaling = amount as f32;
-            if kind == ToolKind::FillLayer {
-                app.documents.active_session.document.selection =
-                    Some(MaskCoverage::Dense(Arc::new(
+        for mode in [AreaScalingMode::Round, AreaScalingMode::Square] {
+            for amount in [1, -1, -16] {
+                let (_dir, mut app, ctx) = setup();
+                app.tools.area_scaling = amount as f32;
+                app.tools.area_scaling_mode = mode;
+                // Growth starts at one pixel; erosion starts at a square with
+                // one missing corner. Its center survives only round erosion.
+                app.documents.active_session.document.layers[1].pixels =
+                    Arc::new(
                         (0..48)
-                            .map(|i| if i % 8 >= 4 { 128 } else { 0 })
+                            .flat_map(|i| {
+                                let (x, y) = (i % 8, i / 8);
+                                let red = if amount > 0 {
+                                    (x, y) == (3, 2)
+                                } else {
+                                    (2..=4).contains(&x)
+                                        && (1..=3).contains(&y)
+                                        && (x, y) != (2, 1)
+                                };
+                                if red {
+                                    [240, 50, 80, 255]
+                                } else {
+                                    [40, 80, 220, 255]
+                                }
+                            })
                             .collect(),
-                    )));
-            }
-            let before = app.documents.active_session.document.clone();
-            // This seed's hard region is x < 4. Rounded growth/shrink changes
-            // only the right boundary; the canvas edge is preserved.
-            let coverage = MaskCoverage::Dense(Arc::new(
-                (0..48)
-                    .map(|i| {
-                        if (i % 8) < (4_i32 + amount).max(0) as usize {
-                            255
-                        } else {
-                            0
-                        }
-                    })
-                    .collect(),
-            ));
-            let mut expected = before.clone();
-            let changed = if kind.is_selection() {
-                expected.combine_selection(coverage, SelectionMode::Replace)
-            } else {
-                expected.paint_tool(
-                    Some(&coverage),
-                    app.brush.color,
-                    None,
-                    None,
-                    app.tools.opacity,
-                    false,
-                )
-            };
-            click(&mut app, &ctx, kind, 1.);
-            drain(&mut app, &ctx);
-            assert_document(&app.documents.active_session.document, &expected);
-            assert_eq!(history(&app).len(), if changed { 2 } else { 0 });
-            if kind.is_selection() && amount == -16 {
-                assert_eq!(
-                    app.documents.active_session.document.selection,
-                    Some(MaskCoverage::Uniform(0))
-                );
-                let empty = app.documents.active_session.document.clone();
-                assert!(!app.documents.active_session.document.paint_tool(
-                    None,
-                    [0, 0, 0],
-                    None,
-                    None,
-                    1.,
-                    false
+                    );
+                if kind == ToolKind::FillLayer {
+                    app.documents.active_session.document.selection =
+                        Some(MaskCoverage::Dense(Arc::new(
+                            (0..48)
+                                .map(|i| if i % 8 >= 3 { 128 } else { 0 })
+                                .collect(),
+                        )));
+                }
+                let before = app.documents.active_session.document.clone();
+                let coverage = MaskCoverage::Dense(Arc::new(
+                    (0_i32..48)
+                        .map(|i| {
+                            let (x, y) = (i % 8, i / 8);
+                            let inside = if amount > 0 {
+                                let (dx, dy) = ((x - 3).abs(), (y - 2).abs());
+                                if mode == AreaScalingMode::Round {
+                                    dx + dy <= 1
+                                } else {
+                                    dx.max(dy) <= 1
+                                }
+                            } else {
+                                amount == -1
+                                    && mode == AreaScalingMode::Round
+                                    && (x, y) == (3, 2)
+                            };
+                            if inside { 255 } else { 0 }
+                        })
+                        .collect(),
                 ));
-                assert_eq!(app.documents.active_session.document, empty);
-            }
-            if changed {
-                app.undo();
-                assert_document(
-                    &app.documents.active_session.document,
-                    &before,
-                );
-                app.redo();
+                let mut expected = before.clone();
+                let changed = if kind.is_selection() {
+                    expected.combine_selection(coverage, SelectionMode::Replace)
+                } else {
+                    expected.paint_tool(
+                        Some(&coverage),
+                        app.brush.color,
+                        None,
+                        None,
+                        app.tools.opacity,
+                        false,
+                    )
+                };
+                click(&mut app, &ctx, kind, 3.);
+                // Changing the live property must not retarget a queued click.
+                app.tools.area_scaling_mode = if mode == AreaScalingMode::Round
+                {
+                    AreaScalingMode::Square
+                } else {
+                    AreaScalingMode::Round
+                };
+                drain(&mut app, &ctx);
                 assert_document(
                     &app.documents.active_session.document,
                     &expected,
                 );
+                assert_eq!(history(&app).len(), if changed { 2 } else { 0 });
+                if kind.is_selection()
+                    && (amount == -16
+                        || (amount == -1 && mode == AreaScalingMode::Square))
+                {
+                    assert_eq!(
+                        app.documents.active_session.document.selection,
+                        Some(MaskCoverage::Uniform(0))
+                    );
+                    let empty = app.documents.active_session.document.clone();
+                    assert!(!app.documents.active_session.document.paint_tool(
+                        None,
+                        [0, 0, 0],
+                        None,
+                        None,
+                        1.,
+                        false
+                    ));
+                    assert_eq!(app.documents.active_session.document, empty);
+                }
+                if changed {
+                    app.undo();
+                    assert_document(
+                        &app.documents.active_session.document,
+                        &before,
+                    );
+                    app.redo();
+                    assert_document(
+                        &app.documents.active_session.document,
+                        &expected,
+                    );
+                }
             }
         }
     }

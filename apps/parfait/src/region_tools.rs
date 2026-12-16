@@ -33,6 +33,7 @@ struct Request {
     navigation: u8,
     tolerance: f32,
     area_scaling: i16,
+    area_scaling_shape: parfait_core::SelectionShape,
     gap_radius: u8,
     fill_narrow_areas: bool,
     contiguous: bool,
@@ -110,14 +111,14 @@ impl Request {
             return Ok(None);
         }
         if self.area_scaling != 0 {
-            use parfait_core::{SelectionEdit, SelectionShape};
+            use parfait_core::SelectionEdit;
             let radius = u32::from(self.area_scaling.unsigned_abs());
             let edit = if self.area_scaling > 0 {
-                SelectionEdit::Expand { radius, shape: SelectionShape::Round }
+                SelectionEdit::Expand { radius, shape: self.area_scaling_shape }
             } else {
                 SelectionEdit::Shrink {
                     radius,
-                    shape: SelectionShape::Round,
+                    shape: self.area_scaling_shape,
                     preserve_edges: true,
                 }
             };
@@ -228,6 +229,7 @@ impl Parfait {
             navigation: self.navigation_tool,
             tolerance: self.tools.tolerance,
             area_scaling: self.tools.area_scaling.round() as i16,
+            area_scaling_shape: self.tools.area_scaling_mode.shape(),
             gap_radius: self.tools.gap_closing.round() as u8,
             fill_narrow_areas: self.tools.fill_narrow_areas,
             contiguous: self.tools.contiguous,

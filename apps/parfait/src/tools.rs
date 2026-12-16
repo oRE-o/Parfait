@@ -163,6 +163,29 @@ impl ToolKind {
         )
     }
 }
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum AreaScalingMode {
+    #[default]
+    Round,
+    Square,
+}
+impl AreaScalingMode {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Round => "둥글게",
+            Self::Square => "사각형",
+        }
+    }
+    pub(crate) fn shape(self) -> parfait_core::SelectionShape {
+        match self {
+            Self::Round => parfait_core::SelectionShape::Round,
+            Self::Square => parfait_core::SelectionShape::Square,
+        }
+    }
+}
 #[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct NativeOptions {
@@ -170,6 +193,7 @@ pub struct NativeOptions {
     opacity: f32,
     tolerance: f32,
     area_scaling: f32,
+    area_scaling_mode: AreaScalingMode,
     gap_closing: f32,
     fill_narrow_areas: bool,
     contiguous: bool,
@@ -184,6 +208,7 @@ impl Default for NativeOptions {
             opacity: 1.,
             tolerance: 10.,
             area_scaling: 0.,
+            area_scaling_mode: AreaScalingMode::Round,
             gap_closing: 0.,
             fill_narrow_areas: true,
             contiguous: true,
@@ -224,6 +249,7 @@ pub struct ToolSettings {
     pub opacity: f32,
     pub tolerance: f32,
     pub area_scaling: f32,
+    pub area_scaling_mode: AreaScalingMode,
     pub gap_closing: f32,
     pub fill_narrow_areas: bool,
     pub contiguous: bool,
@@ -293,6 +319,7 @@ impl Default for ToolSettings {
             opacity: 1.,
             tolerance: 10.,
             area_scaling: 0.,
+            area_scaling_mode: AreaScalingMode::Round,
             gap_closing: 0.,
             fill_narrow_areas: true,
             contiguous: true,
@@ -425,6 +452,7 @@ impl Parfait {
             opacity: self.tools.opacity,
             tolerance: self.tools.tolerance,
             area_scaling: self.tools.area_scaling,
+            area_scaling_mode: self.tools.area_scaling_mode,
             gap_closing: self.tools.gap_closing,
             fill_narrow_areas: self.tools.fill_narrow_areas,
             contiguous: self.tools.contiguous,
@@ -452,6 +480,7 @@ impl Parfait {
             self.tools.opacity = tool.options.opacity;
             self.tools.tolerance = tool.options.tolerance;
             self.tools.area_scaling = tool.options.area_scaling;
+            self.tools.area_scaling_mode = tool.options.area_scaling_mode;
             self.tools.gap_closing = tool.options.gap_closing;
             self.tools.fill_narrow_areas = tool.options.fill_narrow_areas;
             self.tools.contiguous = tool.options.contiguous;
@@ -623,6 +652,23 @@ impl Parfait {
                         ui, "영역 확대/축소", &mut self.tools.area_scaling,
                         -64. ..=64., 0, " px",
                     ).on_hover_text("양수는 경계를 넓히고 음수는 줄입니다. 0은 원래 영역을 사용합니다. 기존 선택과 합치거나 선택 안을 채우기 전에 적용합니다.");
+                    ui.add_enabled_ui(self.tools.area_scaling != 0., |ui| {
+                        ui.horizontal(|ui| {
+                            ui.set_min_height(23.);
+                            ui.label("확대 방식");
+                            egui::ComboBox::from_id_salt("region_scaling_mode")
+                                .width(90.)
+                                .selected_text(self.tools.area_scaling_mode.label())
+                                .show_ui(ui, |ui| {
+                                    for mode in [AreaScalingMode::Round, AreaScalingMode::Square] {
+                                        if ui.selectable_value(&mut self.tools.area_scaling_mode, mode, mode.label()).clicked() {
+                                            ui.close();
+                                        }
+                                    }
+                                })
+                                .response.on_hover_text("확대·축소할 경계의 모서리 모양입니다. 둥글게는 원형 반경, 사각형은 가로·세로 반경을 사용합니다.");
+                        });
+                    });
                 }
                 if !kind.is_selection() {
                     let mut opacity = self.tools.opacity * 100.;
@@ -994,16 +1040,19 @@ mod tests {
             .id;
         app.choose_subtool(auto);
         app.tools.area_scaling = 12.;
+        app.tools.area_scaling_mode = AreaScalingMode::Square;
         app.tools.gap_closing = 2.;
         app.tools.fill_narrow_areas = false;
         app.choose_subtool(fill);
         assert_eq!(app.tools.area_scaling, 0.);
+        assert_eq!(app.tools.area_scaling_mode, AreaScalingMode::Round);
         assert_eq!(app.tools.gap_closing, 0.);
         assert!(app.tools.fill_narrow_areas);
         app.tools.area_scaling = -3.;
         app.tools.gap_closing = 4.;
         app.choose_subtool(auto);
         assert_eq!(app.tools.area_scaling, 12.);
+        assert_eq!(app.tools.area_scaling_mode, AreaScalingMode::Square);
         assert_eq!(app.tools.gap_closing, 2.);
         assert!(!app.tools.fill_narrow_areas);
         app.persist_preferences(true);
@@ -1012,21 +1061,68 @@ mod tests {
         let mut app = Parfait::open_legacy(dir.path().to_owned()).unwrap();
         assert!(!app.preferences_read_failed);
         assert_eq!(app.tools.area_scaling, 12.);
+        assert_eq!(app.tools.area_scaling_mode, AreaScalingMode::Square);
         assert_eq!(app.tools.gap_closing, 2.);
         assert!(!app.tools.fill_narrow_areas);
         app.choose_subtool(fill);
         assert_eq!(app.tools.area_scaling, -3.);
         assert_eq!(app.tools.gap_closing, 4.);
         assert!(app.tools.fill_narrow_areas);
+        app.persist_preferences(true);
+        let mut previous: serde_json::Value =
+            serde_json::from_str(&app.saved_preferences_json()).unwrap();
+        previous["version"] = 35.into();
+        previous["tools"].as_object_mut().unwrap().remove("area_scaling_mode");
+        for tool in previous["tools"]["subtools"].as_array_mut().unwrap() {
+            tool["options"]
+                .as_object_mut()
+                .unwrap()
+                .remove("area_scaling_mode");
+        }
+        drop(app);
+        parfait_storage::save_preferences(
+            &dir.path().join("preferences.sqlite"),
+            &previous.to_string(),
+        )
+        .unwrap();
+        let mut app = Parfait::open_legacy(dir.path().to_owned()).unwrap();
+        assert!(!app.preferences_read_failed);
+        assert_eq!(app.tools.area_scaling, -3.);
+        assert_eq!(app.tools.gap_closing, 4.);
+        assert!(
+            app.tools
+                .subtools
+                .iter()
+                .all(|t| t.options.area_scaling_mode == AreaScalingMode::Round)
+        );
+        assert_eq!(app.tools.area_scaling_mode, AreaScalingMode::Round);
+        assert!(app.keymap == expected_keys);
+        app.choose_subtool(auto);
+        assert_eq!(app.tools.area_scaling, 12.);
+        assert_eq!(app.tools.gap_closing, 2.);
+        assert!(!app.tools.fill_narrow_areas);
+        assert_eq!(app.tools.area_scaling_mode, AreaScalingMode::Round);
+        app.choose_subtool(fill);
+        app.persist_preferences(true);
         let mut old: serde_json::Value =
             serde_json::from_str(&app.saved_preferences_json()).unwrap();
         assert_eq!(old["version"], crate::preferences::VERSION);
         old["version"] = 33.into();
-        for field in ["area_scaling", "gap_closing", "fill_narrow_areas"] {
+        for field in [
+            "area_scaling",
+            "area_scaling_mode",
+            "gap_closing",
+            "fill_narrow_areas",
+        ] {
             old["tools"].as_object_mut().unwrap().remove(field);
         }
         for tool in old["tools"]["subtools"].as_array_mut().unwrap() {
-            for field in ["area_scaling", "gap_closing", "fill_narrow_areas"] {
+            for field in [
+                "area_scaling",
+                "area_scaling_mode",
+                "gap_closing",
+                "fill_narrow_areas",
+            ] {
                 tool["options"].as_object_mut().unwrap().remove(field);
             }
         }
@@ -1041,12 +1137,15 @@ mod tests {
         assert_eq!(app.tools.area_scaling, 0.);
         assert_eq!(app.tools.gap_closing, 0.);
         assert!(app.tools.fill_narrow_areas);
-        assert!(
-            app.tools.subtools.iter().all(|t| t.options.area_scaling == 0.
-                && t.options.gap_closing == 0.
-                && t.options.fill_narrow_areas)
-        );
+        assert!(app.tools.subtools.iter().all(|t| t.options.area_scaling
+            == 0.
+            && t.options.area_scaling_mode == AreaScalingMode::Round
+            && t.options.gap_closing == 0.
+            && t.options.fill_narrow_areas));
         assert!(app.keymap == expected_keys);
+        let mut unknown = serde_json::to_value(&app.tools).unwrap();
+        unknown["area_scaling_mode"] = "unknown_future_mode".into();
+        assert!(serde_json::from_value::<ToolSettings>(unknown).is_err());
         let mut invalid = app.tools.clone();
         invalid.area_scaling = f32::NAN;
         assert!(!invalid.validate());
