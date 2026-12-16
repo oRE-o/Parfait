@@ -5,7 +5,9 @@ use parfait_core::Document;
 fn launcher_clicks_do_not_paint_and_settings_survive_restart() {
     let dir = tempfile::tempdir().unwrap();
     let mut app = Parfait::open_legacy(dir.path().to_owned()).unwrap();
-    app.documents.active_session.document = Document::new(64, 48);
+    app.documents.active_session.document = Document::new_with_paper(64, 48);
+    app.documents.active_session.document.layers[1].pixels =
+        Arc::new([60, 80, 100, 255].repeat(64 * 48));
     app.documents.active_session.document.set_selection(Some(
         MaskCoverage::Dense(Arc::new(
             (0..64 * 48)
@@ -47,6 +49,37 @@ fn launcher_clicks_do_not_paint_and_settings_survive_restart() {
     let rebuilds = app.selection_launcher.rebuilds;
     frame(&mut app, vec![]);
     assert_eq!(app.selection_launcher.rebuilds, rebuilds);
+    let grip = ctx
+        .data(|d| d.get_temp::<Rect>(egui::Id::new("selection_launcher_grip")))
+        .unwrap();
+    let start = grip.center();
+    let end = start + egui::vec2(48., 32.);
+    frame(
+        &mut app,
+        vec![
+            egui::Event::PointerMoved(start),
+            egui::Event::PointerButton {
+                pos: start,
+                pressed: true,
+                button: egui::PointerButton::Primary,
+                modifiers: Default::default(),
+            },
+            egui::Event::PointerMoved(end),
+            egui::Event::PointerButton {
+                pos: end,
+                pressed: false,
+                button: egui::PointerButton::Primary,
+                modifiers: Default::default(),
+            },
+        ],
+    );
+    assert_eq!(
+        app.selection_launcher.manual,
+        Some(launcher_rect.min + egui::vec2(48., 32.))
+    );
+    assert!(app.documents.active_session.editing.stroke.is_none());
+    assert_eq!(app.documents.active_session.document, original);
+    frame(&mut app, vec![]);
     let click = |app: &mut Parfait, label: &str| {
         let rect = ctx
             .data(|d| d.get_temp::<Rect>(egui::Id::new(("flat_icon", label))))
@@ -78,6 +111,19 @@ fn launcher_clicks_do_not_paint_and_settings_survive_restart() {
         app.documents.active_session.document.selection,
         original.selection
     );
+    frame(&mut app, vec![]);
+    click(&mut app, "선택 안 지우기");
+    assert_eq!(
+        &app.documents.active_session.document.layers[1].pixels[..4],
+        &original.layers[1].pixels[..4]
+    );
+    assert_eq!(
+        app.documents.active_session.document.layers[1].pixels
+            [(10 * 64 + 10) * 4 + 3],
+        0
+    );
+    app.undo();
+    assert_eq!(app.documents.active_session.document.layers, original.layers);
     app.display.selection_launcher.enabled[3] = false;
     app.display.selection_launcher.order.swap(0, 4);
     app.display.selection_launcher.visible = false;

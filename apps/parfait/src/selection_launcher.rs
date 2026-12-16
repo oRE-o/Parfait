@@ -69,6 +69,7 @@ pub(crate) struct Launcher {
     bounds: Option<PixelRect>,
     manual: Option<Pos2>,
     owns_pointer: bool,
+    grip_drag: Option<(Pos2, Pos2)>,
     #[cfg(test)]
     rebuilds: usize,
 }
@@ -82,6 +83,7 @@ impl Parfait {
         ui: &egui::Ui,
         canvas: Rect,
         size: Vec2,
+        events: &[egui::Event],
     ) -> bool {
         let state = &mut self.selection_launcher;
         let doc = &self.documents.active_session.document;
@@ -130,7 +132,10 @@ impl Parfait {
             || self.tools.drag.is_some()
             || self.documents.active_session.editing.stroke.is_some()
         {
-            if !ui.input(|i| i.pointer.any_down()) {
+            if ui.input(|i| !i.focused || !i.pointer.primary_down()) {
+                self.selection_launcher.grip_drag = None;
+            }
+            if ui.input(|i| !i.focused || !i.pointer.any_down()) {
                 self.selection_launcher.owns_pointer = false;
             }
             return false;
@@ -168,8 +173,7 @@ impl Parfait {
                 .clamp(canvas.top(), (canvas.bottom() - 36.).max(canvas.top())),
         );
         let mut command = None;
-        let mut delta = Vec2::ZERO;
-        let mut reset = false;
+        let mut grip_rect = Rect::NOTHING;
         let mut settings = false;
         let response = egui::Area::new(egui::Id::new("selection_launcher"))
             .order(egui::Order::Foreground)
@@ -204,16 +208,7 @@ impl Parfait {
                                 ),
                                 egui::Color32::LIGHT_GRAY,
                             );
-                            if grip.dragged() {
-                                delta = grip.drag_delta();
-                            }
-                            if grip.dragged()
-                                && ui
-                                    .input(|i| i.key_pressed(egui::Key::Escape))
-                            {
-                                reset = true;
-                                delta = Vec2::ZERO;
-                            }
+                            grip_rect = rect;
                             grip.on_hover_text(
                                 "드래그하여 이동 · 드래그 중 Esc: 기본 위치",
                             );
@@ -250,35 +245,87 @@ impl Parfait {
             });
         #[cfg(test)]
         ui.data_mut(|d| {
+            d.insert_temp(egui::Id::new("selection_launcher_grip"), grip_rect)
+        });
+        #[cfg(test)]
+        ui.data_mut(|d| {
             d.insert_temp(
                 egui::Id::new("selection_launcher_rect"),
                 response.response.rect,
             )
         });
-        if delta != Vec2::ZERO {
-            self.selection_launcher.manual = Some(position + delta);
+        let old_manual = self.selection_launcher.manual;
+        let layer = response.response.layer_id;
+        let mut owns = self.selection_launcher.owns_pointer;
+        let focused = ui.input(|input| input.focused);
+        for event in events {
+            match *event {
+                egui::Event::PointerButton {
+                    pos,
+                    button,
+                    pressed: true,
+                    ..
+                } => {
+                    let admitted = focused
+                        && canvas.contains(pos)
+                        && response.response.rect.contains(pos)
+                        && ui
+                            .ctx()
+                            .layer_id_at(pos)
+                            .is_none_or(|id| id == layer);
+                    if admitted {
+                        owns = true;
+                        self.selection_launcher.owns_pointer = true;
+                        if button == egui::PointerButton::Primary
+                            && grip_rect.contains(pos)
+                        {
+                            self.selection_launcher.grip_drag =
+                                Some((pos, response.response.rect.min));
+                        }
+                    }
+                }
+                egui::Event::PointerMoved(pos) => {
+                    if let Some((start, origin)) =
+                        self.selection_launcher.grip_drag
+                    {
+                        self.selection_launcher.manual =
+                            Some(origin + (pos - start));
+                        owns = true;
+                    }
+                }
+                egui::Event::PointerButton { pos, pressed: false, .. } => {
+                    owns |= self.selection_launcher.owns_pointer;
+                    if let Some((start, origin)) =
+                        self.selection_launcher.grip_drag.take()
+                    {
+                        self.selection_launcher.manual =
+                            Some(origin + (pos - start));
+                    }
+                    self.selection_launcher.owns_pointer = false;
+                }
+                egui::Event::Key {
+                    key: egui::Key::Escape,
+                    pressed: true,
+                    ..
+                } if self.selection_launcher.grip_drag.is_some() => {
+                    self.selection_launcher.grip_drag = None;
+                    self.selection_launcher.manual = None;
+                }
+                egui::Event::PointerGone
+                | egui::Event::WindowFocused(false) => {
+                    self.selection_launcher.grip_drag = None;
+                    self.selection_launcher.owns_pointer = false;
+                }
+                _ => {}
+            }
         }
-        if reset {
-            self.selection_launcher.manual = None;
+        if old_manual != self.selection_launcher.manual {
+            ui.ctx().request_repaint();
         }
         if settings {
             self.selection_launcher.settings_open = true;
         }
-        let was = self.selection_launcher.owns_pointer;
-        if ui.input(|i| {
-            i.pointer.any_pressed()
-                && i.pointer
-                    .interact_pos()
-                    .is_some_and(|p| response.response.rect.contains(p))
-        }) {
-            self.selection_launcher.owns_pointer = true;
-        }
-        let owns = was
-            || self.selection_launcher.owns_pointer
-            || response.response.contains_pointer();
-        if !ui.input(|i| i.pointer.any_down()) {
-            self.selection_launcher.owns_pointer = false;
-        }
+        let owns = owns || response.response.contains_pointer();
         if let Some(command) = command {
             self.execute_command(command, ui.ctx());
         }
@@ -298,6 +345,7 @@ impl Parfait {
             .collapsible(false)
             .resizable(false)
             .default_width(300.)
+            .default_pos(ctx.content_rect().center() - egui::vec2(160., 200.))
             .show(ctx, |ui| {
                 ui.checkbox(
                     &mut self.display.selection_launcher.visible,
@@ -307,9 +355,19 @@ impl Parfait {
                     let index =
                         self.display.selection_launcher.order[slot] as usize;
                     ui.horizontal(|ui| {
-                        ui.checkbox(
-                            &mut self.display.selection_launcher.enabled[index],
-                            ITEMS[index].2,
+                        ui.allocate_ui_with_layout(
+                            egui::vec2(210., 24.),
+                            egui::Layout::left_to_right(egui::Align::Center),
+                            |ui| {
+                                ui.set_min_size(egui::vec2(210., 24.));
+                                ui.checkbox(
+                                    &mut self
+                                        .display
+                                        .selection_launcher
+                                        .enabled[index],
+                                    ITEMS[index].2,
+                                );
+                            },
                         );
                         if ui
                             .add_enabled(slot > 0, egui::Button::new("↑"))
