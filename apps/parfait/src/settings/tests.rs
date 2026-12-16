@@ -253,3 +253,101 @@ fn settings_apply_failure_restores_active_options_fonts_and_retains_retryable_dr
         crate::recent_files::RecentFiles::default()
     );
 }
+
+#[test]
+fn command_bar_settings_stays_reachable_with_an_empty_list_and_background_menu()
+{
+    fn frame(app: &mut Parfait, ctx: &egui::Context, events: Vec<egui::Event>) {
+        let mut out = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(960., 640.),
+                )),
+                events,
+                ..Default::default()
+            },
+            |ui| {
+                ui.add_enabled_ui(!app.dialog_open(), |ui| app.top_panel(ui));
+                app.settings_ui(ui.ctx());
+            },
+        );
+        out.textures_delta.clear();
+    }
+    fn click(
+        app: &mut Parfait,
+        ctx: &egui::Context,
+        pos: egui::Pos2,
+        button: egui::PointerButton,
+    ) {
+        for pressed in [true, false] {
+            frame(
+                app,
+                ctx,
+                vec![
+                    egui::Event::PointerMoved(pos),
+                    egui::Event::PointerButton {
+                        pos,
+                        button,
+                        pressed,
+                        modifiers: Default::default(),
+                    },
+                ],
+            );
+        }
+        frame(app, ctx, vec![]);
+    }
+    let (_dir, mut app, ctx) = setup();
+    app.options.toolbar.clear();
+    let options = app.options.clone();
+    let document = app.documents.active_session.document.clone();
+    frame(&mut app, &ctx, vec![]);
+    frame(&mut app, &ctx, vec![]);
+    let settings = ctx
+        .data(|d| {
+            d.get_temp::<egui::Rect>(egui::Id::new("command_bar_settings"))
+        })
+        .unwrap();
+    click(&mut app, &ctx, settings.center(), egui::PointerButton::Primary);
+    assert_eq!(
+        app.settings.dialog.as_ref().unwrap().command,
+        Command::EditCommandBarSettings
+    );
+    // Cancel via the real dialog button before opening its background menu.
+    let cancel = ctx
+        .data(|d| d.get_temp::<egui::Rect>(egui::Id::new("settings_cancel")))
+        .unwrap();
+    click(&mut app, &ctx, cancel.center(), egui::PointerButton::Primary);
+    assert!(app.settings.dialog.is_none());
+    let bar = ctx
+        .data(|d| {
+            d.get_temp::<egui::Rect>(egui::Id::new("command_bar_background"))
+        })
+        .unwrap();
+    click(
+        &mut app,
+        &ctx,
+        egui::pos2(bar.right() - 12., bar.center().y),
+        egui::PointerButton::Secondary,
+    );
+    let item = ctx
+        .data(|d| {
+            d.get_temp::<egui::Rect>(egui::Id::new((
+                "menu_item",
+                Command::EditCommandBarSettings.label(),
+            )))
+        })
+        .expect("background menu opened");
+    click(&mut app, &ctx, item.center(), egui::PointerButton::Primary);
+    assert_eq!(
+        app.settings.dialog.as_ref().unwrap().command,
+        Command::EditCommandBarSettings
+    );
+    let cancel = ctx
+        .data(|d| d.get_temp::<egui::Rect>(egui::Id::new("settings_cancel")))
+        .unwrap();
+    click(&mut app, &ctx, cancel.center(), egui::PointerButton::Primary);
+    assert!(app.settings.dialog.is_none());
+    assert_eq!(app.options, options);
+    assert!(app.documents.active_session.document.same_edit_state(&document));
+}

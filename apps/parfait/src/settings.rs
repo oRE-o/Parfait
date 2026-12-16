@@ -383,6 +383,21 @@ impl Parfait {
                 ui.separator();
             }
         }
+        ui.separator();
+        let _settings = ui.scope(|ui| {
+            self.command_icon(
+                ui,
+                Icon::Settings,
+                Command::EditCommandBarSettings,
+            );
+        });
+        #[cfg(test)]
+        ui.data_mut(|data| {
+            data.insert_temp(
+                egui::Id::new("command_bar_settings"),
+                _settings.response.rect,
+            )
+        });
     }
 }
 fn apply_font(ctx: &egui::Context, options: &Options) -> anyhow::Result<()> {

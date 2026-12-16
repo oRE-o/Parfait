@@ -8,16 +8,38 @@ use eframe::egui::{self, Color32, RichText};
 impl Parfait {
     pub fn top_panel(&mut self, ui: &mut egui::Ui) {
         egui::Panel::top("command_bar").show(ui, |ui| {
-            ui.horizontal_wrapped(|ui| {
-                self.configured_command_bar(ui);
-                ui.separator();
-                ui.label(
-                    RichText::new(format!(
-                        "{} × {} px",
-                        self.documents.active_session.document.width,
-                        self.documents.active_session.document.height
-                    ))
-                    .weak(),
+            // Register the background before its buttons so it never covers
+            // their clicks. Keep an empty bar's full width available too.
+            let bar = ui.scope_builder(
+                egui::UiBuilder::new().sense(egui::Sense::click()),
+                |ui| {
+                    ui.set_min_width(ui.available_width());
+                    ui.horizontal_wrapped(|ui| {
+                        self.configured_command_bar(ui);
+                        ui.separator();
+                        ui.label(
+                            RichText::new(format!(
+                                "{} × {} px",
+                                self.documents.active_session.document.width,
+                                self.documents.active_session.document.height
+                            ))
+                            .weak(),
+                        );
+                    });
+                },
+            );
+            #[cfg(test)]
+            ui.data_mut(|data| {
+                data.insert_temp(
+                    egui::Id::new("command_bar_background"),
+                    bar.response.rect,
+                )
+            });
+            bar.response.context_menu(|ui| {
+                self.command_menu_item_named(
+                    ui,
+                    Command::EditCommandBarSettings,
+                    "커맨드 바 설정…",
                 );
             });
         });
