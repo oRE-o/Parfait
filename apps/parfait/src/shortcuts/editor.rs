@@ -44,6 +44,9 @@ impl ShortcutEditor {
             message: None,
         }
     }
+    pub(crate) fn is_capturing(&self) -> bool {
+        self.capture.is_some()
+    }
     fn begin_capture(&mut self, old: Option<Chord>) {
         self.composing = false;
         self.capture = Some(Capture { old, candidate: None });

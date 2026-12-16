@@ -19,7 +19,11 @@ struct Pending {
 
 impl Parfait {
     pub(crate) fn capture_palette_shortcuts(&mut self, ctx: &egui::Context) {
-        if ctx.viewport_id() == egui::ViewportId::ROOT || self.dialog_open() {
+        if ctx.viewport_id() == egui::ViewportId::ROOT {
+            return;
+        }
+        if self.dialog_open() {
+            super::input::strip_paired_keys(ctx);
             return;
         }
         // A discarded layout pass must not enqueue the same native key twice.

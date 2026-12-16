@@ -142,6 +142,73 @@ fn frame(
 }
 
 #[test]
+fn clipboard_key_capture_keeps_modifiers_and_never_edits_search_or_clipboard() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().to_owned()).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    let original = app.documents.active_session.document.clone();
+    let keymap = app.keymap.clone();
+    app.open_shortcut_settings();
+    app.shortcut_editor.as_mut().unwrap().query = "실행 취소".into();
+    app_frame(&mut app, &ctx, vec![]);
+    for (key, semantic) in [
+        (Key::C, egui::Event::Copy),
+        (Key::X, egui::Event::Cut),
+        (Key::V, egui::Event::Paste("must not enter search".into())),
+        (Key::V, egui::Event::Text(String::new())),
+    ] {
+        let modifiers = egui::Modifiers {
+            command: true,
+            shift: true,
+            alt: true,
+            ..Default::default()
+        };
+        app.shortcut_editor.as_mut().unwrap().begin_capture(None);
+        let mut output = ctx.run_ui(
+            egui::RawInput {
+                events: vec![
+                    semantic,
+                    egui::Event::Key {
+                        key,
+                        physical_key: Some(key),
+                        pressed: true,
+                        repeat: false,
+                        modifiers,
+                    },
+                ],
+                ..Default::default()
+            },
+            |ui| {
+                app.shortcuts(ui.ctx());
+                app.shortcut_settings_ui(ui.ctx());
+            },
+        );
+        output.textures_delta.clear();
+        assert!(output.platform_output.commands.is_empty());
+        let editor = app.shortcut_editor.as_ref().unwrap();
+        assert_eq!(editor.query, "실행 취소");
+        assert_eq!(
+            editor.capture.as_ref().unwrap().candidate,
+            Some(Chord::from_event(key, modifiers))
+        );
+        app_frame(
+            &mut app,
+            &ctx,
+            vec![egui::Event::Key {
+                key,
+                physical_key: Some(key),
+                pressed: false,
+                repeat: false,
+                modifiers,
+            }],
+        );
+    }
+    assert_eq!(app.documents.active_session.document, original);
+    assert!(app.keymap == keymap);
+}
+
+#[test]
 fn capture_enter_never_replaces_conflicts_and_escape_cancels_child_first() {
     let ctx = egui::Context::default();
     crate::theme::apply(&ctx);

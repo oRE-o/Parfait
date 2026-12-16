@@ -2,6 +2,7 @@ use crate::app::Parfait;
 use eframe::egui::{self, Key};
 mod commands;
 mod editor;
+mod input;
 mod keymap;
 mod palette;
 pub use commands::{Category, Command};
@@ -23,6 +24,23 @@ impl Parfait {
     }
 
     fn handle_shortcuts(&mut self, ctx: &egui::Context, deferred: bool) {
+        if self
+            .shortcut_editor
+            .as_ref()
+            .is_some_and(ShortcutEditor::is_capturing)
+        {
+            return;
+        }
+        if ctx.text_edit_focused() {
+            input::strip_paired_keys(ctx);
+        }
+        self.dispatch_inputs(ctx, deferred);
+        // No later widget should replay the bridge's raw clipboard alias,
+        // including a text field which first receives focus in this frame.
+        input::strip_paired_keys(ctx);
+    }
+
+    fn dispatch_inputs(&mut self, ctx: &egui::Context, deferred: bool) {
         if self.shortcut_editor.is_some() {
             return;
         }
@@ -74,99 +92,70 @@ impl Parfait {
         // keys local, while primary-modifier commands (Save, Undo, etc.) remain
         // available after adjusting a palette control.
         let widget_focused = ctx.egui_wants_keyboard_input();
-        // Native backends translate clipboard shortcuts to semantic events.
-        // Keep them outside text fields and preserve configured Copy/Cut owners.
-        let clipboard_events: Vec<_> = ctx.input(|input| {
-            input
-                .events
-                .iter()
-                .filter_map(|event| match event {
-                    egui::Event::Copy => self.keymap.resolve(
-                        Chord::new(Key::C, true, false, false),
+        // Preserve event order and collapse the bridge's semantic/raw pair.
+        let inputs = ctx.input(|state| input::ordered(&state.events));
+        for event in inputs {
+            use input::{Clipboard, ShortcutInput};
+            let (press, clipboard) = match event {
+                ShortcutInput::Key(key) => {
+                    (Some(key), key.empty_paste().then_some(Clipboard::Paste))
+                }
+                ShortcutInput::Clipboard(clipboard, key) => {
+                    input::consume_clipboard(ctx, clipboard);
+                    (key, Some(clipboard))
+                }
+            };
+            if press.is_some_and(|key| key.widget_owned(widget_focused)) {
+                continue;
+            }
+            let command = press
+                .and_then(|key| {
+                    self.keymap.resolve(
+                        Chord::from_event(key.key, key.modifiers),
                         self.active_tool_command(),
-                    ),
-                    egui::Event::Cut => self.keymap.resolve(
-                        Chord::new(Key::X, true, false, false),
-                        self.active_tool_command(),
-                    ),
-                    egui::Event::Paste(_) => self
-                        .keymap
-                        .resolve(
-                            Chord::new(Key::V, true, false, false),
-                            self.active_tool_command(),
-                        )
-                        .or(Some(Command::EditPaste)),
-                    _ => None,
+                    )
                 })
-                .collect()
-        });
-        for command in clipboard_events {
-            self.dispatch_shortcut(command, ctx, deferred);
-        }
-        let keys: Vec<_> = ctx.input(|input| {
-            input
-                .events
-                .iter()
-                .filter_map(|event| {
-                    if let egui::Event::Key {
+                .or_else(|| {
+                    clipboard.and_then(|clipboard| {
+                        self.keymap
+                            .resolve(
+                                Chord::new(
+                                    clipboard.canonical_key(),
+                                    true,
+                                    false,
+                                    false,
+                                ),
+                                self.active_tool_command(),
+                            )
+                            .or_else(|| {
+                                (clipboard == Clipboard::Paste)
+                                    .then_some(Command::EditPaste)
+                            })
+                    })
+                });
+            if let Some(command) = command
+                && (!press.is_some_and(|key| key.repeat)
+                    || command.repeatable())
+            {
+                if let Some(input::Press { key, modifiers, .. }) = press {
+                    // A handled shortcut must not also navigate/focus later UI.
+                    // In particular, the first Tab must not focus a button and
+                    // prevent the next Tab from restoring hidden palettes.
+                    ctx.input_mut(|input| input.consume_key(modifiers, key));
+                    if matches!(
                         key,
-                        pressed: true,
-                        modifiers,
-                        repeat,
-                        ..
-                    } = event
-                    {
-                        Some((*key, *modifiers, *repeat))
-                    } else {
-                        None
-                    }
-                })
-                .collect()
-        });
-        for (key, modifiers, repeat) in keys {
-            if widget_focused
-                && (!(modifiers.command || modifiers.ctrl)
-                    || matches!(
-                        key,
-                        Key::ArrowLeft
+                        Key::Tab
+                            | Key::ArrowLeft
                             | Key::ArrowRight
                             | Key::ArrowUp
                             | Key::ArrowDown
-                            | Key::Home
-                            | Key::End
-                            | Key::PageUp
-                            | Key::PageDown
-                            | Key::Space
-                            | Key::Enter
-                            | Key::Escape
-                            | Key::Delete
-                            | Key::Backspace
-                    ))
-            {
-                continue;
-            }
-            if let Some(command) = self.keymap.resolve(
-                Chord::from_event(key, modifiers),
-                self.active_tool_command(),
-            ) && (!repeat || command.repeatable())
-            {
-                // A handled shortcut must not also navigate/focus later UI.
-                // In particular, the first Tab must not focus a button and
-                // prevent the next Tab from restoring hidden palettes.
-                ctx.input_mut(|input| input.consume_key(modifiers, key));
-                if matches!(
-                    key,
-                    Key::Tab
-                        | Key::ArrowLeft
-                        | Key::ArrowRight
-                        | Key::ArrowUp
-                        | Key::ArrowDown
-                ) {
-                    // egui chooses navigation direction at frame start,
-                    // before this key can be consumed by application code.
-                    ctx.memory_mut(|memory| {
-                        memory.move_focus(egui::FocusDirection::None)
-                    });
+                    ) {
+                        // egui chooses navigation direction at frame start,
+                        // before this key can be consumed by application code.
+                        ctx.memory_mut(|memory| {
+                            memory.move_focus(egui::FocusDirection::None)
+                        });
+                    }
                 }
                 self.dispatch_shortcut(command, ctx, deferred);
             }

@@ -32,3 +32,5 @@ Remaining English labels outside this editor, native OS shortcut interception, p
 ## Follow-up input gap
 
 Source inspection of the current egui-winit keyboard bridge confirms standard copy/cut/paste key-downs become semantic clipboard events before raw Key events are emitted. The editor still captures raw key-downs; semantic clipboard-key capture needs a separate change and native check, including empty-clipboard paste and Insert-key aliases. No claim is made here that every OS key combination can be captured.
+
+Follow-up: [clipboard shortcut validation](clipboard-shortcuts-2026-12-16.md) records the subsequent pinned bridge fix, ordered once-only dispatch, focused-text checks, and native macOS C/X/V capture/temporary binding execution. The limitation above describes this earlier editor-only round.

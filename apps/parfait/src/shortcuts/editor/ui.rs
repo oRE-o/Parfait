@@ -21,6 +21,12 @@ impl ShortcutEditor {
         active: &Keymap,
         enabled: bool,
     ) -> Outcome {
+        if self.is_capturing() {
+            // Key assignment must never read/write through the text widgets.
+            super::super::input::discard_clipboard(ctx);
+        } else {
+            super::super::input::strip_paired_keys(ctx);
+        }
         let was_composing = self.composing;
         let mut ime_event = false;
         ctx.input(|input| {

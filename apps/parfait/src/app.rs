@@ -746,6 +746,11 @@ impl Parfait {
                                 ui.label("Parfait 수정: 독립 팔레트 창의 접근성 연결.");
                                 ui.label(include_str!("../../../vendor/eframe/LICENSE-MIT"));
                             });
+                            ui.collapsing("egui-winit 0.36.2 · Emil Ernerfeldt · MIT", |ui| {
+                                ui.hyperlink_to("egui-winit upstream source", "https://github.com/emilk/egui/tree/0.36.2/crates/egui-winit");
+                                ui.label("Parfait 수정: 클립보드 단축키의 원래 키 입력 보존.");
+                                ui.label(include_str!("../../../vendor/egui-winit/LICENSE-MIT"));
+                            });
                             ui.separator();
                             ui.label("Pretendard · Kil Hyung-jin · SIL Open Font License 1.1");
                             ui.hyperlink_to(
