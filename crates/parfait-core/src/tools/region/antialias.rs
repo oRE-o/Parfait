@@ -61,19 +61,27 @@ pub(in crate::tools) fn apply(
         if cancelled() {
             return None;
         }
-        let rows = [y.saturating_sub(1), y, (y + 1).min(h - 1)];
+        let row = |y| &values[y * w..(y + 1) * w];
+        let above = row(y.saturating_sub(1));
+        let middle = row(y);
+        let below = row((y + 1).min(h - 1));
+        let first = |row: &[u8]| {
+            let bit = usize::from(row[0] != 0);
+            bit | (bit << 1) | (usize::from(row[1.min(w - 1)] != 0) << 2)
+        };
+        let mut top = first(above);
+        let mut center = first(middle);
+        let mut bottom = first(below);
         for x in 0..w {
-            let columns = [x.saturating_sub(1), x, (x + 1).min(w - 1)];
-            let mut pattern = 0;
-            for (dy, row) in rows.into_iter().enumerate() {
-                for (dx, column) in columns.into_iter().enumerate() {
-                    pattern |= usize::from(values[row * w + column] != 0)
-                        << (dy * 3 + dx);
-                }
-            }
+            let pattern = top | (center << 3) | (bottom << 6);
             let value = COVERAGE[pattern];
-            changed |= value != values[y * w + x];
+            changed |= value != middle[x];
             result.push(value);
+            // Reuse the preceding two columns instead of loading nine samples.
+            let next = (x + 2).min(w - 1);
+            top = (top >> 1) | (usize::from(above[next] != 0) << 2);
+            center = (center >> 1) | (usize::from(middle[next] != 0) << 2);
+            bottom = (bottom >> 1) | (usize::from(below[next] != 0) << 2);
         }
     }
     if cancelled() {
@@ -107,6 +115,39 @@ mod tests {
                     .abs()
                     <= 1
             );
+        }
+        // Compare the rolling window with the original nine-sample stencil,
+        // including single-row/column and clamped canvas boundaries.
+        for pattern in 0..512 {
+            for (w, h) in [(3_usize, 3_usize), (1, 9), (9, 1), (2, 3)] {
+                let source = MaskCoverage::Dense(Arc::new(
+                    (0..w * h)
+                        .map(|i| if pattern & (1 << i) != 0 { 255 } else { 0 })
+                        .collect(),
+                ));
+                let actual =
+                    apply(&source, [w as u32, h as u32], &|| false).unwrap();
+                for y in 0..h {
+                    for x in 0..w {
+                        let mut expected_pattern = 0;
+                        for dy in 0..3 {
+                            for dx in 0..3 {
+                                let row = (y + dy).saturating_sub(1).min(h - 1);
+                                let column =
+                                    (x + dx).saturating_sub(1).min(w - 1);
+                                expected_pattern |= usize::from(
+                                    source.value(row * w + column) != 0,
+                                ) << (dy * 3 + dx);
+                            }
+                        }
+                        assert_eq!(
+                            actual.value(y * w + x),
+                            COVERAGE[expected_pattern],
+                            "pattern={pattern}, {w}x{h}, ({x},{y})"
+                        );
+                    }
+                }
+            }
         }
         assert_eq!(COVERAGE[0], 0);
         assert_eq!(COVERAGE[511], 255);

@@ -195,6 +195,9 @@ impl Document {
                 matches,
                 &cancelled,
             )?;
+            // Coverage processing no longer needs the sampled RGBA image.
+            // Release it before constructing a second mask for antialiasing.
+            drop(pixels);
             region::coverage(values, &cancelled)?
         };
         if anti_alias {

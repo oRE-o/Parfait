@@ -630,3 +630,7 @@ The same sequential nine-sample `edit_bench` workload adds `hsv_preview_edit`: h
 | 1024 × 768 | 188.661 | 191.435 | 5ebb996690acca05 |
 
 All existing edit checksums and exact rotation/native-rasterization/region comparisons remain intact. This validates deterministic CPU pixels, not equivalence to CSP's formulas, pen latency or worker-to-screen preview latency. Canvas tabs add bounded metadata and share existing document ownership. The navigator reuses the canvas preview texture; it does not allocate another full preview buffer. Native framebuffer checks cover the new layout and visible preview agreement, not a timing benchmark.
+
+## 2026-12-17 자동 선택·채우기 경계 처리
+
+도구별 켬/끔 안티에일리어싱과 기본 끔의 기존 픽셀 보존은 [새 경계 처리](validation/region-antialias-2026-12-17.md)에 기록했다. 후속 [이웃 읽기/샘플 버퍼 변경](validation/region-antialias-rolling-2026-12-17.md)은 같은 36개 release workload에서 기존 coverage/선택/픽셀 체크섬 108개가 모두 일치했다. AA 켬 2048² 활성/합성의 영역 계산·선택 Add·65% 채우기 합계 중앙값은 40.454/52.606→28.128/40.273 ms였다. AA 끔의 모든 경로가 빨라진 것은 아니다. 공유 Mac의 직렬 microbenchmark이며 실제 펜 입력 지연/GUI 프레임·OS working set·경쟁 제품 동등성의 측정으로 해석하지 않는다.
