@@ -128,15 +128,15 @@ impl AssignmentError {
     pub fn label(&self) -> &'static str {
         match self {
             Self::Reserved => {
-                "This key is reserved for navigation, dialogs, text or the operating system."
+                "탐색·대화상자·텍스트 입력 또는 운영체제에서 사용하는 예약 키입니다."
             }
-            Self::Missing => "The selected assignment no longer exists.",
-            Self::Limit => "Each command supports up to four shortcuts.",
-            Self::Duplicate => {
-                "This shortcut is already assigned to the selected command."
+            Self::Missing => "선택한 키 지정이 더 이상 존재하지 않습니다.",
+            Self::Limit => {
+                "명령 하나에는 단축키를 최대 4개까지 지정할 수 있습니다."
             }
+            Self::Duplicate => "이 명령에 이미 지정된 단축키입니다.",
             Self::Conflict => {
-                "This shortcut belongs to another command. Replace it explicitly or choose another key."
+                "다른 명령이 사용 중인 키입니다. ‘기존 지정 바꾸기’를 선택하거나 다른 키를 입력해 주세요."
             }
         }
     }

@@ -363,7 +363,7 @@ impl Parfait {
     }
 }
 
-fn menu_label(command: Command) -> &'static str {
+pub(crate) fn menu_label(command: Command) -> &'static str {
     match command {
         Command::NewDrawing => "새 그림…",
         Command::OpenProject => "열기…",
@@ -447,6 +447,16 @@ fn menu_label(command: Command) -> &'static str {
         Command::HidePalettes => "모든 팔레트 숨기기",
         Command::ResetPaletteLayout => "팔레트 배치 초기화",
         Command::SubToolDetail => "보조 도구 상세…",
+        Command::ToolInk => "펜",
+        Command::ToolSketch => "연필",
+        Command::ToolPaint => "붓 / 마커",
+        Command::ToolAirbrush => "에어브러시",
+        Command::ToolEraser => "지우개",
+        Command::ToolBlend => "색 혼합 / 흐리기 / 손가락",
+        Command::ToolHand => "손바닥",
+        Command::ToolPicker => "스포이드",
+        Command::BrushSmaller => "브러시 크기 줄이기",
+        Command::BrushLarger => "브러시 크기 키우기",
         Command::ShortcutGuide => "키보드 단축키 안내",
         Command::Notices => "오픈소스 라이선스",
         _ => command.label(),

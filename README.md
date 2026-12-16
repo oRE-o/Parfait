@@ -106,6 +106,8 @@ Ctrl/Cmd + Plus/Minus no longer scales the UI. Space + pointer drag pans; pressi
 
 Unused Ctrl/Cmd combinations keep ordinary key actions; registered combinations take precedence. Middle-button dragging pans even with Ctrl held. Keyboard shortcuts pause while editing a text field. View transformations do not alter image pixels.
 
+Open **로고 → 단축키 설정…** with Ctrl/Command+Alt/Option+Shift+K. The Korean editor uses the same command names as menus, retains English-name searches, and searches full assigned combinations such as Ctrl+S or Cmd+Shift+S. Filter by category or assigned/unassigned state; Ctrl/Command+F focuses search. An empty result cannot edit a hidden command. Enter confirms a free captured key, conflict replacement requires its button, and Escape cancels capture before closing the dialog. **적용 후 닫기** saves the draft; **취소** leaves active keys intact. Standard Copy/Cut/Paste combination capture remains follow-up work. See [shortcut-editor verification](docs/validation/shortcut-editor-2026-12-16.md) for scope and platform limits.
+
 ## Recovery contract
 
 An unnamed drawing is protected from the first edit. Completed strokes request an immediate background save; longer edits request a snapshot approximately every 400 ms. Pending work is coalesced so slow disks cannot create an unlimited queue.

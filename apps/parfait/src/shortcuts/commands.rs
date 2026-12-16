@@ -236,14 +236,14 @@ impl Category {
     ];
     pub fn label(self) -> &'static str {
         match self {
-            Self::File => "File",
-            Self::Edit => "Edit",
-            Self::Layer => "Layer",
-            Self::View => "View",
-            Self::Window => "Window",
-            Self::Tools => "Tools",
-            Self::Options => "Options",
-            Self::Help => "Help",
+            Self::File => "파일",
+            Self::Edit => "편집",
+            Self::Layer => "레이어",
+            Self::View => "표시",
+            Self::Window => "창",
+            Self::Tools => "도구",
+            Self::Options => "옵션",
+            Self::Help => "도움말",
         }
     }
 }
