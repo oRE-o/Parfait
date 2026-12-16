@@ -180,15 +180,17 @@ impl Parfait {
                 return;
             }
         }
-        if matches!(
-            d.kind,
-            K::AutoAll
-                | K::AutoLayer
-                | K::AutoReference
-                | K::FillAll
-                | K::FillLayer
-                | K::FillReference
-        ) {
+        if d.kind.is_geometric_selection()
+            || matches!(
+                d.kind,
+                K::AutoAll
+                    | K::AutoLayer
+                    | K::AutoReference
+                    | K::FillAll
+                    | K::FillLayer
+                    | K::FillReference
+            )
+        {
             self.queue_region_tool(d, ctx);
             return;
         }
@@ -198,56 +200,7 @@ impl Parfait {
             self.notice = Some("보조 도구 처리 메모리가 부족합니다.".into());
             return;
         }
-        let old_revision = self.documents.active_session.document.revision;
-        if d.kind.is_selection() {
-            let doc = &self.documents.active_session.document;
-            let (width, height) = (doc.width, doc.height);
-            let bounds = if d.kind == K::Lasso {
-                d.points.iter().fold(Rect::NOTHING, |r, p| {
-                    r.union(Rect::from_min_size(
-                        egui::pos2(p[0], p[1]),
-                        Vec2::ZERO,
-                    ))
-                })
-            } else {
-                Rect::from_two_pos(d.start.to_pos2(), d.end.to_pos2())
-            };
-            let center = bounds.center();
-            let radius = bounds.size() * 0.5;
-            let mut values = vec![0; (width * height) as usize];
-            if d.kind != K::Lasso || d.points.len() >= 3 {
-                for y in bounds.top().floor().max(0.) as u32
-                    ..bounds.bottom().ceil().min(height as f32) as u32
-                {
-                    for x in bounds.left().floor().max(0.) as u32
-                        ..bounds.right().ceil().min(width as f32) as u32
-                    {
-                        let p = egui::vec2(x as f32 + 0.5, y as f32 + 0.5);
-                        let inside = match d.kind {
-                            K::EllipseSelect => {
-                                radius.x > 0.
-                                    && radius.y > 0.
-                                    && ((p - center.to_vec2()) / radius)
-                                        .length_sq()
-                                        <= 1.
-                            }
-                            K::Lasso => polygon_contains(&d.points, p),
-                            _ => true,
-                        };
-                        if inside {
-                            values[(y * width + x) as usize] = 255;
-                        }
-                    }
-                }
-                self.edit_named("선택 범위", |doc| {
-                    doc.combine_selection(
-                        MaskCoverage::Dense(Arc::new(values)),
-                        d.mode,
-                    );
-                });
-                self.retain_selection_render(old_revision);
-            }
-        } else if matches!(d.kind, K::Object | K::MoveLayer) {
+        if matches!(d.kind, K::Object | K::MoveLayer) {
             let delta = d.end - d.start;
             let delta = [delta.x.round() as i32, delta.y.round() as i32];
             let doc = &self.documents.active_session.document;

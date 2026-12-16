@@ -290,16 +290,21 @@ impl Parfait {
                                 .active_session
                                 .view
                                 .document(pos, rect, size);
-                            if p.x >= 0.
+                            let layer_pick = self.options.layer_picker
+                                && (modifiers.command || modifiers.ctrl)
+                                && modifiers.shift
+                                && !modifiers.alt;
+                            let inside = p.x >= 0.
                                 && p.y >= 0.
                                 && p.x < size.x
-                                && p.y < size.y
-                            {
-                                if self.options.layer_picker
-                                    && (modifiers.command || modifiers.ctrl)
-                                    && modifiers.shift
-                                    && !modifiers.alt
-                                {
+                                && p.y < size.y;
+                            // Marquee drags may start on the surrounding board.
+                            // Painting and layer picking still require artwork.
+                            let geometric = self.active_tool().is_some_and(
+                                crate::tools::ToolKind::is_geometric_selection,
+                            );
+                            if inside || (geometric && !layer_pick) {
+                                if layer_pick {
                                     self.documents
                                         .active_session
                                         .view
@@ -796,6 +801,154 @@ mod tests {
             |ui| app.canvas(ui),
         );
         output.textures_delta.clear();
+    }
+
+    #[test]
+    fn board_drag_starts_only_geometric_selection_and_keeps_other_tools_inside_artwork()
+     {
+        use super::*;
+        use crate::tools::ToolKind;
+        for kind in [
+            Some(ToolKind::RectangleSelect),
+            Some(ToolKind::EllipseSelect),
+            Some(ToolKind::AutoLayer),
+            None,
+        ] {
+            for layer_pick in [false, true] {
+                let dir = tempfile::tempdir().unwrap();
+                let mut app =
+                    crate::app::Parfait::open_legacy(dir.path().to_owned())
+                        .unwrap();
+                app.documents.active_session.document =
+                    parfait_core::Document::new(32, 32);
+                app.documents.active_session.view =
+                    View { zoom: 3., initialized: true, ..Default::default() };
+                if let Some(kind) = kind {
+                    let id = app
+                        .tools
+                        .subtools
+                        .iter()
+                        .find(|tool| tool.kind == kind)
+                        .unwrap()
+                        .id;
+                    app.choose_subtool(id);
+                }
+                let ctx = egui::Context::default();
+                pointer_frame(&mut app, &ctx, vec![]);
+                let rect = ctx
+                    .data(|d| d.get_temp::<Rect>(egui::Id::new("canvas_rect")))
+                    .unwrap();
+                let size = egui::vec2(32., 32.);
+                let start = app.documents.active_session.view.screen(
+                    egui::vec2(-4.2, -3.1),
+                    rect,
+                    size,
+                );
+                let end = app.documents.active_session.view.screen(
+                    egui::vec2(12.2, 14.1),
+                    rect,
+                    size,
+                );
+                assert!(rect.contains(start));
+                let modifiers = egui::Modifiers {
+                    command: layer_pick,
+                    shift: layer_pick,
+                    ..Default::default()
+                };
+                let before = app.documents.active_session.document.clone();
+                let accepted = kind
+                    .is_some_and(ToolKind::is_geometric_selection)
+                    && !layer_pick;
+                pointer_frame(
+                    &mut app,
+                    &ctx,
+                    vec![
+                        Event::PointerMoved(start),
+                        Event::PointerButton {
+                            pos: start,
+                            button: PointerButton::Primary,
+                            pressed: true,
+                            modifiers,
+                        },
+                    ],
+                );
+                assert_eq!(
+                    app.tools.drag.is_some(),
+                    accepted,
+                    "{kind:?} {layer_pick}"
+                );
+                pointer_frame(&mut app, &ctx, vec![Event::PointerMoved(end)]);
+                let gesture = app.tools.drag.clone();
+                pointer_frame(
+                    &mut app,
+                    &ctx,
+                    vec![Event::PointerButton {
+                        pos: end,
+                        button: PointerButton::Primary,
+                        pressed: false,
+                        modifiers,
+                    }],
+                );
+                assert!(
+                    app.documents
+                        .active_session
+                        .document
+                        .same_edit_state(&before)
+                );
+                if let Some(gesture) = gesture {
+                    let start = [gesture.start.x, gesture.start.y];
+                    let end = [gesture.end.x, gesture.end.y];
+                    let shape = if kind == Some(ToolKind::RectangleSelect) {
+                        parfait_core::GeometricSelection::Rectangle {
+                            start,
+                            end,
+                        }
+                    } else {
+                        parfait_core::GeometricSelection::Ellipse { start, end }
+                    };
+                    let mask = parfait_core::geometric_selection_cancellable(
+                        [32, 32],
+                        shape,
+                        || false,
+                    )
+                    .unwrap();
+                    let mut expected = before.clone();
+                    assert!(expected.combine_selection(
+                        mask,
+                        parfait_core::SelectionMode::Replace
+                    ));
+                    let deadline = std::time::Instant::now()
+                        + std::time::Duration::from_secs(10);
+                    while app.region_tools_busy() {
+                        let mut out = ctx.run_ui(Default::default(), |ui| {
+                            app.poll_region_tools(ui.ctx())
+                        });
+                        out.textures_delta.clear();
+                        assert!(std::time::Instant::now() < deadline);
+                        std::thread::sleep(std::time::Duration::from_millis(1));
+                    }
+                    assert_eq!(
+                        app.documents.active_session.document.selection,
+                        expected.selection
+                    );
+                    assert_eq!(
+                        app.documents.active_session.document.layers,
+                        before.layers
+                    );
+                    app.undo();
+                    assert!(
+                        app.documents
+                            .active_session
+                            .document
+                            .same_edit_state(&before)
+                    );
+                } else {
+                    assert!(!app.region_tools_busy());
+                    assert!(!app.documents.active_session.history.can_undo());
+                    assert_eq!(app.documents.active_session.document, before);
+                }
+            }
+        }
     }
 
     #[test]

@@ -572,3 +572,192 @@ fn antialias_click_is_captured_and_publishes_partial_coverage_with_undo_and_reco
         assert_document(&store.load().unwrap().unwrap().document, &expected);
     }
 }
+
+fn geometric_drag(
+    app: &mut Parfait,
+    ctx: &egui::Context,
+    kind: ToolKind,
+    mode: SelectionMode,
+) {
+    let (start, end, points) = match kind {
+        ToolKind::RectangleSelect => {
+            (egui::vec2(-2., 1.), egui::vec2(4., 5.), vec![[-2., 1.]])
+        }
+        ToolKind::EllipseSelect => {
+            (egui::vec2(1., 0.), egui::vec2(7., 6.), vec![[1., 0.]])
+        }
+        _ => (
+            egui::vec2(-2., 1.),
+            egui::vec2(4., 5.),
+            vec![[-2., 1.], [7., 1.], [4., 5.]],
+        ),
+    };
+    app.tools.drag = Some(ToolDrag {
+        owner: app.documents.active_session.key,
+        revision: app.documents.active_session.document.revision,
+        kind,
+        start,
+        end: start,
+        points,
+        mode,
+    });
+    app.tool_pointer_up(end, false, ctx);
+}
+
+#[test]
+fn geometric_selections_run_off_thread_and_preserve_modes_artwork_history_and_recovery()
+ {
+    for kind in
+        [ToolKind::RectangleSelect, ToolKind::EllipseSelect, ToolKind::Lasso]
+    {
+        for mode in [
+            SelectionMode::Replace,
+            SelectionMode::Add,
+            SelectionMode::Subtract,
+            SelectionMode::Intersect,
+        ] {
+            let (dir, mut app, ctx) = setup();
+            let coverage = MaskCoverage::Dense(Arc::new(
+                match kind {
+                    ToolKind::RectangleSelect => [
+                        "00000000", "11110000", "11110000", "11110000",
+                        "11110000", "00000000",
+                    ],
+                    ToolKind::EllipseSelect => [
+                        "00111100", "01111110", "01111110", "01111110",
+                        "01111110", "00111100",
+                    ],
+                    _ => [
+                        "00000000", "11111110", "11111100", "00111000",
+                        "00010000", "00000000",
+                    ],
+                }
+                .into_iter()
+                .flat_map(|row| {
+                    row.bytes().map(|b| if b == b'1' { 255 } else { 0 })
+                })
+                .collect(),
+            ));
+            app.documents.active_session.document.set_selection(Some(
+                MaskCoverage::Dense(Arc::new(
+                    (0..48).map(|i| [0, 128, 255][i % 3]).collect(),
+                )),
+            ));
+            let before = app.documents.active_session.document.clone();
+            let mut expected = before.clone();
+            assert!(expected.combine_selection(coverage, mode));
+            geometric_drag(&mut app, &ctx, kind, mode);
+            assert!(app.region_tools_busy());
+            assert!(
+                app.documents.active_session.document.same_edit_state(&before)
+            );
+            assert_eq!(
+                history(&app).len(),
+                0,
+                "queueing must not evict history"
+            );
+            assert_eq!(app.region_tool_reservation(), 48 * 8 + 2 * 1024 * 1024);
+            // Changing live properties cannot change the captured geometry/mode.
+            app.tools.selection_mode = 2;
+            app.tools.area_scaling = 64.;
+            app.tools.gap_closing = 16.;
+            app.tools.anti_alias = true;
+            app.documents.active_session.document.name = "計算中の名前".into();
+            expected.name = "計算中の名前".into();
+            drain(&mut app, &ctx);
+            assert_document(&app.documents.active_session.document, &expected);
+            assert!(Arc::ptr_eq(
+                &app.documents.active_session.document.layers[1].pixels,
+                &before.layers[1].pixels
+            ));
+            assert_eq!(history(&app).len(), 2);
+            assert_eq!(
+                app.documents
+                    .active_session
+                    .history
+                    .rows()
+                    .last()
+                    .unwrap()
+                    .label,
+                "선택 범위"
+            );
+            app.undo();
+            assert!(
+                app.documents.active_session.document.same_edit_state(&before)
+            );
+            app.redo();
+            assert_document(&app.documents.active_session.document, &expected);
+            let mut store = parfait_storage::Store::open(
+                &dir.path().join("geometry.parfait"),
+            )
+            .unwrap();
+            store.save(&app.documents.active_session.document).unwrap();
+            assert_document(
+                &store.load().unwrap().unwrap().document,
+                &expected,
+            );
+        }
+    }
+}
+
+#[test]
+fn geometric_cancel_supersede_budget_and_document_switch_never_publish_stale_masks()
+ {
+    let (_dir, mut app, ctx) = setup();
+    app.new_layer();
+    app.undo();
+    let before = app.documents.active_session.document.clone();
+    let rows = history(&app);
+    geometric_drag(&mut app, &ctx, ToolKind::Lasso, SelectionMode::Replace);
+    app.undo(); // Cancel the pending geometry; preserve the existing redo.
+    drain(&mut app, &ctx);
+    assert_document(&app.documents.active_session.document, &before);
+    assert_eq!(history(&app), rows);
+    assert!(app.documents.active_session.history.can_redo());
+    let limit = app.documents.retained_limit;
+    app.documents.retained_limit = 1;
+    geometric_drag(
+        &mut app,
+        &ctx,
+        ToolKind::EllipseSelect,
+        SelectionMode::Replace,
+    );
+    assert!(!app.region_tools_busy());
+    assert_eq!(history(&app), rows);
+    app.documents.retained_limit = limit;
+    geometric_drag(&mut app, &ctx, ToolKind::Lasso, SelectionMode::Replace);
+    click(&mut app, &ctx, ToolKind::AutoLayer, 6.);
+    drain(&mut app, &ctx);
+    let expected = before
+        .region_at(6, 2, app.tools.tolerance, true, SampleSource::Active)
+        .unwrap();
+    assert_eq!(app.documents.active_session.document.selection, Some(expected));
+    app.undo();
+    let before = app.documents.active_session.document.clone();
+    let rows = history(&app);
+    let owner = app.documents.active_id().unwrap();
+    geometric_drag(
+        &mut app,
+        &ctx,
+        ToolKind::RectangleSelect,
+        SelectionMode::Replace,
+    );
+    app.new_document_tab(Document::new(4, 4)).unwrap();
+    assert!(app.activate_document(owner, true));
+    drain(&mut app, &ctx);
+    assert_document(&app.documents.active_session.document, &before);
+    assert_eq!(history(&app), rows);
+    geometric_drag(
+        &mut app,
+        &ctx,
+        ToolKind::EllipseSelect,
+        SelectionMode::Replace,
+    );
+    app.execute_command(crate::shortcuts::Command::SelectAll, &ctx);
+    let all = app.documents.active_session.document.clone();
+    assert_eq!(all.selection, Some(MaskCoverage::Uniform(255)));
+    drain(&mut app, &ctx);
+    assert_document(&app.documents.active_session.document, &all);
+    app.undo();
+    assert_document(&app.documents.active_session.document, &before);
+}

@@ -18,6 +18,10 @@ mod image_import;
 pub use image_edit::{PixelClipboard, PixelEdit};
 mod tools;
 pub use tools::{RegionOptions, SampleSource};
+mod selection_geometry;
+pub use selection_geometry::{
+    GeometricSelection, geometric_selection_cancellable,
+};
 mod tone;
 pub use tone::{
     GradientStop, ToneAdjustment, ToneLevels, automatic_tone_range,

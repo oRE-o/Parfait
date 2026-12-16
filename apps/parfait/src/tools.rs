@@ -162,6 +162,12 @@ impl ToolKind {
                 | Self::AutoReference
         )
     }
+    pub fn is_geometric_selection(self) -> bool {
+        matches!(
+            self,
+            Self::RectangleSelect | Self::EllipseSelect | Self::Lasso
+        )
+    }
 }
 #[derive(
     Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize,
@@ -1241,11 +1247,20 @@ mod tests {
         app.choose_subtool(select);
         let before = app.documents.active_session.document.clone();
         assert!(app.tool_pointer_down(egui::vec2(2., 2.), Default::default()));
-        app.tool_pointer_up(
-            egui::vec2(12., 10.),
-            false,
-            &egui::Context::default(),
-        );
+        let ctx = egui::Context::default();
+        app.tool_pointer_up(egui::vec2(12., 10.), false, &ctx);
+        assert!(app.documents.active_session.document.same_edit_state(&before));
+        let deadline =
+            std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while app.region_tools_busy() {
+            let mut output = ctx.run_ui(Default::default(), |ui| {
+                app.poll_region_tools(ui.ctx())
+            });
+            output.textures_delta.clear();
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+
         assert_eq!(
             app.documents
                 .active_session

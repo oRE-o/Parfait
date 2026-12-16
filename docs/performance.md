@@ -634,3 +634,7 @@ All existing edit checksums and exact rotation/native-rasterization/region compa
 ## 2026-12-17 자동 선택·채우기 경계 처리
 
 도구별 켬/끔 안티에일리어싱과 기본 끔의 기존 픽셀 보존은 [새 경계 처리](validation/region-antialias-2026-12-17.md)에 기록했다. 후속 [이웃 읽기/샘플 버퍼 변경](validation/region-antialias-rolling-2026-12-17.md)은 같은 36개 release workload에서 기존 coverage/선택/픽셀 체크섬 108개가 모두 일치했다. AA 켬 2048² 활성/합성의 영역 계산·선택 Add·65% 채우기 합계 중앙값은 40.454/52.606→28.128/40.273 ms였다. AA 끔의 모든 경로가 빨라진 것은 아니다. 공유 Mac의 직렬 microbenchmark이며 실제 펜 입력 지연/GUI 프레임·OS working set·경쟁 제품 동등성의 측정으로 해석하지 않는다.
+
+## 2026-12-17 기하 선택 계산
+
+직사각형·타원·올가미를 UI 스레드 밖에서 계산하고 올가미의 픽셀별 모든 꼭짓점 검사를 scanline 교차 구간으로 바꿨다. M1/macOS 15.7.5/Rust 1.99.1, 순차 release·1 warmup+3 측정의 9개 조건에서 기존 mask/선택 Add 체크섬 18개가 정확히 일치했다. 2048²·128점 올가미의 계산+선택 Add 중앙값은 198.728→6.114 ms, 타원은 7.484→6.053 ms, 직사각형은 5.866→6.153 ms였다. 모든 표본이 빨라진 것은 아니며 GUI/펜 지연·최대 4096점·경쟁 제품 동등성의 측정이 아니다. [기준/초안 회귀/최종 비교와 실행 검증](validation/async-geometric-selection-2026-12-17.md).

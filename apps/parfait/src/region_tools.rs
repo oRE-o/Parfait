@@ -4,7 +4,9 @@ use crate::{
     tools::{ToolDrag, ToolKind},
 };
 use eframe::egui;
-use parfait_core::{Document, EditStateId, LayerId, SampleSource};
+use parfait_core::{
+    Document, EditStateId, GeometricSelection, LayerId, SampleSource,
+};
 use std::{
     sync::{
         Arc,
@@ -55,6 +57,9 @@ impl Drop for Job {
     }
 }
 impl Request {
+    fn geometry(&self) -> Option<GeometricSelection<'_>> {
+        geometry(&self.gesture)
+    }
     fn matches(&self, app: &Parfait) -> bool {
         if app.documents.active_key() != Some(self.gesture.owner)
             || app.dialog_open()
@@ -86,23 +91,34 @@ impl Request {
             }
             _ => SampleSource::Composite,
         };
-        let Some(mut coverage) = source.region_at_with_options_cancellable(
-            self.gesture.start.x as u32,
-            self.gesture.start.y as u32,
-            parfait_core::RegionOptions {
-                tolerance: self.tolerance,
-                contiguous: self.contiguous,
-                source: sample,
-                gap_radius: self.gap_radius,
-                fill_narrow_areas: self.fill_narrow_areas,
-                anti_alias: self.anti_alias,
-            },
-            &stop,
-        ) else {
+        let geometric = self.geometry();
+        let Some(mut coverage) = (if let Some(geometry) = geometric {
+            parfait_core::geometric_selection_cancellable(
+                [source.width, source.height],
+                geometry,
+                &stop,
+            )
+        } else {
+            source.region_at_with_options_cancellable(
+                self.gesture.start.x as u32,
+                self.gesture.start.y as u32,
+                parfait_core::RegionOptions {
+                    tolerance: self.tolerance,
+                    contiguous: self.contiguous,
+                    source: sample,
+                    gap_radius: self.gap_radius,
+                    fill_narrow_areas: self.fill_narrow_areas,
+                    anti_alias: self.anti_alias,
+                },
+                &stop,
+            )
+        }) else {
             return if stop() {
                 Ok(None)
             } else {
-                Err(if self.contiguous && self.gap_radius > 0 {
+                Err(if geometric.is_some() {
+                    "선택 범위를 계산하지 못했습니다."
+                } else if self.contiguous && self.gap_radius > 0 {
                     "틈 닫기 반경을 줄이거나 영역 안쪽을 눌러 주세요."
                 } else {
                     "영역을 계산하지 못했습니다."
@@ -112,7 +128,7 @@ impl Request {
         if stop() {
             return Ok(None);
         }
-        if self.area_scaling != 0 {
+        if geometric.is_none() && self.area_scaling != 0 {
             use parfait_core::SelectionEdit;
             let radius = u32::from(self.area_scaling.unsigned_abs());
             let edit = if self.area_scaling > 0 {
@@ -156,6 +172,21 @@ impl Request {
             )
         };
         Ok((changed && !stop()).then_some(work))
+    }
+}
+
+fn geometry(gesture: &ToolDrag) -> Option<GeometricSelection<'_>> {
+    let start = [gesture.start.x, gesture.start.y];
+    let end = [gesture.end.x, gesture.end.y];
+    match gesture.kind {
+        ToolKind::RectangleSelect => {
+            Some(GeometricSelection::Rectangle { start, end })
+        }
+        ToolKind::EllipseSelect => {
+            Some(GeometricSelection::Ellipse { start, end })
+        }
+        ToolKind::Lasso => Some(GeometricSelection::Polygon(&gesture.points)),
+        _ => None,
     }
 }
 
@@ -212,14 +243,18 @@ impl Parfait {
         self.finish_layer_edit();
         let session = &self.documents.active_session;
         let doc = &session.document;
-        if !doc.validate()
-            || !gesture.start.x.is_finite()
-            || !gesture.start.y.is_finite()
-            || gesture.start.x < 0.
-            || gesture.start.y < 0.
-            || gesture.start.x >= doc.width as f32
-            || gesture.start.y >= doc.height as f32
-        {
+        let valid = geometry(&gesture).map_or_else(
+            || {
+                gesture.start.x.is_finite()
+                    && gesture.start.y.is_finite()
+                    && gesture.start.x >= 0.
+                    && gesture.start.y >= 0.
+                    && gesture.start.x < doc.width as f32
+                    && gesture.start.y < doc.height as f32
+            },
+            GeometricSelection::is_valid,
+        );
+        if !doc.validate() || !valid {
             return;
         }
         let request = Request {
@@ -319,11 +354,17 @@ impl Parfait {
         }
         let request = self.region_tools.pending.take().unwrap();
         let doc = &self.documents.active_session.document;
-        let bytes_per_pixel =
-            if request.contiguous && request.gap_radius > 0 { 24 } else { 20 };
+        let geometric = request.gesture.kind.is_geometric_selection();
+        let bytes_per_pixel = if geometric {
+            8
+        } else if request.contiguous && request.gap_radius > 0 {
+            24
+        } else {
+            20
+        };
         let reservation =
             u64::from(doc.width) * u64::from(doc.height) * bytes_per_pixel
-                + 32 * 1024 * 1024;
+                + if geometric { 2 * 1024 * 1024 } else { 32 * 1024 * 1024 };
         // Starting, cancelling, superseding and no-op calculations never evict Undo.
         if !self.can_reserve_pixel_headroom(reservation) {
             self.notice = Some("영역을 계산할 메모리가 부족합니다. 다른 그림을 닫거나 크기를 줄여 주세요.".into());
@@ -392,7 +433,9 @@ impl Parfait {
         let old_revision = self.documents.active_session.document.revision;
         self.edit_named_for(
             request.gesture.owner,
-            if request.gesture.kind.is_selection() {
+            if request.gesture.kind.is_geometric_selection() {
+                "선택 범위"
+            } else if request.gesture.kind.is_selection() {
                 "자동 선택"
             } else {
                 "채우기"
