@@ -73,6 +73,7 @@ fn layer_palette_group_edit_preserves_artwork_history_storage_and_busy_gestures(
     assert!(restored.validate());
     app.undo();
     assert!(app.documents.active_session.document.same_edit_state(&before));
+    assert_eq!(app.selected_layer_mask(), 7);
     assert!(app.documents.active_session.history.can_redo());
     let state = app.documents.active_session.history.state_id();
     let limit = app.documents.retained_limit;
@@ -83,6 +84,7 @@ fn layer_palette_group_edit_preserves_artwork_history_storage_and_busy_gestures(
     app.documents.retained_limit = limit;
     app.redo();
     assert_eq!(app.documents.active_session.document.layer_colors.len(), 3);
+    assert_eq!(app.selected_layer_mask(), 7);
     app.undo();
     app.workspace.dragging = Some(crate::workspace::Palette::Color);
     assert!(app.apply_layer_palette_color(Some([1, 2, 3])).is_err());

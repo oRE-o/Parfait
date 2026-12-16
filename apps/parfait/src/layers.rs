@@ -3,6 +3,7 @@ use crate::{
 };
 use eframe::egui::{self, Color32, Pos2, Rect, Sense};
 use parfait_core::LayerId;
+mod history_selection;
 
 #[cfg(test)]
 mod tests;

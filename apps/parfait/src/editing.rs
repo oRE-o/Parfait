@@ -237,8 +237,6 @@ impl Parfait {
         if self.navigate_history(target, |history, document| {
             history.restore(document, id)
         }) {
-            let session = self.documents.get_by_key_mut(target).unwrap();
-            session.layer_ui.list = Default::default();
             self.force_save_for(target);
         }
     }

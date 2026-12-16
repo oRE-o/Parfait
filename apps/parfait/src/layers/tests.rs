@@ -431,10 +431,7 @@ fn check_shift_and_group_actions_keep_active_and_have_one_history_entry() {
     assert_eq!(app.selected_layer_mask(), 0b0111);
     assert_eq!(app.documents.active_session.document.active, 2);
     app.undo();
-    assert_eq!(
-        app.selected_layer_mask(),
-        1 << app.documents.active_session.document.active
-    );
+    assert_eq!(app.selected_layer_mask(), 0b1110);
 }
 
 #[test]

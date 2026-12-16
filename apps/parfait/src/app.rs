@@ -298,14 +298,10 @@ impl Parfait {
         if session.editing.stroke.is_some() {
             return;
         }
-        session.reset_layer_selection_view();
         self.finish_layer_edit_for(target);
-        if self.navigate_history(target, |history, document| {
+        self.navigate_history(target, |history, document| {
             history.undo(document)
-        }) {
-            let session = self.documents.get_by_key_mut(target).unwrap();
-            session.reveal_layer(session.document.active);
-        }
+        });
     }
     pub fn redo(&mut self) {
         if self.cancel_polyline_selection() {
@@ -318,14 +314,10 @@ impl Parfait {
         if session.editing.stroke.is_some() {
             return;
         }
-        session.reset_layer_selection_view();
         self.finish_layer_edit_for(target);
-        if self.navigate_history(target, |history, document| {
+        self.navigate_history(target, |history, document| {
             history.redo(document)
-        }) {
-            let session = self.documents.get_by_key_mut(target).unwrap();
-            session.reveal_layer(session.document.active);
-        }
+        });
     }
     pub fn force_save(&mut self) {
         let Some(target) = self.documents.active_key() else {

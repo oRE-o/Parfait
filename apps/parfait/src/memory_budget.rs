@@ -267,9 +267,11 @@ impl Parfait {
         };
         let before =
             crate::pixel_selection::SelectionState::capture(&session.document);
+        let layer_selection = session.history_layer_selection();
         if !self.tabs.enabled {
             let changed = action(&mut session.history, &mut session.document);
             if changed {
+                session.restore_history_layer_selection(layer_selection);
                 session.selection_recall.observe(before, &session.document);
             }
             return changed;
@@ -290,6 +292,7 @@ impl Parfait {
         }
         session.history = history;
         session.document = document;
+        session.restore_history_layer_selection(layer_selection);
         session.selection_recall.observe(before, &session.document);
         true
     }

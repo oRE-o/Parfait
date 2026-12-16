@@ -16,6 +16,7 @@ fn fixture() -> (tempfile::TempDir, Parfait) {
 fn multi_document_captured_target_edit_and_history_do_not_follow_active_tab() {
     let (_dir, mut app) = fixture();
     let a = app.documents.active_key().unwrap();
+    app.set_layer_selection(3, 1);
     let a_state = app.documents.get_by_key(a).unwrap().history.state_id();
     let b_id = app.new_document_tab(Document::new(8, 8)).unwrap();
     let b = app.documents.active_key().unwrap();
@@ -39,6 +40,7 @@ fn multi_document_captured_target_edit_and_history_do_not_follow_active_tab() {
     assert!(
         app.navigate_history(a, |history, document| history.redo(document))
     );
+    assert_eq!(app.documents.get_by_key(a).unwrap().selected_layer_mask(), 3);
     assert_eq!(app.documents.active_id(), Some(b_id));
     let session = app.documents.get_by_key(b).unwrap();
     assert_eq!(session.document, b_before);
