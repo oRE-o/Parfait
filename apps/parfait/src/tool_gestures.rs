@@ -162,6 +162,16 @@ impl Parfait {
                 return;
             }
         }
+        if matches!(d.kind, K::LinearGradient | K::RadialGradient) {
+            let delta = d.end - d.start;
+            if [d.start.x, d.start.y, d.end.x, d.end.y]
+                .into_iter()
+                .any(|v| !v.is_finite())
+                || delta.x.powi(2) + delta.y.powi(2) < 0.01
+            {
+                return;
+            }
+        }
         let doc = &self.documents.active_session.document;
         let count = u64::from(doc.width) * u64::from(doc.height);
         // Bound temporary coverage, composited reference, output and undo headroom.

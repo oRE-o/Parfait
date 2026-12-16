@@ -16,6 +16,7 @@ fn rejected_gestures_preserve_undo_redo_before_history_eviction() {
     enum Reason {
         NoReference,
         NoMove,
+        ShortGradient,
         Locked,
         Hidden,
         ShortLasso,
@@ -27,6 +28,8 @@ fn rejected_gestures_preserve_undo_redo_before_history_eviction() {
         (K::FillReference, Reason::NoReference),
         (K::MoveLayer, Reason::NoMove),
         (K::Object, Reason::NoMove),
+        (K::LinearGradient, Reason::ShortGradient),
+        (K::RadialGradient, Reason::ShortGradient),
         (K::MoveLayer, Reason::Locked),
         (K::FillLayer, Reason::Locked),
         (K::LinearGradient, Reason::Hidden),
@@ -80,6 +83,8 @@ fn rejected_gestures_preserve_undo_redo_before_history_eviction() {
         let start = egui::vec2(4., 4.);
         let end = if matches!(reason, Reason::NoMove) {
             start + Vec2::splat(0.2)
+        } else if matches!(reason, Reason::ShortGradient) {
+            start + Vec2::splat(0.02)
         } else {
             egui::vec2(10., 10.)
         };
