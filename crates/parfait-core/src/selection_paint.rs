@@ -108,6 +108,11 @@ impl SelectionPaint {
         if !dab.has_strength(brush) {
             return None;
         }
+        let maximum =
+            (dab.opacity_limit(brush) * brush.flow * 255.).round() as u8;
+        if maximum == 0 {
+            return None;
+        }
         let count = doc.width as usize * doc.height as usize;
         let radius = dab.radius;
         let n = match self.antialias {
@@ -149,12 +154,18 @@ impl SelectionPaint {
         let mut destination = Destination::Shared(&mut doc.selection);
         for y in dab.bounds.y0..dab.bounds.y1 {
             for x in dab.bounds.x0..dab.bounds.x1 {
+                let i = (y * doc.width + x) as usize;
+                let previous = union_destination.value(i);
+                // Coverage cannot exceed this dab's pressure/opacity cap. The
+                // union already contains these pixels, so no geometry or AA
+                // samples can change them. Recompute the cap for every dab.
+                if previous >= maximum {
+                    continue;
+                }
                 let alpha = alpha(x, y);
                 if alpha == 0 {
                     continue;
                 }
-                let i = (y * doc.width + x) as usize;
-                let previous = union_destination.value(i);
                 if alpha <= previous {
                     continue;
                 }

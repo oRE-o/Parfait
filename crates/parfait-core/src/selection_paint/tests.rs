@@ -2,6 +2,83 @@ use super::*;
 use crate::{BrushOperation, BrushTip, Stroke};
 
 #[test]
+fn selection_brush_overlapping_pressure_caps_match_independent_samples() {
+    for mode in [
+        SelectionMode::Replace,
+        SelectionMode::Add,
+        SelectionMode::Subtract,
+        SelectionMode::Intersect,
+    ] {
+        for (aa, n) in [
+            (SelectionAntialias::None, 1),
+            (SelectionAntialias::Weak, 2),
+            (SelectionAntialias::Medium, 4),
+            (SelectionAntialias::Strong, 8),
+        ] {
+            let mut doc = Document::new(20, 16);
+            doc.selection = Some(MaskCoverage::Uniform(128));
+            let original = doc.clone();
+            let brush = Brush {
+                size: 8.,
+                spacing: 0.25,
+                pressure: false,
+                pressure_opacity: true,
+                minimum_opacity: 0.,
+                opacity: 0.8,
+                flow: 0.6,
+                ..Brush::default()
+            };
+            let points = [
+                Point { x: 8.25, y: 7.25, pressure: 0.8 },
+                Point { x: 10.25, y: 7.25, pressure: 0.2 },
+                Point { x: 8.25, y: 7.25, pressure: 1. },
+            ];
+            let mut stroke =
+                Stroke::begin_selection(&mut doc, brush, points[0], mode, aa)
+                    .unwrap();
+            stroke.extend(&mut doc, points[1]);
+            stroke.extend(&mut doc, points[2]);
+            for y in 0..16 {
+                for x in 0..20 {
+                    let mut union = 0;
+                    for p in points {
+                        let mut inside = 0;
+                        for sy in 0..n {
+                            for sx in 0..n {
+                                let dx = x as f32
+                                    + (sx as f32 + 0.5) / n as f32
+                                    - p.x;
+                                let dy = y as f32
+                                    + (sy as f32 + 0.5) / n as f32
+                                    - p.y;
+                                inside += usize::from(dx * dx + dy * dy < 16.);
+                            }
+                        }
+                        union = union.max(
+                            (inside as f32 / (n * n) as f32
+                                * (0.8 * p.pressure)
+                                * 0.6
+                                * 255.)
+                                .round() as u8,
+                        );
+                    }
+                    assert_eq!(
+                        doc.selection.as_ref().unwrap().value(y * 20 + x),
+                        mode.combine(128, union),
+                        "{mode:?}/{aa:?}/{x},{y}"
+                    );
+                }
+            }
+            assert_eq!(doc.layers, original.layers);
+            assert!(Arc::ptr_eq(
+                &doc.layers[1].pixels,
+                &original.layers[1].pixels
+            ));
+        }
+    }
+}
+
+#[test]
 fn selection_brush_matches_independent_subpixel_union_and_preserves_artwork() {
     for mode in [
         SelectionMode::Replace,
