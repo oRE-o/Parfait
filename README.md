@@ -169,11 +169,13 @@ docs/                    Architecture, testing, roadmap
 
 ## Current limits
 
-The prototype starts at 1024 × 768 and uses whole-layer CPU buffers with changed-region CPU compositing and partial texture updates during strokes. Large-canvas tiled rendering is planned. Physical pen pressure/tilt and device-specific behavior still need hardware validation. Cross-window drag docking, nested split layouts, ABR/SUT import, advanced mixing, selection, transforms, and liquify are not implemented. Linux remains unverified; macOS native checks do not establish physical tablet or multi-monitor support. See the [feature plan](docs/feature-plan.md) for remaining editing tools and UI groups.
+New drawings support pixel dimensions, presets and paper/transparent backgrounds. The app uses whole-layer CPU buffers with changed-region CPU compositing and partial texture updates during strokes; large-canvas tiled rendering is planned. Basic selection, selection expansion/shrink/feather, a configurable selection launcher and raster transforms are implemented. Cross-window drag docking, arbitrary nested split layouts, ABR/SUT import and liquify remain unsupported. Advanced brush/mixing features, non-destructive correction layers and broader PSD color/depth support remain incomplete. Physical pen pressure/tilt and device-specific behavior still need hardware validation. Linux remains unverified; macOS native checks do not establish physical tablet or multi-monitor support. See the [current workflow audit](docs/csp-gap-audit-2026-12-16.md) and [PSD support limits](docs/psd-interoperability.md) for the verified scope.
 
 ## License
 
 MIT. See [LICENSE](LICENSE). Contributions should include source provenance, tests for behavior changes, and no third-party assets without redistribution permission.
+
+The desktop shell uses a pinned, patched copy of eframe 0.36.2 (MIT OR Apache-2.0). Its native palette accessibility fix, archive checksum, upstream provenance and licenses are recorded in [the patch notes](vendor/eframe/PARFAIT-PATCH.md). The MIT notice is also available in the app.
 
 Toolbar icons use bundled Font Awesome Free 6.7.2 (SIL OFL 1.1 for the font). See [asset attribution](apps/parfait/assets/fontawesome/README.md) and Help → Third-party notices in the app.
 

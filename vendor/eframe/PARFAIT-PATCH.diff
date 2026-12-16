@@ -1,0 +1,50 @@
+--- a/src/native/glow_integration.rs
++++ b/src/native/glow_integration.rs
+@@ -104,0 +105,4 @@
++
++    // Parfait patch: secondary native windows need their own AccessKit adapter.
++    #[cfg(feature = "accesskit")]
++    accesskit_event_proxy: Option<EventLoopProxy<UserEvent>>,
+@@ -320,0 +325,2 @@
++            // Parfait patch: retain the proxy for later-created palette windows.
++            glutin.accesskit_event_proxy = Some(event_loop_proxy.clone());
+@@ -1216,0 +1223,2 @@
++            #[cfg(feature = "accesskit")]
++            accesskit_event_proxy: None,
+@@ -1261,0 +1270,2 @@
++        #[cfg(feature = "accesskit")]
++        let new_window = viewport.window.is_none();
+@@ -1265,0 +1276,9 @@
++            // Parfait patch: AccessKit requires a never-shown window. Keep
++            // both creation and builder application hidden until it is ready.
++            let builder = viewport.builder.clone();
++            #[cfg(feature = "accesskit")]
++            let builder = if self.accesskit_event_proxy.is_some() {
++                builder.with_visible(false)
++            } else {
++                builder
++            };
+@@ -1269 +1288 @@
+-                    viewport.builder.clone(),
++                    builder.clone(),
+@@ -1303 +1322 @@
+-                &viewport.builder,
++                &builder,
+@@ -1310 +1329 @@
+-        viewport.egui_winit.get_or_insert_with(|| {
++        let egui_winit = viewport.egui_winit.get_or_insert_with(|| {
+@@ -1320,0 +1340,14 @@
++
++        // Parfait patch: adapter lifetime follows this viewport's winit state.
++        // Existing routing already dispatches accessibility events per window.
++        #[cfg(feature = "accesskit")]
++        if egui_winit.accesskit.is_none()
++            && let Some(proxy) = &self.accesskit_event_proxy
++        {
++            egui_winit.init_accesskit(event_loop, window, proxy.clone());
++            if new_window {
++                window.set_visible(viewport.builder.visible.unwrap_or(true));
++            }
++        }
++        #[cfg(not(feature = "accesskit"))]
++        let _ = egui_winit;

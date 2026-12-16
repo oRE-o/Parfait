@@ -17,4 +17,4 @@ The public [CSP basic layer operations guide](https://help.clip-studio.com/en-us
 - App results: the focused three-command Undo/Redo and recovery test passed (1 min 04 s compile; 0.26 s execution).
 - Static checks: app/core all-target Clippy passed with `-D warnings` (13.36 s), using one build job. Formatting and whitespace checks are clean. No full test suite was run.
 
-No compositing algorithm or storage format changes. No latency/performance improvement claimed. This round has not added a new native GUI validation or verified Windows/Linux/hardware pen input.
+No compositing algorithm or storage format changes. No latency/performance improvement claimed. Follow-up native check during the palette-accessibility round: creating an empty raster above the 128×96 synthetic fixture enabled the actual Merge Down button despite the unrelated native paper. Merge removed the extra layer; Undo merge and Undo new layer restored the original two layers. Exact pixels/recovery remain covered by the focused tests. Windows/Linux/hardware pen input are unverified.

@@ -733,10 +733,16 @@ impl Parfait {
                 .open(&mut licenses_open)
                 .default_width(600.)
                 .show(&ctx, |ui| {
-                    ui.label("Bundled fonts · SIL Open Font License 1.1");
+                    ui.label("Bundled libraries and fonts");
                     egui::ScrollArea::vertical()
                         .max_height((ctx.content_rect().height() - 180.).clamp(100., 450.))
                         .show(ui, |ui| {
+                            ui.collapsing("eframe 0.36.2 · Emil Ernerfeldt · MIT", |ui| {
+                                ui.hyperlink_to("eframe upstream source", "https://github.com/emilk/egui/tree/0.36.2/crates/eframe");
+                                ui.label("Parfait 수정: 독립 팔레트 창의 접근성 연결.");
+                                ui.label(include_str!("../../../vendor/eframe/LICENSE-MIT"));
+                            });
+                            ui.separator();
                             ui.label("Pretendard · Kil Hyung-jin · SIL Open Font License 1.1");
                             ui.hyperlink_to(
                                 "Pretendard upstream source",
