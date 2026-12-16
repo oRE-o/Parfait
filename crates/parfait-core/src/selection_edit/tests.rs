@@ -1,6 +1,33 @@
 use super::*;
 
 #[test]
+fn standalone_region_scaling_rejects_invalid_inputs_and_keeps_zero_empty() {
+    let edit =
+        SelectionEdit::Expand { radius: 2, shape: SelectionShape::Round };
+    let zero = MaskCoverage::Uniform(0);
+    assert_eq!(
+        zero.edited_cancellable([8, 6], edit, || false),
+        Some(zero.clone())
+    );
+    assert!(zero.edited_cancellable([0, 6], edit, || false).is_none());
+    assert!(zero.edited_cancellable([4097, 6], edit, || false).is_none());
+    assert!(zero.edited_cancellable([8, 6], edit, || true).is_none());
+    assert!(
+        zero.edited_cancellable(
+            [8, 6],
+            SelectionEdit::Feather { radius: 0 },
+            || false
+        )
+        .is_none()
+    );
+    assert!(
+        MaskCoverage::Dense(Arc::new(vec![255; 7]))
+            .edited_cancellable([8, 6], edit, || false)
+            .is_none()
+    );
+}
+
+#[test]
 fn square_and_round_match_independent_neighborhoods_for_soft_hard_and_edge_selections()
  {
     let (w, h) = (7usize, 5usize);

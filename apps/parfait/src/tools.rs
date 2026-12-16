@@ -169,6 +169,7 @@ pub struct NativeOptions {
     size: f32,
     opacity: f32,
     tolerance: f32,
+    area_scaling: f32,
     contiguous: bool,
     selection_mode: u8,
     shape_fill: bool,
@@ -180,6 +181,7 @@ impl Default for NativeOptions {
             size: 4.,
             opacity: 1.,
             tolerance: 10.,
+            area_scaling: 0.,
             contiguous: true,
             selection_mode: 0,
             shape_fill: false,
@@ -217,6 +219,7 @@ pub struct ToolSettings {
     pub size: f32,
     pub opacity: f32,
     pub tolerance: f32,
+    pub area_scaling: f32,
     pub contiguous: bool,
     pub zoom_drag: bool,
     pub selection_mode: u8,
@@ -283,6 +286,7 @@ impl Default for ToolSettings {
             size: 4.,
             opacity: 1.,
             tolerance: 10.,
+            area_scaling: 0.,
             contiguous: true,
             zoom_drag: true,
             selection_mode: 0,
@@ -308,6 +312,8 @@ impl ToolSettings {
             && (0. ..=1.).contains(&self.opacity)
             && self.tolerance.is_finite()
             && (0. ..=100.).contains(&self.tolerance)
+            && self.area_scaling.is_finite()
+            && (-64. ..=64.).contains(&self.area_scaling)
             && self
                 .active_id
                 .is_none_or(|id| self.subtools.iter().any(|t| t.id == id))
@@ -325,6 +331,8 @@ impl ToolSettings {
                     && (0. ..=1.).contains(&t.options.opacity)
                     && t.options.tolerance.is_finite()
                     && (0. ..=100.).contains(&t.options.tolerance)
+                    && t.options.area_scaling.is_finite()
+                    && (-64. ..=64.).contains(&t.options.area_scaling)
                     && t.options.selection_mode <= 3
                     && !self.subtools[..i].iter().any(|p| p.id == t.id)
             })
@@ -404,6 +412,7 @@ impl Parfait {
             size: self.tools.size,
             opacity: self.tools.opacity,
             tolerance: self.tools.tolerance,
+            area_scaling: self.tools.area_scaling,
             contiguous: self.tools.contiguous,
             selection_mode: self.tools.selection_mode,
             shape_fill: self.tools.shape_fill,
@@ -428,6 +437,7 @@ impl Parfait {
             self.tools.size = tool.options.size;
             self.tools.opacity = tool.options.opacity;
             self.tools.tolerance = tool.options.tolerance;
+            self.tools.area_scaling = tool.options.area_scaling;
             self.tools.contiguous = tool.options.contiguous;
             self.tools.selection_mode = tool.options.selection_mode;
             self.tools.shape_fill = tool.options.shape_fill;
@@ -585,6 +595,10 @@ impl Parfait {
                         0. ..=100.,
                     );
                     ui.checkbox(&mut self.tools.contiguous, "인접 픽셀 선택");
+                    tool_parameter_row(
+                        ui, "영역 확대/축소", &mut self.tools.area_scaling,
+                        -64. ..=64., 0, " px",
+                    ).on_hover_text("양수는 경계를 넓히고 음수는 줄입니다. 0은 원래 영역을 사용합니다. 기존 선택과 합치거나 선택 안을 채우기 전에 적용합니다.");
                 }
                 if !kind.is_selection() {
                     let mut opacity = self.tools.opacity * 100.;
@@ -902,6 +916,16 @@ fn tool_parameter(
     value: &mut f32,
     range: std::ops::RangeInclusive<f32>,
 ) {
+    tool_parameter_row(ui, label, value, range, 1, "");
+}
+fn tool_parameter_row(
+    ui: &mut egui::Ui,
+    label: &str,
+    value: &mut f32,
+    range: std::ops::RangeInclusive<f32>,
+    decimals: usize,
+    unit: &str,
+) -> egui::Response {
     ui.push_id(label, |ui| {
         crate::brush_widgets::parameter(
             ui,
@@ -909,20 +933,84 @@ fn tool_parameter(
             crate::brush_widgets::Parameter {
                 label,
                 range,
-                decimals: 1,
-                unit: "",
+                decimals,
+                unit,
                 logarithmic: false,
                 dynamics: None,
                 layout: crate::brush_widgets::ParameterLayout::Palette,
             },
-        );
-    });
+        )
+        .response
+    })
+    .inner
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::sync::Arc;
+    #[test]
+    fn area_scaling_is_per_subtool_persistent_and_old_profiles_default_to_zero()
+    {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = Parfait::open_legacy(dir.path().to_owned()).unwrap();
+        let auto = app
+            .tools
+            .subtools
+            .iter()
+            .find(|t| t.kind == ToolKind::AutoLayer)
+            .unwrap()
+            .id;
+        let fill = app
+            .tools
+            .subtools
+            .iter()
+            .find(|t| t.kind == ToolKind::FillAll)
+            .unwrap()
+            .id;
+        app.choose_subtool(auto);
+        app.tools.area_scaling = 12.;
+        app.choose_subtool(fill);
+        assert_eq!(app.tools.area_scaling, 0.);
+        app.tools.area_scaling = -3.;
+        app.choose_subtool(auto);
+        assert_eq!(app.tools.area_scaling, 12.);
+        app.persist_preferences(true);
+        let expected_keys = app.keymap.clone();
+        drop(app);
+        let mut app = Parfait::open_legacy(dir.path().to_owned()).unwrap();
+        assert!(!app.preferences_read_failed);
+        assert_eq!(app.tools.area_scaling, 12.);
+        app.choose_subtool(fill);
+        assert_eq!(app.tools.area_scaling, -3.);
+        let mut old: serde_json::Value =
+            serde_json::from_str(&app.saved_preferences_json()).unwrap();
+        assert_eq!(old["version"], crate::preferences::VERSION);
+        old["version"] = 33.into();
+        old["tools"].as_object_mut().unwrap().remove("area_scaling");
+        for tool in old["tools"]["subtools"].as_array_mut().unwrap() {
+            tool["options"].as_object_mut().unwrap().remove("area_scaling");
+        }
+        drop(app);
+        parfait_storage::save_preferences(
+            &dir.path().join("preferences.sqlite"),
+            &old.to_string(),
+        )
+        .unwrap();
+        let app = Parfait::open_legacy(dir.path().to_owned()).unwrap();
+        assert!(!app.preferences_read_failed);
+        assert_eq!(app.tools.area_scaling, 0.);
+        assert!(
+            app.tools.subtools.iter().all(|t| t.options.area_scaling == 0.)
+        );
+        assert!(app.keymap == expected_keys);
+        let mut invalid = app.tools.clone();
+        invalid.area_scaling = f32::NAN;
+        assert!(!invalid.validate());
+        invalid.area_scaling = 0.;
+        invalid.subtools[0].options.area_scaling = 65.;
+        assert!(!invalid.validate());
+    }
     #[test]
     fn brush_in_move_category_survives_restart_and_native_tools_restore() {
         let dir = tempfile::tempdir().unwrap();

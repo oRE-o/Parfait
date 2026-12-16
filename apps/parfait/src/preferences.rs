@@ -1,6 +1,6 @@
 use crate::{app::Parfait, brushes::Preset, workspace::Workspace};
 use serde::{Deserialize, Serialize};
-pub(crate) const VERSION: u32 = 33;
+pub(crate) const VERSION: u32 = 34;
 
 #[derive(Serialize, Deserialize)]
 pub struct Preferences {
@@ -393,7 +393,7 @@ mod tests {
         restored.persist_preferences(true);
         let saved: serde_json::Value =
             serde_json::from_str(&restored.saved_preferences_json()).unwrap();
-        assert_eq!(saved["version"], 33);
+        assert_eq!(saved["version"], VERSION);
         drop(restored);
         let restored = Parfait::open_legacy(dir.path().to_owned()).unwrap();
         assert!(!restored.preferences_read_failed);
@@ -517,7 +517,7 @@ mod tests {
         parfait_storage::save_preferences(&path, &json.to_string()).unwrap();
         app.restore_preferences();
         app.persist_preferences(true);
-        assert_eq!(app.preferences_saved.as_ref().unwrap().version, 22);
+        assert_eq!(app.preferences_saved.as_ref().unwrap().version, VERSION);
         json["version"] = serde_json::json!(999);
         let future = json.to_string();
         parfait_storage::save_preferences(&path, &future).unwrap();

@@ -1,5 +1,5 @@
 use super::*;
-use parfait_core::SelectionMode;
+use parfait_core::{MaskCoverage, SelectionMode};
 
 fn setup() -> (tempfile::TempDir, Parfait, egui::Context) {
     let dir = tempfile::tempdir().unwrap();
@@ -263,4 +263,81 @@ fn discarded_layout_passes_do_not_restart_or_publish_a_fill_twice() {
     );
     assert_document(&app.documents.active_session.document, &expected);
     assert_eq!(history(&app).len(), 2);
+}
+
+#[test]
+fn scaling_regions_precedes_selection_combination_and_clipped_fill() {
+    for kind in [ToolKind::AutoLayer, ToolKind::FillLayer] {
+        for amount in [1, -1, -16] {
+            let (_dir, mut app, ctx) = setup();
+            app.tools.area_scaling = amount as f32;
+            if kind == ToolKind::FillLayer {
+                app.documents.active_session.document.selection =
+                    Some(MaskCoverage::Dense(Arc::new(
+                        (0..48)
+                            .map(|i| if i % 8 >= 4 { 128 } else { 0 })
+                            .collect(),
+                    )));
+            }
+            let before = app.documents.active_session.document.clone();
+            // This seed's hard region is x < 4. Rounded growth/shrink changes
+            // only the right boundary; the canvas edge is preserved.
+            let coverage = MaskCoverage::Dense(Arc::new(
+                (0..48)
+                    .map(|i| {
+                        if (i % 8) < (4_i32 + amount).max(0) as usize {
+                            255
+                        } else {
+                            0
+                        }
+                    })
+                    .collect(),
+            ));
+            let mut expected = before.clone();
+            let changed = if kind.is_selection() {
+                expected.combine_selection(coverage, SelectionMode::Replace)
+            } else {
+                expected.paint_tool(
+                    Some(&coverage),
+                    app.brush.color,
+                    None,
+                    None,
+                    app.tools.opacity,
+                    false,
+                )
+            };
+            click(&mut app, &ctx, kind, 1.);
+            drain(&mut app, &ctx);
+            assert_document(&app.documents.active_session.document, &expected);
+            assert_eq!(history(&app).len(), if changed { 2 } else { 0 });
+            if kind.is_selection() && amount == -16 {
+                assert_eq!(
+                    app.documents.active_session.document.selection,
+                    Some(MaskCoverage::Uniform(0))
+                );
+                let empty = app.documents.active_session.document.clone();
+                assert!(!app.documents.active_session.document.paint_tool(
+                    None,
+                    [0, 0, 0],
+                    None,
+                    None,
+                    1.,
+                    false
+                ));
+                assert_eq!(app.documents.active_session.document, empty);
+            }
+            if changed {
+                app.undo();
+                assert_document(
+                    &app.documents.active_session.document,
+                    &before,
+                );
+                app.redo();
+                assert_document(
+                    &app.documents.active_session.document,
+                    &expected,
+                );
+            }
+        }
+    }
 }

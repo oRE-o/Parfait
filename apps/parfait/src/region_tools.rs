@@ -32,6 +32,7 @@ struct Request {
     tool: Option<u64>,
     navigation: u8,
     tolerance: f32,
+    area_scaling: i16,
     contiguous: bool,
     color: [u8; 3],
     opacity: f32,
@@ -81,7 +82,7 @@ impl Request {
             }
             _ => SampleSource::Composite,
         };
-        let Some(coverage) = source.region_at_cancellable(
+        let Some(mut coverage) = source.region_at_cancellable(
             self.gesture.start.x as u32,
             self.gesture.start.y as u32,
             self.tolerance,
@@ -97,6 +98,31 @@ impl Request {
         };
         if stop() {
             return Ok(None);
+        }
+        if self.area_scaling != 0 {
+            use parfait_core::{SelectionEdit, SelectionShape};
+            let radius = u32::from(self.area_scaling.unsigned_abs());
+            let edit = if self.area_scaling > 0 {
+                SelectionEdit::Expand { radius, shape: SelectionShape::Round }
+            } else {
+                SelectionEdit::Shrink {
+                    radius,
+                    shape: SelectionShape::Round,
+                    preserve_edges: true,
+                }
+            };
+            let Some(scaled) = coverage.edited_cancellable(
+                [source.width, source.height],
+                edit,
+                &stop,
+            ) else {
+                return if stop() {
+                    Ok(None)
+                } else {
+                    Err("영역의 크기를 조절하지 못했습니다.")
+                };
+            };
+            coverage = scaled;
         }
         let mut work = source.clone();
         let changed = if self.gesture.kind.is_selection() {
@@ -191,6 +217,7 @@ impl Parfait {
             tool: self.tools.active_id,
             navigation: self.navigation_tool,
             tolerance: self.tools.tolerance,
+            area_scaling: self.tools.area_scaling.round() as i16,
             contiguous: self.tools.contiguous,
             color: self.brush.color,
             opacity: self.tools.opacity,

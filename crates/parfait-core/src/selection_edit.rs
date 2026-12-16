@@ -44,8 +44,37 @@ impl Document {
         if self.selection_edit_reason(edit).is_some() || cancelled() {
             return false;
         }
-        let source = self.selection.as_ref().unwrap();
-        let (w, h) = (self.width as usize, self.height as usize);
+        let Some(coverage) = self
+            .selection
+            .as_ref()
+            .unwrap()
+            .edited_cancellable([self.width, self.height], edit, cancelled)
+        else {
+            return false;
+        };
+        self.set_selection(Some(coverage))
+    }
+}
+
+impl MaskCoverage {
+    /// Edit a standalone region without cloning or changing artwork/selection.
+    /// Uniform zero remains an empty mask, distinct from no selection constraint.
+    pub fn edited_cancellable(
+        &self,
+        [width, height]: [u32; 2],
+        edit: SelectionEdit,
+        cancelled: impl Fn() -> bool,
+    ) -> Option<Self> {
+        if !(1..=4096).contains(&width)
+            || !(1..=4096).contains(&height)
+            || !(1..=256).contains(&edit.radius())
+            || matches!(self, Self::Dense(values) if values.len() != width as usize * height as usize)
+            || cancelled()
+        {
+            return None;
+        }
+        let source = self;
+        let (w, h) = (width as usize, height as usize);
         let radius = edit.radius() as usize;
         let shrink = matches!(edit, SelectionEdit::Shrink { .. });
         let preserve = !matches!(
@@ -55,7 +84,7 @@ impl Document {
         if let MaskCoverage::Uniform(value) = source
             && (*value == 0 || !shrink || preserve)
         {
-            return false;
+            return Some(source.clone());
         }
         let values = (|| -> Option<Vec<u8>> {
             Some(match edit {
@@ -143,11 +172,9 @@ impl Document {
                 }
             })
         })();
-        let Some(values) = values else {
-            return false;
-        };
+        let values = values?;
         if cancelled() {
-            return false;
+            return None;
         }
         let first = values[0];
         let coverage = if values.iter().all(|v| *v == first) {
@@ -155,7 +182,7 @@ impl Document {
         } else {
             MaskCoverage::Dense(Arc::new(values))
         };
-        self.set_selection(Some(coverage))
+        Some(coverage)
     }
 }
 

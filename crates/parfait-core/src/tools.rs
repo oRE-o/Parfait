@@ -230,11 +230,9 @@ impl Document {
         if cancelled() {
             return false;
         }
-        self.set_selection(if matches!(coverage, MaskCoverage::Uniform(0)) {
-            None
-        } else {
-            Some(coverage)
-        })
+        // A calculated empty area must still constrain painting. Only an
+        // explicit deselect action should remove that constraint altogether.
+        self.set_selection(Some(coverage))
     }
     /// Draw into a raster target, respecting both selection and transparent-pixel lock.
     pub fn paint_tool(
@@ -538,6 +536,6 @@ mod tests {
             MaskCoverage::Uniform(255),
             SelectionMode::Subtract,
         );
-        assert!(doc.selection.is_none());
+        assert_eq!(doc.selection, Some(MaskCoverage::Uniform(0)));
     }
 }
