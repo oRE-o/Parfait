@@ -16,7 +16,10 @@ pub(super) fn paint(
         Rect::from_min_max(point(x, y), point(x + width, y + height))
     };
     match kind {
-        Icon::Select | Icon::SelectEllipse | Icon::SelectLasso => {
+        Icon::Select
+        | Icon::SelectEllipse
+        | Icon::SelectLasso
+        | Icon::SelectPolygon => {
             let path = match kind {
                 Icon::Select => vec![
                     point(-8., -7.),
@@ -31,6 +34,13 @@ pub(super) fn paint(
                         point(angle.cos() * 8., angle.sin() * 7.)
                     })
                     .collect(),
+                Icon::SelectPolygon => vec![
+                    point(-8., 6.),
+                    point(-5., -7.),
+                    point(8., -2.),
+                    point(4., 7.),
+                    point(-8., 6.),
+                ],
                 _ => vec![
                     point(-7., -4.),
                     point(-3., -7.),

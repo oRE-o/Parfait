@@ -504,6 +504,7 @@ impl Parfait {
         self.brush.color = color;
     }
     pub(crate) fn select_preset(&mut self, index: usize) {
+        self.tools.drag = None;
         self.remember_native_options();
         self.brush_details.clear_help();
         self.remember_brush();

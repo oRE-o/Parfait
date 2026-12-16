@@ -285,6 +285,9 @@ impl Parfait {
         }
     }
     pub fn undo(&mut self) {
+        if self.cancel_polyline_selection() {
+            return;
+        }
         if self.undo_pending_region() {
             return;
         }
@@ -305,6 +308,9 @@ impl Parfait {
         }
     }
     pub fn redo(&mut self) {
+        if self.cancel_polyline_selection() {
+            return;
+        }
         let Some(target) = self.documents.active_key() else {
             return;
         };

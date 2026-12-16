@@ -8,6 +8,8 @@ use crate::{
 use eframe::egui::{self, Color32, Rect, Vec2};
 use serde::{Deserialize, Serialize};
 
+#[cfg(test)]
+mod polyline_tests;
 mod selection_antialias;
 
 #[derive(
@@ -129,6 +131,7 @@ pub enum ToolKind {
     Text = 21,
     PickerLayer = 22,
     FillReference = 23,
+    PolylineSelect = 24,
 }
 impl ToolKind {
     pub fn icon(self) -> Icon {
@@ -142,6 +145,7 @@ impl ToolKind {
             Self::RectangleSelect => Icon::Select,
             Self::EllipseSelect => Icon::SelectEllipse,
             Self::Lasso => Icon::SelectLasso,
+            Self::PolylineSelect => Icon::SelectPolygon,
             Self::AutoAll | Self::AutoLayer | Self::AutoReference => {
                 Icon::Magic
             }
@@ -159,6 +163,7 @@ impl ToolKind {
             Self::RectangleSelect
                 | Self::EllipseSelect
                 | Self::Lasso
+                | Self::PolylineSelect
                 | Self::AutoAll
                 | Self::AutoLayer
                 | Self::AutoReference
@@ -167,7 +172,10 @@ impl ToolKind {
     pub fn is_geometric_selection(self) -> bool {
         matches!(
             self,
-            Self::RectangleSelect | Self::EllipseSelect | Self::Lasso
+            Self::RectangleSelect
+                | Self::EllipseSelect
+                | Self::Lasso
+                | Self::PolylineSelect
         )
     }
 }
@@ -306,6 +314,7 @@ impl Default for ToolSettings {
             ("직사각형", K::Rectangle, C::Figure),
             ("타원", K::Ellipse, C::Figure),
             ("텍스트", K::Text, C::Text),
+            ("꺾은선 선택", K::PolylineSelect, C::Selection),
         ];
         Self {
             category: C::Pen,
@@ -353,6 +362,22 @@ impl Default for ToolSettings {
 // Runtime gestures do not participate in preference comparisons.
 
 impl ToolSettings {
+    pub(crate) fn upgrade_polyline(&mut self) {
+        if self.subtools.len() >= 128
+            || self.subtools.iter().any(|t| t.kind == ToolKind::PolylineSelect)
+        {
+            return;
+        }
+        let mut tool = Self::default()
+            .subtools
+            .into_iter()
+            .find(|t| t.kind == ToolKind::PolylineSelect)
+            .unwrap();
+        tool.id = (1..=129)
+            .find(|id| !self.subtools.iter().any(|t| t.id == *id))
+            .unwrap();
+        self.subtools.push(tool);
+    }
     pub fn validate(&self) -> bool {
         self.subtools.len() <= 128
             && self.assignments.len() <= 64
@@ -455,6 +480,7 @@ impl Parfait {
                     21 => Text,
                     22 => PickerLayer,
                     23 => FillReference,
+                    24 => PolylineSelect,
                     _ => return None,
                 })
             })
@@ -643,6 +669,9 @@ impl Parfait {
                             }
                         }
                     });
+                }
+                if kind == K::PolylineSelect {
+                    ui.label(egui::RichText::new("클릭: 점 추가 · 시작점/두 번 클릭 또는 Enter: 확정 · Delete/Backspace: 마지막 점 삭제 · Esc: 취소").small());
                 }
                 if kind.is_geometric_selection() {
                     selection_antialias::controls(

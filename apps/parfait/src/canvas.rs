@@ -4,6 +4,9 @@ use eframe::egui::{
 };
 use parfait_core::{PixelRect, Point, Stroke};
 
+#[cfg(test)]
+mod polyline_tests;
+
 #[derive(Clone, Copy)]
 enum Gesture {
     Pan,
@@ -118,6 +121,15 @@ impl Parfait {
     pub fn canvas(&mut self, ui: &mut egui::Ui) {
         let key = self.documents.active_session.key;
         self.render_cache.ensure_session(key);
+        if self
+            .tools
+            .drag
+            .as_ref()
+            .is_some_and(|d| d.kind == crate::tools::ToolKind::PolylineSelect)
+            && !self.has_polyline_selection()
+        {
+            self.cancel_polyline_selection();
+        }
         if self
             .documents
             .active_session
@@ -305,6 +317,7 @@ impl Parfait {
                             );
                             if inside || (geometric && !layer_pick) {
                                 if layer_pick {
+                                    self.cancel_polyline_selection();
                                     self.documents
                                         .active_session
                                         .view
@@ -340,6 +353,16 @@ impl Parfait {
                                     if self.tools.color_slot == 2 {
                                         self.tools.color_slot = 0;
                                     }
+                                } else if self.active_tool()
+                                    == Some(
+                                        crate::tools::ToolKind::PolylineSelect,
+                                    )
+                                {
+                                    self.polyline_selection_click(
+                                        p,
+                                        modifiers,
+                                        ui.ctx(),
+                                    );
                                 } else if self.tool_pointer_down(p, modifiers) {
                                     // The sub tool owns this gesture through pointer-up.
                                 } else if self.navigation_tool == 0
@@ -454,8 +477,17 @@ impl Parfait {
                 damage = Some(damage.map_or(r, |old| old.union(r)));
             }
         }
+        if !blocked
+            && !space
+            && (response.double_clicked() || response.triple_clicked())
+            && self.has_polyline_selection()
+        {
+            self.finish_polyline_selection(&ctx);
+        }
         if !ctx.input(|i| i.pointer.primary_down()) {
-            self.tools.drag = None;
+            if !self.has_polyline_selection() {
+                self.tools.drag = None;
+            }
             self.finish_stroke();
         }
         let session = &mut *self.documents.active_session;

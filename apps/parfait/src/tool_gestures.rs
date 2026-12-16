@@ -8,6 +8,7 @@ use parfait_core::{
     BrushOperation, MaskCoverage, Point, SelectionMode, Stroke,
 };
 use std::sync::Arc;
+mod polyline;
 impl Parfait {
     pub(crate) fn tool_pointer_down(
         &mut self,
@@ -81,7 +82,12 @@ impl Parfait {
     pub(crate) fn tool_pointer_move(&mut self, p: Vec2, shift: bool) {
         if let Some(d) = &mut self.tools.drag {
             d.end = p;
-            if shift && !matches!(d.kind, K::Lasso | K::Object | K::MoveLayer) {
+            if shift
+                && !matches!(
+                    d.kind,
+                    K::Lasso | K::PolylineSelect | K::Object | K::MoveLayer
+                )
+            {
                 let delta = p - d.start;
                 if d.kind == K::Line {
                     let angle = (delta.angle() / std::f32::consts::FRAC_PI_4)
@@ -111,6 +117,9 @@ impl Parfait {
         shift: bool,
         ctx: &egui::Context,
     ) {
+        if self.has_polyline_selection() {
+            return;
+        }
         self.tool_pointer_move(p, shift);
         let Some(d) = self.tools.drag.take() else {
             return;
@@ -362,7 +371,7 @@ impl Parfait {
             return;
         }
         let view = &self.documents.active_session.view;
-        let mut points = if d.kind == K::Lasso {
+        let mut points = if matches!(d.kind, K::Lasso | K::PolylineSelect) {
             d.points.clone()
         } else if matches!(
             d.kind,
@@ -395,8 +404,18 @@ impl Parfait {
                 ]
             }
         };
-        if d.kind == K::Lasso {
+        if matches!(d.kind, K::Lasso | K::PolylineSelect) {
             points.push([d.end.x, d.end.y]);
+            if d.kind == K::PolylineSelect {
+                points.push(d.points[0]);
+                for point in &d.points {
+                    ui.painter().with_clip_rect(rect).circle_filled(
+                        view.screen(Vec2::from(*point), rect, size),
+                        2.5,
+                        egui::Color32::from_rgb(180, 200, 235),
+                    );
+                }
+            }
         }
         let points: Vec<_> = points
             .into_iter()

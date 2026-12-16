@@ -187,7 +187,9 @@ fn geometry(gesture: &ToolDrag) -> Option<GeometricSelection<'_>> {
         ToolKind::EllipseSelect => {
             Some(GeometricSelection::Ellipse { start, end })
         }
-        ToolKind::Lasso => Some(GeometricSelection::Polygon(&gesture.points)),
+        ToolKind::Lasso | ToolKind::PolylineSelect => {
+            Some(GeometricSelection::Polygon(&gesture.points))
+        }
         _ => None,
     }
 }

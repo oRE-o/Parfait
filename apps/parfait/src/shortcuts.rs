@@ -34,6 +34,7 @@ impl Parfait {
         if ctx.text_edit_focused() {
             input::strip_paired_keys(ctx);
         }
+        self.polyline_selection_keys(ctx);
         self.dispatch_inputs(ctx, deferred);
         // No later widget should replay the bridge's raw clipboard alias,
         // including a text field which first receives focus in this frame.
