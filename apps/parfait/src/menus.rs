@@ -375,6 +375,7 @@ pub(crate) fn menu_label(command: Command) -> &'static str {
         Command::SaveProject => "저장",
         Command::SaveAs => "다른 이름으로 저장…",
         Command::ExportPng => "PNG로 내보내기…",
+        Command::ExportJpeg => "JPEG로 내보내기…",
         Command::Undo => "실행 취소",
         Command::Redo => "다시 실행",
         Command::ConvertToDrawingColor => "선 색을 그리기색으로 변경",

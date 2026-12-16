@@ -210,6 +210,7 @@ pub enum Command {
     BringAllWindowsForward,
     Reselect,
     NewFromClipboard,
+    ExportJpeg,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -454,10 +455,12 @@ impl Command {
         Self::BringAllWindowsForward,
         Self::Reselect,
         Self::NewFromClipboard,
+        Self::ExportJpeg,
     ];
 
     pub fn label(self) -> &'static str {
         match self {
+            Self::ExportJpeg => "JPEG로 통합 내보내기…",
             Self::Reselect => "다시 선택",
             Self::MinimizeWindow => "최소화",
             Self::ToggleMaximizeWindow => "최대화 / 복원",
@@ -695,6 +698,7 @@ impl Command {
             | Self::SaveProject
             | Self::SaveAs
             | Self::ExportPng
+            | Self::ExportJpeg
             | Self::ExportPsd
             | Self::ExportPsdFlattened => Category::File,
             Self::Undo
@@ -1079,6 +1083,7 @@ impl Parfait {
             Command::SaveProject => self.save_project(false),
             Command::SaveAs => self.save_project(true),
             Command::ExportPng => self.export(ctx),
+            Command::ExportJpeg => self.jpeg_export_dialog(),
             Command::ExportPsd => self.psd_export_dialog(true),
             Command::ExportPsdFlattened => self.psd_export_dialog(false),
             Command::NextCanvas => self.cycle_canvas(false),

@@ -16,29 +16,35 @@ use std::{
     thread::JoinHandle,
     time::{Duration, SystemTime},
 };
+mod jpeg;
+use jpeg::JpegOptions;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Format {
     Png,
     Psd,
+    Jpeg(JpegOptions),
 }
 impl Format {
     fn extension(self) -> &'static str {
         match self {
             Self::Png => "png",
             Self::Psd => "psd",
+            Self::Jpeg(_) => "jpg",
         }
     }
     fn label(self) -> &'static str {
         match self {
             Self::Png => "PNG",
             Self::Psd => "PSD",
+            Self::Jpeg(_) => "JPEG",
         }
     }
 }
 pub(crate) struct ExportDialog {
     owner: SessionKey,
     pub options: psd::Options,
+    format: Format,
 }
 pub(crate) struct ExportJob {
     pub snapshot: Document,
@@ -138,6 +144,16 @@ impl Parfait {
             self.exports.dialog = Some(ExportDialog {
                 owner,
                 options: psd::Options { layered, include_drafts: false },
+                format: Format::Psd,
+            });
+        }
+    }
+    pub(crate) fn jpeg_export_dialog(&mut self) {
+        if let Some(owner) = self.documents.active_key() {
+            self.exports.dialog = Some(ExportDialog {
+                owner,
+                options: psd::Options { layered: false, include_drafts: false },
+                format: Format::Jpeg(JpegOptions::default()),
             });
         }
     }
@@ -155,10 +171,11 @@ impl Parfait {
         self.project_path_allowed(&path)?;
         let path = crate::project_paths::resolved(&path)?;
         anyhow::ensure!(
-            path.extension()
-                .and_then(|s| s.to_str())
-                .is_some_and(|extension| extension
-                    .eq_ignore_ascii_case(format.extension())),
+            path.extension().and_then(|s| s.to_str()).is_some_and(
+                |extension| extension.eq_ignore_ascii_case(format.extension())
+                    || matches!(format, Format::Jpeg(_))
+                        && extension.eq_ignore_ascii_case("jpeg")
+            ),
             "선택한 출력 형식과 파일 확장자가 다릅니다."
         );
         anyhow::ensure!(
@@ -170,6 +187,9 @@ impl Parfait {
         let document = &self.documents.active_session.document;
         if format == Format::Psd {
             psd::estimated_bytes(document, options)?;
+        }
+        if let Format::Jpeg(options) = format {
+            options.validate()?;
         }
         let reservation =
             u64::from(document.width) * u64::from(document.height) * 16
@@ -219,6 +239,13 @@ impl Parfait {
                                     image::ExtendedColorType::Rgba8,
                                 )?;
                         }
+                        Format::Jpeg(jpeg) => jpeg::write(
+                            &source,
+                            &mut writer,
+                            jpeg,
+                            options.include_drafts,
+                            &stop,
+                        )?,
                     }
                     writer.flush()?;
                     Ok(())
@@ -311,10 +338,12 @@ impl Parfait {
         }
         let mut accept = false;
         let mut cancel = false;
-        let output = egui::Modal::new(egui::Id::new("psd_export_options"))
+        let output = egui::Modal::new(egui::Id::new("image_export_options"))
             .show(ctx, |ui| {
                 ui.set_width(420.);
-                ui.heading(if dialog.options.layered {
+                ui.heading(if matches!(dialog.format, Format::Jpeg(_)) {
+                    "JPEG 통합 내보내기"
+                } else if dialog.options.layered {
                     "PSD 복제 저장"
                 } else {
                     "PSD 통합 내보내기"
@@ -325,7 +354,9 @@ impl Parfait {
                     "{} × {} px · RGB / 8비트",
                     document.width, document.height
                 ));
-                if dialog.options.layered {
+                if let Format::Jpeg(jpeg) = &mut dialog.format {
+                    jpeg.controls(ui);
+                } else if dialog.options.layered {
                     ui.label("레이어·폴더·이름·표시·불투명도·합성 모드·마스크를 보존합니다.");
                     ui.label("텍스트·벡터·용지·채우기는 모양을 유지한 픽셀 레이어로 전달합니다.");
                 } else {
@@ -349,16 +380,22 @@ impl Parfait {
         if cancel {
             return;
         }
+        let extensions: &[&str] = if matches!(dialog.format, Format::Jpeg(_)) {
+            &["jpg", "jpeg"]
+        } else {
+            &["psd"]
+        };
         if accept
             && let Some(path) = rfd::FileDialog::new()
-                .add_filter("Photoshop document", &["psd"])
+                .add_filter(dialog.format.label(), extensions)
                 .set_file_name(format!(
-                    "{}.psd",
-                    self.documents.active_session.document.name
+                    "{}.{}",
+                    self.documents.active_session.document.name,
+                    dialog.format.extension(),
                 ))
                 .save_file()
         {
-            match self.queue_export(path, Format::Psd, dialog.options, ctx) {
+            match self.queue_export(path, dialog.format, dialog.options, ctx) {
                 Ok(()) => return,
                 Err(error) => self.error = Some(error.to_string()),
             }
@@ -484,7 +521,7 @@ mod tests {
         assert!(app.documents.active_session.history.can_redo());
     }
     #[test]
-    fn layered_and_flat_psd_commands_open_cancellable_export_choices() {
+    fn psd_and_jpeg_commands_open_cancellable_export_choices() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = Parfait::open_legacy(dir.path().to_owned()).unwrap();
         app.documents.active_session.document = Document::new(2, 2);
@@ -494,6 +531,7 @@ mod tests {
         for command in [
             crate::shortcuts::Command::ExportPsd,
             crate::shortcuts::Command::ExportPsdFlattened,
+            crate::shortcuts::Command::ExportJpeg,
         ] {
             app.execute_command(command, &ctx);
             assert_eq!(

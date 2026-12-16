@@ -56,7 +56,7 @@ const FILE: &[MenuItem] = &[
         "이미지를 통합하여 내보내기",
         &[
             Planned("BMP…"),
-            Planned("JPEG…"),
+            Action(Command::ExportJpeg),
             Action(Command::ExportPng),
             Planned("TIFF…"),
             Planned("Targa…"),
