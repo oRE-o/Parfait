@@ -21,12 +21,20 @@ impl Document {
         if !self.validate() {
             return Some("The drawing has an invalid layer layout.");
         }
-        if self.has_folders() {
+        if self.has_folders() && action != LayerCombine::Clear {
             return Some(
                 "Use tree-aware combining for folders and their children.",
             );
         }
-        if action != LayerCombine::CopyVisible && self.has_non_raster_layers() {
+        if action != LayerCombine::CopyVisible
+            && self.has_non_raster_layers()
+            && (action != LayerCombine::Clear
+                || self.layers.iter().enumerate().any(|(index, layer)| {
+                    selection & (1 << index) != 0
+                        && (layer.kind != crate::LayerKind::Raster
+                            || self.native_content(index).is_some())
+                }))
+        {
             return Some(
                 "Rasterize fill and paper layers before combining or clearing their pixels.",
             );
@@ -64,6 +72,14 @@ impl Document {
             return Some(
                 "Unlock transparent pixels before clearing or transferring these layers.",
             );
+        }
+        if action == LayerCombine::Clear
+            && self.layers.iter().enumerate().any(|(index, _)| {
+                mask & (1 << index) != 0
+                    && !self.layer_ancestors_unlocked(index)
+            })
+        {
+            return Some("Unlock the affected layers and their folders first.");
         }
         if action == LayerCombine::CopyVisible {
             if self.logical_pixel_bytes().saturating_add(

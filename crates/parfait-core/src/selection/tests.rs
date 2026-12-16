@@ -393,3 +393,37 @@ fn capped_strokes_apply_fractional_selection_once_to_the_accumulation_limit() {
         }
     }
 }
+
+#[test]
+fn selected_raster_clear_keeps_native_paper_and_fractional_coverage() {
+    let mut doc = Document::new_with_paper(4, 1);
+    doc.layers[1].pixels = Arc::new([80, 120, 160, 255].repeat(4));
+    doc.set_selection(Some(MaskCoverage::Dense(Arc::new(vec![
+        0, 64, 128, 255,
+    ]))));
+    let before = doc.clone();
+    assert!(doc.layer_combine_reason(crate::LayerCombine::Clear, 2).is_none());
+    assert!(doc.combine_layers(crate::LayerCombine::Clear, 2));
+    assert_eq!(
+        (0..4).map(|i| doc.layers[1].pixels[i * 4 + 3]).collect::<Vec<_>>(),
+        [255, 191, 127, 0]
+    );
+    assert_eq!(doc.layers[0], before.layers[0]);
+    assert_eq!(doc.native_content(0), before.native_content(0));
+    assert_eq!(doc.selection, before.selection);
+    assert!(doc.layer_combine_reason(crate::LayerCombine::Clear, 1).is_some());
+    let raster = doc.layers[1].id;
+    let folder = doc.group_layers_in_folder(2, "Group".into()).unwrap();
+    let target =
+        doc.layers.iter().position(|layer| layer.id == raster).unwrap();
+    let parent =
+        doc.layers.iter().position(|layer| layer.id == folder).unwrap();
+    assert!(
+        doc.layer_combine_reason(crate::LayerCombine::Clear, 1 << target)
+            .is_none()
+    );
+    doc.layers[parent].locked = true;
+    let locked = doc.clone();
+    assert!(!doc.combine_layers(crate::LayerCombine::Clear, 1 << target));
+    assert_eq!(doc, locked);
+}
