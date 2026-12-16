@@ -322,6 +322,10 @@ impl Parfait {
         }
         let session = self.documents.get_by_key(target).unwrap();
         if session.editing.stroke.is_some()
+            || matches!(
+                session.document.selection,
+                Some(parfait_core::MaskCoverage::Uniform(0))
+            )
             || self.dialog_open()
             || (session.document.layers[session.document.active].kind
                 != parfait_core::LayerKind::Raster

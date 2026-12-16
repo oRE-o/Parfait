@@ -5,6 +5,75 @@ use std::sync::Arc;
 
 mod area;
 
+#[test]
+fn empty_selection_rejects_raster_and_mask_strokes_before_history_eviction() {
+    for mask in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app =
+            Parfait::open_document_tabs(dir.path().to_owned()).unwrap();
+        let session = &mut *app.documents.active_session;
+        session.document = Document::new(32, 32);
+        session.document.selection = Some(MaskCoverage::Uniform(0));
+        if mask {
+            session.document.layers[1].mask = Some(parfait_core::LayerMask {
+                enabled: true,
+                coverage: MaskCoverage::Uniform(255),
+            });
+            session.editing.mask_target = Some(session.document.layers[1].id);
+        }
+        for value in 1..=5 {
+            session.history.begin(&session.document, "Prior edit");
+            Arc::make_mut(&mut session.document.layers[1].pixels)[0] = value;
+            session.document.touch();
+            assert!(session.history.commit(&session.document));
+        }
+        assert!(session.history.undo(&mut session.document));
+        let rows = |app: &Parfait| {
+            app.documents
+                .active_session
+                .history
+                .rows()
+                .map(|r| (r.id, r.current, r.future))
+                .collect::<Vec<_>>()
+        };
+        let before = app.documents.active_session.document.clone();
+        let history = rows(&app);
+        let state = app.documents.active_session.history.state_id();
+        let target = app.documents.active_session.editing.mask_target;
+        let (mut low, mut high) = (0, app.documents.retained_limit);
+        while low < high {
+            let mid = low + (high - low) / 2;
+            app.documents.retained_limit = mid;
+            if app.can_reserve_pixel_headroom(0) {
+                high = mid;
+            } else {
+                low = mid + 1;
+            }
+        }
+        let reservation = 32 * 32 * if mask { 1 } else { 4 };
+        app.documents.retained_limit = low + reservation - 1;
+        assert!(!app.can_reserve_pixel_headroom(reservation));
+        assert!(!app.begin_canvas_stroke(Point {
+            x: 16.,
+            y: 16.,
+            pressure: 1.
+        }));
+        assert!(!app.finish_stroke());
+        assert_eq!(app.documents.active_session.document, before);
+        assert_eq!(rows(&app), history);
+        assert_eq!(app.documents.active_session.history.state_id(), state);
+        assert_eq!(app.documents.active_session.editing.mask_target, target);
+        assert!(
+            app.documents.active_session.history.pending_before().is_none()
+        );
+        assert_eq!(app.documents.active_session.edit_reservation, 0);
+        assert!(app.documents.active_session.history.can_redo());
+        // The same reservation would really evict history if made first.
+        assert!(app.reserve_pixel_headroom(reservation));
+        assert!(rows(&app).len() < history.len());
+    }
+}
+
 fn frame(app: &mut Parfait, context: &egui::Context, events: Vec<egui::Event>) {
     let mut output = context.run_ui(
         egui::RawInput {
