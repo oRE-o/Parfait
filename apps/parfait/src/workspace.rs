@@ -2,6 +2,8 @@
 use crate::app::Parfait;
 use eframe::egui::{self, Color32, Pos2, Rect};
 use serde::{Deserialize, Serialize};
+#[cfg(any(target_os = "macos", test))]
+mod native_drag;
 mod resize;
 
 fn default_width_weight() -> f32 {
@@ -135,6 +137,32 @@ enum DockDirection {
     Top,
     Bottom,
 }
+#[derive(Clone, Copy)]
+enum DockTarget {
+    Palette(Palette, DockDirection),
+    Edge(Location),
+}
+#[cfg(any(target_os = "macos", test))]
+#[derive(Clone)]
+enum NativeAction {
+    Placement(Placement),
+    Dock(Palette, Option<DockTarget>, Pos2),
+}
+#[cfg(any(target_os = "macos", test))]
+impl NativeAction {
+    fn palette(&self) -> Palette {
+        match self {
+            Self::Placement(p) => p.palette,
+            Self::Dock(p, ..) => *p,
+        }
+    }
+}
+#[cfg(any(target_os = "macos", test))]
+#[derive(Clone)]
+struct NativeChange {
+    frame: u64,
+    action: NativeAction,
+}
 impl DockDirection {
     fn at(rect: Rect, pos: Pos2) -> Self {
         let edge = (rect.width() * 0.12).clamp(10., 24.);
@@ -194,6 +222,12 @@ pub struct Workspace {
     dock_clips: Vec<(Location, Rect)>,
     #[serde(skip)]
     drag_origin: Option<(usize, Placement)>,
+    #[cfg(any(target_os = "macos", test))]
+    #[serde(skip)]
+    native_pointer: Option<(Palette, native_drag::Pointer)>,
+    #[cfg(any(target_os = "macos", test))]
+    #[serde(skip)]
+    native_changes: Vec<NativeChange>,
     #[cfg(test)]
     #[serde(skip)]
     headers: Vec<(Palette, Rect)>,
@@ -239,6 +273,10 @@ impl Default for Workspace {
             dock_bounds: Vec::new(),
             dock_clips: Vec::new(),
             drag_origin: None,
+            #[cfg(any(target_os = "macos", test))]
+            native_pointer: None,
+            #[cfg(any(target_os = "macos", test))]
+            native_changes: Vec::new(),
             #[cfg(test)]
             headers: Vec::new(),
         }
@@ -763,6 +801,10 @@ impl Workspace {
             );
         }
         let i = self.panels.iter().position(|p| p.palette == palette).unwrap();
+        #[cfg(target_os = "macos")]
+        let native_original = (self.panels[i].location == Location::Window
+            && ui.ctx().viewport_id() != egui::ViewportId::ROOT)
+            .then(|| self.panels[i].clone());
         if !compact {
             let collapse = Rect::from_min_size(
                 rect.right_top() - egui::vec2(42., 0.),
@@ -934,6 +976,7 @@ impl Workspace {
         let drag_started = tool_drag.is_some()
             || (palette != Palette::Tools && response.drag_started());
         if drag_started && self.panels[i].location == Location::Window {
+            #[cfg(not(target_os = "macos"))]
             if ui.input(|input| input.pointer.primary_down()) {
                 ui.ctx().send_viewport_cmd(egui::ViewportCommand::StartDrag);
             }
@@ -959,6 +1002,49 @@ impl Workspace {
                 rect.top() + tool_drag.map_or(0., |drag| drag.delta.y);
             item.rect[2] = rect.width().max(palette.minimum_width());
             self.dragging = Some(palette);
+        }
+        #[cfg(target_os = "macos")]
+        let native_closing = native_original.is_some()
+            && (self.panels[i].location != Location::Window
+                || !self.panels[i].visible);
+        #[cfg(target_os = "macos")]
+        if native_closing {
+            let action = NativeAction::Placement(self.panels[i].clone());
+            self.panels[i] = native_original.unwrap();
+            self.defer_native(ui.ctx(), action);
+            native_drag::cancel(ui.ctx(), palette.viewport_id());
+        }
+        #[cfg(target_os = "macos")]
+        if self.panels[i].location == Location::Window
+            && ui.ctx().viewport_id() != egui::ViewportId::ROOT
+            && !native_closing
+        {
+            if let Some(output) = native_drag::track(ui, drag_rect) {
+                if self.native_pointer.is_none_or(|(p, _)| p == palette) {
+                    self.native_pointer =
+                        output.pointer.map(|point| (palette, point));
+                }
+                if let Some(rect) = output.requested {
+                    let item = &mut self.panels[i];
+                    let expanded =
+                        item.window_rect.map_or(item.height + 29., |r| r[3]);
+                    item.window_rect = Some([
+                        rect.left(),
+                        rect.top(),
+                        rect.width(),
+                        if item.collapsed { expanded } else { rect.height() },
+                    ]);
+                }
+            } else {
+                if self.native_pointer.is_some_and(|(p, _)| p == palette) {
+                    self.native_pointer = None;
+                }
+                if drag_started && ui.input(|i| i.pointer.primary_down()) {
+                    // Backends without a screen origin retain the OS move path.
+                    ui.ctx()
+                        .send_viewport_cmd(egui::ViewportCommand::StartDrag);
+                }
+            }
         }
         response.on_hover_cursor(egui::CursorIcon::Grab).on_hover_text(
             "드래그하여 이동 / 도킹 · 우클릭하여 배치 선택 · Esc로 이동 취소",
@@ -1210,7 +1296,193 @@ impl Workspace {
             self.right_width = next_width;
         }
     }
+    fn native_is_dragging(&self, _palette: Palette) -> bool {
+        #[cfg(any(target_os = "macos", test))]
+        {
+            self.native_pointer.is_some_and(|(p, _)| p == _palette)
+        }
+        #[cfg(not(any(target_os = "macos", test)))]
+        false
+    }
+    pub(crate) fn has_drag(&self) -> bool {
+        if self.dragging.is_some() {
+            return true;
+        }
+        #[cfg(any(target_os = "macos", test))]
+        {
+            self.native_pointer.is_some()
+        }
+        #[cfg(not(any(target_os = "macos", test)))]
+        false
+    }
+    fn commit_dock(
+        &mut self,
+        palette: Palette,
+        target: Option<DockTarget>,
+        pos: Pos2,
+    ) {
+        match target {
+            Some(DockTarget::Palette(other, direction)) => {
+                self.dock_to(palette, other, direction)
+            }
+            Some(DockTarget::Edge(side)) => {
+                self.relocate(palette, side, None, pos)
+            }
+            None => {}
+        }
+    }
+    fn dock_feedback(
+        &self,
+        ctx: &egui::Context,
+        pos: Pos2,
+        dock_area: Rect,
+    ) -> Option<DockTarget> {
+        let screen = ctx.content_rect();
+        #[cfg(test)]
+        ctx.data_mut(|data| {
+            data.remove::<Rect>(egui::Id::new("dock_insert_line"))
+        });
+        if !pos.is_finite() || !screen.contains(pos) {
+            return None;
+        }
+        let target = self
+            .slots
+            .iter()
+            .copied()
+            .find(|(_, _, r)| r.contains(pos))
+            .or_else(|| {
+                self.slots
+                    .iter()
+                    .copied()
+                    .filter(|(_, _, r)| r.expand(6.).contains(pos))
+                    .min_by(|(_, _, a), (_, _, b)| {
+                        a.distance_sq_to_pos(pos)
+                            .total_cmp(&b.distance_sq_to_pos(pos))
+                    })
+            });
+        let edge = if pos.y < dock_area.top() + 45.
+            && pos.x > dock_area.left() + 100.
+            && pos.x < dock_area.right() - 100.
+        {
+            Some(Location::Top)
+        } else if pos.x < screen.left() + 100. {
+            Some(Location::Left)
+        } else if pos.x > screen.right() - 100. {
+            Some(Location::Right)
+        } else {
+            None
+        };
+        let direction = target.map(|(_, _, rect)| DockDirection::at(rect, pos));
+        let marker = target
+            .map(|target| self.insert_line(target, direction.unwrap()))
+            .or_else(|| {
+                edge.map(|side| match side {
+                    Location::Top => insertion_bar(
+                        dock_area.left_top(),
+                        dock_area.right_top(),
+                    ),
+                    Location::Left => insertion_bar(
+                        dock_area.left_top(),
+                        dock_area.left_bottom(),
+                    ),
+                    _ => insertion_bar(
+                        dock_area.right_top(),
+                        dock_area.right_bottom(),
+                    ),
+                })
+            });
+        if let Some(marker) = marker {
+            let marker = marker.intersect(screen);
+            let paint = ctx.layer_painter(egui::LayerId::new(
+                egui::Order::Tooltip,
+                egui::Id::new("dock_feedback"),
+            ));
+            paint.rect_filled(
+                marker.expand(1.5).intersect(screen),
+                0.,
+                Color32::from_black_alpha(180),
+            );
+            paint.rect_filled(marker, 0., Color32::from_rgb(230, 65, 75));
+            #[cfg(test)]
+            ctx.data_mut(|data| {
+                data.insert_temp(egui::Id::new("dock_insert_line"), marker)
+            });
+        }
+        target
+            .map(|(other, _, _)| DockTarget::Palette(other, direction.unwrap()))
+            .or_else(|| edge.map(DockTarget::Edge))
+    }
+    #[cfg(any(target_os = "macos", test))]
+    fn defer_native(&mut self, ctx: &egui::Context, action: NativeAction) {
+        let palette = action.palette();
+        self.native_changes.retain(|c| c.action.palette() != palette);
+        self.native_changes.push(NativeChange {
+            frame: ctx.cumulative_frame_nr_for(egui::ViewportId::ROOT),
+            action,
+        });
+        ctx.request_repaint_of(egui::ViewportId::ROOT);
+    }
+    #[cfg(any(target_os = "macos", test))]
+    fn apply_native_changes(&mut self, ctx: &egui::Context) {
+        let frame = ctx.cumulative_frame_nr_for(egui::ViewportId::ROOT);
+        for change in std::mem::take(&mut self.native_changes) {
+            if change.frame >= frame {
+                self.native_changes.push(change);
+                continue;
+            }
+            match change.action {
+                NativeAction::Placement(item) => {
+                    if let Some(current) = self
+                        .panels
+                        .iter_mut()
+                        .find(|p| p.palette == item.palette)
+                    {
+                        *current = item;
+                    }
+                }
+                NativeAction::Dock(palette, target, pos) => {
+                    self.commit_dock(palette, target, pos)
+                }
+            }
+            ctx.send_viewport_cmd_to(
+                egui::ViewportId::ROOT,
+                egui::ViewportCommand::Focus,
+            );
+        }
+    }
+    #[cfg(any(target_os = "macos", test))]
+    fn finish_native_drag(&mut self, ctx: &egui::Context, dock_area: Rect) {
+        let Some((palette, pointer)) = self.native_pointer else {
+            return;
+        };
+        let origin = ctx
+            .input(|i| {
+                i.raw
+                    .viewports
+                    .get(&egui::ViewportId::ROOT)
+                    .filter(|v| v.minimized != Some(true))
+                    .and_then(|v| v.inner_rect)
+            })
+            .filter(|r| r.is_finite() && r.is_positive())
+            .map(|r| r.min);
+        let pos = origin.map(|origin| pointer.point - origin.to_vec2());
+        let target = pos.and_then(|p| self.dock_feedback(ctx, p, dock_area));
+        if pointer.released {
+            if let Some(pos) = pos
+                && target.is_some()
+            {
+                self.defer_native(
+                    ctx,
+                    NativeAction::Dock(palette, target, pos),
+                );
+            }
+            self.native_pointer = None;
+            ctx.request_repaint_of(egui::ViewportId::ROOT);
+        }
+    }
     pub fn draw(&mut self, ui: &mut egui::Ui, app: &mut Parfait) {
+        #[cfg(any(target_os = "macos", test))]
+        self.apply_native_changes(ui.ctx());
         self.resizing = false;
         self.slots.clear();
         self.dock_bounds.clear();
@@ -1218,6 +1490,18 @@ impl Workspace {
         #[cfg(test)]
         self.headers.clear();
         let ctx = ui.ctx().clone();
+        #[cfg(any(target_os = "macos", test))]
+        if let Some((palette, _)) = self.native_pointer
+            && (app.hide_panels
+                || !self.panels.iter().any(|p| {
+                    p.palette == palette
+                        && p.visible
+                        && p.location == Location::Window
+                }))
+        {
+            native_drag::cancel(&ctx, palette.viewport_id());
+            self.native_pointer = None;
+        }
         if let Some(palette) = self.dragging {
             if ctx.input(|i| i.key_pressed(egui::Key::Escape) || !i.focused) {
                 if let Some((index, original)) = self.drag_origin.take() {
@@ -1381,11 +1665,24 @@ impl Workspace {
                 builder,
                 |ui, class| {
                     if ui.input(|i| i.viewport().close_requested()) {
-                        self.panels
+                        let item = self
+                            .panels
                             .iter_mut()
                             .find(|s| s.palette == p.palette)
-                            .unwrap()
-                            .visible = false;
+                            .unwrap();
+                        #[cfg(target_os = "macos")]
+                        {
+                            let mut item = item.clone();
+                            item.visible = false;
+                            self.defer_native(
+                                ui.ctx(),
+                                NativeAction::Placement(item),
+                            );
+                        }
+                        #[cfg(not(target_os = "macos"))]
+                        {
+                            item.visible = false;
+                        }
                         return;
                     }
                     if !visible {
@@ -1394,6 +1691,7 @@ impl Workspace {
                     if class != egui::ViewportClass::EmbeddedWindow
                         && enabled
                         && self.dragging.is_none()
+                        && !self.native_is_dragging(p.palette)
                         && !self.resizing
                     {
                         app.capture_palette_shortcuts(ui.ctx());
@@ -1427,7 +1725,7 @@ impl Workspace {
                         ui,
                         ui.ctx().content_rect(),
                         p.inactive_opacity,
-                        false,
+                        self.native_is_dragging(p.palette),
                     ));
                     egui::CentralPanel::default()
                         .frame(egui::Frame::NONE.fill(Color32::from_gray(57)))
@@ -1446,84 +1744,9 @@ impl Workspace {
         }
         if let Some(palette) = self.dragging {
             if let Some(pos) = ctx.input(|i| i.pointer.interact_pos()) {
-                let target = self
-                    .slots
-                    .iter()
-                    .copied()
-                    .find(|(_, _, r)| r.contains(pos))
-                    .or_else(|| {
-                        self.slots
-                            .iter()
-                            .copied()
-                            .filter(|(_, _, r)| r.expand(6.).contains(pos))
-                            .min_by(|(_, _, a), (_, _, b)| {
-                                a.distance_sq_to_pos(pos)
-                                    .total_cmp(&b.distance_sq_to_pos(pos))
-                            })
-                    });
-                let screen = ctx.content_rect();
-                let edge = if pos.y < dock_area.top() + 45.
-                    && pos.x > dock_area.left() + 100.
-                    && pos.x < dock_area.right() - 100.
-                {
-                    Some(Location::Top)
-                } else if pos.x < screen.left() + 100. {
-                    Some(Location::Left)
-                } else if pos.x > screen.right() - 100. {
-                    Some(Location::Right)
-                } else {
-                    None
-                };
-                let direction =
-                    target.map(|(_, _, rect)| DockDirection::at(rect, pos));
-                let marker = target
-                    .map(|target| self.insert_line(target, direction.unwrap()))
-                    .or_else(|| {
-                        edge.map(|side| match side {
-                            Location::Top => insertion_bar(
-                                dock_area.left_top(),
-                                dock_area.right_top(),
-                            ),
-                            Location::Left => insertion_bar(
-                                dock_area.left_top(),
-                                dock_area.left_bottom(),
-                            ),
-                            _ => insertion_bar(
-                                dock_area.right_top(),
-                                dock_area.right_bottom(),
-                            ),
-                        })
-                    });
-                if let Some(marker) = marker {
-                    let marker = marker.intersect(screen);
-                    let paint = ctx.layer_painter(egui::LayerId::new(
-                        egui::Order::Tooltip,
-                        egui::Id::new("dock_feedback"),
-                    ));
-                    paint.rect_filled(
-                        marker.expand(1.5).intersect(screen),
-                        0.,
-                        Color32::from_black_alpha(180),
-                    );
-                    paint.rect_filled(
-                        marker,
-                        0.,
-                        Color32::from_rgb(230, 65, 75),
-                    );
-                    #[cfg(test)]
-                    ctx.data_mut(|data| {
-                        data.insert_temp(
-                            egui::Id::new("dock_insert_line"),
-                            marker,
-                        )
-                    });
-                }
+                let target = self.dock_feedback(&ctx, pos, dock_area);
                 if ctx.input(|i| i.pointer.any_released()) {
-                    if let Some((other, _, _)) = target {
-                        self.dock_to(palette, other, direction.unwrap());
-                    } else if let Some(side) = edge {
-                        self.relocate(palette, side, None, pos);
-                    }
+                    self.commit_dock(palette, target, pos);
                     self.dragging = None;
                     self.drag_origin = None;
                 }
@@ -1533,6 +1756,8 @@ impl Workspace {
                 self.drag_origin = None;
             }
         }
+        #[cfg(any(target_os = "macos", test))]
+        self.finish_native_drag(&ctx, dock_area);
     }
 }
 
@@ -1547,6 +1772,272 @@ impl Parfait {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn native_palette_drop_uses_root_screen_origin_and_shared_column_feedback()
+    {
+        let ctx = egui::Context::default();
+        let mut workspace = Workspace::default();
+        workspace
+            .panels
+            .iter_mut()
+            .find(|p| p.palette == Palette::Color)
+            .unwrap()
+            .location = Location::Window;
+        let screen = Rect::from_min_size(Pos2::ZERO, egui::vec2(1000., 800.));
+        let dock = Rect::from_min_max(egui::pos2(750., 40.), screen.max);
+        workspace.slots = workspace
+            .dock_layout(Location::Right, dock)
+            .into_iter()
+            .map(|(p, r)| (p, Location::Right, r))
+            .collect();
+        let origin = egui::pos2(-400., 160.);
+        let pos = egui::pos2(752., 500.);
+        let mut raw =
+            egui::RawInput { screen_rect: Some(screen), ..Default::default() };
+        raw.viewports.get_mut(&egui::ViewportId::ROOT).unwrap().inner_rect =
+            Some(Rect::from_min_size(origin, screen.size()));
+        let mut output = ctx.run_ui(raw, |ui| {
+            workspace.native_pointer = Some((
+                Palette::Color,
+                native_drag::Pointer {
+                    point: origin + pos.to_vec2(),
+                    released: false,
+                },
+            ));
+            workspace.finish_native_drag(ui.ctx(), dock);
+            let marker = ui
+                .data(|d| d.get_temp::<Rect>(egui::Id::new("dock_insert_line")))
+                .unwrap();
+            assert_eq!(marker.min, egui::pos2(748.5, 40.));
+            assert_eq!(marker.max, egui::pos2(751.5, 800.));
+            assert_eq!(
+                workspace
+                    .panels
+                    .iter()
+                    .find(|p| p.palette == Palette::Color)
+                    .unwrap()
+                    .location,
+                Location::Window
+            );
+            workspace.native_pointer.as_mut().unwrap().1.released = true;
+            workspace.finish_native_drag(ui.ctx(), dock);
+        });
+        output.textures_delta.clear();
+        assert_eq!(
+            workspace
+                .panels
+                .iter()
+                .find(|p| p.palette == Palette::Color)
+                .unwrap()
+                .location,
+            Location::Window
+        );
+        assert_eq!(workspace.native_changes.len(), 1);
+        let mut output = ctx.run_ui(
+            egui::RawInput { screen_rect: Some(screen), ..Default::default() },
+            |ui| workspace.apply_native_changes(ui.ctx()),
+        );
+        output.textures_delta.clear();
+        assert_eq!(
+            workspace.dock_columns(Location::Right),
+            vec![
+                vec![Palette::Color],
+                vec![Palette::Navigator, Palette::Layers]
+            ]
+        );
+        assert!(workspace.native_pointer.is_none());
+        assert!(
+            output.viewport_output[&egui::ViewportId::ROOT]
+                .commands
+                .iter()
+                .any(|c| matches!(c, egui::ViewportCommand::Focus))
+        );
+        workspace
+            .panels
+            .iter_mut()
+            .find(|p| p.palette == Palette::Color)
+            .unwrap()
+            .location = Location::Window;
+        let mut output = ctx.run_ui(
+            egui::RawInput { screen_rect: Some(screen), ..Default::default() },
+            |ui| {
+                workspace.native_pointer = Some((
+                    Palette::Color,
+                    native_drag::Pointer {
+                        point: egui::pos2(-1000., 200.),
+                        released: true,
+                    },
+                ));
+                workspace.finish_native_drag(ui.ctx(), dock);
+            },
+        );
+        output.textures_delta.clear();
+        assert_eq!(
+            workspace
+                .panels
+                .iter()
+                .find(|p| p.palette == Palette::Color)
+                .unwrap()
+                .location,
+            Location::Window
+        );
+        assert!(workspace.native_pointer.is_none());
+    }
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn native_header_input_defers_child_lifecycle_until_a_later_root_frame() {
+        fn child(
+            ctx: &egui::Context,
+            workspace: &mut Workspace,
+            events: Vec<egui::Event>,
+        ) {
+            let viewport = Palette::Color.viewport_id();
+            let mut raw = egui::RawInput {
+                viewport_id: viewport,
+                screen_rect: Some(Rect::from_min_size(
+                    Pos2::ZERO,
+                    egui::vec2(270., 219.),
+                )),
+                events,
+                focused: true,
+                ..Default::default()
+            };
+            raw.viewports.insert(
+                viewport,
+                egui::ViewportInfo {
+                    inner_rect: Some(Rect::from_min_size(
+                        egui::pos2(100., 200.),
+                        egui::vec2(270., 219.),
+                    )),
+                    parent: Some(egui::ViewportId::ROOT),
+                    ..Default::default()
+                },
+            );
+            let mut output =
+                ctx.run_ui(raw, |ui| workspace.header(ui, Palette::Color));
+            output.textures_delta.clear();
+        }
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx);
+        let mut workspace = Workspace::default();
+        workspace
+            .panels
+            .iter_mut()
+            .find(|p| p.palette == Palette::Color)
+            .unwrap()
+            .location = Location::Window;
+        child(&ctx, &mut workspace, vec![]);
+        let start = workspace
+            .headers
+            .iter()
+            .find(|(p, _)| *p == Palette::Color)
+            .unwrap()
+            .1
+            .center();
+        let end = egui::pos2(252., 460.);
+        let button = |pos, pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Default::default(),
+        };
+        child(
+            &ctx,
+            &mut workspace,
+            vec![
+                button(start, true),
+                egui::Event::PointerMoved(end),
+                button(end, false),
+            ],
+        );
+        assert_eq!(
+            workspace.native_pointer.unwrap().1,
+            native_drag::Pointer {
+                point: egui::pos2(352., 660.),
+                released: true
+            }
+        );
+        let screen = Rect::from_min_size(Pos2::ZERO, egui::vec2(1000., 800.));
+        let dock = Rect::from_min_max(egui::pos2(750., 40.), screen.max);
+        workspace.slots = workspace
+            .dock_layout(Location::Right, dock)
+            .into_iter()
+            .map(|(p, r)| (p, Location::Right, r))
+            .collect();
+        let mut raw =
+            egui::RawInput { screen_rect: Some(screen), ..Default::default() };
+        raw.viewports.get_mut(&egui::ViewportId::ROOT).unwrap().inner_rect =
+            Some(Rect::from_min_size(egui::pos2(-400., 160.), screen.size()));
+        let mut output = ctx.run_ui(raw, |ui| {
+            workspace.finish_native_drag(ui.ctx(), dock);
+            workspace.apply_native_changes(ui.ctx());
+            assert_eq!(
+                workspace
+                    .panels
+                    .iter()
+                    .find(|p| p.palette == Palette::Color)
+                    .unwrap()
+                    .location,
+                Location::Window
+            );
+        });
+        output.textures_delta.clear();
+        let mut output = ctx.run_ui(
+            egui::RawInput { screen_rect: Some(screen), ..Default::default() },
+            |ui| workspace.apply_native_changes(ui.ctx()),
+        );
+        output.textures_delta.clear();
+        assert_eq!(
+            workspace
+                .panels
+                .iter()
+                .find(|p| p.palette == Palette::Color)
+                .unwrap()
+                .location,
+            Location::Right
+        );
+        assert!(workspace.native_changes.is_empty());
+        // The close/hide path shares the same deferred lifecycle transaction.
+        let mut item = workspace
+            .panels
+            .iter()
+            .find(|p| p.palette == Palette::Color)
+            .unwrap()
+            .clone();
+        item.visible = false;
+        let mut output = ctx.run_ui(
+            egui::RawInput { screen_rect: Some(screen), ..Default::default() },
+            |ui| {
+                workspace.defer_native(
+                    ui.ctx(),
+                    NativeAction::Placement(item.clone()),
+                );
+                workspace.apply_native_changes(ui.ctx());
+                assert!(
+                    workspace
+                        .panels
+                        .iter()
+                        .find(|p| p.palette == Palette::Color)
+                        .unwrap()
+                        .visible
+                );
+            },
+        );
+        output.textures_delta.clear();
+        let mut output = ctx.run_ui(
+            egui::RawInput { screen_rect: Some(screen), ..Default::default() },
+            |ui| workspace.apply_native_changes(ui.ctx()),
+        );
+        output.textures_delta.clear();
+        assert!(
+            !workspace
+                .panels
+                .iter()
+                .find(|p| p.palette == Palette::Color)
+                .unwrap()
+                .visible
+        );
+    }
     #[test]
     fn palette_opacity_transitions_continue_when_hover_reverses() {
         let ctx = egui::Context::default();

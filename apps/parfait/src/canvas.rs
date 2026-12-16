@@ -178,7 +178,7 @@ impl Parfait {
         let launcher_owns = self.selection_launcher_ui(ui, rect, size, &events);
         let blocked = launcher_owns
             || self.dialog_open()
-            || self.workspace.dragging.is_some()
+            || self.workspace.has_drag()
             || self.workspace.resizing
             || self.documents.active_session.layer_ui.list.owns_pointer();
         // Space takes ownership until pointer-up; painting never resumes mid-gesture.
