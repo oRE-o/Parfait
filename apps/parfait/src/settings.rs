@@ -4,6 +4,8 @@ use crate::{
 use eframe::egui;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
+mod command_picker;
+use command_picker::command_list;
 mod controllers;
 mod preferences_ui;
 #[cfg(test)]
@@ -200,7 +202,11 @@ impl Parfait {
                 egui::Grid::new("quick_commands").show(ui, |ui| {
                     for (i, command) in self.options.quick.iter().enumerate() {
                         // The quick menu itself owns the modal; inspect command state after it closes.
-                        if ui.button(command.label()).clicked() {
+                        if ui
+                            .button(crate::menus::menu_label(*command))
+                            .on_hover_text(self.keymap.tooltip(*command))
+                            .clicked()
+                        {
                             chosen = Some(*command);
                         }
                         if i % 3 == 2 {
@@ -232,7 +238,7 @@ impl Parfait {
         };
         let response=crate::editor_window::window(ctx,dialog.command,width).open(&mut open).show(ctx,|ui|{
             ui.set_width(width);
-            egui::ScrollArea::vertical().max_height((ui.clip_rect().bottom()-ui.cursor().top()-60.).clamp(120.,620.)).show(ui,|ui|{
+            egui::ScrollArea::vertical().max_height((ui.ctx().content_rect().bottom()-ui.cursor().top()-60.).clamp(120.,620.)).show(ui,|ui|{
                 use Command::*;
                 match dialog.command {
                     EditPreferences=>self.preferences_contents(ui,&mut dialog),
@@ -361,7 +367,8 @@ impl Parfait {
             if let Some(icon) = icon {
                 self.command_icon(ui, icon, command);
             } else {
-                let label: String = command.label().chars().take(6).collect();
+                let label: String =
+                    crate::menus::menu_label(command).chars().take(6).collect();
                 let response = ui
                     .add_enabled(
                         self.command_disabled_reason(command).is_none(),
@@ -419,50 +426,4 @@ fn apply_font(ctx: &egui::Context, options: &Options) -> anyhow::Result<()> {
         }
     });
     Ok(())
-}
-fn command_list(
-    ui: &mut egui::Ui,
-    items: &mut Vec<Command>,
-    filter: &mut String,
-    tools: bool,
-) {
-    let mut move_row = None;
-    let mut remove = None;
-    for (index, command) in items.iter().enumerate() {
-        ui.horizontal(|ui| {
-            ui.label(command.label());
-            if ui.small_button("↑").clicked() && index > 0 {
-                move_row = Some((index, index - 1));
-            }
-            if ui.small_button("↓").clicked() && index + 1 < items.len() {
-                move_row = Some((index, index + 1));
-            }
-            if ui.small_button("×").clicked() {
-                remove = Some(index);
-            }
-        });
-    }
-    if let Some((a, b)) = move_row {
-        items.swap(a, b);
-    }
-    if let Some(i) = remove {
-        items.remove(i);
-    }
-    ui.separator();
-    ui.add(egui::TextEdit::singleline(filter).hint_text("추가할 명령 검색"));
-    for command in Command::ALL.iter().filter(|c| {
-        (!tools || c.is_tool())
-            && c.label().to_lowercase().contains(&filter.to_lowercase())
-    }) {
-        if !items.contains(command)
-            && ui
-                .add_enabled(
-                    items.len() < 16,
-                    egui::Button::new(format!("+ {}", command.label())),
-                )
-                .clicked()
-        {
-            items.push(*command);
-        }
-    }
 }

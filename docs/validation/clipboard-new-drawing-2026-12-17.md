@@ -24,3 +24,5 @@ CSP의 [공개 캔버스 생성 안내](https://help.clip-studio.com/en-us/manua
 
 
 순서 수정 뒤 신규 세 시나리오+기존 전체 명령 캐시 검사는 컴파일 1분 05초/실행 0.08초에 네 개 통과했다. 최종 all-target Clippy 6.87초/실행 빌드 36.46초와 fmt/diff 검사도 통과했다. 최종 바이너리 SHA-256은 `68d930cdcd9ad521681440ab6c8fa33f16b17721ad8839379bf3e6e41408a431`이다. 실제 실행에서 기존 창·레이어·명령 바 도움말이 정상 이름으로 복원됐다. own QA preferences v37의 전체 workspace와 키맵 50개는 baseline과 정확히 일치하며, 원래 여섯 명령 바 항목도 유지됐다. Native QA 로그의 panic 한 건은 이전 AccessKit 초안 이력으로 유지되고 새 panic은 없다. 커맨드 바에 실제 추가해 아이콘을 조작하는 흐름과 설정 창의 한글 명령 검색은 다음 UI 회차에서 보완한다.
+
+후속 30회차의 실제 macOS 설정에서 이 명령을 커맨드 바에 추가/이동/적용하고 클립보드 아이콘 표시·버튼의 자체 표본 64×48 새 탭 생성까지 확인했다. 시험 탭을 닫고 기본 바와 모든 Options/workspace/keymap을 복원했다. [상세](command-picker-2026-12-17.md).
