@@ -80,6 +80,9 @@ impl Parfait {
         census
             .bytes()
             .saturating_add(
+                self.render_cache.selection_overlay.retained_bytes(),
+            )
+            .saturating_add(
                 self.image_edit
                     .clipboard
                     .as_ref()
@@ -121,6 +124,12 @@ impl Parfait {
             <= self.documents.retained_limit
     }
     pub(crate) fn reserve_pixel_headroom(&mut self, additional: u64) -> bool {
+        // A temporary display must not cost the user an Undo snapshot.
+        if self.render_cache.selection_overlay.retained_bytes() > 0
+            && !self.can_reserve_pixel_headroom(additional)
+        {
+            self.render_cache.selection_overlay.clear();
+        }
         let mut remove = HashMap::new();
         let fits = |remove: &HashMap<_, usize>| {
             self.pixel_headroom_fits(additional, remove)

@@ -640,11 +640,13 @@ impl Parfait {
                     self.tools.contiguous = true;
                     self.tools.zoom_drag = true;
                     self.tools.size_pressure = false;
+                    self.tools.selection_overlay = true;
                     self.tools.selection_mode =
                         u8::from(self.active_tool().is_some_and(
                             crate::tools::ToolKind::is_selection_brush,
                         ));
                     self.tools.shape_fill = false;
+                    ui.ctx().request_repaint_of(egui::ViewportId::ROOT);
                 }
             });
             return;

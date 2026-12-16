@@ -15,8 +15,10 @@ fn selection_brush_upgrade_keeps_custom_tools_and_per_tool_options_and_respects_
     old["tools"]["subtools"][2]["id"] = 25.into();
     old["tools"]["subtools"][2]["name"] = "내 손바닥".into();
     old["tools"].as_object_mut().unwrap().remove("size_pressure");
+    old["tools"].as_object_mut().unwrap().remove("selection_overlay");
     for tool in old["tools"]["subtools"].as_array_mut().unwrap() {
         tool["options"].as_object_mut().unwrap().remove("size_pressure");
+        tool["options"].as_object_mut().unwrap().remove("selection_overlay");
     }
     let existing = old["tools"]["subtools"].clone();
     drop(app);
@@ -36,6 +38,7 @@ fn selection_brush_upgrade_keeps_custom_tools_and_per_tool_options_and_respects_
     {
         let mut after = after.clone();
         after["options"].as_object_mut().unwrap().remove("size_pressure");
+        after["options"].as_object_mut().unwrap().remove("selection_overlay");
         assert_eq!(*before, after);
     }
     let id = |app: &Parfait, kind| {
@@ -46,6 +49,8 @@ fn selection_brush_upgrade_keeps_custom_tools_and_per_tool_options_and_respects_
     assert_ne!(pen, 25);
     app.choose_subtool(pen);
     assert_eq!(app.tools.size, 20.);
+    assert!(app.tools.selection_overlay);
+    app.tools.selection_overlay = false;
     let brush_size = app.brush.size;
     let ctx = egui::Context::default();
     app.execute_command(crate::shortcuts::Command::BrushLarger, &ctx);
@@ -61,6 +66,7 @@ fn selection_brush_upgrade_keeps_custom_tools_and_per_tool_options_and_respects_
     app.tools.selection_antialias = parfait_core::SelectionAntialias::Strong;
     app.choose_subtool(eraser);
     assert_eq!(app.tools.size, 20.);
+    assert!(app.tools.selection_overlay);
     assert!(!app.tools.size_pressure);
     app.tools.size = 9.;
     app.persist_preferences(true);
@@ -70,6 +76,7 @@ fn selection_brush_upgrade_keeps_custom_tools_and_per_tool_options_and_respects_
     assert_eq!(app.tools.size, 9.);
     app.choose_subtool(pen);
     assert_eq!(app.tools.size, 17.);
+    assert!(!app.tools.selection_overlay);
     assert!(app.tools.size_pressure);
     assert_eq!(app.tools.opacity, 0.8);
     assert_eq!(

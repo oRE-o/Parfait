@@ -1,8 +1,10 @@
 use crate::{app::Parfait, shortcuts::Command};
 use parfait_core::SelectionMode;
 mod boundary;
+mod overlay;
 mod recall;
 pub(crate) use boundary::BoundaryCache;
+pub(crate) use overlay::SelectionOverlay;
 pub(crate) use recall::{SelectionRecall, SelectionState};
 
 impl Parfait {

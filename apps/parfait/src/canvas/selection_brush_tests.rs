@@ -51,6 +51,74 @@ fn choose(app: &mut Parfait, kind: ToolKind) {
 }
 
 #[test]
+fn selection_overlay_faint_canvas_stroke_toggle_and_history_do_not_change_artwork()
+ {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().to_owned()).unwrap();
+    app.documents.active_session.document = Document::new(32, 24);
+    app.documents.active_session.view =
+        View { zoom: 5., initialized: true, ..Default::default() };
+    choose(&mut app, ToolKind::SelectionPen);
+    app.tools.size = 8.;
+    app.tools.opacity = 0.2;
+    let original = app.documents.active_session.document.clone();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    frame(&mut app, &ctx, vec![]);
+    let p = point(&app, &ctx, 12., 12.);
+    assert!(!frame(
+        &mut app,
+        &ctx,
+        vec![Event::PointerMoved(p), button(p, true)]
+    ));
+    let p = point(&app, &ctx, 20., 12.);
+    assert!(!frame(
+        &mut app,
+        &ctx,
+        vec![Event::PointerMoved(p), button(p, false)]
+    ));
+    let doc = &app.documents.active_session.document;
+    assert!(
+        (0..32 * 24)
+            .map(|i| doc.selection.as_ref().unwrap().value(i))
+            .max()
+            .unwrap()
+            < 128
+    );
+    assert!(app.render_cache.selection_overlay.retained_bytes() > 0);
+    let selected = app.documents.active_session.document.clone();
+    app.tools.selection_overlay = false;
+    assert!(!frame(&mut app, &ctx, vec![]));
+    assert_eq!(app.render_cache.selection_overlay.retained_bytes(), 0);
+    assert!(app.documents.active_session.document.same_edit_state(&selected));
+    app.tools.selection_overlay = true;
+    assert!(!frame(&mut app, &ctx, vec![]));
+    assert!(app.render_cache.selection_overlay.retained_bytes() > 0);
+    assert!(app.documents.active_session.document.same_edit_state(&selected));
+    assert!(Arc::ptr_eq(
+        &app.documents.active_session.document.layers[1].pixels,
+        &original.layers[1].pixels
+    ));
+    app.undo();
+    frame(&mut app, &ctx, vec![]);
+    assert!(app.documents.active_session.document.same_edit_state(&original));
+    assert_eq!(app.render_cache.selection_overlay.retained_bytes(), 0);
+    app.redo();
+    frame(&mut app, &ctx, vec![]);
+    assert!(app.documents.active_session.document.same_edit_state(&selected));
+    assert!(app.render_cache.selection_overlay.retained_bytes() > 0);
+    // A refused display allocation leaves selection/history intact.
+    app.tools.selection_overlay = false;
+    frame(&mut app, &ctx, vec![]);
+    app.documents.retained_limit = 0;
+    app.tools.selection_overlay = true;
+    frame(&mut app, &ctx, vec![]);
+    assert_eq!(app.render_cache.selection_overlay.retained_bytes(), 0);
+    assert!(app.documents.active_session.document.same_edit_state(&selected));
+    assert!(app.documents.active_session.history.can_undo());
+}
+
+#[test]
 fn selection_brush_canvas_modes_rotated_drag_eraser_undo_redo_and_recovery_keep_artwork()
  {
     for rotated in [false, true] {

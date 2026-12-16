@@ -230,6 +230,7 @@ pub struct NativeOptions {
     shape_fill: bool,
     zoom_drag: bool,
     size_pressure: bool,
+    selection_overlay: bool,
 }
 impl Default for NativeOptions {
     fn default() -> Self {
@@ -248,6 +249,7 @@ impl Default for NativeOptions {
             shape_fill: false,
             zoom_drag: true,
             size_pressure: false,
+            selection_overlay: true,
         }
     }
 }
@@ -290,6 +292,7 @@ pub struct ToolSettings {
     pub selection_antialias: parfait_core::SelectionAntialias,
     pub zoom_drag: bool,
     pub size_pressure: bool,
+    pub selection_overlay: bool,
     pub selection_mode: u8,
     pub shape_fill: bool,
     pub primary: [u8; 3],
@@ -370,6 +373,7 @@ impl Default for ToolSettings {
             selection_antialias: parfait_core::SelectionAntialias::None,
             zoom_drag: true,
             size_pressure: false,
+            selection_overlay: true,
             selection_mode: 0,
             shape_fill: false,
             primary: [46, 43, 54],
@@ -544,6 +548,7 @@ impl Parfait {
             shape_fill: self.tools.shape_fill,
             zoom_drag: self.tools.zoom_drag,
             size_pressure: self.tools.size_pressure,
+            selection_overlay: self.tools.selection_overlay,
         };
         if let Some(t) = self
             .tools
@@ -575,6 +580,7 @@ impl Parfait {
             self.tools.shape_fill = tool.options.shape_fill;
             self.tools.zoom_drag = tool.options.zoom_drag;
             self.tools.size_pressure = tool.options.size_pressure;
+            self.tools.selection_overlay = tool.options.selection_overlay;
             self.navigation_tool = tool.kind as u8;
             self.tools.active_id = Some(id);
             self.remember_tool(tool.name);
@@ -735,6 +741,10 @@ impl Parfait {
                     let mut opacity = self.tools.opacity * 100.;
                     tool_parameter(ui, "선택 농도", &mut opacity, 0. ..=100.);
                     self.tools.opacity = opacity / 100.;
+                    if ui.checkbox(&mut self.tools.selection_overlay, "선택 범위 색상 표시")
+                        .on_hover_text("선택 범위를 파란색으로 표시합니다. 희미한 선택도 확인할 수 있게 표시하며 그림과 실제 선택 농도는 바꾸지 않습니다.").changed() {
+                        ui.ctx().request_repaint_of(egui::ViewportId::ROOT);
+                    }
                     ui.label(
                         egui::RichText::new(if kind == K::SelectionEraser {
                             "드래그: 선택 범위 지우기 · Esc: 이번 획 취소"

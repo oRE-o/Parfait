@@ -122,6 +122,7 @@ impl SelectionPaint {
             SelectionAntialias::Strong => 8,
         };
         let mut changed = false;
+        let mut cleared_canvas = false;
         let alpha = |x, y| {
             (coverage(x, y, point, radius, n)
                 * dab.opacity_limit(brush)
@@ -140,6 +141,10 @@ impl SelectionPaint {
                 self.mode,
                 SelectionMode::Replace | SelectionMode::Intersect
             ) {
+                cleared_canvas = !matches!(
+                    doc.selection,
+                    None | Some(MaskCoverage::Uniform(0))
+                );
                 changed =
                     !matches!(doc.selection, Some(MaskCoverage::Uniform(0)));
                 doc.selection = Some(MaskCoverage::Uniform(0));
@@ -185,7 +190,11 @@ impl SelectionPaint {
             return None;
         }
         doc.touch();
-        Some(dab.bounds)
+        Some(if cleared_canvas {
+            PixelRect { x0: 0, y0: 0, x1: doc.width, y1: doc.height }
+        } else {
+            dab.bounds
+        })
     }
 }
 

@@ -221,6 +221,11 @@ impl Parfait {
             }
         }
         self.poll_composite(&ctx);
+        let overlay_before = self
+            .render_cache
+            .selection_overlay
+            .baseline(&self.documents.active_session.document);
+        let mut selection_damage: Option<PixelRect> = None;
         // Changes made outside this input batch (undo, layer edits, open) invalidate all pixels.
         let full_refresh = self.render_cache.rendered
             != self.documents.active_session.document.revision
@@ -499,9 +504,13 @@ impl Parfait {
             if let Some(stroke) =
                 &mut self.documents.active_session.editing.stroke
                 && let Some(r) = stroke.take_damage()
-                && !stroke.edits_selection()
             {
-                damage = Some(damage.map_or(r, |old| old.union(r)));
+                if stroke.edits_selection() {
+                    selection_damage =
+                        Some(selection_damage.map_or(r, |old| old.union(r)));
+                } else {
+                    damage = Some(damage.map_or(r, |old| old.union(r)));
+                }
             }
         }
         if !blocked
@@ -691,6 +700,12 @@ impl Parfait {
             };
             painter.add(egui::Shape::mesh(mesh));
         }
+        self.paint_selection_overlay(
+            ui,
+            rect,
+            overlay_before,
+            selection_damage,
+        );
         if self.display.pixel_grid {
             self.documents.active_session.view.paint_pixel_grid(ui, rect, size);
         }

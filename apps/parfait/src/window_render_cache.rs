@@ -12,6 +12,7 @@ pub(crate) struct WindowRenderCache {
     pub rendered_overlay: Option<LayerId>,
     pub preview_revision: u64,
     pub selection_boundary: BoundaryCache,
+    pub selection_overlay: crate::pixel_selection::SelectionOverlay,
     pub texture: Option<egui::TextureHandle>,
     pub rendered: u64,
 }
@@ -27,6 +28,7 @@ impl Default for WindowRenderCache {
             rendered_overlay: None,
             preview_revision: u64::MAX,
             selection_boundary: BoundaryCache::default(),
+            selection_overlay: Default::default(),
             texture: None,
             rendered: 0,
         }
