@@ -26,19 +26,6 @@ impl Document {
                 "Use tree-aware combining for folders and their children.",
             );
         }
-        if action != LayerCombine::CopyVisible
-            && self.has_non_raster_layers()
-            && (action != LayerCombine::Clear
-                || self.layers.iter().enumerate().any(|(index, layer)| {
-                    selection & (1 << index) != 0
-                        && (layer.kind != crate::LayerKind::Raster
-                            || self.native_content(index).is_some())
-                }))
-        {
-            return Some(
-                "Rasterize fill and paper layers before combining or clearing their pixels.",
-            );
-        }
         let all = u64::MAX >> (64 - self.layers.len());
         if selection == 0 || selection & !all != 0 {
             return Some("Select an existing layer first.");
@@ -55,6 +42,27 @@ impl Document {
                 },
             );
         };
+        // Downward operations include the lower layer even when it is not
+        // selected. Only the actual participants need rasterization; native
+        // layers elsewhere in a flat document must keep their editable data.
+        if action != LayerCombine::CopyVisible
+            && self.has_non_raster_layers()
+            && (!matches!(
+                action,
+                LayerCombine::Clear
+                    | LayerCombine::MergeDown
+                    | LayerCombine::MergeSelected
+                    | LayerCombine::TransferDown
+            ) || self.layers.iter().enumerate().any(|(index, layer)| {
+                mask & (1 << index) != 0
+                    && (layer.kind != crate::LayerKind::Raster
+                        || self.native_content(index).is_some())
+            }))
+        {
+            return Some(
+                "Rasterize the affected native layers before combining or clearing their pixels.",
+            );
+        }
         if matches!(
             action,
             LayerCombine::CopyVisible
@@ -351,6 +359,124 @@ mod tests {
                     }
                 }
             }
+        }
+    }
+
+    #[test]
+    fn raster_combines_preserve_unrelated_native_layers_and_use_actual_targets()
+    {
+        for action in [
+            LayerCombine::MergeDown,
+            LayerCombine::MergeSelected,
+            LayerCombine::TransferDown,
+        ] {
+            let mut document = Document::new_with_paper(12, 9);
+            document.add_layer();
+            for (index, layer) in document.layers.iter_mut().enumerate().skip(1)
+            {
+                layer.opacity = 0.35 + index as f32 * 0.2;
+                for (offset, pixel) in Arc::make_mut(&mut layer.pixels)
+                    .as_chunks_mut::<4>()
+                    .0
+                    .iter_mut()
+                    .enumerate()
+                {
+                    pixel.copy_from_slice(&[
+                        (offset * 71 + index * 39) as u8,
+                        (offset * 17) as u8,
+                        (index * 53) as u8,
+                        (offset * 97 + index * 31) as u8,
+                    ]);
+                }
+            }
+            document
+                .create_solid_layer([30, 80, 100], false, "Fill".into())
+                .unwrap();
+            document.layers[3].visible = false;
+            document.active = 2;
+            document.set_selection(Some(crate::MaskCoverage::Uniform(128)));
+            if action != LayerCombine::TransferDown {
+                document.layers[2].mask = Some(crate::LayerMask {
+                    enabled: true,
+                    coverage: crate::MaskCoverage::Uniform(170),
+                });
+            }
+            let original = document.clone();
+            let mut reference = original.clone();
+            reference.layers[0].locked = false;
+            assert!(reference.rasterize_solid_layer(0));
+            reference.layers[0].locked = original.layers[0].locked;
+            assert!(reference.rasterize_solid_layer(3));
+            reference.active = 2;
+            let selection = if action == LayerCombine::MergeSelected {
+                0b110
+            } else {
+                0b100
+            };
+            assert_eq!(document.composite(), reference.composite());
+            assert!(reference.combine_layers(action, selection));
+            assert!(document.layer_combine_reason(action, selection).is_none());
+            assert!(document.combine_layers(action, selection));
+            assert!(document.validate());
+            assert_eq!(
+                document.composite(),
+                reference.composite(),
+                "{action:?}"
+            );
+            for layer in document
+                .layers
+                .iter()
+                .filter(|layer| layer.kind == crate::LayerKind::Raster)
+            {
+                let expected = reference
+                    .layers
+                    .iter()
+                    .find(|other| other.id == layer.id)
+                    .unwrap();
+                assert_eq!(layer.pixels, expected.pixels);
+            }
+            for index in [0, 3] {
+                let before = &original.layers[index];
+                let after = document
+                    .layers
+                    .iter()
+                    .find(|layer| layer.id == before.id)
+                    .unwrap();
+                assert_eq!(after, before);
+                assert!(Arc::ptr_eq(&after.pixels, &before.pixels));
+            }
+            assert_eq!(document.selection, original.selection);
+
+            // A native lower layer participates even when only the raster
+            // above it is selected. Refusal must leave all data untouched.
+            for active in [1, 3] {
+                let mut refused = original.clone();
+                if active == 3 {
+                    refused.layers[3].visible = true;
+                    refused.active = 3;
+                    refused.add_layer();
+                } else {
+                    refused.active = active;
+                    refused.layers[0].locked = false;
+                }
+                let active = refused.active;
+                let selection = if action == LayerCombine::MergeSelected {
+                    (1 << active) | (1 << (active - 1))
+                } else {
+                    1 << active
+                };
+                let before = refused.clone();
+                assert!(
+                    refused.layer_combine_reason(action, selection).is_some()
+                );
+                assert!(!refused.combine_layers(action, selection));
+                assert_eq!(refused, before);
+            }
+            let mut grouped = original.clone();
+            grouped.group_layers_in_folder(0b110, "Group".into()).unwrap();
+            let before = grouped.clone();
+            assert!(!grouped.combine_layers(action, 1 << grouped.active));
+            assert_eq!(grouped, before);
         }
     }
 

@@ -926,6 +926,59 @@ fn raster_combine_routes_share_transactions_undo_and_durable_pixels() {
 }
 
 #[test]
+fn raster_combines_beside_native_paper_keep_undo_and_recovery() {
+    for command in [
+        Command::TransferLayerDown,
+        Command::MergeLayerDown,
+        Command::MergeSelectedLayers,
+    ] {
+        let directory = tempfile::tempdir().unwrap();
+        let mut app =
+            Parfait::open_legacy(directory.path().to_owned()).unwrap();
+        let mut document = Document::new_with_paper(8, 6);
+        document.add_layer();
+        for (index, layer) in document.layers.iter_mut().enumerate().skip(1) {
+            layer.opacity = 0.4 + index as f32 * 0.2;
+            Arc::make_mut(&mut layer.pixels)[..4].copy_from_slice(&[
+                index as u8 * 90,
+                70,
+                150,
+                180,
+            ]);
+        }
+        document.set_selection(Some(parfait_core::MaskCoverage::Uniform(128)));
+        app.documents.active_session.document = document;
+        app.set_layer_selection(
+            if command == Command::MergeSelectedLayers { 0b110 } else { 0b100 },
+            2,
+        );
+        let before = app.documents.active_session.document.clone();
+        let context = egui::Context::default();
+        assert!(app.command_disabled_reason(command).is_none(), "{command:?}");
+        app.execute_command(command, &context);
+        let after = app.documents.active_session.document.clone();
+        assert!(!after.same_edit_state(&before));
+        assert_eq!(after.layers[0], before.layers[0]);
+        assert_eq!(after.selection, before.selection);
+        assert!(after.validate());
+        app.undo();
+        assert!(app.documents.active_session.document.same_edit_state(&before));
+        app.redo();
+        assert!(app.documents.active_session.document.same_edit_state(&after));
+        app.force_save();
+        let expected = app.documents.active_session.document.clone();
+        drop(app);
+        let reopened =
+            Parfait::open_legacy(directory.path().to_owned()).unwrap();
+        assert_eq!(reopened.documents.active_session.document, expected);
+        assert_eq!(
+            reopened.documents.active_session.document.composite(),
+            expected.composite()
+        );
+    }
+}
+
+#[test]
 fn raster_combine_noops_refusals_and_copy_budget_preserve_future_and_shared_pixels()
  {
     let dir = tempfile::tempdir().unwrap();
