@@ -136,6 +136,11 @@ impl Parfait {
         {
             return;
         }
+        let target = mask
+            .then_some(self.documents.active_session.document.layers[layer].id);
+        if self.documents.active_session.editing.mask_target != target {
+            self.cancel_region_tools();
+        }
         self.select_layer(layer);
         self.set_layer_selection(1 << layer, layer);
         self.documents.active_session.editing.mask_target = mask

@@ -183,6 +183,7 @@ impl Parfait {
         {
             return;
         }
+        self.cancel_region_tools();
         self.finish_stroke_for(target);
         self.finish_layer_edit_for(target);
         let session = self.documents.get_by_key_mut(target).unwrap();

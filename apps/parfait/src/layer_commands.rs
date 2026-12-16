@@ -227,7 +227,8 @@ impl Parfait {
         }
         match command {
             Command::Undo
-                if !self.documents.active_session.history.can_undo() =>
+                if !self.documents.active_session.history.can_undo()
+                    && !self.has_pending_region_edit() =>
             {
                 Some("There is no earlier edit to undo.")
             }

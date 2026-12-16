@@ -82,12 +82,16 @@ impl Parfait {
                     });
                     let _ = response;
                     ui.separator();
-                    let response = ui.label(RichText::new(self.project_status()).color(
-                        if self.project_is_modified() { ACCENT } else { Color32::from_gray(184) }
-                    ).size(11.));
-                    response.clone().on_hover_text("작업 파일에 마지막으로 저장한 상태와 비교합니다. 복구 저장이 끝나도 파일의 수정 표시는 남습니다.");
-                    #[cfg(test)]
-                    ui.data_mut(|data| data.insert_temp(egui::Id::new("project_save_status"), response.rect));
+                    if self.region_tools_busy() {
+                        self.region_progress_ui(ui);
+                    } else {
+                        let response = ui.label(RichText::new(self.project_status()).color(
+                            if self.project_is_modified() { ACCENT } else { Color32::from_gray(184) }
+                        ).size(11.));
+                        response.clone().on_hover_text("작업 파일에 마지막으로 저장한 상태와 비교합니다. 복구 저장이 끝나도 파일의 수정 표시는 남습니다.");
+                        #[cfg(test)]
+                        ui.data_mut(|data| data.insert_temp(egui::Id::new("project_save_status"), response.rect));
+                    }
                 });
             });
         });

@@ -97,7 +97,7 @@ fn rejected_gestures_preserve_undo_redo_before_history_eviction() {
             points: vec![[start.x, start.y]],
             mode: SelectionMode::Replace,
         });
-        app.tool_pointer_up(end, false);
+        app.tool_pointer_up(end, false, &egui::Context::default());
         assert!(app.tools.drag.is_none());
         assert_eq!(
             app.documents.active_session.document, before,

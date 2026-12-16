@@ -971,7 +971,11 @@ mod tests {
         app.choose_subtool(select);
         let before = app.documents.active_session.document.clone();
         assert!(app.tool_pointer_down(egui::vec2(2., 2.), Default::default()));
-        app.tool_pointer_up(egui::vec2(12., 10.), false);
+        app.tool_pointer_up(
+            egui::vec2(12., 10.),
+            false,
+            &egui::Context::default(),
+        );
         assert_eq!(
             app.documents
                 .active_session

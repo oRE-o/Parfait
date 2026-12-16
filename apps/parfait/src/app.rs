@@ -31,6 +31,7 @@ pub struct Parfait {
     pub(crate) psd_import: crate::psd_import::PsdImport,
     pub(crate) image_import: crate::image_import::ImageImport,
     pub(crate) image_edit: crate::image_edit::ImageEditState,
+    pub(crate) region_tools: crate::region_tools::RegionTools,
     pub(crate) tabs: crate::document_tabs::DocumentTabs,
     pub(crate) render_cache: WindowRenderCache,
     pub calibration: parfait_core::PressureCalibration,
@@ -126,6 +127,7 @@ impl Parfait {
             screen_capture_busy: Default::default(),
             native_dialog: None,
             image_edit: Default::default(),
+            region_tools: Default::default(),
             image_import: Default::default(),
             psd_import: Default::default(),
             tabs: Default::default(),
@@ -268,6 +270,7 @@ impl Parfait {
         target: SessionKey,
         label: &str,
     ) -> bool {
+        self.cancel_region_tools();
         if !self.preflight_edit(target, label) {
             return false;
         }
@@ -282,6 +285,9 @@ impl Parfait {
         }
     }
     pub fn undo(&mut self) {
+        if self.undo_pending_region() {
+            return;
+        }
         let Some(target) = self.documents.active_key() else {
             return;
         };
@@ -601,6 +607,7 @@ impl Parfait {
         self.poll_exports(&ctx);
         self.poll_transform_preview(&ctx);
         self.poll_local_preview(&ctx);
+        self.poll_region_tools(&ctx);
         self.poll_controllers(&ctx);
         if !self.documents.is_empty() {
             self.prepare_layer_list(&ctx);

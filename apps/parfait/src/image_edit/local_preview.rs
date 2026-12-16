@@ -434,6 +434,11 @@ impl Parfait {
         operation: &Operation,
         ctx: &egui::Context,
     ) {
+        if self.region_tools_busy() {
+            self.cancel_region_tools();
+            ctx.request_repaint_after(Duration::from_millis(16));
+            return;
+        }
         if !draft.local_preview.enabled
             && !matches!(operation, Operation::Selection(_))
         {

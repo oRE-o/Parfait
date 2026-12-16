@@ -47,6 +47,7 @@ mod psd_import;
 mod raster_conversion;
 mod recent_files;
 mod recovery_runtime;
+mod region_tools;
 mod rulers;
 mod screen_picker;
 mod selection_launcher;

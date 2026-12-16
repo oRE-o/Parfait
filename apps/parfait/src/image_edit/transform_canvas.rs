@@ -180,6 +180,11 @@ impl Parfait {
         draft: &mut EditDialog,
         ctx: &egui::Context,
     ) {
+        if self.region_tools_busy() {
+            self.cancel_region_tools();
+            ctx.request_repaint_after(std::time::Duration::from_millis(16));
+            return;
+        }
         if self.image_edit.preview_job.is_some()
             || draft.transform_canvas.requested.as_ref()
                 == Some(&draft.transform)

@@ -1,0 +1,266 @@
+use super::*;
+use parfait_core::SelectionMode;
+
+fn setup() -> (tempfile::TempDir, Parfait, egui::Context) {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_document_tabs(dir.path().to_owned()).unwrap();
+    let mut doc = Document::new(8, 6);
+    doc.layers[1].reference = true;
+    doc.layers[1].pixels = Arc::new(
+        (0..48)
+            .flat_map(|i| {
+                if i % 8 < 4 { [240, 50, 80, 255] } else { [40, 80, 220, 255] }
+            })
+            .collect(),
+    );
+    app.documents.active_session.document = doc;
+    app.brush.color = [15, 180, 90];
+    app.tools.opacity = 0.6;
+    (dir, app, egui::Context::default())
+}
+fn click(app: &mut Parfait, ctx: &egui::Context, kind: ToolKind, x: f32) {
+    let p = egui::vec2(x, 2.);
+    app.tools.drag = Some(ToolDrag {
+        owner: app.documents.active_session.key,
+        revision: app.documents.active_session.document.revision,
+        kind,
+        start: p,
+        end: p,
+        points: vec![[x, 2.]],
+        mode: SelectionMode::Replace,
+    });
+    app.tool_pointer_up(p, false, ctx);
+}
+fn frame(app: &mut Parfait, ctx: &egui::Context, events: Vec<egui::Event>) {
+    let mut output = ctx
+        .run_ui(egui::RawInput { events, ..Default::default() }, |ui| {
+            app.poll_region_tools(ui.ctx())
+        });
+    output.textures_delta.clear();
+}
+fn drain(app: &mut Parfait, ctx: &egui::Context) {
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    while app.region_tools_busy() {
+        frame(app, ctx, vec![]);
+        assert!(
+            std::time::Instant::now() < deadline,
+            "region worker did not drain"
+        );
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+fn history(app: &Parfait) -> Vec<(u64, bool, bool)> {
+    app.documents
+        .active_session
+        .history
+        .rows()
+        .map(|r| (r.id, r.current, r.future))
+        .collect()
+}
+fn assert_document(actual: &Document, expected: &Document) {
+    // same_edit_state intentionally compares Arc identity, not pixel equality.
+    let mut expected = expected.clone();
+    expected.revision = actual.revision;
+    assert_eq!(actual, &expected);
+}
+
+#[test]
+fn async_regions_publish_exact_selection_fill_undo_redo_and_saved_pixels() {
+    for kind in [
+        ToolKind::AutoLayer,
+        ToolKind::AutoAll,
+        ToolKind::AutoReference,
+        ToolKind::FillLayer,
+        ToolKind::FillAll,
+        ToolKind::FillReference,
+    ] {
+        let (dir, mut app, ctx) = setup();
+        let before = app.documents.active_session.document.clone();
+        let source = match kind {
+            ToolKind::AutoLayer | ToolKind::FillLayer => SampleSource::Active,
+            ToolKind::AutoReference | ToolKind::FillReference => {
+                SampleSource::Reference
+            }
+            _ => SampleSource::Composite,
+        };
+        let coverage =
+            before.region_at(1, 2, app.tools.tolerance, true, source).unwrap();
+        let mut expected = before.clone();
+        if kind.is_selection() {
+            expected.combine_selection(coverage, SelectionMode::Replace);
+        } else {
+            expected.paint_tool(
+                Some(&coverage),
+                app.brush.color,
+                None,
+                None,
+                app.tools.opacity,
+                false,
+            );
+        }
+        click(&mut app, &ctx, kind, 1.);
+        assert_eq!(
+            app.documents.active_session.document, before,
+            "queueing must not edit"
+        );
+        assert!(app.region_tool_reservation() > 0);
+        app.documents.active_session.document.name = "계산 중 이름 변경".into();
+        expected.name = "계산 중 이름 변경".into();
+        drain(&mut app, &ctx);
+        assert_document(&app.documents.active_session.document, &expected);
+        assert_eq!(history(&app).len(), 2);
+        app.undo();
+        assert!(app.documents.active_session.document.same_edit_state(&before));
+        app.redo();
+        assert_document(&app.documents.active_session.document, &expected);
+        let path = dir.path().join("region.parfait");
+        let mut store = parfait_storage::Store::open(&path).unwrap();
+        store.save(&app.documents.active_session.document).unwrap();
+        assert_document(&store.load().unwrap().unwrap().document, &expected);
+    }
+}
+
+#[test]
+fn escape_and_latest_click_cancel_without_publishing_the_old_result() {
+    let (_dir, mut app, ctx) = setup();
+    app.new_layer();
+    app.undo();
+    let before = app.documents.active_session.document.clone();
+    let rows = history(&app);
+    click(&mut app, &ctx, ToolKind::FillLayer, 1.);
+    app.execute_command(crate::shortcuts::Command::Undo, &ctx);
+    drain(&mut app, &ctx);
+    assert_eq!(app.documents.active_session.document, before);
+    assert_eq!(
+        history(&app),
+        rows,
+        "Undo cancels the pending click, not an earlier edit"
+    );
+    click(&mut app, &ctx, ToolKind::FillLayer, 1.);
+    frame(
+        &mut app,
+        &ctx,
+        vec![egui::Event::Key {
+            key: egui::Key::Escape,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Default::default(),
+        }],
+    );
+    drain(&mut app, &ctx);
+    assert_eq!(app.documents.active_session.document, before);
+    assert_eq!(history(&app), rows);
+    assert!(app.documents.active_session.history.can_redo());
+    click(&mut app, &ctx, ToolKind::AutoLayer, 1.);
+    click(&mut app, &ctx, ToolKind::AutoLayer, 6.);
+    assert!(
+        app.region_tools.job.as_ref().unwrap().cancel.load(Ordering::Acquire)
+    );
+    assert!(app.region_tools.pending.is_some());
+    drain(&mut app, &ctx);
+    let expected = before
+        .region_at(6, 2, app.tools.tolerance, true, SampleSource::Active)
+        .unwrap();
+    assert_eq!(app.documents.active_session.document.selection, Some(expected));
+    app.undo();
+    assert!(app.documents.active_session.document.same_edit_state(&before));
+}
+
+#[test]
+fn changed_history_layer_and_document_round_trips_never_retarget_a_result() {
+    for reason in 0..3 {
+        let (_dir, mut app, ctx) = setup();
+        click(&mut app, &ctx, ToolKind::FillLayer, 1.);
+        match reason {
+            0 => app.new_layer(),
+            1 => {
+                app.select_layer(0);
+                app.select_layer(1);
+            }
+            _ => {
+                let a = app.documents.active_id().unwrap();
+                app.new_document_tab(Document::new(4, 4)).unwrap();
+                assert!(app.activate_document(a, true));
+            }
+        }
+        let after = app.documents.active_session.document.clone();
+        let rows = history(&app);
+        drain(&mut app, &ctx);
+        assert_eq!(
+            app.documents.active_session.document, after,
+            "reason={reason}"
+        );
+        assert_eq!(history(&app), rows);
+    }
+}
+
+#[test]
+fn budget_rejection_and_noop_keep_history_and_redo_without_eviction() {
+    let (_dir, mut app, ctx) = setup();
+    app.new_layer();
+    app.undo();
+    let before = app.documents.active_session.document.clone();
+    let rows = history(&app);
+    let original_limit = app.documents.retained_limit;
+    app.documents.retained_limit = 1;
+    click(&mut app, &ctx, ToolKind::AutoLayer, 1.);
+    assert!(!app.region_tools_busy());
+    assert_eq!(app.documents.active_session.document, before);
+    assert_eq!(history(&app), rows);
+    app.documents.retained_limit = original_limit;
+    app.documents.logical_limit = app.documents.logical_bytes();
+    click(&mut app, &ctx, ToolKind::AutoLayer, 1.);
+    assert!(app.region_tools_busy());
+    drain(&mut app, &ctx);
+    assert_eq!(app.documents.active_session.document, before);
+    assert_eq!(history(&app), rows);
+    assert!(app.documents.active_session.history.can_redo());
+    app.documents.logical_limit = 512 * 1024 * 1024;
+    app.brush.color = [240, 50, 80];
+    app.tools.opacity = 1.;
+    click(&mut app, &ctx, ToolKind::FillLayer, 1.);
+    assert!(app.region_tools_busy());
+    drain(&mut app, &ctx);
+    assert_eq!(app.documents.active_session.document, before);
+    assert_eq!(history(&app), rows);
+}
+
+#[test]
+fn discarded_layout_passes_do_not_restart_or_publish_a_fill_twice() {
+    let (_dir, mut app, ctx) = setup();
+    let before = app.documents.active_session.document.clone();
+    let mut first = true;
+    let mut passes = 0;
+    let mut output = ctx.run_ui(Default::default(), |ui| {
+        passes += 1;
+        app.poll_region_tools(ui.ctx());
+        click(&mut app, ui.ctx(), ToolKind::FillLayer, 1.);
+        if first {
+            first = false;
+            ui.ctx().request_discard("region queue layout test");
+        }
+    });
+    output.textures_delta.clear();
+    assert_eq!(passes, 2);
+    assert_eq!(app.documents.active_session.document, before);
+    assert!(app.region_tools.pending.is_none());
+    assert!(
+        !app.region_tools.job.as_ref().unwrap().cancel.load(Ordering::Acquire)
+    );
+    drain(&mut app, &ctx);
+    let coverage = before
+        .region_at(1, 2, app.tools.tolerance, true, SampleSource::Active)
+        .unwrap();
+    let mut expected = before.clone();
+    expected.paint_tool(
+        Some(&coverage),
+        app.brush.color,
+        None,
+        None,
+        app.tools.opacity,
+        false,
+    );
+    assert_document(&app.documents.active_session.document, &expected);
+    assert_eq!(history(&app).len(), 2);
+}

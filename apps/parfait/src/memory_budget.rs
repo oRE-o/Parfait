@@ -51,6 +51,12 @@ impl Parfait {
         if let Some(source) = self.local_preview_source() {
             census.add_document(source);
         }
+        if let Some(source) = self.region_tool_source() {
+            census.add_document(source);
+        }
+        if let Some(ready) = self.region_tool_ready() {
+            census.add_document(ready);
+        }
         if let Some(cached) = self.transform_cached_result() {
             census.add_document(cached);
         }
@@ -81,6 +87,7 @@ impl Parfait {
             )
             .saturating_add(self.transform_reserved_bytes())
             .saturating_add(self.local_preview_reservation())
+            .saturating_add(self.region_tool_reservation())
             .saturating_add(
                 self.image_edit
                     .dialog
@@ -240,6 +247,7 @@ impl Parfait {
             &mut parfait_core::Document,
         ) -> bool,
     ) -> bool {
+        self.cancel_region_tools();
         let logical = self.documents.logical_bytes();
         let limit = self.documents.logical_limit;
         let Some(session) = self.documents.get_by_key_mut(target) else {

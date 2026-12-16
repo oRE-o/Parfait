@@ -16,85 +16,126 @@ impl Document {
         contiguous: bool,
         source: SampleSource,
     ) -> Option<MaskCoverage> {
-        if !self.validate()
+        self.region_at_cancellable(x, y, tolerance, contiguous, source, || {
+            false
+        })
+    }
+    /// Compute against immutable pixels. A cancelled calculation returns no mask.
+    /// Queued seeds are marked before insertion, bounding their count to pixels.
+    pub fn region_at_cancellable(
+        &self,
+        x: u32,
+        y: u32,
+        tolerance: f32,
+        contiguous: bool,
+        source: SampleSource,
+        cancelled: impl Fn() -> bool,
+    ) -> Option<MaskCoverage> {
+        if cancelled()
+            || !self.validate()
             || x >= self.width
             || y >= self.height
             || !tolerance.is_finite()
         {
             return None;
         }
-        let image;
-        let pixels: &[u8] = match source {
-            SampleSource::Active => {
-                image = (0..self.width * self.height)
-                    .flat_map(|i| {
-                        self.layers[self.active].source_pixel(i as usize)
-                    })
-                    .collect::<Vec<_>>();
-                &image
+        let count = (self.width * self.height) as usize;
+        let mut reference;
+        let sampled = if source == SampleSource::Reference {
+            reference = self.clone();
+            let refs: Vec<_> = reference
+                .layers
+                .iter()
+                .enumerate()
+                .filter(|(_, layer)| layer.reference)
+                .map(|(i, _)| i)
+                .collect();
+            if refs.is_empty() {
+                return None;
             }
-            SampleSource::Composite => {
-                image = self.composite();
-                &image
-            }
-            SampleSource::Reference => {
-                let mut doc = self.clone();
-                let refs: Vec<_> = doc
-                    .layers
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, l)| l.reference)
-                    .map(|(i, _)| i)
-                    .collect();
-                if refs.is_empty() {
+            for i in 0..reference.layers.len() {
+                if cancelled() {
                     return None;
                 }
-                for i in 0..doc.layers.len() {
-                    if doc.layers[i].kind != LayerKind::Folder {
-                        doc.layers[i].visible &= refs.iter().any(|r| {
-                            *r == i
-                                || doc.layer_subtree_mask(*r).is_some_and(
-                                    |mask| mask & (1_u64 << i) != 0,
-                                )
-                        });
-                    }
+                if reference.layers[i].kind != LayerKind::Folder {
+                    reference.layers[i].visible &= refs.iter().any(|r| {
+                        *r == i
+                            || reference
+                                .layer_subtree_mask(*r)
+                                .is_some_and(|mask| mask & (1_u64 << i) != 0)
+                    });
                 }
-                image = doc.composite();
-                &image
             }
+            &reference
+        } else {
+            self
         };
-        let count = (self.width * self.height) as usize;
+        let mut pixels = Vec::with_capacity(count * 4);
+        if source == SampleSource::Active {
+            for y in 0..self.height {
+                if cancelled() {
+                    return None;
+                }
+                for x in 0..self.width {
+                    pixels.extend_from_slice(
+                        &self.layers[self.active]
+                            .source_pixel((y * self.width + x) as usize),
+                    );
+                }
+            }
+        } else {
+            // Bound cold compositing cancellation as well as the flood itself.
+            for y in (0..self.height).step_by(16) {
+                if cancelled() {
+                    return None;
+                }
+                pixels.extend_from_slice(&sampled.composite_region(
+                    crate::PixelRect {
+                        x0: 0,
+                        y0: y,
+                        x1: self.width,
+                        y1: (y + 16).min(self.height),
+                    },
+                ));
+            }
+        }
+        if cancelled() {
+            return None;
+        }
         let seed = (y * self.width + x) as usize;
         let target = &pixels[seed * 4..seed * 4 + 4];
         let limit = (tolerance.clamp(0., 100.) * 2.55).round() as i16;
         let matches = |i: usize| {
             let p = &pixels[i * 4..i * 4 + 4];
-            if target[3] == 0 && p[3] == 0 {
-                return true;
-            }
-            p.iter()
-                .zip(target)
-                .all(|(a, b)| (i16::from(*a) - i16::from(*b)).abs() <= limit)
+            (target[3] == 0 && p[3] == 0)
+                || p.iter().zip(target).all(|(a, b)| {
+                    (i16::from(*a) - i16::from(*b)).abs() <= limit
+                })
         };
         let mut values = vec![0; count];
         if contiguous {
             let width = self.width as usize;
-            let mut stack = vec![seed];
+            // Document validation caps the canvas at 4096²: u32 is sufficient.
+            let mut stack = vec![seed as u32];
+            values[seed] = 1; // queued, distinct from the final coverage 255
             while let Some(i) = stack.pop() {
-                if values[i] != 0 || !matches(i) {
+                if cancelled() {
+                    return None;
+                }
+                let i = i as usize;
+                if values[i] == 255 || !matches(i) {
                     continue;
                 }
                 let row = i / width;
-                let mut left = i;
-                let mut right = i;
+                let (mut left, mut right) = (i, i);
                 while left > row * width
-                    && values[left - 1] == 0
+                    && values[left - 1] != 255
                     && matches(left - 1)
                 {
                     left -= 1;
                 }
                 while right + 1 < (row + 1) * width
-                    && values[right + 1] == 0
+                    && values[right + 1] != 255
                     && matches(right + 1)
                 {
                     right += 1;
@@ -112,20 +153,31 @@ impl Document {
                         let next = next_row * width + x;
                         let open = values[next] == 0 && matches(next);
                         if open && !run {
-                            stack.push(next);
+                            values[next] = 1;
+                            stack.push(next as u32);
                         }
                         run = open;
                     }
                 }
             }
         } else {
-            for (i, v) in values.iter_mut().enumerate() {
+            for (i, value) in values.iter_mut().enumerate() {
+                if i.is_multiple_of(4096) && cancelled() {
+                    return None;
+                }
                 if matches(i) {
-                    *v = 255;
+                    *value = 255;
                 }
             }
         }
-        Some(if values.iter().all(|v| *v == 255) {
+        let mut full = true;
+        for chunk in values.chunks(4096) {
+            if cancelled() {
+                return None;
+            }
+            full &= chunk.iter().all(|value| *value == 255);
+        }
+        Some(if full {
             MaskCoverage::Uniform(255)
         } else {
             MaskCoverage::Dense(Arc::new(values))
@@ -136,7 +188,15 @@ impl Document {
         source: MaskCoverage,
         mode: SelectionMode,
     ) -> bool {
-        if !self.validate() {
+        self.combine_selection_cancellable(source, mode, || false)
+    }
+    pub fn combine_selection_cancellable(
+        &mut self,
+        source: MaskCoverage,
+        mode: SelectionMode,
+        cancelled: impl Fn() -> bool,
+    ) -> bool {
+        if cancelled() || !self.validate() {
             return false;
         }
         let n = (self.width * self.height) as usize;
@@ -148,11 +208,17 @@ impl Document {
             (_, Some(before)) => {
                 let mut values = Vec::with_capacity(n);
                 for i in 0..n {
+                    if i.is_multiple_of(4096) && cancelled() {
+                        return false;
+                    }
                     values.push(mode.combine(before.value(i), source.value(i)));
                 }
                 MaskCoverage::Dense(Arc::new(values))
             }
         };
+        if cancelled() {
+            return false;
+        }
         let coverage = match coverage {
             MaskCoverage::Dense(values)
                 if values.iter().all(|v| *v == values[0]) =>
@@ -161,6 +227,9 @@ impl Document {
             }
             other => other,
         };
+        if cancelled() {
+            return false;
+        }
         self.set_selection(if matches!(coverage, MaskCoverage::Uniform(0)) {
             None
         } else {
@@ -177,7 +246,29 @@ impl Document {
         opacity: f32,
         erase: bool,
     ) -> bool {
-        if !self.validate()
+        self.paint_tool_cancellable(
+            coverage,
+            color,
+            end_color,
+            gradient,
+            opacity,
+            erase,
+            || false,
+        )
+    }
+    #[allow(clippy::too_many_arguments)] // Preserve the existing paint API plus cancellation.
+    pub fn paint_tool_cancellable(
+        &mut self,
+        coverage: Option<&MaskCoverage>,
+        color: [u8; 3],
+        end_color: Option<[u8; 3]>,
+        gradient: Option<([f32; 2], [f32; 2], bool)>,
+        opacity: f32,
+        erase: bool,
+        cancelled: impl Fn() -> bool,
+    ) -> bool {
+        if cancelled()
+            || !self.validate()
             || !opacity.is_finite()
             || !(0. ..=1.).contains(&opacity)
             || !self.layer_ancestors_unlocked(self.active)
@@ -199,6 +290,9 @@ impl Document {
         let alpha_locked = self.layers[self.active].alpha_locked;
         let mut output: Option<Vec<u8>> = None;
         for i in 0..n {
+            if i.is_multiple_of(self.width as usize) && cancelled() {
+                return false;
+            }
             let mut amount = opacity
                 * coverage.map_or(1., |c| f32::from(c.value(i)) / 255.)
                 * self.selection_value(i) as f32
@@ -254,6 +348,9 @@ impl Document {
                     .copy_from_slice(&pixel);
             }
         }
+        if cancelled() {
+            return false;
+        }
         if let Some(output) = output {
             self.layers[self.active].pixels = Arc::new(output);
             self.touch();
@@ -267,6 +364,105 @@ impl Document {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn queued_region_seeds_match_an_independent_four_neighbor_flood() {
+        let mut doc = Document::new(13, 11);
+        let pixels = Arc::make_mut(&mut doc.layers[1].pixels);
+        for (i, pixel) in pixels.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+            let (x, y) = (i % 13, i / 13);
+            *pixel = if (x * 7 + y * 11) % 9 < 3 {
+                [40, 80, 120, 255]
+            } else {
+                [x as u8, y as u8, 19, 0]
+            };
+        }
+        for seed in [0, 6 + 5 * 13, 142] {
+            let target = doc.layers[1].source_pixel(seed);
+            let mut expected = vec![0; 143];
+            let mut queue = std::collections::VecDeque::from([seed]);
+            while let Some(i) = queue.pop_front() {
+                let pixel = doc.layers[1].source_pixel(i);
+                if expected[i] != 0
+                    || !(pixel == target || (pixel[3] == 0 && target[3] == 0))
+                {
+                    continue;
+                }
+                expected[i] = 255;
+                if i % 13 > 0 {
+                    queue.push_back(i - 1);
+                }
+                if i % 13 < 12 {
+                    queue.push_back(i + 1);
+                }
+                if i >= 13 {
+                    queue.push_back(i - 13);
+                }
+                if i + 13 < 143 {
+                    queue.push_back(i + 13);
+                }
+            }
+            let actual = doc
+                .region_at(
+                    (seed % 13) as u32,
+                    (seed / 13) as u32,
+                    0.,
+                    true,
+                    SampleSource::Active,
+                )
+                .unwrap();
+            assert_eq!(
+                (0..143).map(|i| actual.value(i)).collect::<Vec<_>>(),
+                expected
+            );
+        }
+    }
+
+    #[test]
+    fn cancelled_region_sampling_flood_selection_and_fill_publish_nothing() {
+        use std::cell::Cell;
+        let mut doc = Document::new(128, 128);
+        doc.set_selection(Some(MaskCoverage::Uniform(64)));
+        let before = doc.clone();
+        for (source, threshold) in
+            [(SampleSource::Active, 140), (SampleSource::Composite, 3)]
+        {
+            let calls = Cell::new(0);
+            assert!(
+                doc.region_at_cancellable(0, 0, 0., true, source, || {
+                    calls.set(calls.get() + 1);
+                    calls.get() >= threshold
+                })
+                .is_none()
+            );
+            assert!(calls.get() >= threshold);
+            assert_eq!(doc, before);
+        }
+        let calls = Cell::new(0);
+        assert!(!doc.combine_selection_cancellable(
+            MaskCoverage::Uniform(128),
+            SelectionMode::Add,
+            || {
+                calls.set(calls.get() + 1);
+                calls.get() >= 3
+            }
+        ));
+        assert_eq!(doc, before);
+        let calls = Cell::new(0);
+        assert!(!doc.paint_tool_cancellable(
+            None,
+            [50, 100, 200],
+            None,
+            None,
+            0.7,
+            false,
+            || {
+                calls.set(calls.get() + 1);
+                calls.get() >= 5
+            }
+        ));
+        assert_eq!(doc, before);
+    }
     #[test]
     fn regions_distinguish_contiguous_global_and_reference_sources() {
         let mut doc = Document::new(5, 2);

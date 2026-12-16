@@ -84,6 +84,7 @@ impl Parfait {
         Ok(())
     }
     fn settle_tab_input(&mut self) {
+        self.cancel_region_tools();
         if !self.documents.is_empty() {
             self.finish_stroke();
             self.finish_layer_edit();

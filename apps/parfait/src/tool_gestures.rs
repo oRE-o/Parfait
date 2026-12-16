@@ -5,7 +5,7 @@ use crate::{
 };
 use eframe::egui::{self, Rect, Vec2};
 use parfait_core::{
-    BrushOperation, MaskCoverage, Point, SampleSource, SelectionMode, Stroke,
+    BrushOperation, MaskCoverage, Point, SelectionMode, Stroke,
 };
 use std::sync::Arc;
 impl Parfait {
@@ -105,7 +105,12 @@ impl Parfait {
             }
         }
     }
-    pub(crate) fn tool_pointer_up(&mut self, p: Vec2, shift: bool) {
+    pub(crate) fn tool_pointer_up(
+        &mut self,
+        p: Vec2,
+        shift: bool,
+        ctx: &egui::Context,
+    ) {
         self.tool_pointer_move(p, shift);
         let Some(d) = self.tools.drag.take() else {
             return;
@@ -175,14 +180,6 @@ impl Parfait {
                 return;
             }
         }
-        let doc = &self.documents.active_session.document;
-        let count = u64::from(doc.width) * u64::from(doc.height);
-        // Bound temporary coverage, composited reference, output and undo headroom.
-        if !self.reserve_pixel_headroom(count * 14 + 1024 * 1024) {
-            self.notice = Some("보조 도구 처리 메모리가 부족합니다.".into());
-            return;
-        }
-        let old_revision = self.documents.active_session.document.revision;
         if matches!(
             d.kind,
             K::AutoAll
@@ -192,31 +189,17 @@ impl Parfait {
                 | K::FillLayer
                 | K::FillReference
         ) {
-            let source = match d.kind {
-                K::AutoLayer | K::FillLayer => SampleSource::Active,
-                K::AutoReference | K::FillReference => SampleSource::Reference,
-                _ => SampleSource::Composite,
-            };
-            let doc = &self.documents.active_session.document;
-            let Some(coverage) = doc.region_at(
-                d.start.x as u32,
-                d.start.y as u32,
-                self.tools.tolerance,
-                self.tools.contiguous,
-                source,
-            ) else {
-                self.notice = Some("참조할 레이어가 없습니다.".into());
-                return;
-            };
-            if d.kind.is_selection() {
-                self.edit_named("자동 선택", |doc| {
-                    doc.combine_selection(coverage, d.mode);
-                });
-                self.retain_selection_render(old_revision);
-            } else {
-                self.paint_tool_result(Some(coverage), None);
-            }
-        } else if d.kind.is_selection() {
+            self.queue_region_tool(d, ctx);
+            return;
+        }
+        let doc = &self.documents.active_session.document;
+        let count = u64::from(doc.width) * u64::from(doc.height);
+        if !self.reserve_pixel_headroom(count * 14 + 1024 * 1024) {
+            self.notice = Some("보조 도구 처리 메모리가 부족합니다.".into());
+            return;
+        }
+        let old_revision = self.documents.active_session.document.revision;
+        if d.kind.is_selection() {
             let doc = &self.documents.active_session.document;
             let (width, height) = (doc.width, doc.height);
             let bounds = if d.kind == K::Lasso {

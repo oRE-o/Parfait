@@ -21,7 +21,7 @@ impl Parfait {
         body_height: f32,
     ) {
         ui.horizontal(|ui| {
-            let undo = ui.add_enabled_ui(self.documents.active_session.editing.stroke.is_none() && self.documents.active_session.history.can_undo(), |ui| {
+            let undo = ui.add_enabled_ui(self.documents.active_session.editing.stroke.is_none() && (self.documents.active_session.history.can_undo() || self.has_pending_region_edit()), |ui| {
                 widgets::flat_icon(ui, Icon::Undo, false, self.keymap.tooltip(Command::Undo), 24.)
             }).inner;
             if undo.clicked() { self.execute_command(Command::Undo, ui.ctx()); }

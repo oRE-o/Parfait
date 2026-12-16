@@ -381,7 +381,7 @@ impl Parfait {
                             .view
                             .document(pos, rect, size);
                         if !blocked {
-                            self.tool_pointer_up(p, modifiers.shift);
+                            self.tool_pointer_up(p, modifiers.shift, ui.ctx());
                         } else {
                             self.tools.drag = None;
                         }
