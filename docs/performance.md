@@ -1,5 +1,9 @@
 # Stroke performance
 
+## Gap-assisted region calculation, macOS 2026-12-17
+
+Apple M1/macOS 15.7.5/Rust 1.99.1, sequential Ondo-gated release `region_bench --gap=2`, one warmup and seven measured samples per condition. A seed already inside its eroded core with narrow-area filling enabled skips a redundant mask and dilation. At 2048², active/composite workload medians changed from 169.112/183.983 ms to 141.083/165.493 ms; all 27 coverage/selection/pixel checksums matched. Global reference does not use this path and its timings varied upward. Gap assistance still costs more than ordinary flooding and defaults off. These CPU edit measurements do not establish GUI/pen latency, process RSS or competitive parity. [Full comparison, protocol and verification](validation/gap-core-seed-2026-12-17.md).
+
 ## Selection preview preparation, macOS 2026-12-16
 
 Apple M1, macOS 15.7.5, Rust 1.99.1, release/thin LTO/strip. Three fresh processes compare the retained `0075b92` full-composite/image-preparation reference with the actual cold and warm application preparation code. Every fixture has 27 samples per path (nine each of expand/shrink/feather), alternating execution order. Exact image assertions and per-fixture digests pass in every run. Values below are ranges of run medians, in milliseconds.

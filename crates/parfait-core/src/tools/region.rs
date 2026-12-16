@@ -212,6 +212,21 @@ pub(super) fn close_gaps(
             None
         };
     }
+    // A seed already inside its eroded core necessarily survives dilation.
+    // Narrow-area output uses the owned region, so building and dilating a
+    // second core mask would only re-prove that fact and discard its pixels.
+    if fill_narrow && eroded.value(seed) != 0 {
+        drop(eroded);
+        drop(matching);
+        let mut values = Vec::with_capacity(count);
+        for (i, label) in labels.into_iter().enumerate() {
+            if i.is_multiple_of(4096) && cancelled() {
+                return None;
+            }
+            values.push(if label == selected { 255 } else { 0 });
+        }
+        return coverage(values, cancelled);
+    }
     let mut core = Vec::with_capacity(count);
     let mut owned = fill_narrow.then(|| Vec::with_capacity(count));
     for (i, label) in labels.into_iter().enumerate() {

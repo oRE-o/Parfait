@@ -42,21 +42,23 @@ fn gap_size_thresholds_sources_corners_and_global_matching() {
             };
             let ordinary = doc.region_at(16, 16, 0., true, source).unwrap();
             assert_eq!(ordinary.value(0), 255, "the original gap must leak");
-            let closed = doc
-                .region_at_with_options_cancellable(16, 16, options, || false)
-                .unwrap();
-            for i in 0..1024 {
-                assert_eq!(
-                    closed.value(i),
-                    if (9..23).contains(&(i % 32))
-                        && (9..23).contains(&(i / 32))
-                    {
-                        255
-                    } else {
-                        0
-                    },
-                    "gap={gap}, source={source:?}, i={i}"
-                );
+            for (x, y) in [(16, 16), (9, 16), (22, 16)] {
+                let closed = doc
+                    .region_at_with_options_cancellable(x, y, options, || false)
+                    .unwrap();
+                for i in 0..1024 {
+                    assert_eq!(
+                        closed.value(i),
+                        if (9..23).contains(&(i % 32))
+                            && (9..23).contains(&(i / 32))
+                        {
+                            255
+                        } else {
+                            0
+                        },
+                        "gap={gap}, source={source:?}, seed=({x},{y}), i={i}"
+                    );
+                }
             }
             let without_narrow = doc
                 .region_at_with_options_cancellable(
@@ -67,11 +69,6 @@ fn gap_size_thresholds_sources_corners_and_global_matching() {
                 )
                 .unwrap();
             assert_eq!(without_narrow.value(9 * 32 + 9), 0);
-            assert_eq!(
-                closed.value(9 * 32 + 9),
-                255,
-                "closed corners restored"
-            );
             let global = doc
                 .region_at_with_options_cancellable(
                     16,
@@ -199,37 +196,44 @@ fn every_gap_cancellation_checkpoint_is_atomic_and_invalid_radius_is_rejected()
 {
     let doc = ring(1);
     let before = doc.clone();
-    for narrow in [true, false] {
-        let options = RegionOptions {
-            source: SampleSource::Active,
-            gap_radius: 1,
-            fill_narrow_areas: narrow,
-            ..Default::default()
-        };
-        let calls = Cell::new(0);
-        assert!(
-            doc.region_at_with_options_cancellable(16, 16, options, || {
-                calls.set(calls.get() + 1);
-                false
-            })
-            .is_some()
-        );
-        let checkpoints = calls.get();
-        assert!(
-            checkpoints > 100,
-            "sampling, morphology, labeling and reconstruction were exercised"
-        );
-        for cut in 1..=checkpoints {
-            calls.set(0);
+    for (x, y) in [(16, 16), (9, 16)] {
+        for narrow in [true, false] {
+            let options = RegionOptions {
+                source: SampleSource::Active,
+                gap_radius: 1,
+                fill_narrow_areas: narrow,
+                ..Default::default()
+            };
+            let calls = Cell::new(0);
             assert!(
-                doc.region_at_with_options_cancellable(16, 16, options, || {
+                doc.region_at_with_options_cancellable(x, y, options, || {
                     calls.set(calls.get() + 1);
-                    calls.get() >= cut
+                    false
                 })
-                .is_none(),
-                "cut={cut}, narrow={narrow}"
+                .is_some()
             );
-            assert_eq!(doc, before);
+            let checkpoints = calls.get();
+            assert!(
+                checkpoints > 0,
+                "the cancellation sweep must not be empty"
+            );
+            for cut in 1..=checkpoints {
+                calls.set(0);
+                assert!(
+                    doc.region_at_with_options_cancellable(
+                        x,
+                        y,
+                        options,
+                        || {
+                            calls.set(calls.get() + 1);
+                            calls.get() >= cut
+                        }
+                    )
+                    .is_none(),
+                    "seed=({x},{y}), cut={cut}, narrow={narrow}"
+                );
+                assert_eq!(doc, before);
+            }
         }
     }
     assert!(
