@@ -1079,8 +1079,13 @@ impl Workspace {
         } else {
             p.height
         };
+        // Parfait temporarily lends the workspace to this renderer. Inspect
+        // the real owner here instead of its empty placeholder in app callbacks.
+        let editable = !self.has_drag() && !self.resizing;
         if matches!(palette, Palette::Brushes | Palette::Properties) {
-            app.palette(ui, palette, body_height);
+            ui.add_enabled_ui(editable, |ui| {
+                app.palette(ui, palette, body_height)
+            });
         } else {
             let body = egui::ScrollArea::vertical()
                 .id_salt(("palette_body", palette))
@@ -1090,7 +1095,9 @@ impl Workspace {
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
                     ui.spacing_mut().item_spacing.y = 3.;
-                    app.palette(ui, palette, body_height);
+                    ui.add_enabled_ui(editable, |ui| {
+                        app.palette(ui, palette, body_height)
+                    });
                 });
             self.panels
                 .iter_mut()

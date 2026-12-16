@@ -226,13 +226,13 @@ impl Parfait {
         session.reveal_layer(session.document.active);
     }
     pub(crate) fn select_history(&mut self, id: u64) {
+        if let Some(reason) = self.history_navigation_reason() {
+            self.notice = Some(reason.into());
+            return;
+        }
         let Some(target) = self.documents.active_key() else {
             return;
         };
-        let session = self.documents.get_by_key(target).unwrap();
-        if session.editing.stroke.is_some() {
-            return;
-        }
         self.finish_layer_edit_for(target);
         if self.navigate_history(target, |history, document| {
             history.restore(document, id)
