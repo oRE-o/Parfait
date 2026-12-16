@@ -638,3 +638,7 @@ All existing edit checksums and exact rotation/native-rasterization/region compa
 ## 2026-12-17 기하 선택 계산
 
 직사각형·타원·올가미를 UI 스레드 밖에서 계산하고 올가미의 픽셀별 모든 꼭짓점 검사를 scanline 교차 구간으로 바꿨다. M1/macOS 15.7.5/Rust 1.99.1, 순차 release·1 warmup+3 측정의 9개 조건에서 기존 mask/선택 Add 체크섬 18개가 정확히 일치했다. 2048²·128점 올가미의 계산+선택 Add 중앙값은 198.728→6.114 ms, 타원은 7.484→6.053 ms, 직사각형은 5.866→6.153 ms였다. 모든 표본이 빨라진 것은 아니며 GUI/펜 지연·최대 4096점·경쟁 제품 동등성의 측정이 아니다. [기준/초안 회귀/최종 비교와 실행 검증](validation/async-geometric-selection-2026-12-17.md).
+
+## 2026-12-17 기하 선택의 AA 단계
+
+없음·약·중·강의 독립 서브픽셀 coverage를 같은 기하 worker에 연결했다. 같은 release workload의 없음 mask/selection 체크섬 18개가 34회차와 전부 같았다. 2048²에서 없음→강의 계산+선택 Add 중앙값은 직사각형 6.060→8.547 ms, 타원 6.057→11.419 ms, 128점 올가미 6.176→9.694 ms였다. 추가 품질의 비용이며 모든 경로의 속도 개선이나 GUI/펜 latency 주장으로 해석하지 않는다. [단계별 전체 표·독립 픽셀 기준·검증 범위](validation/geometric-selection-antialias-2026-12-17.md).

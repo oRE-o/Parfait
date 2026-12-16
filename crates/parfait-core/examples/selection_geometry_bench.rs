@@ -1,8 +1,8 @@
 //! Release comparison of the former per-pixel loop and cancellable core geometry.
 //! Measures geometry plus selection combination, never end-to-end pen latency.
 use parfait_core::{
-    Document, GeometricSelection, MaskCoverage, SelectionMode,
-    geometric_selection_cancellable,
+    Document, GeometricSelection, MaskCoverage, SelectionAntialias,
+    SelectionMode, geometric_selection_with_antialias_cancellable,
 };
 use std::{hint::black_box, sync::Arc, time::Instant};
 
@@ -80,9 +80,12 @@ fn main() {
         eprintln!("Use --release");
         std::process::exit(1);
     }
-    let old = match std::env::args().nth(1).as_deref() {
-        None => false,
-        Some("--legacy") => true,
+    let (old, antialias) = match std::env::args().nth(1).as_deref() {
+        None => (false, SelectionAntialias::None),
+        Some("--legacy") => (true, SelectionAntialias::None),
+        Some("--aa=weak") => (false, SelectionAntialias::Weak),
+        Some("--aa=medium") => (false, SelectionAntialias::Medium),
+        Some("--aa=strong") => (false, SelectionAntialias::Strong),
         Some(arg) => panic!("Unknown argument {arg}"),
     };
     println!(
@@ -119,9 +122,10 @@ fn main() {
                 let mask = if old {
                     legacy([size, size], black_box(shape))
                 } else {
-                    geometric_selection_cancellable(
+                    geometric_selection_with_antialias_cancellable(
                         [size, size],
                         black_box(shape),
+                        antialias,
                         || false,
                     )
                     .unwrap()

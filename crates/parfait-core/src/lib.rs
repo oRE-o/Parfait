@@ -20,7 +20,8 @@ mod tools;
 pub use tools::{RegionOptions, SampleSource};
 mod selection_geometry;
 pub use selection_geometry::{
-    GeometricSelection, geometric_selection_cancellable,
+    GeometricSelection, SelectionAntialias, geometric_selection_cancellable,
+    geometric_selection_with_antialias_cancellable,
 };
 mod tone;
 pub use tone::{

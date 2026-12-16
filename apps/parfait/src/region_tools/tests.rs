@@ -761,3 +761,111 @@ fn geometric_cancel_supersede_budget_and_document_switch_never_publish_stale_mas
     app.undo();
     assert_document(&app.documents.active_session.document, &before);
 }
+
+#[test]
+fn geometric_antialias_captures_each_level_and_preserves_partial_modes_undo_and_recovery()
+ {
+    use parfait_core::{
+        SelectionAntialias as AA,
+        geometric_selection_with_antialias_cancellable,
+    };
+    for kind in
+        [ToolKind::RectangleSelect, ToolKind::EllipseSelect, ToolKind::Lasso]
+    {
+        for level in [AA::Weak, AA::Medium, AA::Strong] {
+            let modes: &[SelectionMode] =
+                if kind == ToolKind::EllipseSelect && level == AA::Strong {
+                    &[
+                        SelectionMode::Replace,
+                        SelectionMode::Add,
+                        SelectionMode::Subtract,
+                        SelectionMode::Intersect,
+                    ]
+                } else {
+                    &[SelectionMode::Replace]
+                };
+            for &mode in modes {
+                let (dir, mut app, ctx) = setup();
+                let before_pixels =
+                    app.documents.active_session.document.layers[1]
+                        .pixels
+                        .clone();
+                app.documents.active_session.document.set_selection(Some(
+                    MaskCoverage::Dense(Arc::new(
+                        (0..48).map(|i| [0, 128, 255][i % 3]).collect(),
+                    )),
+                ));
+                let before = app.documents.active_session.document.clone();
+                let start = egui::vec2(0.5, 0.5);
+                let end = if kind == ToolKind::Lasso {
+                    egui::vec2(4.5, 5.5)
+                } else {
+                    egui::vec2(6.5, 5.5)
+                };
+                let gesture = ToolDrag {
+                    owner: app.documents.active_session.key,
+                    revision: before.revision,
+                    kind,
+                    start,
+                    end,
+                    points: vec![[0.5, 0.5], [7.5, 1.5], [4.5, 5.5]],
+                    mode,
+                };
+                let coverage = geometric_selection_with_antialias_cancellable(
+                    [8, 6],
+                    geometry(&gesture).unwrap(),
+                    level,
+                    || false,
+                )
+                .unwrap();
+                assert!((0..48).any(|i| (1..255).contains(&coverage.value(i))));
+                let mut expected = before.clone();
+                assert!(expected.combine_selection(coverage, mode));
+                app.tools.selection_antialias = level;
+                app.tools.drag = Some(gesture);
+                app.tool_pointer_up(end, false, &ctx);
+                assert!(
+                    app.documents
+                        .active_session
+                        .document
+                        .same_edit_state(&before)
+                );
+                assert_eq!(
+                    app.region_tool_reservation(),
+                    48 * 8 + 2 * 1024 * 1024
+                );
+                app.tools.selection_antialias = AA::None;
+                drain(&mut app, &ctx);
+                assert_document(
+                    &app.documents.active_session.document,
+                    &expected,
+                );
+                assert!(Arc::ptr_eq(
+                    &app.documents.active_session.document.layers[1].pixels,
+                    &before_pixels
+                ));
+                app.undo();
+                assert!(
+                    app.documents
+                        .active_session
+                        .document
+                        .same_edit_state(&before)
+                );
+                app.redo();
+                assert_document(
+                    &app.documents.active_session.document,
+                    &expected,
+                );
+                let mut store = parfait_storage::Store::open(
+                    &dir.path().join("geometry-aa.parfait"),
+                )
+                .unwrap();
+                store.save(&app.documents.active_session.document).unwrap();
+                assert_document(
+                    &store.load().unwrap().unwrap().document,
+                    &expected,
+                );
+            }
+        }
+    }
+}

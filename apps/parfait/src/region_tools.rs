@@ -40,6 +40,7 @@ struct Request {
     fill_narrow_areas: bool,
     contiguous: bool,
     anti_alias: bool,
+    selection_antialias: parfait_core::SelectionAntialias,
     color: [u8; 3],
     opacity: f32,
     erase: bool,
@@ -93,9 +94,10 @@ impl Request {
         };
         let geometric = self.geometry();
         let Some(mut coverage) = (if let Some(geometry) = geometric {
-            parfait_core::geometric_selection_cancellable(
+            parfait_core::geometric_selection_with_antialias_cancellable(
                 [source.width, source.height],
                 geometry,
+                self.selection_antialias,
                 &stop,
             )
         } else {
@@ -271,6 +273,7 @@ impl Parfait {
             fill_narrow_areas: self.tools.fill_narrow_areas,
             contiguous: self.tools.contiguous,
             anti_alias: self.tools.anti_alias,
+            selection_antialias: self.tools.selection_antialias,
             color: self.brush.color,
             opacity: self.tools.opacity,
             erase: self.tools.color_slot == 2,

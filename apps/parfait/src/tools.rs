@@ -8,6 +8,8 @@ use crate::{
 use eframe::egui::{self, Color32, Rect, Vec2};
 use serde::{Deserialize, Serialize};
 
+mod selection_antialias;
+
 #[derive(
     Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize,
 )]
@@ -204,6 +206,7 @@ pub struct NativeOptions {
     fill_narrow_areas: bool,
     contiguous: bool,
     anti_alias: bool,
+    selection_antialias: parfait_core::SelectionAntialias,
     selection_mode: u8,
     shape_fill: bool,
     zoom_drag: bool,
@@ -220,6 +223,7 @@ impl Default for NativeOptions {
             fill_narrow_areas: true,
             contiguous: true,
             anti_alias: false,
+            selection_antialias: parfait_core::SelectionAntialias::None,
             selection_mode: 0,
             shape_fill: false,
             zoom_drag: true,
@@ -262,6 +266,7 @@ pub struct ToolSettings {
     pub fill_narrow_areas: bool,
     pub contiguous: bool,
     pub anti_alias: bool,
+    pub selection_antialias: parfait_core::SelectionAntialias,
     pub zoom_drag: bool,
     pub selection_mode: u8,
     pub shape_fill: bool,
@@ -333,6 +338,7 @@ impl Default for ToolSettings {
             fill_narrow_areas: true,
             contiguous: true,
             anti_alias: false,
+            selection_antialias: parfait_core::SelectionAntialias::None,
             zoom_drag: true,
             selection_mode: 0,
             shape_fill: false,
@@ -467,6 +473,7 @@ impl Parfait {
             fill_narrow_areas: self.tools.fill_narrow_areas,
             contiguous: self.tools.contiguous,
             anti_alias: self.tools.anti_alias,
+            selection_antialias: self.tools.selection_antialias,
             selection_mode: self.tools.selection_mode,
             shape_fill: self.tools.shape_fill,
             zoom_drag: self.tools.zoom_drag,
@@ -496,6 +503,7 @@ impl Parfait {
             self.tools.fill_narrow_areas = tool.options.fill_narrow_areas;
             self.tools.contiguous = tool.options.contiguous;
             self.tools.anti_alias = tool.options.anti_alias;
+            self.tools.selection_antialias = tool.options.selection_antialias;
             self.tools.selection_mode = tool.options.selection_mode;
             self.tools.shape_fill = tool.options.shape_fill;
             self.tools.zoom_drag = tool.options.zoom_drag;
@@ -635,6 +643,12 @@ impl Parfait {
                             }
                         }
                     });
+                }
+                if kind.is_geometric_selection() {
+                    selection_antialias::controls(
+                        ui,
+                        &mut self.tools.selection_antialias,
+                    );
                 }
                 if matches!(
                     kind,

@@ -2,6 +2,51 @@
 use crate::MaskCoverage;
 use std::sync::Arc;
 
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    Default,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    serde::Deserialize,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum SelectionAntialias {
+    #[default]
+    None,
+    Weak,
+    Medium,
+    Strong,
+}
+
+/// Subpixel coverage is independently defined by 2×2, 4×4 or 8×8 samples.
+/// None retains the former pixel-center/floor-ceil selection behavior.
+pub fn geometric_selection_with_antialias_cancellable(
+    dimensions: [u32; 2],
+    geometry: GeometricSelection<'_>,
+    antialias: SelectionAntialias,
+    cancelled: impl Fn() -> bool,
+) -> Option<MaskCoverage> {
+    match antialias {
+        SelectionAntialias::None => {
+            geometric_selection_cancellable(dimensions, geometry, cancelled)
+        }
+        SelectionAntialias::Weak => {
+            antialias::coverage(dimensions, geometry, 2, cancelled)
+        }
+        SelectionAntialias::Medium => {
+            antialias::coverage(dimensions, geometry, 4, cancelled)
+        }
+        SelectionAntialias::Strong => {
+            antialias::coverage(dimensions, geometry, 8, cancelled)
+        }
+    }
+}
+
+mod antialias;
+
 #[derive(Clone, Copy, Debug)]
 pub enum GeometricSelection<'a> {
     Rectangle { start: [f32; 2], end: [f32; 2] },
@@ -193,5 +238,7 @@ pub fn geometric_selection_cancellable(
     })
 }
 
+#[cfg(test)]
+mod antialias_tests;
 #[cfg(test)]
 mod tests;
