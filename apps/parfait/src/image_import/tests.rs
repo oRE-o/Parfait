@@ -279,7 +279,7 @@ fn empty_workspace_exposes_new_image_but_not_layer_import_and_escape_cancels() {
     let (sender, receiver) = mpsc::sync_channel(1);
     app.image_import.job = Some(ImportJob {
         target: Target::New,
-        path: PathBuf::new(),
+        path: Some(PathBuf::new()),
         receiver,
         cancelled: false,
     });
@@ -322,4 +322,207 @@ fn empty_workspace_exposes_new_image_but_not_layer_import_and_escape_cancels() {
     app.poll_image_import();
     assert!(app.documents.is_empty());
     assert_eq!(app.image_import.reserved_bytes(), 0);
+}
+
+fn clipboard_image() -> arboard::ImageData<'static> {
+    arboard::ImageData {
+        width: 3,
+        height: 2,
+        bytes: std::borrow::Cow::Owned(vec![
+            20, 40, 60, 255, 80, 100, 120, 128, 0, 0, 0, 0, 21, 41, 61, 1, 81,
+            101, 121, 200, 230, 240, 250, 255,
+        ]),
+    }
+}
+
+#[test]
+fn clipboard_new_image_preserves_alpha_other_history_and_recovers_without_a_source()
+ {
+    use crate::shortcuts::{Chord, Command};
+    for empty in [false, true] {
+        let (dir, mut app) = app();
+        let old = app.documents.active_id().unwrap();
+        if empty {
+            assert!(app.close_document_tab(old));
+        } else {
+            app.edit_named("Opacity", |d| d.layers[1].opacity = 0.5);
+            app.undo();
+        }
+        let before = app.documents.get(old).map(|s| s.document.clone());
+        let defaults = app.options.new_canvas;
+        let recent = app.recent_files.clone();
+        assert!(
+            app.command_disabled_reason(Command::NewFromClipboard).is_none()
+        );
+        app.queue_clipboard_import_with(|| Ok(clipboard_image())).unwrap();
+        assert!(app.dialog_open());
+        assert!(app.image_import.clipboard_busy());
+        drain(&mut app);
+        assert!(app.error.is_none(), "{:?}", app.error);
+        let new = app.documents.active_id().unwrap();
+        assert_ne!(new, old);
+        let session = app.documents.get(new).unwrap();
+        assert_eq!((session.document.width, session.document.height), (3, 2));
+        assert_eq!(
+            &*session.document.layers[1].pixels,
+            clipboard_image().bytes.as_ref()
+        );
+        assert!(!session.document.layers[0].visible);
+        assert!(session.project.is_none());
+        assert!(session.modified());
+        assert!(session.document.selection.is_none());
+        assert_eq!(session.history.rows().count(), 0);
+        assert_eq!(app.options.new_canvas, defaults);
+        assert!(app.recent_files == recent);
+        if let Some(before) = &before {
+            let original = app.documents.get(old).unwrap();
+            assert_eq!(&original.document, before);
+            assert!(original.history.can_redo());
+        }
+        app.edit_named("Opacity", |d| d.layers[1].opacity = 0.5);
+        app.undo();
+        assert_eq!(app.documents.active_session.document.layers[1].opacity, 1.);
+        app.redo();
+        let expected = app.documents.active_session.document.clone();
+        let chord = Chord::new(egui::Key::F9, true, true, true);
+        app.keymap
+            .assign(Command::NewFromClipboard, None, chord, false)
+            .unwrap();
+        app.options.toolbar.push(Command::NewFromClipboard);
+        app.persist_preferences(true);
+        app.flush_document_recovery(true).unwrap();
+        drop(app);
+        let app = Parfait::open(dir.path().join("recovery")).unwrap();
+        let session = app.documents.get(new).unwrap();
+        assert_eq!(session.document, expected);
+        assert!(session.project.is_none());
+        assert!(session.modified());
+        assert!(
+            app.keymap.chords(Command::NewFromClipboard).any(|c| c == chord)
+        );
+        assert!(app.options.toolbar.contains(&Command::NewFromClipboard));
+        assert!(app.error.is_none(), "{:?}", app.error);
+    }
+}
+
+#[test]
+fn clipboard_import_rejections_preserve_pixels_redo_and_never_read_when_disallowed()
+ {
+    use crate::shortcuts::Command;
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
+    let (_dir, mut app) = app();
+    app.edit_named("Opacity", |d| d.layers[1].opacity = 0.5);
+    app.undo();
+    let before = app.documents.active_session.document.clone();
+    let old = app.documents.active_id();
+    let reads = Arc::new(AtomicUsize::new(0));
+    for gate in 0..4 {
+        let saved_limit = app.documents.retained_limit;
+        let saved_tabs = app.documents.max_tabs;
+        match gate {
+            0 => app.options.clipboard_read = false,
+            1 => app.documents.max_tabs = 1,
+            2 => app.documents.retained_limit = app.documents.buffers().bytes(),
+            _ => app.workspace.resizing = true,
+        }
+        if gate != 2 {
+            assert!(
+                app.command_disabled_reason(Command::NewFromClipboard)
+                    .is_some()
+            );
+        }
+        let calls = reads.clone();
+        assert!(
+            app.queue_clipboard_import_with(move || {
+                calls.fetch_add(1, Ordering::SeqCst);
+                Ok(clipboard_image())
+            })
+            .is_err()
+        );
+        assert!(app.image_import.job.is_none());
+        app.options.clipboard_read = true;
+        app.documents.max_tabs = saved_tabs;
+        app.documents.retained_limit = saved_limit;
+        app.workspace.resizing = false;
+    }
+    assert_eq!(reads.load(Ordering::SeqCst), 0);
+    for dimensions in
+        [(0, 1, 0), (1, 0, 0), (4097, 1, 0), (usize::MAX, 2, 0), (2, 2, 15)]
+    {
+        app.queue_clipboard_import_with(move || {
+            Ok(arboard::ImageData {
+                width: dimensions.0,
+                height: dimensions.1,
+                bytes: std::borrow::Cow::Owned(vec![0; dimensions.2]),
+            })
+        })
+        .unwrap();
+        drain(&mut app);
+        assert!(app.error.take().is_some());
+        assert_eq!(app.documents.active_id(), old);
+        assert_eq!(app.documents.active_session.document, before);
+        assert!(app.documents.active_session.history.can_redo());
+    }
+    app.queue_clipboard_import_with(|| {
+        Err("empty or text-only clipboard".into())
+    })
+    .unwrap();
+    drain(&mut app);
+    assert!(app.error.take().unwrap().contains("empty or text-only clipboard"));
+    app.documents.logical_limit = app.documents.logical_bytes();
+    app.queue_clipboard_import_with(|| Ok(clipboard_image())).unwrap();
+    drain(&mut app);
+    assert!(app.error.take().is_some());
+    assert_eq!(app.documents.active_id(), old);
+    assert_eq!(app.documents.active_session.document, before);
+    assert!(app.documents.active_session.history.can_redo());
+}
+
+#[test]
+fn clipboard_cancel_retains_one_worker_reservation_and_discards_late_results() {
+    use crate::shortcuts::Command;
+    for revoke in [false, true] {
+        let (_dir, mut app) = app();
+        app.edit_named("Opacity", |d| d.layers[1].opacity = 0.5);
+        app.undo();
+        let before = app.documents.active_session.document.clone();
+        let old = app.documents.active_id();
+        let (release, wait) = mpsc::sync_channel(1);
+        app.queue_clipboard_import_with(move || {
+            wait.recv().unwrap();
+            Ok(clipboard_image())
+        })
+        .unwrap();
+        app.image_import.job.as_mut().unwrap().cancelled = true;
+        assert!(!app.dialog_open());
+        assert!(app.image_import.clipboard_busy());
+        assert_eq!(app.image_import.reserved_bytes(), IMPORT_RESERVATION);
+        assert!(
+            app.queue_clipboard_import_with(|| Ok(clipboard_image())).is_err()
+        );
+        for command in [
+            Command::EditCopy,
+            Command::EditCut,
+            Command::EditCopySvg,
+            Command::EditPaste,
+        ] {
+            assert!(app.command_disabled_reason(command).is_some());
+        }
+        if revoke {
+            app.options.clipboard_read = false;
+            // Also reject an already completed candidate when permission changed.
+            app.image_import.job.as_mut().unwrap().cancelled = false;
+        }
+        release.send(()).unwrap();
+        drain(&mut app);
+        assert!(app.error.is_none());
+        assert!(!app.image_import.clipboard_busy());
+        assert_eq!(app.image_import.reserved_bytes(), 0);
+        assert_eq!(app.documents.active_id(), old);
+        assert_eq!(app.documents.active_session.document, before);
+        assert!(app.documents.active_session.history.can_redo());
+    }
 }

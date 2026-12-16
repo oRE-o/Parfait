@@ -209,6 +209,7 @@ pub enum Command {
     ToggleMaximizeWindow,
     BringAllWindowsForward,
     Reselect,
+    NewFromClipboard,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -249,6 +250,8 @@ impl Category {
 }
 
 impl Command {
+    // Keep discriminant order: cached hints index by the stable command ID.
+    // Menus define their own visual order. Append new commands here and above.
     pub const ALL: &[Self] = &[
         Self::NewDrawing,
         Self::OpenProject,
@@ -450,6 +453,7 @@ impl Command {
         Self::ToggleMaximizeWindow,
         Self::BringAllWindowsForward,
         Self::Reselect,
+        Self::NewFromClipboard,
     ];
 
     pub fn label(self) -> &'static str {
@@ -561,6 +565,7 @@ impl Command {
             Self::EditClearHistory => "작업 내역 비우기",
             Self::EditPressure => "장치 필압 설정…",
             Self::NewDrawing => "New drawing",
+            Self::NewFromClipboard => "New from clipboard",
             Self::OpenProject => "그림 열기…",
             Self::SaveProject => "Save project",
             Self::SaveAs => "Save as",
@@ -685,6 +690,7 @@ impl Command {
             | Self::ToggleMaximizeWindow
             | Self::BringAllWindowsForward => Category::Window,
             Self::NewDrawing
+            | Self::NewFromClipboard
             | Self::OpenProject
             | Self::SaveProject
             | Self::SaveAs
@@ -1008,6 +1014,10 @@ impl Parfait {
             }
             return;
         }
+        if command == Command::NewFromClipboard {
+            self.new_from_clipboard();
+            return;
+        }
         if command == Command::Quit {
             if !self.dialog_open() {
                 self.request_close(ctx);
@@ -1064,6 +1074,7 @@ impl Parfait {
                 self.import_image(command == Command::ImportImageLayer)
             }
             Command::NewDrawing => self.confirm_new = true,
+            Command::NewFromClipboard => self.new_from_clipboard(),
             Command::OpenProject => self.open_project(),
             Command::SaveProject => self.save_project(false),
             Command::SaveAs => self.save_project(true),

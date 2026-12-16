@@ -350,6 +350,7 @@ impl Parfait {
         for command in commands {
             let icon = match command {
                 Command::NewDrawing => Some(Icon::Plus),
+                Command::NewFromClipboard => Some(Icon::Clipboard),
                 Command::OpenProject => Some(Icon::Folder),
                 Command::SaveProject | Command::SaveAs => Some(Icon::Save),
                 Command::Undo => Some(Icon::Undo),

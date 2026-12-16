@@ -29,7 +29,7 @@ pub(super) fn entries(menu: TopMenu) -> &'static [MenuItem] {
 
 const FILE: &[MenuItem] = &[
     Action(Command::NewDrawing),
-    Planned("클립보드에서 새 그림"),
+    Action(Command::NewFromClipboard),
     Separator,
     Action(Command::OpenProject),
     MenuItem::RecentFiles,

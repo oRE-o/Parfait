@@ -370,6 +370,7 @@ impl Parfait {
 pub(crate) fn menu_label(command: Command) -> &'static str {
     match command {
         Command::NewDrawing => "새 그림…",
+        Command::NewFromClipboard => "클립보드에서 새 그림",
         Command::OpenProject => "열기…",
         Command::SaveProject => "저장",
         Command::SaveAs => "다른 이름으로 저장…",

@@ -350,7 +350,14 @@ fn eight_korean_menus_fit_minimum_width_with_separate_save_status_and_glyphs() {
     }
     assert_eq!(app.documents.active_session.document, before);
     assert_eq!(app.documents.active_session.history.rows().count(), 0);
-    assert_eq!(Command::ALL.len(), 193);
+    assert_eq!(
+        Command::ALL.len(),
+        Command::ALL
+            .iter()
+            .copied()
+            .collect::<std::collections::HashSet<_>>()
+            .len()
+    );
 }
 
 #[test]

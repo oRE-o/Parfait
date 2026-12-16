@@ -26,7 +26,7 @@ struct DecodedImage {
 }
 struct ImportJob {
     target: Target,
-    path: PathBuf,
+    path: Option<PathBuf>,
     receiver: mpsc::Receiver<Result<DecodedImage, String>>,
     cancelled: bool,
 }
@@ -38,6 +38,9 @@ pub(crate) struct ImageImport {
 impl ImageImport {
     pub fn reserved_bytes(&self) -> u64 {
         if self.job.is_some() || self.applying { IMPORT_RESERVATION } else { 0 }
+    }
+    pub fn clipboard_busy(&self) -> bool {
+        self.job.as_ref().is_some_and(|job| job.path.is_none())
     }
     pub fn dialog_open(&self) -> bool {
         self.job.as_ref().is_some_and(|j| !j.cancelled)
@@ -101,6 +104,87 @@ fn decode(path: &Path) -> anyhow::Result<DecodedImage> {
     })
 }
 impl Parfait {
+    pub(crate) fn clipboard_import_reason(&self) -> Option<&'static str> {
+        if !self.options.clipboard_read {
+            return Some("개인정보 설정에서 클립보드 읽기를 허용해 주세요.");
+        }
+        if let Some(reason) = self.image_import_reason(false) {
+            return Some(reason);
+        }
+        if self.workspace.dragging.is_some() || self.workspace.resizing {
+            return Some("팔레트 이동·크기 조절을 마쳐 주세요.");
+        }
+        if !self.documents.is_empty()
+            && (self.documents.active_session.editing.stroke.is_some()
+                || self.documents.active_session.layer_ui.list.owns_pointer()
+                || self
+                    .documents
+                    .active_session
+                    .layer_ui
+                    .list
+                    .has_name_editor())
+        {
+            return Some("현재 그리기·레이어 편집을 마쳐 주세요.");
+        }
+        None
+    }
+    pub(crate) fn new_from_clipboard(&mut self) {
+        if let Err(error) = self.queue_clipboard_import_with(|| {
+            arboard::Clipboard::new()
+                .and_then(|mut clipboard| clipboard.get_image())
+                .map_err(|error| {
+                    format!("클립보드 이미지를 읽지 못했습니다: {error}")
+                })
+        }) {
+            self.notice =
+                Some(format!("새 그림을 만들 수 없습니다: {error:#}"));
+        }
+    }
+    fn queue_clipboard_import_with(
+        &mut self,
+        read: impl FnOnce() -> Result<arboard::ImageData<'static>, String>
+        + Send
+        + 'static,
+    ) -> anyhow::Result<()> {
+        if let Some(reason) = self.clipboard_import_reason() {
+            anyhow::bail!(reason);
+        }
+        // A failed/empty clipboard must not evict another drawing's Undo/Redo.
+        ensure!(
+            self.can_reserve_pixel_headroom(IMPORT_RESERVATION),
+            "클립보드 이미지를 가져올 메모리 여유가 없습니다."
+        );
+        let (sender, receiver) = mpsc::sync_channel(1);
+        std::thread::Builder::new().name("parfait-clipboard-import".into()).spawn(
+            move || {
+                let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(read))
+                    .map_err(|_| "클립보드 읽기 작업이 예기치 않게 종료되었습니다.".into())
+                    .and_then(|result| result)
+                    .and_then(|image| {
+                        if image.width == 0 || image.height == 0
+                            || image.width > 4096 || image.height > 4096
+                            || image.bytes.len() != image.width * image.height * 4
+                        {
+                            return Err("1~4096픽셀 크기의 RGBA 이미지만 새 그림으로 열 수 있습니다.".into());
+                        }
+                        Ok(DecodedImage {
+                            name: "클립보드 이미지".into(),
+                            width: image.width as u32,
+                            height: image.height as u32,
+                            pixels: image.bytes.into_owned(),
+                        })
+                    });
+                let _ = sender.send(result);
+            },
+        )?;
+        self.image_import.job = Some(ImportJob {
+            target: Target::New,
+            path: None,
+            receiver,
+            cancelled: false,
+        });
+        Ok(())
+    }
     pub(crate) fn import_image(&mut self, as_layer: bool) {
         if self.dialog_open()
             || self.image_import.job.is_some()
@@ -186,7 +270,7 @@ impl Parfait {
         )?;
         self.image_import.job = Some(ImportJob {
             target,
-            path: source_path,
+            path: Some(source_path),
             receiver,
             cancelled: false,
         });
@@ -204,7 +288,8 @@ impl Parfait {
             }
         };
         let job = self.image_import.job.take().unwrap();
-        if job.cancelled {
+        if job.cancelled || (job.path.is_none() && !self.options.clipboard_read)
+        {
             return;
         }
         self.image_import.applying = true;
@@ -214,13 +299,18 @@ impl Parfait {
         self.image_import.applying = false;
         match result {
             Ok(()) if matches!(job.target, Target::New) => {
-                self.remember_file(&job.path, crate::file_opens::Kind::Image)
+                if let Some(path) = job.path {
+                    self.remember_file(&path, crate::file_opens::Kind::Image);
+                }
             }
             Ok(()) => {}
             Err(error) => {
                 self.error = Some(format!(
                     "이미지 가져오기 실패: {}\n{error:#}",
-                    job.path.display()
+                    job.path.as_ref().map_or_else(
+                        || "클립보드".into(),
+                        |path| path.display().to_string()
+                    )
                 ))
             }
         }
@@ -320,7 +410,11 @@ impl Parfait {
             egui::Modal::new(egui::Id::new("image_import")).show(ctx, |ui| {
                 ui.horizontal(|ui| {
                     ui.spinner();
-                    ui.label("이미지 가져오는 중");
+                    ui.label(if self.image_import.clipboard_busy() {
+                        "클립보드 이미지 읽는 중"
+                    } else {
+                        "이미지 가져오는 중"
+                    });
                 });
                 ui.button("취소").clicked()
             });

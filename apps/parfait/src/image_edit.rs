@@ -291,6 +291,19 @@ impl Parfait {
         }
         if matches!(
             command,
+            Command::EditCut
+                | Command::EditCopy
+                | Command::EditCopySvg
+                | Command::EditPaste
+                | Command::EditPasteAtView
+        ) && self.image_import.clipboard_busy()
+        {
+            return Some(
+                "클립보드 이미지를 읽는 작업이 끝날 때까지 기다려 주세요.",
+            );
+        }
+        if matches!(
+            command,
             Command::EditCut | Command::EditCopy | Command::EditCopySvg
         ) && !self.options.clipboard_write
         {
