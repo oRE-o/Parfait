@@ -95,7 +95,7 @@ impl Parfait {
                         self.documents.active_session.view.zoom * 100.;
                     let number = ui.add(
                         egui::DragValue::new(&mut zoom)
-                            .range(5. ..=1200.)
+                            .range(crate::canvas::View::percent_range())
                             .speed(1.)
                             .suffix("%")
                             .max_decimals(1),
@@ -103,9 +103,12 @@ impl Parfait {
                     ui.spacing_mut().slider_width =
                         ((ui.available_width() - 230.) * 0.55).clamp(24., 70.);
                     let slider = ui.add(
-                        egui::Slider::new(&mut zoom, 5. ..=1200.)
-                            .logarithmic(true)
-                            .show_value(false),
+                        egui::Slider::new(
+                            &mut zoom,
+                            crate::canvas::View::percent_range(),
+                        )
+                        .logarithmic(true)
+                        .show_value(false),
                     );
                     if number.changed() || slider.changed() {
                         self.documents.active_session.view.request_zoom(

@@ -22,6 +22,7 @@ pub struct View {
     pub pan: Vec2,
     pub flip_horizontal: bool,
     pub flip_vertical: bool,
+    pub(crate) auto_fit: bool,
     requested_zoom: Option<ViewZoom>,
     zoom_steps: i32,
     initialized: bool,
@@ -37,6 +38,7 @@ impl Default for View {
             pan: Vec2::ZERO,
             flip_horizontal: false,
             flip_vertical: false,
+            auto_fit: false,
             requested_zoom: None,
             zoom_steps: 0,
             initialized: false,
@@ -53,6 +55,30 @@ pub enum ViewZoom {
 }
 
 impl View {
+    pub(crate) const MIN_ZOOM: f32 = 0.0078;
+    pub(crate) const MAX_ZOOM: f32 = 32.;
+    pub(crate) fn percent_range() -> std::ops::RangeInclusive<f32> {
+        Self::MIN_ZOOM * 100. ..=Self::MAX_ZOOM * 100.
+    }
+    pub(crate) fn set_auto_fit(&mut self, enabled: bool) {
+        self.auto_fit = enabled;
+        self.requested_zoom = enabled.then_some(ViewZoom::Fit);
+        self.zoom_steps = 0;
+        self.cancel_gesture();
+    }
+    fn stop_auto_fit(&mut self) {
+        if self.auto_fit {
+            self.auto_fit = false;
+            self.requested_zoom = None;
+            self.zoom_steps = 0;
+        }
+    }
+    pub(crate) fn pan_by(&mut self, delta: Vec2) {
+        if delta.is_finite() && delta != Vec2::ZERO {
+            self.stop_auto_fit();
+            self.pan += delta;
+        }
+    }
     /// Display an equivalent signed angle without clamping accumulated turns.
     pub(crate) fn angle_degrees(&self) -> f32 {
         (self.angle.to_degrees() + 180.).rem_euclid(360.) - 180.
@@ -73,6 +99,7 @@ impl View {
             && self.zoom > 0.
             && self.angle.is_finite()
         {
+            self.stop_auto_fit();
             self.pan = -rotate(
                 (point.clamp(Vec2::ZERO, size) - size / 2.)
                     * self.flip_sign()
@@ -97,27 +124,50 @@ impl View {
             / self.zoom
             + size / 2.
     }
-    fn zoom_at(&mut self, factor: f32, anchor: Pos2, rect: Rect, size: Vec2) {
-        let before = self.document(anchor, rect, size);
-        self.zoom = (self.zoom * factor).clamp(0.05, 12.);
-        let after = self.screen(before, rect, size);
-        self.pan += anchor - after;
+    fn zoom_at(&mut self, factor: f32, anchor: Pos2, rect: Rect, _size: Vec2) {
+        if factor.is_nan()
+            || factor <= 0.
+            || !anchor.is_finite()
+            || !self.zoom.is_finite()
+            || self.zoom <= 0.
+        {
+            return;
+        }
+        self.stop_auto_fit();
+        let next = (self.zoom * factor).clamp(Self::MIN_ZOOM, Self::MAX_ZOOM);
+        // Work relative to the canvas center. Subtracting two absolute screen
+        // positions loses the small pan needed at very low zoom. This scale
+        // ratio also works with either reflection and any rotation.
+        let offset = anchor - rect.center();
+        self.pan = offset - (offset - self.pan) * (next / self.zoom);
+        self.zoom = next;
     }
 
     pub fn request_zoom(&mut self, zoom: ViewZoom) {
+        if let ViewZoom::Scale(scale) = zoom
+            && (!scale.is_finite() || scale <= 0.)
+        {
+            return;
+        }
+        self.stop_auto_fit();
         self.requested_zoom = Some(zoom);
         self.zoom_steps = 0;
     }
 
     pub fn step_zoom(&mut self, step: i32) {
+        if step != 0 {
+            self.stop_auto_fit();
+        }
         self.zoom_steps = self.zoom_steps.saturating_add(step);
     }
 
     fn update_zoom(&mut self, rect: Rect, size: Vec2) {
-        let requested = self
-            .requested_zoom
-            .take()
-            .or_else(|| (!self.initialized).then_some(ViewZoom::Fit));
+        let requested = self.requested_zoom.take();
+        let initial_fit =
+            !self.initialized && requested.is_none() && !self.auto_fit;
+        let requested = requested.or_else(|| {
+            (initial_fit || self.auto_fit).then_some(ViewZoom::Fit)
+        });
         match requested {
             Some(ViewZoom::Fit) => {
                 let (sin, cos) = self.angle.sin_cos();
@@ -127,7 +177,10 @@ impl View {
                 );
                 self.zoom = ((rect.width() - 80.) / extent.x)
                     .min((rect.height() - 80.) / extent.y)
-                    .clamp(0.05, 1.);
+                    .clamp(
+                        Self::MIN_ZOOM,
+                        if initial_fit { 1. } else { Self::MAX_ZOOM },
+                    );
                 self.pan = Vec2::ZERO;
             }
             Some(ViewZoom::Scale(scale)) if scale.is_finite() && scale > 0. => {
@@ -488,7 +541,7 @@ impl Parfait {
                             pos - self.documents.active_session.view.last;
                         match gesture {
                             Gesture::Pan => {
-                                self.documents.active_session.view.pan += delta
+                                self.documents.active_session.view.pan_by(delta)
                             }
                             Gesture::Rotate => {
                                 self.documents.active_session.view.angle +=
@@ -1881,6 +1934,116 @@ mod tests {
         frame(&mut app, vec![], false);
         app.documents.active_session.undo_edit();
         frame(&mut app, vec![], false);
+    }
+
+    #[test]
+    fn automatic_fit_tracks_bounds_and_rotation_until_manual_navigation() {
+        let size = egui::vec2(640., 480.);
+        let mut view = View::default();
+        let large = Rect::from_min_size(Pos2::ZERO, egui::vec2(1200., 900.));
+        view.update_zoom(large, egui::vec2(64., 48.));
+        assert_eq!(view.zoom, 1., "opening a small drawing keeps pixel size");
+        view.request_zoom(ViewZoom::Fit);
+        view.update_zoom(large, egui::vec2(64., 48.));
+        assert!(view.zoom > 12., "explicit fitting enlarges small drawings");
+        assert!(!view.auto_fit);
+        view.angle = std::f32::consts::FRAC_PI_4;
+        view.set_auto_fit(true);
+        let small = Rect::from_min_size(Pos2::ZERO, egui::vec2(200., 300.));
+        let biggest = egui::vec2(4096., 4096.);
+        view.update_zoom(small, biggest);
+        assert!(view.zoom < 0.05);
+        assert!(
+            [
+                Vec2::ZERO,
+                biggest,
+                egui::vec2(biggest.x, 0.),
+                egui::vec2(0., biggest.y)
+            ]
+            .into_iter()
+            .all(|p| small
+                .shrink(39.9)
+                .contains(view.screen(p, small, biggest)))
+        );
+        for angle in [0., 0.7, std::f32::consts::FRAC_PI_2] {
+            view.angle = angle;
+            view.flip_horizontal = true;
+            view.set_auto_fit(true);
+            for dimensions in
+                [egui::vec2(800., 600.), large.size(), egui::vec2(470., 900.)]
+            {
+                let rect =
+                    Rect::from_min_size(egui::pos2(-1200., 180.), dimensions);
+                view.update_zoom(rect, size);
+                assert!(view.auto_fit && view.pan == Vec2::ZERO);
+                assert_eq!(view.angle, angle);
+                assert!(view.flip_horizontal);
+                let inner = rect.shrink(39.9);
+                let corners = [
+                    Vec2::ZERO,
+                    size,
+                    egui::vec2(0., size.y),
+                    egui::vec2(size.x, 0.),
+                ]
+                .map(|p| view.screen(p, rect, size));
+                assert!(corners.iter().all(|p| inner.contains(*p)));
+                assert!(
+                    corners.iter().any(|p| {
+                        [
+                            p.x - inner.left(),
+                            inner.right() - p.x,
+                            p.y - inner.top(),
+                            inner.bottom() - p.y,
+                        ]
+                        .into_iter()
+                        .any(|gap| gap < 0.2)
+                    }),
+                    "fitted drawing should reach an available edge"
+                );
+            }
+        }
+        let zoom = view.zoom;
+        view.set_auto_fit(false);
+        view.update_zoom(large, size);
+        assert_eq!(
+            view.zoom, zoom,
+            "turning fitting off freezes the current view"
+        );
+        view.set_auto_fit(true);
+        view.update_zoom(large, size);
+        view.request_zoom(ViewZoom::Scale(f32::NAN));
+        assert!(view.auto_fit, "invalid requests do not change fitting mode");
+        view.step_zoom(0);
+        view.pan_by(Vec2::ZERO);
+        assert!(view.auto_fit);
+        view.pan_by(egui::vec2(8., 3.));
+        assert!(!view.auto_fit);
+        view.set_auto_fit(true);
+        view.update_zoom(large, size);
+        let zoom = view.zoom;
+        view.step_zoom(1);
+        view.update_zoom(large, size);
+        assert!(!view.auto_fit && (view.zoom - zoom * 1.2).abs() < 0.001);
+        view.set_auto_fit(true);
+        view.update_zoom(large, size);
+        let anchor = egui::pos2(300., 200.);
+        let point = view.document(anchor, large, size);
+        view.zoom_at(1.5, anchor, large, size);
+        assert!(
+            !view.auto_fit
+                && (view.document(anchor, large, size) - point).length()
+                    < 0.001
+        );
+        view.set_auto_fit(true);
+        view.center_on(egui::vec2(200., 300.), size);
+        assert!(!view.auto_fit);
+        view.update_zoom(large, size);
+        assert!(
+            (view.document(large.center(), large, size)
+                - egui::vec2(200., 300.))
+            .length()
+                < 0.001
+        );
     }
 
     #[test]

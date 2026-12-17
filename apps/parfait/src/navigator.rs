@@ -14,6 +14,7 @@ pub(crate) struct State {
 
 pub(crate) struct Drag {
     start_pan: egui::Vec2,
+    start_auto_fit: bool,
     grab: egui::Vec2,
 }
 
@@ -109,13 +110,15 @@ impl Parfait {
             ui.spacing_mut().item_spacing.x = 2.;
             ui.spacing_mut().interact_size.y = 20.;
             ui.horizontal(|ui| {
-                // Keep all four actions reachable in a minimum-width palette.
+                // Keep the four fixed actions in the narrowest palette; its menu
+                // always exposes automatic fitting too.
+                let auto_button = ui.available_width() >= 180.;
                 ui.spacing_mut().slider_width =
-                    (ui.available_width() - 144.).max(12.);
+                    (ui.available_width() - if auto_button {166.} else {144.}).max(12.);
                 let mut percent =
                     self.documents.active_session.view.zoom * 100.;
                 let slider = ui.add(
-                    egui::Slider::new(&mut percent, 5. ..=1200.)
+                    egui::Slider::new(&mut percent, crate::canvas::View::percent_range())
                         .logarithmic(true)
                         .show_value(false),
                 );
@@ -129,7 +132,7 @@ impl Parfait {
                 let number = ui.add_sized(
                     [48., 20.],
                     egui::DragValue::new(&mut percent)
-                        .range(5. ..=1200.)
+                        .range(crate::canvas::View::percent_range())
                         .suffix("%")
                         .speed(1.)
                         .max_decimals(1),
@@ -177,6 +180,14 @@ impl Parfait {
                     if action.clicked() {
                         self.execute_command(command, ui.ctx());
                     }
+                }
+                if auto_button {
+                    let action = widgets::flat_icon(ui,Icon::Maximize,
+                        self.documents.active_session.view.auto_fit,
+                        "피팅 · 창 크기 따라 맞추기",20.);
+                    self.own_navigator_control(&action);
+                    if action.clicked() {self.execute_command(Command::FitToNavigator,ui.ctx());}
+                    action.on_hover_text("피팅 · 창 크기와 팔레트 너비를 따라 전체 그림 맞추기 · 수동 확대/이동 시 해제");
                 }
             });
             ui.horizontal(|ui| {
@@ -308,6 +319,7 @@ impl Parfait {
                         self.navigator.owns_pointer = true;
                         if escape {
                             view.pan = drag.start_pan;
+                            view.auto_fit = drag.start_auto_fit;
                         }
                         ui.ctx().request_repaint_of(egui::ViewportId::ROOT);
                     }
@@ -325,7 +337,7 @@ impl Parfait {
                             egui::Vec2::ZERO
                         };
                         view.navigator_drag = Some(Drag {
-                            start_pan: view.pan, grab,
+                            start_pan: view.pan, start_auto_fit:view.auto_fit, grab,
                         });
                     }
                     if let Some(drag) = &view.navigator_drag {
@@ -494,6 +506,11 @@ impl Parfait {
                 ] {
                     self.command_menu_item(ui, command);
                 }
+                self.command_toggle(
+                    ui,
+                    Command::FitToNavigator,
+                    self.documents.active_session.view.auto_fit,
+                );
                 ui.menu_button("회전 / 반전", |ui| {
                     for command in [
                         Command::RotateLeft,

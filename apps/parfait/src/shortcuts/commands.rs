@@ -215,6 +215,7 @@ pub enum Command {
     NewFromClipboard,
     ExportJpeg,
     RevertProject,
+    FitToNavigator,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -464,10 +465,12 @@ impl Command {
         Self::NewFromClipboard,
         Self::ExportJpeg,
         Self::RevertProject,
+        Self::FitToNavigator,
     ];
 
     pub fn label(self) -> &'static str {
         match self {
+            Self::FitToNavigator => "피팅 · 창 크기 따라 맞추기",
             Self::RevertProject => "저장된 상태로 되돌리기…",
             Self::ExportJpeg => "JPEG로 통합 내보내기…",
             Self::Reselect => "다시 선택",
@@ -1182,6 +1185,9 @@ impl Parfait {
             Command::ActualSize => self.view_command(ViewCommand::ActualSize),
             Command::DoubleSize => self.view_command(ViewCommand::DoubleSize),
             Command::FitCanvas => self.view_command(ViewCommand::Fit),
+            Command::FitToNavigator => {
+                self.view_command(ViewCommand::FitToNavigator)
+            }
             Command::ResetDisplay => self.view_command(ViewCommand::Reset),
             Command::RotateLeft => self.view_command(ViewCommand::RotateLeft),
             Command::RotateRight => self.view_command(ViewCommand::RotateRight),

@@ -167,6 +167,7 @@ impl DisplaySettings {
 #[derive(Clone, Copy)]
 pub enum ViewCommand {
     Fit,
+    FitToNavigator,
     Reset,
     ActualSize,
     DoubleSize,
@@ -186,7 +187,14 @@ impl Parfait {
         }
         match command {
             ViewCommand::Fit => session.view.request_zoom(ViewZoom::Fit),
-            ViewCommand::Reset => session.view = Default::default(),
+            ViewCommand::FitToNavigator => {
+                let enabled = !session.view.auto_fit;
+                session.view.set_auto_fit(enabled);
+            }
+            ViewCommand::Reset => {
+                session.view = Default::default();
+                session.view.request_zoom(ViewZoom::Fit);
+            }
             ViewCommand::ActualSize => {
                 session.view.request_zoom(ViewZoom::Scale(1.))
             }

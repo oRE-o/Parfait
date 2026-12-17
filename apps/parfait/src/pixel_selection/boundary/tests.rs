@@ -165,15 +165,15 @@ fn checker_is_bounded_and_low_coverage_or_invalid_views_do_not_loop() {
     assert!(cache.meshes[0].vertices.is_empty());
     assert!(cache.source.is_some());
     document.select_all_pixels();
-    for zoom in [f32::NAN, 0., 1.0e-38, f32::INFINITY, 13.] {
+    for zoom in [f32::NAN, 0., 1.0e-38, f32::INFINITY, View::MAX_ZOOM + 1.] {
         view.zoom = zoom;
         frame(&mut cache, &document, &view, &context);
         assert!(cache.meshes[0].vertices.is_empty());
     }
-    view.zoom = 0.05;
+    view.zoom = View::MIN_ZOOM;
     frame(&mut cache, &document, &view, &context);
     assert!(!cache.meshes[0].vertices.is_empty());
-    view.zoom = 12.;
+    view.zoom = View::MAX_ZOOM;
     frame(&mut cache, &document, &view, &context);
     assert!(cache.meshes[0].vertices.len() <= MAX_QUADS * 4);
 }
@@ -184,7 +184,7 @@ fn clipped_edges_use_document_coordinates_at_high_zoom_and_large_pan() {
     document.select_all_pixels();
     let context = egui::Context::default();
     let mut view = View::default();
-    view.zoom = 12.;
+    view.zoom = View::MAX_ZOOM;
     view.pan = egui::vec2(-20000., 0.);
     let mut cache = BoundaryCache::default();
     frame(&mut cache, &document, &view, &context);

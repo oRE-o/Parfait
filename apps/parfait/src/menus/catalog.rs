@@ -413,7 +413,7 @@ pub(super) const VIEW: &[MenuItem] = &[
     Action(Command::DoubleSize),
     Action(Command::FitCanvas),
     Action(Command::ResetDisplay),
-    Planned("피팅"),
+    Toggle(Command::FitToNavigator),
     Planned("인쇄 크기 표시"),
     Separator,
     Planned("스크롤 바"),

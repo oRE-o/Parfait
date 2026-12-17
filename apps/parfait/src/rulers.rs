@@ -178,7 +178,16 @@ mod tests {
 
     #[test]
     fn document_grid_keeps_values_and_moves_with_fractional_pan() {
-        for zoom in [0.05, 0.367, 0.779, 1., 2., 12.] {
+        for zoom in [
+            crate::canvas::View::MIN_ZOOM,
+            0.05,
+            0.367,
+            0.779,
+            1.,
+            2.,
+            12.,
+            crate::canvas::View::MAX_ZOOM,
+        ] {
             let before = Axis::new(40., 1400., -300., 1. / zoom).unwrap();
             for delta in [-157.25, -0.5, 0.25, 93.75] {
                 let after =

@@ -6,11 +6,19 @@ fn frame(
     ctx: &egui::Context,
     events: Vec<egui::Event>,
 ) -> egui::FullOutput {
+    frame_size(app, ctx, egui::vec2(1440., 920.), events)
+}
+fn frame_size(
+    app: &mut Parfait,
+    ctx: &egui::Context,
+    size: egui::Vec2,
+    events: Vec<egui::Event>,
+) -> egui::FullOutput {
     ctx.run_ui(
         egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(
                 egui::Pos2::ZERO,
-                egui::vec2(1440., 920.),
+                size,
             )),
             events,
             ..Default::default()
@@ -40,6 +48,84 @@ fn footer_click(app: &mut Parfait, ctx: &egui::Context, label: &str) {
         .clear();
     frame(app, ctx, vec![button(position, true)]).textures_delta.clear();
     frame(app, ctx, vec![button(position, false)]).textures_delta.clear();
+}
+
+#[test]
+fn navigator_automatic_fit_resizes_per_document_and_escape_restores_mode_without_edits()
+ {
+    use crate::shortcuts::Command;
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_document_tabs(dir.path().into()).unwrap();
+    app.documents.active_session.document = Document::new(128, 96);
+    app.edit_named("temporary", |d| d.layers[1].name = "changed".into());
+    app.undo();
+    let original = app.documents.active_session.document.clone();
+    let state = app.documents.active_session.history.state_id();
+    let owner = app.documents.active_id().unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    for _ in 0..3 {
+        frame(&mut app, &ctx, vec![]).textures_delta.clear();
+    }
+    footer_click(&mut app, &ctx, "피팅 · 창 크기 따라 맞추기");
+    assert!(app.documents.active_session.view.auto_fit);
+    let zoom = app.documents.active_session.view.zoom;
+    frame_size(&mut app, &ctx, egui::vec2(1200., 800.), vec![])
+        .textures_delta
+        .clear();
+    assert!(app.documents.active_session.view.zoom < zoom);
+    frame(&mut app, &ctx, vec![]).textures_delta.clear();
+    let pan = app.documents.active_session.view.pan;
+    let position = rect(&ctx, "navigator_image").center();
+    frame(&mut app, &ctx, vec![egui::Event::PointerMoved(position)])
+        .textures_delta
+        .clear();
+    frame(&mut app, &ctx, vec![button(position, true)]).textures_delta.clear();
+    assert!(!app.documents.active_session.view.auto_fit);
+    frame(
+        &mut app,
+        &ctx,
+        vec![egui::Event::Key {
+            key: egui::Key::Escape,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Default::default(),
+        }],
+    )
+    .textures_delta
+    .clear();
+    assert!(app.documents.active_session.view.auto_fit);
+    assert_eq!(app.documents.active_session.view.pan, pan);
+    frame(&mut app, &ctx, vec![button(position, false)]).textures_delta.clear();
+    app.new_document_tab(Document::new(12, 12)).unwrap();
+    assert!(!app.documents.active_session.view.auto_fit);
+    assert!(app.activate_document(owner, true));
+    assert!(app.documents.active_session.view.auto_fit);
+    let tool = app
+        .tools
+        .subtools
+        .iter()
+        .find(|t| t.kind == crate::tools::ToolKind::PolylineSelect)
+        .unwrap()
+        .id;
+    app.choose_subtool(tool);
+    app.tool_pointer_down(egui::vec2(20., 20.), Default::default());
+    let draft = app.tools.drag.clone();
+    app.execute_command(Command::FitToNavigator, &ctx);
+    app.execute_command(Command::FitToNavigator, &ctx);
+    assert!(app.documents.active_session.view.auto_fit);
+    assert!(app.tools.drag == draft);
+    frame(&mut app, &ctx, vec![]).textures_delta.clear();
+    footer_click(&mut app, &ctx, "100% 표시");
+    assert!(!app.documents.active_session.view.auto_fit);
+    assert_eq!(app.documents.active_session.view.zoom, 1.);
+    assert!(app.tools.drag == draft);
+    assert!(app.documents.active_session.document.same_edit_state(&original));
+    assert_eq!(app.documents.active_session.history.state_id(), state);
+    app.cancel_polyline_selection();
+    app.redo();
+    assert_eq!(app.documents.active_session.document.layers[1].name, "changed");
 }
 
 #[test]
@@ -275,7 +361,7 @@ fn navigator_footer_commands_and_slider_preserve_center_draft_artwork_and_redo()
 fn navigator_compact_controls_fit_short_narrow_hosts() {
     let dir = tempfile::tempdir().unwrap();
     let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
-    app.documents.active_session.view.zoom = 12.;
+    app.documents.active_session.view.zoom = crate::canvas::View::MAX_ZOOM;
     app.documents.active_session.view.angle = (-179.9_f32).to_radians();
     let ctx = egui::Context::default();
     crate::theme::apply(&ctx);
@@ -328,6 +414,17 @@ fn navigator_compact_controls_fit_short_narrow_hosts() {
                         d.get_temp::<egui::Rect>(egui::Id::new((
                             "flat_icon",
                             label,
+                        )))
+                    })
+                    .unwrap();
+                assert!(measured.contains_rect(action));
+            }
+            if width >= 180. {
+                let action = ctx
+                    .data(|d| {
+                        d.get_temp::<egui::Rect>(egui::Id::new((
+                            "flat_icon",
+                            "피팅 · 창 크기 따라 맞추기",
                         )))
                     })
                     .unwrap();

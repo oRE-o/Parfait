@@ -26,6 +26,7 @@ const ACTIONS: &[Command] = &[
     Command::ZoomIn,
     Command::ZoomOut,
     Command::FitCanvas,
+    Command::FitToNavigator,
     Command::RotateLeft,
     Command::RotateRight,
     Command::ToolInk,

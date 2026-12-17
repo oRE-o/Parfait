@@ -340,6 +340,9 @@ impl Parfait {
             Command::ShowMaskArea => self.active_mask_overlay().is_some(),
             Command::RulerBar => self.display.rulers,
             Command::PixelGrid => self.display.pixel_grid,
+            Command::FitToNavigator => {
+                self.documents.active_session.view.auto_fit
+            }
             Command::FlipHorizontal => {
                 self.documents.active_session.view.flip_horizontal
             }
@@ -438,6 +441,7 @@ pub(crate) fn menu_label(command: Command) -> &'static str {
         Command::ActualSize => "100% 표시",
         Command::DoubleSize => "200% 표시",
         Command::FitCanvas => "화면에 맞추기",
+        Command::FitToNavigator => "피팅 · 창 크기 따라 맞추기",
         Command::ResetDisplay => "표시 초기화",
         Command::RotateLeft => "왼쪽으로 회전",
         Command::RotateRight => "오른쪽으로 회전",

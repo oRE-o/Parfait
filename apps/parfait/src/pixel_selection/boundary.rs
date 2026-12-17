@@ -269,7 +269,7 @@ impl BoundaryCache {
         let rect = key.rect;
         if document.selection.is_none()
             || !view.zoom.is_finite()
-            || !(0.05..=12.).contains(&view.zoom)
+            || !(View::MIN_ZOOM..=View::MAX_ZOOM).contains(&view.zoom)
             || !view.angle.is_finite()
             || !view.pan.is_finite()
             || !rect.is_finite()
