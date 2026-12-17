@@ -1,6 +1,7 @@
 # Parfait project direction
 
 Read [docs/vision.md](docs/vision.md) before making product or architecture decisions.
+When starting or resuming Parfait improvement work, read [docs/next-improvements.md](docs/next-improvements.md) first. Check the current code and recent commits against it. After completing an item, update its remaining scope and link the verification evidence there.
 
 - Build a lightweight, low-latency, pen-first drawing tool. SAI-class lightness is an aspiration, not a measured performance claim.
 - Prioritize stroke responsiveness, bounded memory, reliable local autosave and crash recovery over feature count.
