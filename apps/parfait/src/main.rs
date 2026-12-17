@@ -42,6 +42,7 @@ mod pixel_selection;
 mod preferences;
 mod project_loader;
 mod project_paths;
+mod project_revert;
 mod project_state;
 mod psd_import;
 mod raster_conversion;

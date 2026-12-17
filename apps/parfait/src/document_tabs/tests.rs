@@ -22,6 +22,7 @@ fn pattern(value: u8) -> Document {
 }
 fn result(id: u64, doc: Document) -> LoadResult {
     LoadResult {
+        restore: None,
         id,
         digest: doc.art_digest_v1().map(|d| d.0),
         source_head: None,

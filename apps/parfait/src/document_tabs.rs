@@ -33,7 +33,7 @@ pub(crate) struct DocumentTabs {
     close_after_save: Option<crate::document_session::SessionKey>,
 }
 impl DocumentTabs {
-    fn next(&mut self) -> u64 {
+    pub(crate) fn next(&mut self) -> u64 {
         self.next_order += 1;
         self.next_order
     }
@@ -309,11 +309,18 @@ impl Parfait {
             return;
         }
         match self.tabs.loader.as_ref().unwrap().poll() {
-            Ok(Some(result)) => self.complete_project_open(result),
+            Ok(Some(result)) => {
+                if self.project_revert.expects(result.id) {
+                    self.project_revert.ready = Some(result);
+                } else {
+                    self.complete_project_open(result);
+                }
+            }
             Ok(None) => {}
             Err(_) => {
                 self.tabs.pending.clear();
                 self.tabs.in_flight = None;
+                self.project_revert = Default::default();
                 self.error = Some("Project reader disconnected".into());
             }
         }

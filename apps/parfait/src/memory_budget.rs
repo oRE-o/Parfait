@@ -22,6 +22,9 @@ impl Parfait {
         if let Some(job) = &self.exports.pending {
             census.add_document(&job.snapshot);
         }
+        if let Some(source) = self.project_revert.source() {
+            census.add_document(source);
+        }
         if let Some(job) = &self.render_cache.composite_job {
             census.add_document(&job.snapshot);
         }

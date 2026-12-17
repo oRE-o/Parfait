@@ -51,7 +51,7 @@ const FILE: &[MenuItem] = &[
             Action(Command::ExportPsd),
         ],
     ),
-    Planned("저장된 상태로 되돌리기…"),
+    Action(Command::RevertProject),
     Group(
         "이미지를 통합하여 내보내기",
         &[

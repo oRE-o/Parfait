@@ -55,7 +55,7 @@ pub use brush::{
     Brush, BrushOperation, BrushTip, GapMode, OpacityMode, Point, Stroke,
 };
 pub use document::{Document, Layer, LayerId, PixelRect, composite_over};
-pub use history::{History, HistoryRow};
+pub use history::{History, HistoryRow, PreparedHistoryRestore};
 pub use layer_folders::LayerKind;
 pub use layer_mask::{LayerMask, MaskCoverage};
 pub use layer_ops::LayerCombine;

@@ -17,6 +17,7 @@ pub struct Parfait {
     pub(crate) documents: DocumentManager,
     pub(crate) source_saves: crate::source_saves::SourceSaves,
     pub(crate) exports: crate::file_exports::Exports,
+    pub(crate) project_revert: crate::project_revert::ProjectRevert,
     pub(crate) file_opens: crate::file_opens::FileOpens,
     pub(crate) recent_files: crate::recent_files::RecentFiles,
     pub(crate) new_drawing: Option<crate::new_drawing::NewDrawing>,
@@ -117,6 +118,7 @@ impl Parfait {
             documents,
             source_saves: Default::default(),
             exports: Default::default(),
+            project_revert: Default::default(),
             file_opens: Default::default(),
             recent_files: Default::default(),
             new_drawing: None,
@@ -185,6 +187,7 @@ impl Parfait {
                     || session.layer_ui.details.is_some()
             });
         self.selection_launcher.settings_open
+            || self.project_revert.dialog_open()
             || self.psd_import.dialog_open()
             || self.image_import.dialog_open()
             || self.tab_close_dialog_open()
@@ -652,6 +655,7 @@ impl Parfait {
         self.settings_ui(&ctx);
         self.new_drawing_ui(&ctx);
         self.export_ui(&ctx);
+        self.project_revert_ui(&ctx);
         self.screen_picker_ui(&ctx);
         self.image_edit_dialog_ui(&ctx);
         self.native_content_ui(&ctx);

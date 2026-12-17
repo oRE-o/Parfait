@@ -374,6 +374,7 @@ pub(crate) fn menu_label(command: Command) -> &'static str {
         Command::OpenProject => "열기…",
         Command::SaveProject => "저장",
         Command::SaveAs => "다른 이름으로 저장…",
+        Command::RevertProject => "저장된 상태로 되돌리기…",
         Command::ExportPng => "PNG로 내보내기…",
         Command::ExportJpeg => "JPEG로 내보내기…",
         Command::Undo => "실행 취소",

@@ -211,6 +211,7 @@ pub enum Command {
     Reselect,
     NewFromClipboard,
     ExportJpeg,
+    RevertProject,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -456,10 +457,12 @@ impl Command {
         Self::Reselect,
         Self::NewFromClipboard,
         Self::ExportJpeg,
+        Self::RevertProject,
     ];
 
     pub fn label(self) -> &'static str {
         match self {
+            Self::RevertProject => "저장된 상태로 되돌리기…",
             Self::ExportJpeg => "JPEG로 통합 내보내기…",
             Self::Reselect => "다시 선택",
             Self::MinimizeWindow => "최소화",
@@ -699,6 +702,7 @@ impl Command {
             | Self::SaveAs
             | Self::ExportPng
             | Self::ExportJpeg
+            | Self::RevertProject
             | Self::ExportPsd
             | Self::ExportPsdFlattened => Category::File,
             Self::Undo
@@ -1084,6 +1088,7 @@ impl Parfait {
             Command::SaveAs => self.save_project(true),
             Command::ExportPng => self.export(ctx),
             Command::ExportJpeg => self.jpeg_export_dialog(),
+            Command::RevertProject => self.request_project_revert(),
             Command::ExportPsd => self.psd_export_dialog(true),
             Command::ExportPsdFlattened => self.psd_export_dialog(false),
             Command::NextCanvas => self.cycle_canvas(false),

@@ -1,5 +1,5 @@
 //! One bounded worker. The UI submits the next request only after consuming this result.
-use parfait_core::Document;
+use parfait_core::{Document, PreparedHistoryRestore};
 use std::{path::PathBuf, sync::mpsc, thread};
 
 pub(crate) type RequestId = u64;
@@ -9,25 +9,33 @@ pub(crate) struct LoadResult {
     pub source_head: Option<parfait_storage::SnapshotHead>,
     pub digest: Option<[u8; 32]>,
     pub fell_back: bool,
+    pub restore: Option<PreparedHistoryRestore>,
     #[cfg(test)]
     pub thread: thread::ThreadId,
 }
 pub(crate) struct ProjectLoader {
-    requests: Option<mpsc::SyncSender<(RequestId, PathBuf)>>,
+    requests: Option<mpsc::SyncSender<LoadRequest>>,
     results: mpsc::Receiver<LoadResult>,
     worker: Option<thread::JoinHandle<()>>,
 }
+struct LoadRequest {
+    id: RequestId,
+    path: PathBuf,
+    before: Option<Document>,
+}
 impl ProjectLoader {
     pub fn new() -> anyhow::Result<Self> {
-        let (requests, receive) = mpsc::sync_channel::<(RequestId, PathBuf)>(1);
+        let (requests, receive) = mpsc::sync_channel::<LoadRequest>(1);
         let (send, results) = mpsc::sync_channel(1);
         let worker = thread::Builder::new()
             .name("parfait-project-loader".into())
             .spawn(move || {
-                while let Ok((id, path)) = receive.recv() {
+                while let Ok(LoadRequest { id, path, before }) = receive.recv()
+                {
                     let mut source_head = None;
                     let mut digest = None;
                     let mut fell_back = false;
+                    let mut restore = None;
                     let result =
                         std::panic::catch_unwind(std::panic::AssertUnwindSafe(
                             || -> anyhow::Result<Document> {
@@ -50,6 +58,15 @@ impl ProjectLoader {
                                     "Drawing exceeds pixel budget"
                                 );
                                 digest = document.art_digest_v1().map(|d| d.0);
+                                if let Some(before) = before {
+                                    restore = Some(
+                                        PreparedHistoryRestore::prepare(
+                                            before,
+                                            document.clone(),
+                                        )
+                                        .map_err(anyhow::Error::msg)?,
+                                    );
+                                }
                                 Ok(document)
                             },
                         ))
@@ -62,6 +79,7 @@ impl ProjectLoader {
                             source_head,
                             digest,
                             fell_back,
+                            restore,
                             #[cfg(test)]
                             thread: thread::current().id(),
                         })
@@ -77,7 +95,19 @@ impl ProjectLoader {
         self.requests
             .as_ref()
             .unwrap()
-            .try_send((id, path))
+            .try_send(LoadRequest { id, path, before: None })
+            .map_err(|e| anyhow::anyhow!("Project reader unavailable: {e}"))
+    }
+    pub(crate) fn submit_restore(
+        &self,
+        id: RequestId,
+        path: PathBuf,
+        before: Document,
+    ) -> anyhow::Result<()> {
+        self.requests
+            .as_ref()
+            .unwrap()
+            .try_send(LoadRequest { id, path, before: Some(before) })
             .map_err(|e| anyhow::anyhow!("Project reader unavailable: {e}"))
     }
     #[cfg(test)]

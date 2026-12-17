@@ -20,6 +20,9 @@ impl Parfait {
         &self,
         command: Command,
     ) -> Option<&'static str> {
+        if command == Command::RevertProject {
+            return self.project_revert_reason();
+        }
         if command == Command::NewFromClipboard {
             return self.clipboard_import_reason();
         }
