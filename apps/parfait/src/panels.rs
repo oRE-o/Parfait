@@ -78,22 +78,6 @@ impl Parfait {
                         .small()
                         .weak(),
                     );
-                    if let Some(message) = self.notice.clone() {
-                        ui.separator();
-                        ui.add_sized(
-                            [(ui.available_width() - 26.).max(1.), 20.],
-                            egui::Label::new(RichText::new(&message).size(11.))
-                                .truncate(),
-                        )
-                        .on_hover_text(message);
-                        if ui
-                            .small_button("×")
-                            .on_hover_text("Dismiss notification")
-                            .clicked()
-                        {
-                            self.notice = None;
-                        }
-                    }
                 });
             });
     }
@@ -170,13 +154,7 @@ impl Parfait {
                     {
                         self.documents.active_session.view.angle = 0.;
                     }
-                    if ui.available_width() > 260. {
-                        ui.weak(if cfg!(target_os = "macos") {
-                            "Space 이동 · Shift+Space 회전 · Option 색 취득"
-                        } else {
-                            "Space 이동 · Shift+Space 회전 · Alt 색 취득"
-                        });
-                    }
+                    self.status_notice_ui(ui);
                 });
             });
     }

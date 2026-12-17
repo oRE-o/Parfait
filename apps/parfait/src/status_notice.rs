@@ -1,0 +1,115 @@
+//! Notifications share the existing status row, so a save never recenters art.
+use crate::app::Parfait;
+use eframe::egui;
+
+impl Parfait {
+    pub(crate) fn status_notice_ui(&mut self, ui: &mut egui::Ui) {
+        let mut dismiss = false;
+        let slot = ui.allocate_ui_with_layout(
+            egui::vec2(ui.available_width().max(1.), 20.),
+            egui::Layout::right_to_left(egui::Align::Center),
+            |ui| {
+                ui.set_min_height(20.);
+                let Some(message) = self.notice.as_ref() else {
+                    if ui.available_width() > 260. {
+                        ui.weak(if cfg!(target_os = "macos") {
+                            "Space 이동 · Shift+Space 회전 · Option 색 취득"
+                        } else {
+                            "Space 이동 · Shift+Space 회전 · Alt 색 취득"
+                        });
+                    }
+                    return;
+                };
+                let close = ui
+                    .add_sized([20., 20.], egui::Button::new("×").frame(false))
+                    .on_hover_text("알림 닫기");
+                close.widget_info(|| {
+                    egui::WidgetInfo::labeled(
+                        egui::WidgetType::Button,
+                        ui.is_enabled(),
+                        "알림 닫기",
+                    )
+                });
+                dismiss |= close.clicked();
+                let details = ui.menu_button("알림", |ui| {
+                    let screen = ui.ctx().content_rect();
+                    ui.set_width((screen.width() - 40.).clamp(1., 460.));
+                    ui.label("알림 내용");
+                    ui.separator();
+                    egui::ScrollArea::vertical()
+                        .id_salt("status_notice_details")
+                        .max_height((screen.height() - 160.).clamp(40., 240.))
+                        .auto_shrink([false, true])
+                        .show(ui, |ui| {
+                            ui.add(
+                                egui::Label::new(message)
+                                    .wrap()
+                                    .selectable(true),
+                            );
+                        });
+                    ui.separator();
+                    let copy = ui.button("알림 내용 복사");
+                    if copy.clicked() {
+                        ui.ctx().copy_text(message.clone());
+                        ui.close();
+                    }
+                    let close = ui.button("알림 닫기");
+                    if close.clicked() {
+                        dismiss = true;
+                        ui.close();
+                    }
+                    #[cfg(test)]
+                    ui.data_mut(|data| {
+                        data.insert_temp(
+                            egui::Id::new("status_notice_copy"),
+                            copy.rect,
+                        );
+                        data.insert_temp(
+                            egui::Id::new("status_notice_popup_close"),
+                            close.rect,
+                        );
+                        data.insert_temp(
+                            egui::Id::new("status_notice_popup"),
+                            ui.min_rect(),
+                        );
+                    });
+                });
+                details.response.clone().on_hover_text("알림 전체 보기");
+                let label = ui
+                    .add_sized(
+                        [ui.available_width().max(1.), 20.],
+                        egui::Label::new(
+                            egui::RichText::new(message).size(11.),
+                        )
+                        .truncate(),
+                    )
+                    .on_hover_text(message);
+                #[cfg(test)]
+                ui.data_mut(|data| {
+                    for (name, rect) in [
+                        ("status_notice_close", close.rect),
+                        ("status_notice_details", details.response.rect),
+                        ("status_notice_label", label.rect),
+                    ] {
+                        data.insert_temp(egui::Id::new(name), rect);
+                    }
+                });
+                let _ = label;
+            },
+        );
+        #[cfg(test)]
+        ui.data_mut(|data| {
+            data.insert_temp(
+                egui::Id::new("status_notice_slot"),
+                slot.response.rect,
+            )
+        });
+        let _ = slot;
+        if dismiss {
+            self.notice = None;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

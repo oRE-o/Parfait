@@ -61,6 +61,7 @@ mod session_target_tests;
 mod settings;
 mod shortcuts;
 mod source_saves;
+mod status_notice;
 mod theme;
 mod tool_gestures;
 mod tools;

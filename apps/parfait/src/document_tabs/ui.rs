@@ -74,7 +74,6 @@ impl Parfait {
         let mut drag_stopped = false;
         let panel=egui::Panel::top("multi_document_tabs").frame(egui::Frame::NONE.fill(egui::Color32::from_gray(42)).inner_margin(egui::Margin::symmetric(3,2))).show(ui,|ui|{
             self.recovery_items_ui(ui);
-            if let Some(message)=self.notice.clone(){ui.horizontal(|ui|{ui.add_sized([(ui.available_width()-25.).max(1.),18.],egui::Label::new(&message).truncate()).on_hover_text(message);if ui.small_button("×").on_hover_text("알림 닫기").clicked(){self.notice=None;}});}
             ui.horizontal(|ui|{
                 let available=(ui.available_width()-30.).max(60.);
                 ui.allocate_ui_with_layout(egui::vec2(available,26.),egui::Layout::left_to_right(egui::Align::Center),|ui|{
