@@ -64,7 +64,7 @@ impl Parfait {
         }
         Ok(session)
     }
-    fn tab_switch_blocked(&self) -> bool {
+    pub(crate) fn tab_switch_blocked(&self) -> bool {
         self.dialog_open()
             || (!self.documents.is_empty()
                 && self

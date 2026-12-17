@@ -83,10 +83,13 @@ impl Parfait {
                         ui.horizontal(|ui|{
                             for id in self.documents.tab_order.clone(){
                                 let session=self.documents.get(id).unwrap();let title=format!("{}{}",session.title(),if session.modified(){" *"}else{""});
+                                let pending=self.pending_source_for(session.key);
+                                let save_hint=pending.map(|p|format!("원본 저장 중 · {}초\n저장 대상: {}\n저장 요청 뒤의 편집은 다시 저장해야 합니다.",p.elapsed_secs(),p.path.display())).unwrap_or_default();
+                                let title=if pending.is_some(){format!("저장 중 · {title}")}else{title};
                                 let source=session.project.as_ref().map(|p|p.display().to_string()).unwrap_or_else(||"아직 파일로 저장하지 않은 그림".into());
                                 ui.push_id(id,|ui|{
                                     let button=egui::Button::new(&title).truncate().selected(active==Some(id)).sense(egui::Sense::click_and_drag());
-                                    let tab=ui.add_sized([140.,24.],button).on_hover_text(format!("{title}\n{source}\n드래그: 순서 변경 · 가운데 클릭: 닫기"));
+                                    let tab=ui.add_sized([140.,24.],button).on_hover_text(format!("{title}\n{source}\n{save_hint}\n드래그: 순서 변경 · 가운데 클릭: 닫기"));
                                     #[cfg(test)]ui.data_mut(|d|d.insert_temp(egui::Id::new(("tab",id)),tab.rect));
                                     if tab.clicked(){activate=Some(id);}
                                     if tab.clicked_by(egui::PointerButton::Middle){close=Some(id);}

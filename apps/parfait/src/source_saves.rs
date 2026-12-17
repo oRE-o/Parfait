@@ -4,10 +4,17 @@ use crate::{
     document_session::{DocumentId, SessionKey},
 };
 use parfait_storage::{JobKey, SnapshotHead, SourceFailure, SourceRequest};
-use std::{collections::HashMap, path::PathBuf};
+use std::{collections::HashMap, path::PathBuf, time::Instant};
+mod ui;
 pub(crate) struct PendingSource {
     pub key: JobKey,
     pub path: PathBuf,
+    started: Instant,
+}
+impl PendingSource {
+    pub(crate) fn elapsed_secs(&self) -> u64 {
+        self.started.elapsed().as_secs()
+    }
 }
 pub(crate) struct OverwritePrompt {
     pub request: SourceRequest,
@@ -101,9 +108,14 @@ impl Parfait {
             "Storage worker unavailable; retry after recovery maintenance"
         );
         runtime.worker.submit_source(request.clone())?;
-        self.source_saves
-            .pending
-            .insert(id, PendingSource { key: request.key, path: request.path });
+        self.source_saves.pending.insert(
+            id,
+            PendingSource {
+                key: request.key,
+                path: request.path,
+                started: Instant::now(),
+            },
+        );
         Ok(())
     }
     pub(crate) fn poll_source_saves(&mut self) {
@@ -147,11 +159,20 @@ impl Parfait {
                     }
                     session.recovery.source_hint =
                         parfait_storage::NativePath::encode(&request.path).ok();
-                    self.notice = Some(
+                    let filename = crate::ui_text::display_name(
+                        &request
+                            .path
+                            .file_name()
+                            .unwrap_or_default()
+                            .to_string_lossy(),
+                    );
+                    self.notice = Some(format!(
+                        "작업 파일을 저장했습니다: {filename}{}",
                         saved
                             .post_commit_warning
-                            .unwrap_or_else(|| "Original file saved.".into()),
-                    );
+                            .map(|warning| format!("\n{warning}"))
+                            .unwrap_or_default()
+                    ));
                     let key = session.key;
                     if self
                         .recovery_runtime
@@ -176,30 +197,18 @@ impl Parfait {
                     .push(OverwritePrompt { request, observed }),
                 Err(SourceFailure::Failed(error)) => {
                     self.error = Some(format!(
-                        "Original save failed; recovery remains independent. {error}"
+                        "작업 파일 저장 실패: {}\n대상 그림은 메모리에 보존되어 있습니다. 복구 저장 상태를 확인하고 다른 이름으로 저장해 주세요.\n{error}",
+                        crate::ui_text::display_name(
+                            &request
+                                .path
+                                .file_name()
+                                .unwrap_or_default()
+                                .to_string_lossy()
+                        )
                     ))
                 }
             }
         }
-    }
-    pub(crate) fn source_save_dialogs(&mut self, ctx: &eframe::egui::Context) {
-        let Some(prompt) = self.source_saves.prompts.first() else {
-            return;
-        };
-        let path = prompt.request.path.display().to_string();
-        let mut action = 0;
-        eframe::egui::Window::new("Original file changed").collapsible(false).resizable(false).show(ctx,|ui|{
-            ui.label(&path);ui.label("The destination changed or already contains another drawing. Overwrite the inspected version, choose Save As, or cancel this save.");
-            ui.horizontal(|ui| {
-                if ui.button("Overwrite").clicked() {action=1;}
-                if ui.button("Save As").clicked() {action=2;}
-                if ui.button("Cancel").clicked() {action=3;}
-            });
-        });
-        if action == 0 {
-            return;
-        }
-        self.resolve_source_prompt(action);
     }
     fn resolve_source_prompt(&mut self, action: u8) {
         let mut prompt = self.source_saves.prompts.remove(0);
@@ -228,7 +237,7 @@ impl Parfait {
         }
         if !self.reserve_pixel_headroom(512 * 1024 * 1024) {
             self.notice =
-                Some("Not enough pixel budget to retry this save.".into());
+                Some("저장을 다시 시도할 메모리가 부족합니다.".into());
             return;
         }
         if let Err(error) = self.submit_source_request(prompt.request) {

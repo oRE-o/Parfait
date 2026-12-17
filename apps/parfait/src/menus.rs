@@ -63,7 +63,7 @@ impl Parfait {
                     });
                     let _ = response;
                 }
-                let status_width = 310.;
+                let status_width = if !self.source_saves.pending.is_empty() && self.region_tools_busy() { 430. } else { 310. };
                 self.window_drag(ui, (ui.available_width() - status_width).max(1.), false);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     self.window_controls(ui);
@@ -82,9 +82,13 @@ impl Parfait {
                     });
                     let _ = response;
                     ui.separator();
-                    if self.region_tools_busy() {
+                    let region_busy = self.region_tools_busy();
+                    if region_busy {
                         self.region_progress_ui(ui);
-                    } else {
+                    }
+                    if !self.source_saves.pending.is_empty() {
+                        self.source_save_status_ui(ui);
+                    } else if !region_busy {
                         let response = ui.label(RichText::new(self.project_status()).color(
                             if self.project_is_modified() { ACCENT } else { Color32::from_gray(184) }
                         ).size(11.));
