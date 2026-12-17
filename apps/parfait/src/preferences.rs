@@ -1,6 +1,6 @@
 use crate::{app::Parfait, brushes::Preset, workspace::Workspace};
 use serde::{Deserialize, Serialize};
-pub(crate) const VERSION: u32 = 42;
+pub(crate) const VERSION: u32 = 43;
 
 #[derive(Serialize, Deserialize)]
 pub struct Preferences {
@@ -593,6 +593,7 @@ mod tests {
             brush_cursor: false,
             background: 72,
             rotation_step: 17.,
+            zoom_levels: serde_json::from_str("[25,100,125,400]").unwrap(),
         };
         app.documents.active_session.view.flip_horizontal = true;
         app.persist_preferences(true);
@@ -603,6 +604,19 @@ mod tests {
         assert_eq!(app.display, expected);
         assert!(!app.documents.active_session.view.flip_horizontal);
         let path = dir.path().join("preferences.sqlite");
+        let mut older: serde_json::Value = serde_json::from_str(&json).unwrap();
+        older["version"] = 42.into();
+        older["display"].as_object_mut().unwrap().remove("zoom_levels");
+        parfait_storage::save_preferences(&path, &older.to_string()).unwrap();
+        app.restore_preferences();
+        assert!(!app.preferences_read_failed);
+        assert_eq!(app.display.zoom_levels, Default::default());
+        assert_eq!(app.display.background, 72);
+        assert_eq!(app.display.rotation_step, 17.);
+        app.persist_preferences(true);
+        let migrated: serde_json::Value =
+            serde_json::from_str(&app.saved_preferences_json()).unwrap();
+        assert_eq!(migrated["version"], 43);
         for version in 1..=6 {
             let mut legacy: serde_json::Value =
                 serde_json::from_str(&json).unwrap();
@@ -619,6 +633,8 @@ mod tests {
             serde_json::json!({"rotation_step":91}),
             serde_json::json!({"background":19}),
             serde_json::json!({"background":97}),
+            serde_json::json!({"zoom_levels":[100,100]}),
+            serde_json::json!({"zoom_levels":[100]}),
         ] {
             let mut invalid: serde_json::Value =
                 serde_json::from_str(&json).unwrap();

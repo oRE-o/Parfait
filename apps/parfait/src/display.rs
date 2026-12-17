@@ -13,6 +13,7 @@ pub struct DisplaySettings {
     pub rotation_step: f32,
     pub navigator_frame: bool,
     pub navigator_controls: bool,
+    pub zoom_levels: crate::zoom_levels::ZoomLevels,
 }
 
 #[cfg(test)]
@@ -151,6 +152,7 @@ impl Default for DisplaySettings {
             rotation_step: 5.,
             navigator_frame: true,
             navigator_controls: true,
+            zoom_levels: Default::default(),
         }
     }
 }
@@ -158,6 +160,7 @@ impl Default for DisplaySettings {
 impl DisplaySettings {
     pub fn validate(self) -> bool {
         self.selection_launcher.validate()
+            && self.zoom_levels.validate()
             && (20..=96).contains(&self.background)
             && self.rotation_step.is_finite()
             && (1.0..=90.).contains(&self.rotation_step)
@@ -259,6 +262,9 @@ impl Parfait {
                         ui.separator();
                         widgets::numeric_slider(ui, &mut self.display.background, 20..=96, "캔버스 바깥 밝기", 0, "");
                         widgets::numeric_slider(ui, &mut self.display.rotation_step, 1.0..=90., "보기 회전 간격", 1, "°");
+                        ui.separator();
+                        ui.strong("확대·축소 배율 단계");
+                        self.settings.display_zoom_editor.ui(ui, &mut self.display.zoom_levels);
                         ui.weak("View changes never transform artwork. Pixel grid is a display guide, not snapping.");
                     });
                 ui.separator();
@@ -268,6 +274,7 @@ impl Parfait {
                     }
                     if widgets::action_button(ui, "Restore defaults", 118.).clicked() {
                         self.display = Default::default();
+                        self.settings.display_zoom_editor = Default::default();
                     }
                 });
             });

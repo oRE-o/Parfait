@@ -161,7 +161,12 @@ impl View {
         self.zoom_steps = self.zoom_steps.saturating_add(step);
     }
 
-    fn update_zoom(&mut self, rect: Rect, size: Vec2) {
+    fn update_zoom(
+        &mut self,
+        rect: Rect,
+        size: Vec2,
+        levels: &crate::zoom_levels::ZoomLevels,
+    ) {
         let requested = self.requested_zoom.take();
         let initial_fit =
             !self.initialized && requested.is_none() && !self.auto_fit;
@@ -189,8 +194,10 @@ impl View {
             _ => {}
         }
         let steps = std::mem::take(&mut self.zoom_steps);
-        if steps != 0 {
-            self.zoom_at(1.2_f32.powi(steps), rect.center(), rect, size);
+        if steps != 0
+            && let Some(target) = levels.step(self.zoom, steps)
+        {
+            self.zoom_at(target / self.zoom, rect.center(), rect, size);
         }
         self.initialized = true;
     }
@@ -242,7 +249,11 @@ impl Parfait {
             self.documents.active_session.document.width as f32,
             self.documents.active_session.document.height as f32,
         );
-        self.documents.active_session.view.update_zoom(rect, size);
+        self.documents.active_session.view.update_zoom(
+            rect,
+            size,
+            &self.display.zoom_levels,
+        );
         let ctx = ui.ctx().clone();
         // The navigator may release over the canvas. Keep ownership through
         // that release without cancelling a suspended polyline selection.
@@ -387,12 +398,20 @@ impl Parfait {
                             if mode == 3 {
                                 view.gesture = Some(Gesture::Rotate);
                             } else {
-                                view.zoom_at(
-                                    if mode == 4 { 1.2 } else { 1. / 1.2 },
-                                    pos,
-                                    rect,
-                                    size,
-                                );
+                                view.stop_auto_fit();
+                                if let Some(target) =
+                                    self.display.zoom_levels.step(
+                                        view.zoom,
+                                        if mode == 4 { 1 } else { -1 },
+                                    )
+                                {
+                                    view.zoom_at(
+                                        target / view.zoom,
+                                        pos,
+                                        rect,
+                                        size,
+                                    );
+                                }
                                 if self.tools.zoom_drag {
                                     view.gesture = Some(Gesture::Zoom);
                                 }
@@ -1558,9 +1577,9 @@ mod tests {
     #[test]
     fn command_plus_equals_minus_zoom_canvas_without_scaling_ui() {
         for (key, shift, factor) in [
-            (Key::Plus, true, 1.2),
-            (Key::Equals, false, 1.2),
-            (Key::Minus, false, 1. / 1.2),
+            (Key::Plus, true, 1.5),
+            (Key::Equals, false, 1.5),
+            (Key::Minus, false, 0.667),
         ] {
             let dir = tempfile::tempdir().unwrap();
             let mut app =
@@ -1941,17 +1960,17 @@ mod tests {
         let size = egui::vec2(640., 480.);
         let mut view = View::default();
         let large = Rect::from_min_size(Pos2::ZERO, egui::vec2(1200., 900.));
-        view.update_zoom(large, egui::vec2(64., 48.));
+        view.update_zoom(large, egui::vec2(64., 48.), &Default::default());
         assert_eq!(view.zoom, 1., "opening a small drawing keeps pixel size");
         view.request_zoom(ViewZoom::Fit);
-        view.update_zoom(large, egui::vec2(64., 48.));
+        view.update_zoom(large, egui::vec2(64., 48.), &Default::default());
         assert!(view.zoom > 12., "explicit fitting enlarges small drawings");
         assert!(!view.auto_fit);
         view.angle = std::f32::consts::FRAC_PI_4;
         view.set_auto_fit(true);
         let small = Rect::from_min_size(Pos2::ZERO, egui::vec2(200., 300.));
         let biggest = egui::vec2(4096., 4096.);
-        view.update_zoom(small, biggest);
+        view.update_zoom(small, biggest, &Default::default());
         assert!(view.zoom < 0.05);
         assert!(
             [
@@ -1974,7 +1993,7 @@ mod tests {
             {
                 let rect =
                     Rect::from_min_size(egui::pos2(-1200., 180.), dimensions);
-                view.update_zoom(rect, size);
+                view.update_zoom(rect, size, &Default::default());
                 assert!(view.auto_fit && view.pan == Vec2::ZERO);
                 assert_eq!(view.angle, angle);
                 assert!(view.flip_horizontal);
@@ -2004,13 +2023,13 @@ mod tests {
         }
         let zoom = view.zoom;
         view.set_auto_fit(false);
-        view.update_zoom(large, size);
+        view.update_zoom(large, size, &Default::default());
         assert_eq!(
             view.zoom, zoom,
             "turning fitting off freezes the current view"
         );
         view.set_auto_fit(true);
-        view.update_zoom(large, size);
+        view.update_zoom(large, size, &Default::default());
         view.request_zoom(ViewZoom::Scale(f32::NAN));
         assert!(view.auto_fit, "invalid requests do not change fitting mode");
         view.step_zoom(0);
@@ -2019,13 +2038,14 @@ mod tests {
         view.pan_by(egui::vec2(8., 3.));
         assert!(!view.auto_fit);
         view.set_auto_fit(true);
-        view.update_zoom(large, size);
+        view.update_zoom(large, size, &Default::default());
         let zoom = view.zoom;
         view.step_zoom(1);
-        view.update_zoom(large, size);
-        assert!(!view.auto_fit && (view.zoom - zoom * 1.2).abs() < 0.001);
+        view.update_zoom(large, size, &Default::default());
+        assert!(zoom < 1.5);
+        assert!(!view.auto_fit && (view.zoom - 1.5).abs() < 0.001);
         view.set_auto_fit(true);
-        view.update_zoom(large, size);
+        view.update_zoom(large, size, &Default::default());
         let anchor = egui::pos2(300., 200.);
         let point = view.document(anchor, large, size);
         view.zoom_at(1.5, anchor, large, size);
@@ -2037,7 +2057,7 @@ mod tests {
         view.set_auto_fit(true);
         view.center_on(egui::vec2(200., 300.), size);
         assert!(!view.auto_fit);
-        view.update_zoom(large, size);
+        view.update_zoom(large, size, &Default::default());
         assert!(
             (view.document(large.center(), large, size)
                 - egui::vec2(200., 300.))
@@ -2092,7 +2112,7 @@ mod tests {
                     );
                     let center = view.document(rect.center(), rect, size);
                     view.request_zoom(ViewZoom::Scale(1.));
-                    view.update_zoom(rect, size);
+                    view.update_zoom(rect, size, &Default::default());
                     assert_eq!(view.zoom, 1.);
                     assert!(
                         (view.document(rect.center(), rect, size) - center)
@@ -2100,7 +2120,7 @@ mod tests {
                             < 0.001
                     );
                     view.request_zoom(ViewZoom::Fit);
-                    view.update_zoom(rect, size);
+                    view.update_zoom(rect, size, &Default::default());
                     assert_eq!(view.angle, angle);
                     assert_eq!(view.flip_horizontal, flip_horizontal);
                     assert_eq!(view.flip_vertical, flip_vertical);

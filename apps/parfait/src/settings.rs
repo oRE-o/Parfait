@@ -112,9 +112,11 @@ pub(crate) struct SettingsDialog {
     workspace: crate::workspace::Workspace,
     calibration: parfait_core::PressureCalibration,
     pressure_point: Option<usize>,
+    zoom_editor: crate::zoom_levels::Editor,
 }
 #[derive(Default)]
 pub(crate) struct SettingsState {
+    pub(crate) display_zoom_editor: crate::zoom_levels::Editor,
     pub dialog: Option<SettingsDialog>,
     pub quick_open: bool,
     pub about_open: bool,
@@ -175,6 +177,7 @@ impl Parfait {
             workspace: self.workspace.clone(),
             calibration: self.calibration.clone(),
             pressure_point: None,
+            zoom_editor: Default::default(),
         });
     }
     pub(crate) fn settings_ui(&mut self, ctx: &egui::Context) {

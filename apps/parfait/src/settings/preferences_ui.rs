@@ -115,6 +115,9 @@ impl Parfait {
                         group(ui,"표시 각도",|ui| {
                             crate::widgets::numeric_slider(ui,&mut dialog.display.rotation_step,1. ..=90.,"회전 간격",1,"°");
                         });
+                        group(ui,"확대·축소 배율 단계",|ui| {
+                            dialog.zoom_editor.ui(ui,&mut dialog.display.zoom_levels);
+                        });
                         group(ui,"내비게이터",|ui| {
                             ui.checkbox(&mut dialog.display.navigator_frame,"캔버스 표시 테두리");
                             ui.checkbox(&mut dialog.display.navigator_controls,"하단 조작 바 표시");

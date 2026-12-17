@@ -1218,7 +1218,10 @@ impl Parfait {
             Command::PixelGrid => {
                 self.display.pixel_grid = !self.display.pixel_grid
             }
-            Command::DisplaySettings => self.show_display_settings = true,
+            Command::DisplaySettings => {
+                self.settings.display_zoom_editor = Default::default();
+                self.show_display_settings = true;
+            }
             Command::ShortcutSettings => self.open_shortcut_settings(),
             Command::HidePalettes => self.hide_panels = !self.hide_panels,
             Command::ResetPaletteLayout => {

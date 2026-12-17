@@ -71,6 +71,7 @@ mod ui_text;
 mod widgets;
 mod window_render_cache;
 mod workspace;
+mod zoom_levels;
 use std::path::PathBuf;
 
 fn main() {
