@@ -13,6 +13,12 @@ fn fixture(path: &std::path::Path) -> Document {
             [64, 128, 255, 255, 255].repeat(4),
         )),
     });
+    doc.set_selection(Some(MaskCoverage::Dense(Arc::new(
+        (0..20).map(|i| i * 12).collect(),
+    ))));
+    doc.save_selection_layer("저장 영역 🖌".into()).unwrap();
+    doc.layers[doc.active].visible = false;
+    doc.active = 1;
     psd::write(
         &doc,
         &mut File::create(path).unwrap(),
@@ -65,6 +71,11 @@ fn reviewed_layered_psd_preserves_pixels_source_existing_redo_and_recovers() {
     assert_eq!(session.document.name, "한글");
     assert_eq!(session.document.layers[1].name, "한글 🖌");
     assert_eq!(session.document.composite(), original.composite());
+    let saved = &session.document.layers[2];
+    assert_eq!(saved.name, "저장 영역 🖌");
+    assert!(saved.kind == LayerKind::Selection && !saved.visible);
+    assert_eq!(saved.mask, original.layers[2].mask);
+    assert_eq!(session.document.active, 1);
     assert!(app.documents.get(old).unwrap().document.same_edit_state(&before));
     app.activate_document(old, true);
     app.redo();
@@ -72,6 +83,9 @@ fn reviewed_layered_psd_preserves_pixels_source_existing_redo_and_recovers() {
     app.flush_document_recovery(true).unwrap();
     drop(app);
     let app = Parfait::open(profile).unwrap();
+    let restored = &app.documents.get(id).unwrap().document;
+    assert_eq!(restored.layers[2].mask, original.layers[2].mask);
+    assert!(!restored.layers[2].visible && restored.selection.is_none());
     assert_eq!(
         app.documents.get(id).unwrap().document.composite(),
         original.composite()
@@ -106,7 +120,12 @@ fn psd_cancel_error_and_admission_refusal_preserve_review_and_redo() {
     app.documents.logical_limit = 512 * 1024 * 1024;
     app.psd_import.review.as_mut().unwrap().layered = false;
     app.accept_psd_import().unwrap();
-    assert_eq!(app.documents.active_session.document.layers.len(), 1);
+    let merged = &app.documents.active_session.document;
+    assert_eq!(merged.layers.len(), 2);
+    assert_eq!(merged.active, 0);
+    assert_eq!(saved_count(merged), 1);
+    assert!(!merged.layers[1].visible);
+    assert_eq!(merged.layers[1].name, "저장 영역 🖌");
     app.activate_document(app.documents.tab_order[0], true);
     assert!(app.documents.active_session.document.same_edit_state(&before));
     app.redo();

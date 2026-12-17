@@ -2,7 +2,7 @@
 use crate::{app::Parfait, file_opens::Kind};
 use anyhow::{Context, ensure};
 use eframe::egui;
-use parfait_core::{Document, PixelRect};
+use parfait_core::{Document, LayerKind, PixelRect};
 use parfait_storage::psd::{self, Imported};
 use std::{
     fs::File,
@@ -189,6 +189,9 @@ fn preview_ui(
             egui::StrokeKind::Inside,
         );
     }
+}
+fn saved_count(doc: &Document) -> usize {
+    doc.layers.iter().filter(|l| l.kind == LayerKind::Selection).count()
 }
 impl Parfait {
     pub(crate) fn queue_psd_import(
@@ -392,13 +395,22 @@ impl Parfait {
             });
             ui.separator();
             if let Some(doc) = &review.imported.layered {
-                ui.radio_value(&mut review.layered, true, format!("레이어 유지 · {}개 · {} × {} px", doc.layers.len(), doc.width, doc.height));
+                let saved = saved_count(doc);
+                let count = doc.layers.len() - saved;
+                let selection = if saved == 0 { String::new() } else { format!(" · 저장 선택 {saved}개") };
+                ui.radio_value(&mut review.layered, true, format!("레이어 유지 · {count}개{selection} · {} × {} px", doc.width, doc.height));
                 if [doc.width, doc.height] != review.imported.original_size {
                     ui.label("캔버스 밖의 픽셀을 보존하도록 작업 크기를 넓힙니다.");
                 }
             }
-            if review.imported.merged.is_some() {
-                ui.radio_value(&mut review.layered, false, "통합 이미지 · 원본 크기 · 한 개의 레이어");
+            if let Some(doc) = &review.imported.merged {
+                let saved = saved_count(doc);
+                let selection = if saved == 0 { "한 개의 레이어".to_owned() } else { format!("저장 선택 {saved}개") };
+                ui.radio_value(&mut review.layered, false, format!("통합 이미지 · 원본 크기 · {selection}"));
+            }
+            let chosen = if review.layered { &review.imported.layered } else { &review.imported.merged };
+            if chosen.as_ref().is_some_and(|doc| saved_count(doc) > 0) {
+                ui.weak("저장 선택은 숨겨진 선택 레이어로 보관합니다. 레이어 메뉴에서 선택 영역으로 복원할 수 있습니다.");
             }
             if !review.imported.warnings.is_empty() {
                 ui.add_space(4.);

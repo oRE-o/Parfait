@@ -488,7 +488,34 @@ mod tests {
             assert_eq!(&data[data.len() - 6..], coverage);
             assert_eq!(&data[data.len() - 18..data.len() - 12], &[128; 6]);
             let imported = read(&mut Cursor::new(&data), || false).unwrap();
-            assert!(imported.warnings.iter().any(|s| s.contains("알파 채널")));
+            for restored in
+                [&imported.layered, &imported.merged].into_iter().flatten()
+            {
+                let selections: Vec<_> = restored
+                    .layers
+                    .iter()
+                    .rev()
+                    .filter(|l| l.kind == LayerKind::Selection)
+                    .collect();
+                assert_eq!(selections.len(), 2);
+                for (layer, name, values) in [
+                    (selections[0], "Whole region", vec![77; 6]),
+                    (selections[1], "영역 🖌", coverage.clone()),
+                ] {
+                    assert_eq!(layer.name, name);
+                    assert!(!layer.visible && layer.parent.is_none());
+                    let mask = &layer.mask.as_ref().unwrap().coverage;
+                    assert_eq!(
+                        (0..6).map(|i| mask.value(i)).collect::<Vec<_>>(),
+                        values
+                    );
+                }
+                assert_eq!(
+                    restored.layers[restored.active].kind,
+                    LayerKind::Raster
+                );
+                assert!(restored.selection.is_none() && restored.validate());
+            }
             assert!(
                 imported.merged.unwrap().layers[0]
                     .pixels

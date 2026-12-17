@@ -1,6 +1,7 @@
 //! Local interoperability probe; output directory must be new. No external service.
 use std::{
     fs::{self, File},
+    io::{BufWriter, Write},
     path::PathBuf,
 };
 fn main() -> anyhow::Result<()> {
@@ -40,6 +41,29 @@ fn main() -> anyhow::Result<()> {
                     .collect::<Vec<_>>()
             );
             fs::write(output.join(format!("{name}.rgba")), doc.composite())?;
+            let mut names = String::new();
+            let mut regions = BufWriter::new(File::create(
+                output.join(format!("{name}.selections")),
+            )?);
+            let mut row = vec![0; doc.width as usize];
+            for layer in
+                doc.layers.iter().rev().filter(|l| l.kind.is_selection())
+            {
+                names.push_str(&layer.name);
+                names.push('\n');
+                let coverage = &layer.mask.as_ref().unwrap().coverage;
+                for y in 0..doc.height as usize {
+                    for (x, value) in row.iter_mut().enumerate() {
+                        *value = coverage.value(y * doc.width as usize + x);
+                    }
+                    regions.write_all(&row)?;
+                }
+            }
+            regions.flush()?;
+            fs::write(
+                output.join(format!("{name}.selection-names.txt")),
+                names,
+            )?;
             parfait_storage::Store::open(
                 &output.join(format!("{name}.parfait")),
             )?

@@ -12,6 +12,7 @@ use std::{
 
 pub const MAX_DECODED_BYTES: u64 = 256 * 1024 * 1024;
 const MAX_INFLATED_BYTES: u64 = 1024 * 1024 * 1024;
+mod channels;
 /// Layered content includes all off-canvas pixels within the supported budget.
 /// `origin` locates the original canvas inside that document. A merged image
 /// always keeps the original canvas dimensions. Neither document binds a source.
@@ -773,6 +774,7 @@ pub fn read(
         merged_valid: true,
     };
     r.section32(|_| Ok(()))?;
+    let mut channel_meta = channels::Metadata::default();
     r.section32(|r| {
         let mut count = 0;
         while r.pos < r.end {
@@ -793,6 +795,7 @@ pub fn read(
                     r.u32()?;
                     state.merged_valid = r.u8()? != 0;
                 }
+                channel_meta.resource(id, r, &mut state)?;
                 Ok(())
             })?;
             r.skip(u64::from(size % 2))?;
@@ -804,6 +807,7 @@ pub fn read(
     let mut alpha = false;
     let mut has_layer_records = false;
     let mut inflated = 0;
+    let mut merged_transparency = false;
     r.section32(|r| {
         if r.pos == r.end {
             return Ok(());
@@ -842,6 +846,9 @@ pub fn read(
             let key = r.bytes::<4>()?;
             let size = r.u32()?;
             r.section(size.into(), |r| {
+                if key == *b"Mtrn" {
+                    merged_transparency = true;
+                }
                 if key == *b"Layr" && layered.is_none() && state.editable {
                     (layered, origin, alpha, has_layer_records) = read_layers(
                         r,
@@ -858,19 +865,32 @@ pub fn read(
         }
         Ok(())
     })?;
-    let merged = if state.merged_valid && r.end - r.pos >= 2 {
+    let mut saved = Vec::new();
+    let mut retained = channels::retained_base(
+        layered.as_ref(),
+        u64::from(width) * u64::from(height),
+    );
+    let mut merged = if state.merged_valid && r.end - r.pos >= 2 {
         let count = width as usize * height as usize;
         inflated = inflated.saturating_add(count as u64 * channels as u64);
         ensure!(
             inflated <= MAX_INFLATED_BYTES,
             "PSD decompression budget exceeded"
         );
-        let transparent = alpha || (!has_layer_records && channels == 4);
-        if channels > 3 + usize::from(transparent) {
-            state.warn(
-                "PSD의 추가 알파 채널은 아직 선택 레이어로 가져오지 않습니다.",
-            );
-        }
+        let transparent = channel_meta.transparency(
+            channels,
+            alpha || merged_transparency,
+            has_layer_records,
+        )?;
+        saved = channels::prepare(
+            &channel_meta,
+            channels,
+            transparent,
+            count,
+            retained,
+            &mut state,
+        );
+        retained += count as u64 * saved.len() as u64;
         let mut pixels = vec![0; count * 4];
         for p in pixels.as_chunks_mut::<4>().0 {
             p[3] = 255;
@@ -885,18 +905,21 @@ pub fn read(
             channels,
             &check,
             |c, y, row| {
-                if c < 3 || (c == 3 && transparent) {
+                if c < 3 || Some(c) == transparent {
+                    let component = if c < 3 { c } else { 3 };
                     for (x, value) in row.iter().enumerate() {
-                        pixels[(y * width as usize + x) * 4 + c] = *value;
+                        pixels[(y * width as usize + x) * 4 + component] =
+                            *value;
                     }
                 }
+                channels::row(&mut saved, c, y, width as usize, row);
             },
         )?;
         ensure!(
             used == payload || used + 1 == payload,
             "Invalid PSD merged data length"
         );
-        if transparent {
+        if transparent.is_some() {
             for p in pixels.as_chunks_mut::<4>().0 {
                 let a = i32::from(p[3]);
                 for c in &mut p[..3] {
@@ -968,6 +991,28 @@ pub fn read(
         "PSD has no supported layer data or compatible merged image"
     );
     check()?;
+    if let Some(doc) = &mut merged {
+        channels::attach(
+            doc,
+            &saved,
+            [width, height],
+            [0, 0],
+            &mut retained,
+            &mut state,
+            &check,
+        )?;
+    }
+    if let Some(doc) = &mut layered {
+        channels::attach(
+            doc,
+            &saved,
+            [width, height],
+            origin,
+            &mut retained,
+            &mut state,
+            &check,
+        )?;
+    }
     if let Some(doc) = &layered
         && (doc.width != width || doc.height != height)
     {
