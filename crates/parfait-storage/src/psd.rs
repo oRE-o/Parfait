@@ -2,11 +2,12 @@
 //! No document mutation, full-file buffer, Photoshop engine or network dependency.
 mod reader;
 use anyhow::{Result, ensure};
-use parfait_core::{BlendMode, Document, LayerKind};
+use parfait_core::{BlendMode, Document, Layer, LayerKind};
 pub use reader::{Imported, MAX_DECODED_BYTES, read};
 use std::io::Write;
 
 pub const MAX_FILE_BYTES: u64 = 512 * 1024 * 1024;
+const MAX_SELECTION_CHANNELS: usize = 52; // RGB + merged transparency + selections <= 56.
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Options {
@@ -143,11 +144,65 @@ fn extra(doc: &Document, record: Record) -> Result<Vec<u8>> {
     Ok(data)
 }
 
+fn selections(doc: &Document) -> Vec<&Layer> {
+    // Match the palette's top-to-bottom order, including hidden saved regions.
+    doc.layers.iter().rev().filter(|layer| layer.kind.is_selection()).collect()
+}
+
+fn selection_resources(layers: &[&Layer]) -> Result<Vec<u8>> {
+    let mut resources = Vec::new();
+    if layers.is_empty() {
+        return Ok(resources);
+    }
+    ensure!(
+        layers.len() <= MAX_SELECTION_CHANNELS,
+        "PSD에 보존할 수 있는 선택 알파 채널은 최대 52개입니다."
+    );
+    let mut pascal = Vec::new();
+    let mut unicode = Vec::new();
+    let mut identifiers = Vec::new();
+    for (index, layer) in layers.iter().enumerate() {
+        let fallback: Vec<_> = layer
+            .name
+            .chars()
+            .take(255)
+            .map(|c| if c.is_ascii() { c as u8 } else { b'?' })
+            .collect();
+        pascal.push(fallback.len() as u8);
+        pascal.extend(fallback);
+        let units: Vec<_> = layer.name.encode_utf16().collect();
+        u32be(&mut unicode, u32::try_from(units.len())?)?;
+        for unit in units {
+            u16be(&mut unicode, unit)?;
+        }
+        // Positive IDs describe saved channels, not composite transparency.
+        u32be(&mut identifiers, (index + 1) as u32)?;
+    }
+    for (id, data) in [(1006, pascal), (1045, unicode), (1053, identifiers)] {
+        resources.extend(b"8BIM");
+        u16be(&mut resources, id)?;
+        resources.extend([0, 0]); // Empty, even-padded resource name.
+        u32be(&mut resources, u32::try_from(data.len())?)?;
+        resources.extend(&data);
+        if !data.len().is_multiple_of(2) {
+            resources.push(0);
+        }
+    }
+    Ok(resources)
+}
+
 /// Validate and bound uncompressed size before creating an output file.
 pub fn estimated_bytes(doc: &Document, options: Options) -> Result<u64> {
     ensure!(doc.validate(), "Cannot export an invalid document");
-    if !options.layered {
-        let size = u64::from(doc.width) * u64::from(doc.height) * 8 + 1024;
+    let selections = selections(doc);
+    let saved_bytes = selection_resources(&selections)?.len() as u64
+        + u64::from(doc.width)
+            * u64::from(doc.height)
+            * selections.len() as u64;
+    if !options.layered || selections.len() == doc.layers.len() {
+        let size = u64::from(doc.width) * u64::from(doc.height) * 8
+            + 1024
+            + saved_bytes;
         ensure!(
             size <= MAX_FILE_BYTES,
             "PSD output exceeds the 512 MiB export limit"
@@ -179,6 +234,9 @@ pub fn estimated_bytes(doc: &Document, options: Options) -> Result<u64> {
             size += 1;
         }
     }
+    // Extra image planes follow the layer block; their odd byte count must
+    // not influence that block's even padding.
+    let size = size + saved_bytes;
     ensure!(
         size <= MAX_FILE_BYTES,
         "PSD output exceeds the 512 MiB export limit"
@@ -195,12 +253,22 @@ pub fn write(
     cancelled: impl Fn() -> bool,
 ) -> Result<()> {
     estimated_bytes(doc, options)?;
+    write_with_selections(doc, w, options, &selections(doc), &cancelled)
+}
+
+fn write_with_selections(
+    doc: &Document,
+    w: &mut impl Write,
+    options: Options,
+    selections: &[&Layer],
+    cancelled: &impl Fn() -> bool,
+) -> Result<()> {
     let check = || -> Result<()> {
         ensure!(!cancelled(), "Export cancelled");
         Ok(())
     };
     check()?;
-    if !options.layered {
+    if !options.layered || doc.layers.iter().all(|l| l.kind.is_selection()) {
         let merged = if options.include_drafts {
             doc.composite()
         } else {
@@ -229,23 +297,26 @@ pub fn write(
         layer.pixels = std::sync::Arc::new(merged);
         // A single layer and negative count preserve merged transparency;
         // four channels alone would be read as an extra alpha channel.
-        return write(
+        return write_with_selections(
             &flat,
             w,
             Options { layered: true, include_drafts: true },
+            selections,
             cancelled,
         );
     }
     w.write_all(b"8BPS")?;
     u16be(w, 1)?;
     w.write_all(&[0; 6])?;
-    u16be(w, 4)?;
+    u16be(w, (4 + selections.len()) as u16)?;
     u32be(w, doc.height)?;
     u32be(w, doc.width)?;
     u16be(w, 8)?;
     u16be(w, 3)?;
     u32be(w, 0)?;
-    u32be(w, 0)?; // RGB has no color-mode payload; no ICC profile is invented.
+    let resources = selection_resources(selections)?;
+    u32be(w, resources.len() as u32)?;
+    w.write_all(&resources)?; // No ICC profile is invented.
     let count = doc.width * doc.height;
     let mut layers = Vec::new();
     if options.layered {
@@ -371,12 +442,147 @@ pub fn write(
             w.write_all(&row)?;
         }
     }
+    for layer in selections {
+        let coverage = &layer.mask.as_ref().unwrap().coverage;
+        for y in 0..doc.height as usize {
+            check()?;
+            for (x, value) in row.iter_mut().enumerate() {
+                *value = coverage.value(y * doc.width as usize + x);
+            }
+            w.write_all(&row)?;
+        }
+    }
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use parfait_core::MaskCoverage;
+    use std::{cell::Cell, io::Cursor, rc::Rc, sync::Arc};
+
+    #[test]
+    fn saved_alpha_channels_preserve_hidden_regions_transparency_size_and_cancel()
+     {
+        let mut doc = Document::new(3, 2);
+        doc.layers[0].pixels = Arc::new(vec![0; 24]);
+        doc.layers[1].pixels = Arc::new([30, 100, 180, 128].repeat(6));
+        let coverage = vec![0, 16, 64, 128, 200, 255];
+        doc.set_selection(Some(MaskCoverage::Dense(Arc::new(
+            coverage.clone(),
+        ))));
+        doc.save_selection_layer("영역 🖌".into()).unwrap();
+        doc.layers[doc.active].visible = false;
+        doc.set_selection(Some(MaskCoverage::Uniform(77)));
+        doc.save_selection_layer("Whole region".into()).unwrap();
+        let before = doc.clone();
+        for layered in [true, false] {
+            let options = Options { layered, include_drafts: false };
+            let mut data = Vec::new();
+            write(&doc, &mut data, options, || false).unwrap();
+            assert_eq!(u16::from_be_bytes(data[12..14].try_into().unwrap()), 6);
+            assert!(
+                data.len() as u64 <= estimated_bytes(&doc, options).unwrap()
+            );
+            assert_eq!(&data[data.len() - 12..data.len() - 6], &[77; 6]);
+            assert_eq!(&data[data.len() - 6..], coverage);
+            assert_eq!(&data[data.len() - 18..data.len() - 12], &[128; 6]);
+            let imported = read(&mut Cursor::new(&data), || false).unwrap();
+            assert!(imported.warnings.iter().any(|s| s.contains("알파 채널")));
+            assert!(
+                imported.merged.unwrap().layers[0]
+                    .pixels
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .all(|p| p[3] == 128)
+            );
+            // Cancellation must remain possible while streaming saved regions.
+            struct Sink {
+                bytes: Vec<u8>,
+                position: Rc<Cell<usize>>,
+            }
+            impl Write for Sink {
+                fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+                    self.bytes.extend(bytes);
+                    self.position.set(self.bytes.len());
+                    Ok(bytes.len())
+                }
+                fn flush(&mut self) -> std::io::Result<()> {
+                    Ok(())
+                }
+            }
+            let position = Rc::new(Cell::new(0));
+            let mut sink =
+                Sink { bytes: Vec::new(), position: position.clone() };
+            let stop = data.len() - 3;
+            assert!(
+                write(&doc, &mut sink, options, || position.get() >= stop)
+                    .is_err()
+            );
+            assert_eq!(sink.bytes, data[..stop]);
+        }
+        assert!(doc.same_edit_state(&before));
+    }
+
+    #[test]
+    fn alpha_channel_limit_is_checked_before_output_and_selection_only_is_transparent()
+     {
+        // An odd mask payload and one odd saved plane need independent padding.
+        let mut odd = Document::new(3, 1);
+        odd.layers[1].mask = Some(parfait_core::LayerMask {
+            enabled: true,
+            coverage: MaskCoverage::Uniform(128),
+        });
+        odd.set_selection(Some(MaskCoverage::Uniform(77)));
+        odd.save_selection_layer("odd region".into()).unwrap();
+        let mut output = Vec::new();
+        write(&odd, &mut output, Options::default(), || false).unwrap();
+        assert!(
+            output.len() as u64
+                <= estimated_bytes(&odd, Options::default()).unwrap()
+        );
+        let mut doc = Document::new(1, 1);
+        doc.set_selection(Some(MaskCoverage::Uniform(203)));
+        doc.save_selection_layer("only region".into()).unwrap();
+        let selection = doc.layers[doc.active].clone();
+        doc.layers = vec![selection];
+        doc.active = 0;
+        doc.contents.clear();
+        doc.layer_colors.clear();
+        assert!(doc.validate());
+        for layered in [true, false] {
+            let options = Options { layered, include_drafts: false };
+            let mut data = Vec::new();
+            write(&doc, &mut data, options, || false).unwrap();
+            assert!(
+                data.len() as u64 <= estimated_bytes(&doc, options).unwrap()
+            );
+            assert_eq!(&data[data.len() - 5..], &[255, 255, 255, 0, 203]);
+            assert_eq!(
+                read(&mut Cursor::new(data), || false)
+                    .unwrap()
+                    .merged
+                    .unwrap()
+                    .layers[0]
+                    .pixels[3],
+                0
+            );
+        }
+        let mut doc = Document::new(1, 1);
+        doc.set_selection(Some(MaskCoverage::Uniform(127)));
+        for i in 0..52 {
+            doc.save_selection_layer(format!("region {i}")).unwrap();
+        }
+        let mut data = Vec::new();
+        write(&doc, &mut data, Options::default(), || false).unwrap();
+        assert_eq!(u16::from_be_bytes(data[12..14].try_into().unwrap()), 56);
+        doc.save_selection_layer("one too many".into()).unwrap();
+        data.clear();
+        assert!(write(&doc, &mut data, Options::default(), || false).is_err());
+        assert!(data.is_empty());
+    }
+
     #[test]
     fn psd_size_channels_and_partial_alpha_match_merged_export_without_mutation()
      {

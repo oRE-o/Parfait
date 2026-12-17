@@ -866,6 +866,11 @@ pub fn read(
             "PSD decompression budget exceeded"
         );
         let transparent = alpha || (!has_layer_records && channels == 4);
+        if channels > 3 + usize::from(transparent) {
+            state.warn(
+                "PSD의 추가 알파 채널은 아직 선택 레이어로 가져오지 않습니다.",
+            );
+        }
         let mut pixels = vec![0; count * 4];
         for p in pixels.as_chunks_mut::<4>().0 {
             p[3] = 255;

@@ -24,12 +24,14 @@ The current raster model stores full-canvas buffers. For layers or masks extendi
 - PSD opacity is stored as an 8-bit value; exporting an arbitrary floating-point opacity can introduce a one-step rounding difference. Native `.parfait` values are unaffected.
 - Supported blends: Normal, Multiply, Screen, Overlay, Darken, Lighten, Color Dodge/Burn, Hard/Soft Light, Difference, Exclusion, Add, Subtract, and folder Through.
 - ICC presence is reported; stored RGB values are used without profile conversion. CMYK, grayscale/indexed modes, 16/32-bit depth and PSB are rejected with an explanation.
-- Extra alpha/spot channels and application-specific edit metadata stay in the original PSD. Unsupported effects may require a real merged image; a file with neither supported layer data nor that image is rejected. Photoshop should save a compatibility composite when that fallback is needed.
+- Extra alpha/spot channels and application-specific edit metadata stay in the original PSD. The review warns when additional alpha channels are not restored as native saved selection layers. Unsupported effects may require a real merged image; a file with neither supported layer data nor that image is rejected. Photoshop should save a compatibility composite when that fallback is needed.
 - The stored compatibility image is whatever the producer saved; it cannot be guaranteed to be current if the producer wrote a stale preview.
 
 ## Exporting
 
 The two PSD export commands write layered RGB/8 or a single merged layer with a compatibility composite. Masks, folders, Unicode names, visibility, opacity, locks, clipping and supported blend modes are written. Native text, vectors, fill and paper layers are exported as raster appearance; `.parfait` retains their native editing data. Draft layers are excluded by default, with an option to include them.
+
+Saved selection layers are exported as named additional alpha channels in both modes, including hidden saved regions. Their coverage does not change the artwork composite or its separate transparency channel. Names/regions are retained; native selection display colors, editing flags and folder placement remain in `.parfait`. Up to 52 selection channels fit the current four-channel RGB/transparency output within PSD's 56-channel limit; the count and 512 MiB file-size cap are checked before writing. Selection-only documents retain a transparent merged layer. Additional alpha-channel import remains a follow-up. See the [independent byte checks and native export record](validation/psd-selection-channels-2026-12-17.md).
 
 Exports use an immutable snapshot, one cancellable worker and a same-directory temporary file. A changed target, cancelled job or failed write preserves the previous destination. Export never rebinds the current project or changes its saved state.
 

@@ -50,6 +50,27 @@ fn main() -> anyhow::Result<()> {
         directory.join("expected.rgba"),
         doc.composite_for_export(),
     )?;
+    let saved: Vec<_> = (0..35).map(|i| i * 7).collect();
+    doc.set_selection(Some(MaskCoverage::Dense(Arc::new(saved.clone()))));
+    doc.save_selection_layer("영역 🖌".into()).unwrap();
+    doc.layers[doc.active].visible = false;
+    doc.set_selection(Some(MaskCoverage::Uniform(77)));
+    doc.save_selection_layer("Whole region".into()).unwrap();
+    for (name, layered) in
+        [("selection-layered.psd", true), ("selection-flat.psd", false)]
+    {
+        let mut file = File::create(directory.join(name))?;
+        psd::write(
+            &doc,
+            &mut file,
+            Options { layered, include_drafts: false },
+            || false,
+        )?;
+        file.flush()?;
+    }
+    let mut expected = vec![77; 35];
+    expected.extend(saved);
+    std::fs::write(directory.join("expected.selections"), expected)?;
     println!(
         "Created 7×5 layered and flat fixtures in {}",
         directory.display()
