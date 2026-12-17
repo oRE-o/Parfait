@@ -129,13 +129,17 @@ mod tests {
             })
             .unwrap()
         };
-        assert!(bounds.contains_rect(button("Close")));
-        assert!(bounds.contains_rect(button("Restore defaults")));
+        assert!(bounds.contains_rect(button("닫기")), "{:?}", button("닫기"));
+        assert!(
+            bounds.contains_rect(button("표시 설정 전체 초기화")),
+            "{:?}",
+            button("표시 설정 전체 초기화")
+        );
         app.display.rotation_step = 17.;
         app.display.pixel_grid = true;
-        click(&mut app, button("Restore defaults"), false);
+        click(&mut app, button("표시 설정 전체 초기화"), false);
         assert_eq!(app.display, Default::default());
-        click(&mut app, button("Close"), false);
+        click(&mut app, button("닫기"), false);
         assert!(!app.show_display_settings);
         assert_eq!(app.documents.active_session.document, artwork);
     }
@@ -242,21 +246,25 @@ impl Parfait {
             return;
         }
         let mut open = true;
-        egui::Window::new("Display settings")
+        let body_height =
+            (ctx.content_rect().height() - 180.).clamp(100., 400.);
+        egui::Window::new("표시 설정")
+            .id(egui::Id::new("Display settings"))
             .open(&mut open)
             .collapsible(false)
-            .default_pos(ctx.content_rect().center() - egui::vec2(170., 155.))
+            .default_pos(ctx.content_rect().center() - egui::vec2(170., (body_height + 96.) * 0.5))
             .default_width(340.)
             .min_width(280.)
             .show(ctx, |ui| {
                 egui::ScrollArea::vertical()
-                    .max_height((ctx.content_rect().height() - 180.).clamp(100., 400.))
+                    .max_height(body_height)
                     .show(ui, |ui| {
-                        ui.label("Changes apply immediately and are saved locally.");
+                        ui.small("변경 사항은 즉시 적용되며 이 기기에 저장됩니다.");
                         ui.separator();
-                        ui.checkbox(&mut self.display.rulers, "Ruler bar (document pixels)");
-                        ui.checkbox(&mut self.display.pixel_grid, "Pixel grid at 800% or higher");
-                        ui.checkbox(&mut self.display.brush_cursor, "Brush cursor outline");
+                        ui.checkbox(&mut self.display.rulers, "눈금자 표시 (문서 픽셀)");
+                        ui.checkbox(&mut self.display.pixel_grid, "픽셀 격자 표시 (800% 이상)")
+                            .on_hover_text("확대했을 때 픽셀 경계를 표시합니다. 스냅에는 영향을 주지 않습니다.");
+                        ui.checkbox(&mut self.display.brush_cursor, "브러시 커서 윤곽 표시");
                         ui.checkbox(&mut self.display.navigator_frame, "내비게이터 캔버스 표시 테두리");
                         ui.checkbox(&mut self.display.navigator_controls, "내비게이터 하단 조작 바");
                         ui.separator();
@@ -265,14 +273,16 @@ impl Parfait {
                         ui.separator();
                         ui.strong("확대·축소 배율 단계");
                         self.settings.display_zoom_editor.ui(ui, &mut self.display.zoom_levels);
-                        ui.weak("View changes never transform artwork. Pixel grid is a display guide, not snapping.");
+                        ui.weak("그림 크기와 픽셀은 변경하지 않습니다.");
                     });
                 ui.separator();
                 widgets::action_row(ui, |ui| {
-                    if widgets::action_button(ui, "Close", 64.).clicked() {
+                    if widgets::action_button(ui, "닫기", 64.).clicked() {
                         self.show_display_settings = false;
                     }
-                    if widgets::action_button(ui, "Restore defaults", 118.).clicked() {
+                    if widgets::action_button(ui, "표시 설정 전체 초기화", 146.)
+                        .on_hover_text("배율 목록을 포함한 이 창의 모든 표시 설정을 기본값으로 되돌립니다.")
+                        .clicked() {
                         self.display = Default::default();
                         self.settings.display_zoom_editor = Default::default();
                     }
