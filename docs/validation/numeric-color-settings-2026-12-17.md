@@ -20,3 +20,5 @@ The last preview-text contrast adjustment is cosmetic and was checked by final a
 - Transparent double click did not open an editor, and its numeric-entry menu action was disabled. Returned to main/HSV and the original clean 77.9%/0° three-layer document with 12 px pen. Normally stopped the trial and original QA, installed the identical verified file and reopened the original a document. Ten source hashes, both preceding preference baselines and the separate permission-blocked RecentQA baseline were unchanged; relevant native logs contain zero panics.
 
 Actual independent native palette windows, keyboard-only confirmation, screen-reader operation and other OSes were not separately verified. Numeric Return commits its field and the visible apply button confirms the draft; an Enter default-action shortcut is not claimed. This is RGB8 drawing-ink entry, not HLS/Lab/CMYK/ICC support or a performance measurement.
+
+후속 키보드 기본 적용과 독립 창 실행 범위는 [68회차 기록](numeric-color-keyboard-2026-12-17.md)을 따른다. 위의 최초 검증 범위를 소급 확대하지 않는다.

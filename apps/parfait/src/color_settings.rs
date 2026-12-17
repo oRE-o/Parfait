@@ -54,7 +54,8 @@ impl Dialog {
     fn valid(&self) -> bool {
         parse_hex(&self.hex) == Some(self.color)
     }
-    fn contents(&mut self, ui: &mut egui::Ui) {
+    fn contents(&mut self, ui: &mut egui::Ui) -> bool {
+        let mut input_owned = false;
         ui.horizontal_top(|ui| {
             ui.vertical(|ui| {
                 ui.set_width(180.);
@@ -128,6 +129,8 @@ impl Dialog {
                             )
                         });
                         changed |= response.changed();
+                        input_owned |=
+                            response.has_focus() || response.lost_focus();
                     }
                 });
                 if changed {
@@ -162,6 +165,8 @@ impl Dialog {
                             )
                         });
                         changed |= response.changed();
+                        input_owned |=
+                            response.has_focus() || response.lost_focus();
                     }
                 });
                 if changed {
@@ -182,6 +187,7 @@ impl Dialog {
                         response.rect,
                     )
                 });
+                input_owned |= response.has_focus() || response.lost_focus();
                 if response.changed()
                     && let Some(color) = parse_hex(&self.hex)
                 {
@@ -199,6 +205,7 @@ impl Dialog {
                 ui.small("H: 색상각(°) · S: 채도(%) · V: 명도(%)");
             });
         });
+        input_owned
     }
 }
 impl Parfait {
@@ -228,9 +235,27 @@ impl Parfait {
         let Some(mut dialog) = self.settings.color_dialog.take() else {
             return;
         };
+        let keyboard_owned = ctx.egui_wants_keyboard_input();
+        let (enter_pressed, fresh_enter) = ctx.input(|i| {
+            i.events.iter().fold((false, false), |(seen, fresh), event| {
+                if let egui::Event::Key {
+                    key: egui::Key::Enter,
+                    pressed: true,
+                    repeat,
+                    modifiers,
+                    ..
+                } = event
+                {
+                    (true, fresh || (!repeat && modifiers.is_none()))
+                } else {
+                    (seen, fresh)
+                }
+            })
+        });
         let mut open = true;
         let mut accept = false;
         let mut cancel = false;
+        let mut input_owned = false;
         egui::Window::new(if dialog.slot == 0 {
             "메인 컬러 설정 · 색상 1"
         } else {
@@ -243,9 +268,10 @@ impl Parfait {
         .default_pos(ctx.content_rect().center() - egui::vec2(220., 160.))
         .show(ctx, |ui| {
             ui.set_width(440.);
-            dialog.contents(ui);
+            input_owned = dialog.contents(ui);
             ui.separator();
-            ui.weak("확인하면 선택한 색상에 적용합니다.");
+            ui.weak("값을 확정한 뒤 Enter로 적용 · Esc로 취소")
+                .on_hover_text("입력 칸에서는 Enter로 값을 확정합니다. 입력 포커스가 없을 때 Enter를 다시 누르면 색상을 적용합니다.");
             widgets::action_row(ui, |ui| {
                 accept = ui
                     .add_enabled_ui(dialog.valid(), |ui| {
@@ -256,6 +282,14 @@ impl Parfait {
                 cancel = widgets::action_button(ui, "취소", 64.).clicked();
             });
         });
+        // The same Enter that commits a numeric/text field must not also
+        // apply the dialog. Held keys and modified shortcuts are not submits.
+        if enter_pressed {
+            accept = fresh_enter
+                && !input_owned
+                && (accept
+                    || (!keyboard_owned && !ctx.egui_wants_keyboard_input()));
+        }
         cancel |= !open || ctx.input(|i| i.key_pressed(egui::Key::Escape));
         if accept && !cancel && dialog.valid() {
             if dialog.slot == 0 {

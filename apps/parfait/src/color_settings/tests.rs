@@ -154,7 +154,48 @@ fn swatch_double_click_and_numeric_drafts_apply_cancel_without_editing_artwork()
             (app.tools.primary, app.tools.secondary, app.brush.color),
             inks
         );
-        click(&mut app, &ctx, egui::Id::new(("action_button", "색상 적용")));
+        if slot == 0 {
+            click(
+                &mut app,
+                &ctx,
+                egui::Id::new(("action_button", "색상 적용")),
+            );
+        } else {
+            let enter = |app: &mut Parfait, pressed, repeat, modifiers| {
+                frame(
+                    app,
+                    &ctx,
+                    vec![Event::Key {
+                        key: Key::Enter,
+                        physical_key: None,
+                        pressed,
+                        repeat,
+                        modifiers,
+                    }],
+                    false,
+                );
+            };
+            enter(&mut app, true, false, Modifiers::NONE);
+            assert!(
+                app.settings.color_dialog.is_some(),
+                "first Enter only commits the HEX input"
+            );
+            // Keep the first key down: egui derives repeat from its key state,
+            // and intentionally treats a press after key-up as a fresh key.
+            enter(&mut app, true, true, Modifiers::NONE);
+            assert!(
+                app.settings.color_dialog.is_some(),
+                "held Enter must not apply"
+            );
+            enter(&mut app, false, false, Modifiers::NONE);
+            enter(&mut app, true, false, Modifiers::SHIFT);
+            assert!(
+                app.settings.color_dialog.is_some(),
+                "modified Enter must not apply"
+            );
+            enter(&mut app, false, false, Modifiers::NONE);
+            enter(&mut app, true, false, Modifiers::NONE);
+        }
         assert!(app.settings.color_dialog.is_none());
         assert_eq!(app.brush.color, [40, 170, 85]);
         assert_eq!(

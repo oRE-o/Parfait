@@ -1,0 +1,16 @@
+# Native palette ink routing and opacity — 2026-12-17
+
+This follow-up exercised the independently authored palette behavior with the macOS QA application based on `47fd8ab`, executable SHA `52b19b79faa849aa6b90360c607f3855a3635f61f071c640b861ca9df9b0e011`. It extends the [numeric-color check](numeric-color-settings-2026-12-17.md) and retains the limits in the [native docking check](native-palette-docking-2026-12-17.md).
+
+## Observations
+
+- The color header's context menu opened an independent 270×219 logical-point window with the existing wheel, overlapping inks, transparency swatch and HSV values. Double-clicking its main ink brought the root window forward and opened the correct color draft at #2E2B36. Cancel preserved the ink. Window → Bring All to Front raised the independent palette again, so the root dialog did not strand access to it.
+- Its inactive-opacity submenu accepted 35% through the actual slider. A temporary owned diagnostic build logged pointer position, keyboard focus and the final inner CentralPanel paint opacity only. Startup recorded `(no pointer, unfocused, 0.35)` and raising the window recorded `(no pointer, focused, 0.35)`. Hover then recorded 0.35, 0.5596, 0.6729, 0.8004 and subsequent intermediate values through 1.0. This verifies the native child paint surface inherits the transition and keyboard focus does not force opacity to 1. It is not a measurement of physical pointer latency or compositor output. Isolated window captures did not establish the apparent blended transparency against other windows.
+- Small coordinate drags over the blank body/header did not produce the corresponding pointer-motion trace or change the reported window position. AX header clicks did produce pointer input. As in the earlier check, the control tool's coordinate-drag delivery cannot establish an actual OS cross-window drop. No physical drag success/failure or intermediate insertion-line appearance is inferred from it; that path still needs a real pointer check.
+- The native header's left-dock context action returned the palette to the root without the former CGL disposal panic. The a document remained file/recovery saved, with three layers, 12 px pen, 77.9% view and empty Undo/Redo.
+
+## Isolation and cleanup
+
+The diagnostic compilation was serial and thermal-gated (43.49s), with an owned trial-only executable hash `bf1722c246fe5d4934e02f0dead051e37ddc883544448ae82754b4c2c3ebaec6`. No artwork values were logged. The temporary trace and launch environment were removed; neither is part of the committed implementation or final executable. The clean original QA stayed on the verified build throughout this exercise.
+
+After normal trial shutdown, comparison showed only its workspace section had changed. The owned, stopped trial's workspace was restored from its captured pre-run snapshot, preserving every other preference. This is a cache QA profile restoration, not a modification of user preferences. The trial executable was restored from the original verified build before subsequent checks. Final source/file/profile/log comparisons are recorded with the keyboard follow-up. Physical cross-window dragging, multi-DPI monitors, actual desktop compositing, other platforms and screen readers remain separate verification.
