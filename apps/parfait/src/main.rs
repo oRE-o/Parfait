@@ -17,6 +17,7 @@ mod document_tabs;
 mod documents;
 mod editing;
 mod editor_window;
+mod error_dialog;
 mod file_exports;
 mod file_opens;
 mod folder_ui;

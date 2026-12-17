@@ -652,76 +652,81 @@ impl Parfait {
                     self.canvas(ui);
                 });
         });
-        self.settings_ui(&ctx);
-        self.new_drawing_ui(&ctx);
-        self.export_ui(&ctx);
-        self.project_revert_ui(&ctx);
-        self.screen_picker_ui(&ctx);
-        self.image_edit_dialog_ui(&ctx);
-        self.native_content_ui(&ctx);
-        self.image_import_ui(&ctx);
-        self.psd_import_ui(&ctx);
-        self.source_save_dialogs(&ctx);
-        self.tab_close_prompt_ui(&ctx);
-        self.brush_details_ui(&ctx);
-        self.calibration_ui(&ctx);
-        self.display_settings_ui(&ctx);
-        self.selection_launcher_settings_ui(&ctx);
-        self.shortcut_settings_ui(&ctx);
-        if !self.documents.is_empty() {
-            self.layer_rename_ui(&ctx);
-            self.layer_details_ui(&ctx);
-        }
-        if self.show_help {
-            let mut help_open = true;
-            egui::Window::new("Keyboard shortcuts")
-                .open(&mut help_open)
-                .resizable(false)
-                .show(&ctx, |ui| {
-                    egui::ScrollArea::vertical()
-                        .max_height(
-                            (ctx.content_rect().height() - 130.).max(100.),
-                        )
-                        .show(ui, |ui| {
-                            for line in crate::shortcuts::HELP {
-                                ui.label(*line);
-                            }
-                            ui.separator();
-                            for &command in crate::shortcuts::Command::ALL {
-                                let keys = self.keymap.hint(command);
-                                if !keys.is_empty() {
-                                    ui.horizontal(|ui| {
-                                        ui.add_sized(
-                                            [210., 20.],
-                                            egui::Label::new(command.label()),
-                                        );
-                                        ui.label(keys);
-                                    });
+        // Keep suspended editors intact while a failure is acknowledged.
+        // Draw the error last so its closing input cannot reach an editor.
+        if self.error.is_none() {
+            self.settings_ui(&ctx);
+            self.new_drawing_ui(&ctx);
+            self.export_ui(&ctx);
+            self.project_revert_ui(&ctx);
+            self.screen_picker_ui(&ctx);
+            self.image_edit_dialog_ui(&ctx);
+            self.native_content_ui(&ctx);
+            self.image_import_ui(&ctx);
+            self.psd_import_ui(&ctx);
+            self.source_save_dialogs(&ctx);
+            self.tab_close_prompt_ui(&ctx);
+            self.brush_details_ui(&ctx);
+            self.calibration_ui(&ctx);
+            self.display_settings_ui(&ctx);
+            self.selection_launcher_settings_ui(&ctx);
+            self.shortcut_settings_ui(&ctx);
+            if !self.documents.is_empty() {
+                self.layer_rename_ui(&ctx);
+                self.layer_details_ui(&ctx);
+            }
+            if self.show_help {
+                let mut help_open = true;
+                egui::Window::new("Keyboard shortcuts")
+                    .open(&mut help_open)
+                    .resizable(false)
+                    .show(&ctx, |ui| {
+                        egui::ScrollArea::vertical()
+                            .max_height(
+                                (ctx.content_rect().height() - 130.).max(100.),
+                            )
+                            .show(ui, |ui| {
+                                for line in crate::shortcuts::HELP {
+                                    ui.label(*line);
                                 }
+                                ui.separator();
+                                for &command in crate::shortcuts::Command::ALL {
+                                    let keys = self.keymap.hint(command);
+                                    if !keys.is_empty() {
+                                        ui.horizontal(|ui| {
+                                            ui.add_sized(
+                                                [210., 20.],
+                                                egui::Label::new(
+                                                    command.label(),
+                                                ),
+                                            );
+                                            ui.label(keys);
+                                        });
+                                    }
+                                }
+                            });
+                        ui.separator();
+                        crate::widgets::action_row(ui, |ui| {
+                            if crate::widgets::action_button(ui, "Close", 64.)
+                                .clicked()
+                            {
+                                self.show_help = false;
+                            }
+                            if crate::widgets::action_button(
+                                ui,
+                                "Shortcut settings…",
+                                140.,
+                            )
+                            .clicked()
+                            {
+                                self.open_shortcut_settings();
                             }
                         });
-                    ui.separator();
-                    crate::widgets::action_row(ui, |ui| {
-                        if crate::widgets::action_button(ui, "Close", 64.)
-                            .clicked()
-                        {
-                            self.show_help = false;
-                        }
-                        if crate::widgets::action_button(
-                            ui,
-                            "Shortcut settings…",
-                            140.,
-                        )
-                        .clicked()
-                        {
-                            self.open_shortcut_settings();
-                        }
                     });
-                });
-            self.show_help &= help_open;
-        }
-        if self.confirm_new {
-            egui::Window::new("New drawing")
+                self.show_help &= help_open;
+            }
+            if self.confirm_new {
+                egui::Window::new("New drawing")
                 .collapsible(false)
                 .resizable(false)
                 .show(&ctx, |ui| {
@@ -739,10 +744,10 @@ impl Parfait {
                         }
                     });
                 });
-        }
-        if self.show_licenses {
-            let mut licenses_open = true;
-            egui::Window::new("Third-party notices")
+            }
+            if self.show_licenses {
+                let mut licenses_open = true;
+                egui::Window::new("Third-party notices")
                 .open(&mut licenses_open)
                 .default_width(600.)
                 .show(&ctx, |ui| {
@@ -782,24 +787,10 @@ impl Parfait {
                         }
                     });
                 });
-            self.show_licenses &= licenses_open;
+                self.show_licenses &= licenses_open;
+            }
         }
-        if let Some(error) = self.error.clone() {
-            egui::Window::new("Attention").collapsible(false).show(
-                &ctx,
-                |ui| {
-                    ui.label(error);
-                    ui.separator();
-                    crate::widgets::action_row(ui, |ui| {
-                        if crate::widgets::action_button(ui, "OK", 64.)
-                            .clicked()
-                        {
-                            self.error = None;
-                        }
-                    });
-                },
-            );
-        }
+        self.error_dialog_ui(&ctx);
         self.file_open_ui(&ctx);
         ctx.request_repaint_after(self.maintenance_interval());
         crate::chrome::resize_edges(ui);

@@ -164,7 +164,11 @@ fn save_activity_shows_inactive_owner_and_delay_and_switches_without_edits() {
     output.textures_delta.clear();
     let deadline = Instant::now() + Duration::from_secs(5);
     while app.region_tools_busy() {
-        app.poll_region_tools(&ctx);
+        // The worker is polled once per egui frame. Advance actual frames
+        // while its cancellation drains rather than polling one frozen frame.
+        let mut output = ctx
+            .run_ui(Default::default(), |ui| app.poll_region_tools(ui.ctx()));
+        output.textures_delta.clear();
         assert!(Instant::now() < deadline);
         std::thread::sleep(Duration::from_millis(1));
     }

@@ -24,6 +24,10 @@ impl Parfait {
     }
 
     fn handle_shortcuts(&mut self, ctx: &egui::Context, deferred: bool) {
+        // An error suspends even the guide/Esc and in-progress selection keys.
+        if self.error.is_some() {
+            return;
+        }
         if self
             .shortcut_editor
             .as_ref()
