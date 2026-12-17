@@ -16,19 +16,21 @@ pub(super) fn show(
     rect: Rect,
     color: [u8; 3],
     rgb: &mut bool,
-) {
+    editable: bool,
+) -> bool {
     if !rect.is_positive() {
-        return;
+        return false;
     }
     let label = if *rgb { rgb_text(color) } else { hsv_text(color) };
     let response = ui
         .place(
             rect,
-            egui::Button::new(
+            egui::Button::new((
+                egui::Atom::grow(),
                 egui::RichText::new(&label)
                     .size(11.)
                     .color(ui.visuals().weak_text_color()),
-            )
+            ))
             .frame(false)
             .truncate(),
         )
@@ -45,7 +47,16 @@ pub(super) fn show(
     if response.clicked() {
         *rgb = !*rgb;
     }
+    let mut edit = false;
     response.context_menu(|ui| {
+        if ui
+            .add_enabled(editable, egui::Button::new("색상 값 입력…"))
+            .clicked()
+        {
+            edit = true;
+            ui.close();
+        }
+        ui.separator();
         for (name, value) in [
             ("HEX 색상 코드 복사", hex_text(color)),
             ("RGB 값 복사", rgb_text(color)),
@@ -60,6 +71,7 @@ pub(super) fn show(
             }
         }
     });
+    edit
 }
 
 #[cfg(test)]

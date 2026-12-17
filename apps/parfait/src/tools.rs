@@ -864,6 +864,7 @@ impl Parfait {
         };
         let front = self.tools.front_color;
         let labels = ["메인 컬러 (색상 1)", "서브 컬러 (색상 2)", "투명색"];
+        let mut edit_slot = None;
         // Register the exposed part of the rear swatch only. Overlapping ink
         // buttons never both receive the same click, even in a batched frame.
         for slot in [1 - front, front, 2] {
@@ -917,8 +918,25 @@ impl Parfait {
                         )
                     });
                 }
+                #[cfg(test)]
+                ui.data_mut(|d| {
+                    d.insert_temp(
+                        egui::Id::new(("color_swatch", slot, part)),
+                        response.rect,
+                    )
+                });
                 clicked |= response.clicked();
-                response.on_hover_text(labels[slot as usize]);
+                if slot < 2 && response.double_clicked() {
+                    edit_slot = Some(slot);
+                }
+                response.on_hover_text(if slot < 2 {
+                    format!(
+                        "{} · 두 번 클릭하여 색상 값 입력",
+                        labels[slot as usize]
+                    )
+                } else {
+                    labels[slot as usize].into()
+                });
             }
             ui.painter().rect_filled(r, 2., Color32::from_gray(58));
             let color = if slot == 0 {
@@ -976,8 +994,8 @@ impl Parfait {
                 ui.ctx().request_repaint();
             }
         }
-        if !vertical {
-            color_readout::show(
+        if !vertical
+            && color_readout::show(
                 ui,
                 Rect::from_min_max(
                     egui::pos2(bounds.right() + 8., bounds.bottom() - 20.),
@@ -985,7 +1003,13 @@ impl Parfait {
                 ),
                 self.brush.color,
                 &mut self.tools.color_readout_rgb,
-            );
+                self.tools.color_slot < 2,
+            )
+        {
+            edit_slot = Some(self.tools.color_slot);
+        }
+        if let Some(slot) = edit_slot {
+            self.open_color_settings(slot, ui.ctx());
         }
     }
 

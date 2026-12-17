@@ -195,6 +195,7 @@ impl Parfait {
             || self.image_import.dialog_open()
             || self.tab_close_dialog_open()
             || self.settings.dialog.is_some()
+            || self.settings.color_dialog.is_some()
             || self.exports.dialog.is_some()
             || self.new_drawing.is_some()
             || self.settings.quick_open
@@ -669,6 +670,7 @@ impl Parfait {
         // Draw the error last so its closing input cannot reach an editor.
         if self.error.is_none() {
             self.settings_ui(&ctx);
+            self.color_settings_ui(&ctx);
             self.new_drawing_ui(&ctx);
             self.export_ui(&ctx);
             self.project_revert_ui(&ctx);

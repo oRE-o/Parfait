@@ -116,6 +116,7 @@ pub(crate) struct SettingsDialog {
 }
 #[derive(Default)]
 pub(crate) struct SettingsState {
+    pub(crate) color_dialog: Option<crate::color_settings::Dialog>,
     pub(crate) display_zoom_editor: crate::zoom_levels::Editor,
     pub dialog: Option<SettingsDialog>,
     pub quick_open: bool,

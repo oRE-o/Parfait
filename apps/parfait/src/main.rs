@@ -9,6 +9,7 @@ mod calibration;
 mod canvas;
 mod canvas_render;
 mod chrome;
+mod color_settings;
 mod curve_editor;
 mod diagnostics;
 mod display;
