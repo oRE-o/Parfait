@@ -1773,9 +1773,13 @@ impl Parfait {
         self.update_previews(ui.ctx());
         // Publish ready canvas textures before any palette records its image.
         self.poll_composite(ui.ctx());
+        self.navigator = Default::default();
         let mut workspace = std::mem::take(&mut self.workspace);
         workspace.draw(ui, self);
         self.workspace = workspace;
+        if self.navigator.shown.is_none() {
+            self.documents.active_session.view.navigator_drag = None;
+        }
     }
 }
 

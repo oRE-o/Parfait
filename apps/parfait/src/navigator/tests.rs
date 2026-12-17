@@ -1,0 +1,280 @@
+use super::*;
+use parfait_core::Document;
+
+fn frame(
+    app: &mut Parfait,
+    ctx: &egui::Context,
+    events: Vec<egui::Event>,
+) -> egui::FullOutput {
+    ctx.run_ui(
+        egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(1440., 920.),
+            )),
+            events,
+            ..Default::default()
+        },
+        |ui| app.draw_ui(ui),
+    )
+}
+fn rect(ctx: &egui::Context, name: &str) -> egui::Rect {
+    ctx.data(|d| d.get_temp(egui::Id::new(name))).unwrap()
+}
+fn button(pos: egui::Pos2, pressed: bool) -> egui::Event {
+    egui::Event::PointerButton {
+        pos,
+        pressed,
+        button: egui::PointerButton::Primary,
+        modifiers: Default::default(),
+    }
+}
+fn near(actual: egui::Vec2, expected: egui::Vec2) {
+    assert!((actual - expected).length() < 0.002, "{actual:?} != {expected:?}");
+}
+
+#[test]
+fn navigator_click_drag_escape_and_release_preserve_artwork_redo_and_texture() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_document_tabs(dir.path().into()).unwrap();
+    app.documents.active_session.document = Document::new(128, 96);
+    app.documents
+        .active_session
+        .view
+        .request_zoom(crate::canvas::ViewZoom::Scale(12.));
+    app.edit_named("temporary", |d| d.layers[1].name = "changed".into());
+    app.undo();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    for _ in 0..3 {
+        frame(&mut app, &ctx, vec![]).textures_delta.clear();
+    }
+    let original = app.documents.active_session.document.clone();
+    let history = app.documents.active_session.history.state_id();
+    let image = rect(&ctx, "navigator_image");
+    let canvas = rect(&ctx, "canvas_rect");
+    let size = egui::vec2(128., 96.);
+    let texture = app.render_cache.texture.as_ref().unwrap().id();
+    let point = |doc: egui::Vec2| image.min + doc / size * image.size();
+    for (angle, horizontal, vertical) in [
+        (0., false, false),
+        (37_f32.to_radians(), true, false),
+        (1.57, false, true),
+    ] {
+        app.documents.active_session.view.angle = angle;
+        app.documents.active_session.view.flip_horizontal = horizontal;
+        app.documents.active_session.view.flip_vertical = vertical;
+        app.documents.active_session.view.pan = egui::Vec2::ZERO;
+        frame(&mut app, &ctx, vec![]).textures_delta.clear();
+        let target = egui::vec2(8., 8.);
+        let pos = point(target);
+        frame(&mut app, &ctx, vec![egui::Event::PointerMoved(pos)])
+            .textures_delta
+            .clear();
+        frame(&mut app, &ctx, vec![button(pos, true)]).textures_delta.clear();
+        assert!(app.documents.active_session.view.navigator_drag.is_some());
+        near(
+            app.documents.active_session.view.document(
+                canvas.center(),
+                canvas,
+                size,
+            ),
+            target,
+        );
+        frame(&mut app, &ctx, vec![button(pos, false)]).textures_delta.clear();
+        // Grab away from the center: pressing the visible frame must not jump.
+        let inside = point(target + egui::vec2(3., 2.));
+        frame(&mut app, &ctx, vec![egui::Event::PointerMoved(inside)])
+            .textures_delta
+            .clear();
+        frame(&mut app, &ctx, vec![button(inside, true)])
+            .textures_delta
+            .clear();
+        near(
+            app.documents.active_session.view.document(
+                canvas.center(),
+                canvas,
+                size,
+            ),
+            target,
+        );
+        let moved = point(target + egui::vec2(13., 8.));
+        let mut out =
+            frame(&mut app, &ctx, vec![egui::Event::PointerMoved(moved)]);
+        assert!(!out.textures_delta.set.contains_key(&texture));
+        out.textures_delta.clear();
+        near(
+            app.documents.active_session.view.document(
+                canvas.center(),
+                canvas,
+                size,
+            ),
+            target + egui::vec2(10., 6.),
+        );
+        frame(
+            &mut app,
+            &ctx,
+            vec![egui::Event::Key {
+                key: egui::Key::Escape,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: Default::default(),
+            }],
+        )
+        .textures_delta
+        .clear();
+        near(
+            app.documents.active_session.view.document(
+                canvas.center(),
+                canvas,
+                size,
+            ),
+            target,
+        );
+        frame(&mut app, &ctx, vec![button(moved, false)])
+            .textures_delta
+            .clear();
+        frame(&mut app, &ctx, vec![egui::Event::PointerMoved(pos)])
+            .textures_delta
+            .clear();
+        frame(&mut app, &ctx, vec![button(pos, true)]).textures_delta.clear();
+        frame(
+            &mut app,
+            &ctx,
+            vec![
+                egui::Event::PointerMoved(canvas.center()),
+                button(canvas.center(), false),
+            ],
+        )
+        .textures_delta
+        .clear();
+        assert!(app.documents.active_session.view.navigator_drag.is_none());
+        assert_eq!(app.documents.active_session.document, original);
+        assert_eq!(app.documents.active_session.history.state_id(), history);
+        assert!(app.documents.active_session.history.can_redo());
+        assert_eq!(app.render_cache.texture.as_ref().unwrap().id(), texture);
+    }
+    // A short click may arrive as down and up in one frame.
+    app.documents.active_session.view.pan = egui::Vec2::ZERO;
+    let target = egui::vec2(8., 8.);
+    let pos = point(target);
+    frame(&mut app, &ctx, vec![egui::Event::PointerMoved(pos)])
+        .textures_delta
+        .clear();
+    frame(&mut app, &ctx, vec![button(pos, true), button(pos, false)])
+        .textures_delta
+        .clear();
+    near(
+        app.documents.active_session.view.document(
+            canvas.center(),
+            canvas,
+            size,
+        ),
+        target,
+    );
+    assert!(app.documents.active_session.view.navigator_drag.is_none());
+    assert_eq!(app.documents.active_session.document, original);
+    assert_eq!(app.documents.active_session.history.state_id(), history);
+    assert!(app.documents.active_session.history.can_redo());
+    // A canvas view command after palette drawing must schedule its frame update.
+    app.documents.active_session.view.step_zoom(-1);
+    let mut out = frame(&mut app, &ctx, vec![]);
+    assert_eq!(
+        out.viewport_output[&egui::ViewportId::ROOT].repaint_delay,
+        std::time::Duration::ZERO
+    );
+    out.textures_delta.clear();
+}
+
+#[test]
+fn navigator_frame_clips_rotated_flipped_views_and_ignores_window_origin() {
+    let size = egui::vec2(512., 320.);
+    let image = egui::Rect::from_min_size(egui::pos2(24., 12.), size / 2.);
+    let root = egui::Rect::from_min_size(
+        egui::pos2(300., 50.),
+        egui::vec2(900., 700.),
+    );
+    for angle in [0., 0.64, std::f32::consts::FRAC_PI_2] {
+        for flip in [false, true] {
+            let mut view = crate::canvas::View::default();
+            view.angle = angle;
+            view.zoom = 4.;
+            view.flip_horizontal = flip;
+            view.flip_vertical = !flip;
+            let point = egui::vec2(380., 80.);
+            view.center_on(point, size);
+            near(view.document(root.center(), root, size), point);
+            let translated = root.translate(egui::vec2(-1800., 2000.));
+            near(view.document(translated.center(), translated, size), point);
+            let polygon = clipped_frame(
+                corners(&view, root, size)
+                    .map(|p| image.min + p.to_vec2() / 2.),
+                image,
+            );
+            assert!((3..=8).contains(&polygon.len()));
+            assert!(polygon.iter().all(|p| image.expand(0.001).contains(*p)));
+            assert!(polygon.iter().any(|p| p.distance(image.center()) > 4.));
+        }
+    }
+    assert!(clipped_frame([egui::pos2(f32::NAN, 0.); 4], image).is_empty());
+}
+
+#[test]
+fn navigator_keeps_polyline_draft_and_cancels_drag_when_switching_documents() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_document_tabs(dir.path().into()).unwrap();
+    app.documents.active_session.document = Document::new(128, 96);
+    app.documents
+        .active_session
+        .view
+        .request_zoom(crate::canvas::ViewZoom::Scale(12.));
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    for _ in 0..3 {
+        frame(&mut app, &ctx, vec![]).textures_delta.clear();
+    }
+    let tool = app
+        .tools
+        .subtools
+        .iter()
+        .find(|t| t.kind == crate::tools::ToolKind::PolylineSelect)
+        .unwrap()
+        .id;
+    app.choose_subtool(tool);
+    app.tool_pointer_down(egui::vec2(20., 20.), Default::default());
+    let image = rect(&ctx, "navigator_image");
+    let canvas = rect(&ctx, "canvas_rect");
+    let pos = image.left_top() + egui::vec2(8., 8.);
+    frame(&mut app, &ctx, vec![egui::Event::PointerMoved(pos)])
+        .textures_delta
+        .clear();
+    let draft = app.tools.drag.clone();
+    frame(&mut app, &ctx, vec![button(pos, true)]).textures_delta.clear();
+    assert!(app.documents.active_session.view.navigator_drag.is_some());
+    frame(
+        &mut app,
+        &ctx,
+        vec![
+            egui::Event::PointerMoved(canvas.center()),
+            button(canvas.center(), false),
+        ],
+    )
+    .textures_delta
+    .clear();
+    assert!(
+        app.tools.drag == draft,
+        "navigation must not append polygon points or move its last point"
+    );
+    assert!(app.has_polyline_selection());
+    let original = app.documents.active_id().unwrap();
+    frame(&mut app, &ctx, vec![egui::Event::PointerMoved(pos)])
+        .textures_delta
+        .clear();
+    frame(&mut app, &ctx, vec![button(pos, true)]).textures_delta.clear();
+    assert!(app.documents.active_session.view.navigator_drag.is_some());
+    app.new_document_tab(Document::new(12, 12)).unwrap();
+    assert!(app.documents.active_session.view.navigator_drag.is_none());
+    assert!(app.activate_document(original, true));
+    assert!(app.documents.active_session.view.navigator_drag.is_none());
+}

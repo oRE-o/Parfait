@@ -1,0 +1,28 @@
+# Navigator navigation — 2026-12-17
+
+The [official public Navigator workflow](https://tips.clip-studio.com/en-us/articles/684) describes an upright whole-drawing preview, a red visible-area frame, dragging that area and clicking outside it to move the main view. Parfait now connects these operations to the existing per-document view. Preview pixels are reused from the canonical texture; the drawing, history and file format are not changed. This is independently written UI/navigation code, not a rendering algorithm or a claim of complete CSP parity.
+
+The outline is the main painting viewport mapped back through zoom, rotation and both display flips. A bounded convex-polygon clip keeps it inside the image rather than painting across letterboxing or controls. Clicking within the visible area preserves the grab offset; clicking outside recenters immediately. Dragging remains owned through its release over the painting surface. Esc restores the starting pan. Window/pointer loss, disabled palettes and document switches end the gesture safely. A suspended polyline draft is retained while navigating, without appending points or moving its endpoint from Navigator events.
+
+Only view translation changes. Mapping does not depend on the palette window's screen origin. When canvas input or lower controls change the view after the palette has already drawn, one follow-up repaint refreshes its outline. Hidden palettes do not request a continuing repaint. Frame visibility preferences, touch-specific navigation and the rest of the Navigator control catalog remain separate work.
+
+## Targeted checks
+
+```text
+ondo run cargo-run test --offline --locked -j1 -p parfait --bin parfait -- navigator canvas::tests::texture_updates_are_partial_for_strokes_and_full_for_external_edits --test-threads=1
+ondo run cargo-run clippy --offline --locked -j1 -p parfait --all-targets -- -D warnings
+```
+
+The actual `draw_ui` checks exercise click outside the viewport, grab-offset dragging, Esc, release over the canvas, three rotated/flipped views, unchanged artwork/history/Redo and reuse of the original texture with no navigation pixel upload. Further checks retain a real polyline draft, switch documents during a drag, map translated root origins, clip rotated polygons and schedule an outline update after a pending view zoom. Existing Navigator ready-result delivery/layout and the full/partial compositing pixel oracle are included. No timing here measures physical pen latency, OS event latency or competitive performance.
+
+All six final checks passed (compile 1m10s, test execution 0.38 s), including a down/up pair arriving in the same input frame. App all-target Clippy passed with warnings denied in 7.05 s. An initial compile rejected a mutable/immutable session borrow; the owner is now captured before borrowing its view. Earlier passing checks/build were repeated only after adding that short-click correction. The completed own test executable was removed before the native build to reserve temporary disk space. Build, checks and GUI launches are serialized with `ondo`; unrelated applications and the existing permission-wait QA session are preserved.
+
+## Native macOS check
+
+The final native build passed in 42.46 s, SHA256 `6b64ed65054f45b8f6f65616b6e38dc661598c5e2331c5cd789e9247aee687c4`. After normal exit and a process-path check, the stopped cache QA bundle was updated. A separate small copy of its profile and a separate QA bundle isolated the placement experiment; no live preference database was rewritten. `ondo wait` preceded launches.
+
+The OS picker opened the owned 512×320 selection-layer sample. At 400% zoom the upright image displayed a partial red frame. Clicking outside it moved the main canvas to the chosen edge and clipped the frame within the image. Opening Navigator in an actual separate OS window retained the texture/frame; clicking its local preview moved that frame to the selected image position. Context-menu redocking returned the same view to the root, where the shifted colored blocks and disabled Undo/Redo confirmed navigation without edits. Entering 37° through the actual angle editor produced a rotated frame on the upright preview. Another edge click recentered the rotated picture and clipped its polygon at the image border. Cmd+W closed the untouched trial and restored the original 1024×768 a document, 0° view, saved/recovery-saved indicators and empty Undo/Redo.
+
+Coordinate drag attempts in both root and detached previews did not produce an observable completed move through the computer-use tool. They are **not** counted as native drag success; the production `draw_ui` pointer sequences pass, and physical native dragging remains to be checked. A computer-use session reset interrupted the first batch of zoom clicks; the current value was read before continuing, not assumed. Transient menu/AX observations were re-read before acting; an obsolete element response was not counted as successful docking. DragValue's numeric AX setter did not change the angle, so the verified rotation uses double-click/text entry instead.
+
+The isolated app was normally closed; its native log has zero panics. All eight baseline source hashes, the original cache QA preferences and the separate Documents-permission-wait QA preferences are unchanged. The original cache QA was normally reopened on the final binary: one a tab, three original layers, Layer 2 active, 12 px Round pen, saved/recovery-saved status, ready Navigator and disabled Undo/Redo. It is left open. No artwork/source saves, permission changes, external uploads or unrelated job cancellation were performed. Windows/Linux, physical pen/touch, native drag completion and multi-monitor behavior remain unverified for this change.

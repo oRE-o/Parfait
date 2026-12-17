@@ -26,6 +26,7 @@ pub struct View {
     zoom_steps: i32,
     initialized: bool,
     gesture: Option<Gesture>,
+    pub(crate) navigator_drag: Option<crate::navigator::Drag>,
     last: Pos2,
 }
 impl Default for View {
@@ -40,6 +41,7 @@ impl Default for View {
             zoom_steps: 0,
             initialized: false,
             gesture: None,
+            navigator_drag: None,
             last: Pos2::ZERO,
         }
     }
@@ -53,6 +55,26 @@ pub enum ViewZoom {
 impl View {
     pub(crate) fn cancel_gesture(&mut self) {
         self.gesture = None;
+        self.navigator_drag = None;
+    }
+    pub(crate) fn canvas_gesture_active(&self) -> bool {
+        self.gesture.is_some()
+    }
+    pub(crate) fn center_on(&mut self, point: Vec2, size: Vec2) {
+        if point.is_finite()
+            && size.is_finite()
+            && size.min_elem() > 0.
+            && self.zoom.is_finite()
+            && self.zoom > 0.
+            && self.angle.is_finite()
+        {
+            self.pan = -rotate(
+                (point.clamp(Vec2::ZERO, size) - size / 2.)
+                    * self.flip_sign()
+                    * self.zoom,
+                self.angle,
+            );
+        }
     }
     fn flip_sign(&self) -> Vec2 {
         egui::vec2(
@@ -164,7 +186,13 @@ impl Parfait {
         );
         self.documents.active_session.view.update_zoom(rect, size);
         let ctx = ui.ctx().clone();
-        let events = ctx.input(|i| i.events.clone());
+        // The navigator may release over the canvas. Keep ownership through
+        // that release without cancelling a suspended polyline selection.
+        let events = if self.navigator.owns_pointer {
+            Vec::new()
+        } else {
+            ctx.input(|i| i.events.clone())
+        };
         let modifiers = ctx.input(|i| i.modifiers);
         let space = ctx.input(|i| i.key_down(Key::Space))
             && (if modifiers.shift {
@@ -211,6 +239,7 @@ impl Parfait {
             self.documents.active_session.view.gesture = None;
         }
         if !blocked
+            && !self.navigator.owns_pointer
             && self.documents.active_session.editing.stroke.is_none()
             && response.hovered()
         {
@@ -713,7 +742,8 @@ impl Parfait {
             self.documents.active_session.view.paint_pixel_grid(ui, rect, size);
         }
         self.paint_tool_gesture(ui, rect, size);
-        if response.double_clicked() && !blocked {
+        if response.double_clicked() && !blocked && !self.navigator.owns_pointer
+        {
             if self.navigation_tool == 3 {
                 self.documents.active_session.view.angle = 0.;
             }
@@ -732,6 +762,7 @@ impl Parfait {
                 );
             }
         }
+        self.repaint_changed_navigator(&ctx, rect, size);
         self.alignment_guides(ui, rect);
         self.render_cache.selection_boundary.paint(
             ui,
