@@ -1,0 +1,15 @@
+# Usable color values — 2026-12-17
+
+CSP's public [Color Wheel guide](https://help.clip-studio.com/en-us/manual_en/300_color/Color_Wheel_palette.htm) describes tapping the lower-right numbers to switch HSV/RGB. Parfait previously painted HSV text without an accessible control, and omitted it in palettes wide enough to display three separate swatches.
+
+The existing swatch row now contains a quiet, accessible button showing HSV or RGB. Clicking switches the representation without changing either ink or transparent selection. The display choice is an optional, backward-compatible local tool setting; old profiles default to HSV. The button uses the existing row extent, truncates within the remaining width and exposes full values plus HEX in its tooltip. It remains visible in expanded palettes. Its context menu copies HEX, RGB or HSV text; it does not edit colors or add another inline picker.
+
+## Checks
+
+One focused UI/persistence scenario passed, iterating widths 156/280/480 and all three ink selections. It verifies both display directions, accessible full text, containment and preserved swatch-row height, context-menu HEX clipboard output, unchanged primary/secondary/current color, selected slot, artwork and history, reopening the local setting and old-profile defaults. RGB and HSV formatter values use the existing RGB/HSV conversion; a known red and a zero-padded HEX sample are checked. No rendering or storage algorithm changed. Compilation took 1m10s; execution took 0.20s. Workspace/all-target Clippy with warnings denied passed in 19.89s; final serial native build passed in 41.37s.
+
+Native macOS SHA-256: `402185663f103f51520975615501a5118247408f33f5c1fa358efa3ddf24be43`. The isolated QA's main color changed its readout from H256/S20/V21 to R46/G43/B54. Transparent ink remained selected while displaying the same underlying last color. The three copy actions appeared on right click and were canceled, leaving the system clipboard alone; exact copied text is a headless observation. Normal quit/restart retained RGB. Switching back to HSV and selecting the white secondary ink showed H0/S0/V100; returning to main restored the original readout and front swatch.
+
+Returned the trial to original ink/HSV and clean saved 77.9%/0° document state, normally stopped both QA applications, installed the identical verified executable and reopened the original a document with three layers, 12 px pen and empty Undo/Redo. Ten source hashes and all previous preference values were unchanged. Original preferences did not need rewriting; the exercised profile only serialized the new false readout default after its round trip. The separate permission-blocked RecentQA remained untouched, and relevant native logs contain zero panics. All heavy commands were single-job/thermal-gated, and launches followed `ondo wait`.
+
+Wide layouts and clipboard text were checked headlessly; actual native palette resizing, independent windows, screen readers, keyboard-only access and other platforms were not separately exercised. HSV/RGB display is not HLS/CMYK/ICC conversion, precise numeric color editing or a performance measurement.

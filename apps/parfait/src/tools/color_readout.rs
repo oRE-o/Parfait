@@ -1,0 +1,66 @@
+//! Read-only color values beside the existing swatches, without another picker.
+use eframe::egui::{self, Rect};
+
+fn rgb_text([r, g, b]: [u8; 3]) -> String {
+    format!("R {r}  G {g}  B {b}")
+}
+fn hsv_text(color: [u8; 3]) -> String {
+    let [h, s, v] = crate::widgets::rgb_to_hsv(color);
+    format!("H {:.0}  S {:.0}  V {:.0}", h * 360., s * 100., v * 100.)
+}
+fn hex_text([r, g, b]: [u8; 3]) -> String {
+    format!("#{r:02X}{g:02X}{b:02X}")
+}
+pub(super) fn show(
+    ui: &mut egui::Ui,
+    rect: Rect,
+    color: [u8; 3],
+    rgb: &mut bool,
+) {
+    if !rect.is_positive() {
+        return;
+    }
+    let label = if *rgb { rgb_text(color) } else { hsv_text(color) };
+    let response = ui
+        .place(
+            rect,
+            egui::Button::new(
+                egui::RichText::new(&label)
+                    .size(11.)
+                    .color(ui.visuals().weak_text_color()),
+            )
+            .frame(false)
+            .truncate(),
+        )
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .on_hover_text(format!(
+            "{label} · {}\n클릭: HSV / RGB 표시 전환\n오른쪽 클릭: 색상 코드 복사",
+            hex_text(color)
+        ));
+    #[cfg(test)]
+    ui.data_mut(|d| {
+        d.insert_temp(egui::Id::new("color_readout"), response.rect);
+        d.insert_temp(egui::Id::new("color_readout_label"), label);
+    });
+    if response.clicked() {
+        *rgb = !*rgb;
+    }
+    response.context_menu(|ui| {
+        for (name, value) in [
+            ("HEX 색상 코드 복사", hex_text(color)),
+            ("RGB 값 복사", rgb_text(color)),
+            ("HSV 값 복사", hsv_text(color)),
+        ] {
+            let response = ui.button(name);
+            #[cfg(test)]
+            ui.data_mut(|d| d.insert_temp(egui::Id::new(name), response.rect));
+            if response.clicked() {
+                ui.ctx().copy_text(value);
+                ui.close();
+            }
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests;

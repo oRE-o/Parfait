@@ -8,6 +8,7 @@ use crate::{
 use eframe::egui::{self, Color32, Rect, Vec2};
 use serde::{Deserialize, Serialize};
 
+mod color_readout;
 #[cfg(test)]
 mod polyline_tests;
 mod selection_antialias;
@@ -298,6 +299,7 @@ pub struct ToolSettings {
     pub primary: [u8; 3],
     pub secondary: [u8; 3],
     pub color_slot: u8,
+    pub color_readout_rgb: bool,
     #[serde(default)]
     pub front_color: u8,
     #[serde(skip)]
@@ -379,6 +381,7 @@ impl Default for ToolSettings {
             primary: [46, 43, 54],
             secondary: [255; 3],
             color_slot: 0,
+            color_readout_rgb: false,
             front_color: 0,
             drag: None,
         }
@@ -973,19 +976,15 @@ impl Parfait {
                 ui.ctx().request_repaint();
             }
         }
-        if compact && !vertical {
-            let [h, s, v] = crate::widgets::rgb_to_hsv(self.brush.color);
-            ui.painter().text(
-                egui::pos2(ui.max_rect().right(), bounds.bottom() - 1.),
-                egui::Align2::RIGHT_BOTTOM,
-                format!(
-                    "H {:.0}  S {:.0}  V {:.0}",
-                    h * 360.,
-                    s * 100.,
-                    v * 100.
+        if !vertical {
+            color_readout::show(
+                ui,
+                Rect::from_min_max(
+                    egui::pos2(bounds.right() + 8., bounds.bottom() - 20.),
+                    egui::pos2(ui.max_rect().right(), bounds.bottom()),
                 ),
-                egui::FontId::proportional(11.),
-                Color32::from_gray(196),
+                self.brush.color,
+                &mut self.tools.color_readout_rgb,
             );
         }
     }
