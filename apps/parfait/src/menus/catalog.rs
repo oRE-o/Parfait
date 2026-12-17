@@ -382,7 +382,7 @@ const SELECT: &[MenuItem] = &[
     Action(Command::ExpandSelection),
     Action(Command::ShrinkSelection),
     Action(Command::FeatherSelection),
-    Planned("색역 선택…"),
+    Action(Command::SelectColorGamut),
     Separator,
     Planned("선택 범위에 걸치는 벡터 선택"),
     Planned("선택 범위 안의 벡터 선택"),

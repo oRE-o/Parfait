@@ -5,6 +5,7 @@ use parfait_core::{CanvasEdit, PixelClipboard, PixelEdit};
 use std::borrow::Cow;
 
 mod assist;
+mod color_gamut;
 mod geometry_canvas;
 mod geometry_ui;
 mod local_preview;
@@ -41,6 +42,7 @@ pub(crate) struct EditDialog {
     reference: Option<std::sync::Arc<PixelClipboard>>,
     tone_ui: tone_ui::ToneUi,
     geometry: geometry_ui::GeometryUi,
+    gamut: color_gamut::ColorGamut,
     local_preview: local_preview::LocalPreview,
     shading: parfait_core::LocalShading,
     name: String,
@@ -138,6 +140,7 @@ impl EditDialog {
                 document.width,
                 document.height,
             ]),
+            gamut: color_gamut::ColorGamut::new(app),
             local_preview: local_preview::LocalPreview::default(),
             shading: parfait_core::LocalShading {
                 radius: (document.width.min(document.height) as f32 / 4.)
@@ -277,6 +280,9 @@ impl Parfait {
             return Some("현재 조작이나 대화상자를 마쳐 주세요.");
         }
         let document = &self.documents.active_session.document;
+        if command == Command::SelectColorGamut {
+            return parfait_storage::selection_update_error(document, true);
+        }
         if command.is_selection_edit() {
             return document.selection_edit_reason(
                 EditDialog::new(self, command).selection_edit().unwrap(),

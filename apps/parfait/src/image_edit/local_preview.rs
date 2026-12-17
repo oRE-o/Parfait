@@ -17,6 +17,7 @@ pub(super) enum Operation {
     Pixel(u64, PixelEdit),
     Canvas(CanvasEdit),
     Selection(parfait_core::SelectionEdit),
+    ColorGamut(color_gamut::ColorGamut),
     Shade(usize, parfait_core::LocalShading),
     Assist {
         command: Command,
@@ -27,6 +28,9 @@ pub(super) enum Operation {
     },
 }
 impl Operation {
+    fn selection_only(&self) -> bool {
+        matches!(self, Self::Selection(_) | Self::ColorGamut(_))
+    }
     pub fn reason(&self, doc: &Document) -> Option<&'static str> {
         match self {
             Self::Tone(layers, edit) => doc.tone_edit_reason(*layers, edit),
@@ -38,6 +42,7 @@ impl Operation {
                 .find_map(|(i, _)| doc.pixel_edit_reason(i, *edit)),
             Self::Canvas(edit) => doc.canvas_edit_reason(*edit),
             Self::Selection(edit) => doc.selection_edit_reason(*edit),
+            Self::ColorGamut(options) => options.reason(doc),
             Self::Shade(index, options) => {
                 doc.local_shading_reason(*index, *options)
             }
@@ -95,6 +100,7 @@ impl Operation {
             Self::Selection(edit) => {
                 doc.edit_selection_cancellable(*edit, cancelled)
             }
+            Self::ColorGamut(options) => options.apply(doc, cancelled),
             Self::Shade(index, options) => {
                 doc.add_local_shading_cancellable(*index, *options, cancelled)
             }
@@ -228,6 +234,9 @@ impl EditDialog {
         self.reference.as_ref().map(|r| r.pixels.len() as u64)
     }
     pub(super) fn local_operation(&self, app: &Parfait) -> Option<Operation> {
+        if self.command == Command::SelectColorGamut {
+            return Some(Operation::ColorGamut(self.gamut.clone()));
+        }
         if let Some(edit) = self.selection_edit() {
             return Some(Operation::Selection(edit));
         }
@@ -279,12 +288,19 @@ impl ImageEditState {
         {
             return None;
         }
-        let edit = draft.selection_edit()?;
+        if !draft.command.is_selection_edit() {
+            return None;
+        }
+        let operation = if draft.command == Command::SelectColorGamut {
+            Operation::ColorGamut(draft.gamut.clone())
+        } else {
+            Operation::Selection(draft.selection_edit()?)
+        };
         draft
             .local_preview
             .cached
             .as_ref()
-            .filter(|(op, _)| *op == Operation::Selection(edit))
+            .filter(|(op, _)| *op == operation)
             .map(|(_, doc)| doc)
     }
 }
@@ -434,14 +450,16 @@ impl Parfait {
         operation: &Operation,
         ctx: &egui::Context,
     ) {
+        if matches!(operation, Operation::ColorGamut(options) if options.point.is_none())
+        {
+            return;
+        }
         if self.region_tools_busy() {
             self.cancel_region_tools();
             ctx.request_repaint_after(Duration::from_millis(16));
             return;
         }
-        if !draft.local_preview.enabled
-            && !matches!(operation, Operation::Selection(_))
-        {
+        if !draft.local_preview.enabled && !operation.selection_only() {
             return;
         }
         if let Some(job) = &self.image_edit.local_job {
@@ -475,8 +493,14 @@ impl Parfait {
         let base = draft.local_preview.base.clone();
         let base_bytes =
             base.as_ref().map_or(0, |b| b.pixels.capacity() as u64);
-        let reservation = if matches!(operation, Operation::Selection(_)) {
-            (u64::from(doc.width) * u64::from(doc.height) * 16
+        let reservation = if operation.selection_only() {
+            (u64::from(doc.width)
+                * u64::from(doc.height)
+                * if matches!(operation, Operation::ColorGamut(_)) {
+                    24
+                } else {
+                    16
+                }
                 + 32 * 1024 * 1024)
                 .saturating_sub(base_bytes)
         } else {
@@ -497,7 +521,7 @@ impl Parfait {
         draft.local_preview.requested = Some(operation.clone());
         if !self.can_reserve_pixel_headroom(reservation.saturating_add(carried))
         {
-            draft.error=Some(if matches!(operation, Operation::Selection(_)) {
+            draft.error=Some(if operation.selection_only() {
                 "선택 범위를 계산할 메모리가 부족합니다. 다른 그림을 닫거나 크기를 줄여 주세요."
             } else {
                 "미리보기를 위한 메모리가 부족합니다. 크기를 줄이거나 미리보기를 꺼 주세요."
@@ -517,7 +541,7 @@ impl Parfait {
             .spawn(move || {
                 op.apply(&mut work, || stop.load(Ordering::Acquire));
                 if !stop.load(Ordering::Acquire) {
-                    let output = if matches!(op, Operation::Selection(_)) {
+                    let output = if op.selection_only() {
                         worker_base
                             .or_else(|| {
                                 selection_image::Base::build(&work, || {
@@ -579,6 +603,7 @@ impl Parfait {
             self.shading_light_handle(ctx, &mut draft);
         }
         self.geometry_canvas_overlay(ctx, &mut draft);
+        self.color_gamut_canvas(ctx, &mut draft);
         let mut open = true;
         let mut confirm = false;
         let mut cancel = false;
@@ -591,7 +616,8 @@ impl Parfait {
             ui.set_width(350.);
             ui.spacing_mut().item_spacing.y = 8.;
             egui::ScrollArea::vertical().max_height((ctx.content_rect().height()-180.).clamp(110.,620.)).show(ui,|ui|{
-                if draft.command.is_selection_edit(){draft.selection_controls(ui);}
+                if draft.command==Command::SelectColorGamut { draft.gamut.controls(ui); }
+                else if draft.command.is_selection_edit(){draft.selection_controls(ui);}
                 else if draft.command.is_tonal(){draft.tone_controls(ui);}
                 else if draft.command.is_color_assist(){draft.assist_controls(ui);}
                 else if matches!(draft.command,Command::EditResolution|Command::EditCanvasSize|Command::EditCanvasBasic|Command::EditSuperResolution){
@@ -606,7 +632,7 @@ impl Parfait {
             ui.add_space(8.);
             ui.vertical(|ui| {
                 ui.set_width(100.);
-                let ready = !draft.command.is_selection_edit() || draft.local_preview.cached.as_ref().is_some_and(|(op,_)| Some(op)==draft.local_operation(self).as_ref());
+                let ready = (!matches!(&operation, Operation::ColorGamut(options) if options.point.is_none())) && (!draft.command.is_selection_edit() || draft.local_preview.cached.as_ref().is_some_and(|(op,_)| Some(op)==draft.local_operation(self).as_ref()));
                 let ok=ui.add_enabled_ui(ready, |ui| crate::widgets::action_button(ui,"확인",100.)).inner;
                 let no=crate::widgets::action_button(ui,"취소",100.);
                 #[cfg(test)] ui.data_mut(|d|{d.insert_temp(egui::Id::new("image_edit_accept"),ok.rect);d.insert_temp(egui::Id::new("image_edit_cancel"),no.rect);});
@@ -616,7 +642,7 @@ impl Parfait {
                 ui.add_space(8.);
                 ui.checkbox(&mut draft.local_preview.enabled,"미리보기");
                 ui.checkbox(&mut draft.local_preview.compare,"원본 비교");
-                if draft.local_preview.cached.as_ref().is_none_or(|(op,_)|*op!=operation) && (draft.local_preview.enabled || draft.command.is_selection_edit()) { ui.weak("계산 중…"); }
+                if draft.local_preview.cached.as_ref().is_none_or(|(op,_)|*op!=operation) && (draft.local_preview.enabled || draft.command.is_selection_edit()) && !matches!(&operation, Operation::ColorGamut(options) if options.point.is_none()) { ui.weak("계산 중…"); }
             });
             });
         });
@@ -625,6 +651,7 @@ impl Parfait {
             Command::EditResolution
                 | Command::EditCanvasSize
                 | Command::EditCanvasBasic
+                | Command::SelectColorGamut
         ) && let Some(output) = &window_output
         {
             // The canvas overlay is an interactive Area; its large hit surface
@@ -659,7 +686,11 @@ impl Parfait {
             draft.reference = reference;
             self.cancel_local_preview();
         }
+        let previous_operation = operation;
         let operation = draft.local_operation(self).unwrap();
+        if operation != previous_operation {
+            draft.error = None;
+        }
         if !draft.local_preview.enabled && !draft.command.is_selection_edit() {
             self.cancel_local_preview();
         }

@@ -205,6 +205,7 @@ pub enum Command {
     ExpandSelection,
     ShrinkSelection,
     FeatherSelection,
+    SelectColorGamut,
     MinimizeWindow,
     ToggleMaximizeWindow,
     BringAllWindowsForward,
@@ -451,6 +452,7 @@ impl Command {
         Self::ExpandSelection,
         Self::ShrinkSelection,
         Self::FeatherSelection,
+        Self::SelectColorGamut,
         Self::MinimizeWindow,
         Self::ToggleMaximizeWindow,
         Self::BringAllWindowsForward,
@@ -471,6 +473,7 @@ impl Command {
             Self::ExpandSelection => "선택 범위 확장…",
             Self::ShrinkSelection => "선택 범위 축소…",
             Self::FeatherSelection => "경계 흐리기…",
+            Self::SelectColorGamut => "색역 선택…",
             Self::NextCanvas => "다음 캔버스",
             Self::PreviousCanvas => "이전 캔버스",
             Self::CloseCanvas => "닫기",
@@ -924,6 +927,7 @@ impl Command {
             Self::ExpandSelection
                 | Self::ShrinkSelection
                 | Self::FeatherSelection
+                | Self::SelectColorGamut
         )
     }
     pub(crate) fn selection_mode(self) -> Option<parfait_core::SelectionMode> {

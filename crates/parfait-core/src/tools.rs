@@ -9,6 +9,8 @@ pub enum SampleSource {
     Composite,
     Active,
     Reference,
+    /// Composite the indicated layer subtrees, retaining visibility and ancestors.
+    Layers(u64),
 }
 /// Runtime region options; no artwork or document format changes.
 #[derive(Clone, Copy, Debug)]
@@ -97,14 +99,31 @@ impl Document {
         }
         let count = (self.width * self.height) as usize;
         let mut reference;
-        let sampled = if source == SampleSource::Reference {
+        let sampled = if matches!(
+            source,
+            SampleSource::Reference | SampleSource::Layers(_)
+        ) {
             reference = self.clone();
-            let refs: Vec<_> = reference
-                .layers
-                .iter()
-                .enumerate()
-                .filter(|(_, layer)| layer.reference)
-                .map(|(i, _)| i)
+            let selected = match source {
+                SampleSource::Layers(selected) => {
+                    if selected == 0
+                        || (reference.layers.len() < 64
+                            && selected >> reference.layers.len() != 0)
+                    {
+                        return None;
+                    }
+                    selected
+                }
+                _ => reference
+                    .layers
+                    .iter()
+                    .enumerate()
+                    .fold(0_u64, |bits, (i, layer)| {
+                        bits | (u64::from(layer.reference) << i)
+                    }),
+            };
+            let refs: Vec<_> = (0..reference.layers.len())
+                .filter(|i| selected & (1_u64 << i) != 0)
                 .collect();
             if refs.is_empty() {
                 return None;
