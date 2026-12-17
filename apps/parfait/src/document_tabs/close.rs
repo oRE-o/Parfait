@@ -24,13 +24,13 @@ impl Parfait {
         }
         self.close_document_tab(id)
     }
-    fn save_closing_canvas(&mut self, id: DocumentId) {
+    fn save_closing_canvas(&mut self, id: DocumentId, ctx: &egui::Context) {
         if !self.activate_document(id, true) {
             self.tabs.close_prompt = Some(id);
             return;
         }
         let key = self.documents.active_session.key;
-        self.save_project(false);
+        self.save_project(false, ctx);
         if self.source_saves.pending.contains_key(&id)
             || self
                 .source_saves
@@ -124,7 +124,7 @@ impl Parfait {
             choice = Some(2);
         }
         match choice {
-            Some(0) => self.save_closing_canvas(id),
+            Some(0) => self.save_closing_canvas(id, ctx),
             Some(1) => {
                 if !self.close_document_tab_checked(id, true) {
                     self.tabs.close_prompt = Some(id);

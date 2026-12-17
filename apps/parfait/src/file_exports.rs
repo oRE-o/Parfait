@@ -1,4 +1,5 @@
 //! One cancellable export worker. Exports never rebind or mark a project saved.
+use crate::file_dialog::GuardedDialog;
 use crate::{app::Parfait, document_session::SessionKey};
 use eframe::egui;
 use image::ImageEncoder;
@@ -393,6 +394,7 @@ impl Parfait {
                     self.documents.active_session.document.name,
                     dialog.format.extension(),
                 ))
+                .guarded(ctx)
                 .save_file()
         {
             match self.queue_export(path, dialog.format, dialog.options, ctx) {

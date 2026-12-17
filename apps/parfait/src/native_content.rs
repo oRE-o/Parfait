@@ -1,4 +1,5 @@
 //! Small local editors for persistent text and polyline vector layers.
+use crate::file_dialog::GuardedDialog;
 use crate::{app::Parfait, document_session::SessionKey, shortcuts::Command};
 use eframe::egui;
 use parfait_core::{
@@ -227,7 +228,7 @@ impl Parfait {
                             changed|=ui.color_edit_button_srgba_unmultiplied(&mut t.color).changed();
                         });
                         ui.label("글꼴은 그림에 포함됩니다. 기본 한국어·라틴 문자와 줄바꿈을 지원합니다.");
-                        if ui.button("로컬 TTF / OTF 글꼴…").clicked()&&let Some(path)=rfd::FileDialog::new().add_filter("글꼴",&["ttf","otf"]).pick_file(){
+                        if ui.button("로컬 TTF / OTF 글꼴…").clicked()&&let Some(path)=rfd::FileDialog::new().add_filter("글꼴",&["ttf","otf"]).guarded(ctx).pick_file(){
                             let read=||->Result<Vec<u8>,String>{
                                 let file=std::fs::File::open(path).map_err(|e|e.to_string())?;
                                 use std::io::Read;

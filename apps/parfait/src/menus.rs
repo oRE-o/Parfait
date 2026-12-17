@@ -104,7 +104,8 @@ impl Parfait {
     fn application_menu(&mut self, ui: &mut egui::Ui) {
         let response = ui.menu_button("   ", |ui| {
             ui.set_min_width(250.);
-            let enabled = !self.dialog_open();
+            let enabled = !self.dialog_open()
+                && !crate::file_dialog::input_blocked(ui.ctx());
             ui.add_enabled_ui(enabled, |ui| {
                 if ui.button("Parfait에 대하여…").clicked() {
                     self.settings.about_open = true;

@@ -1,3 +1,4 @@
+use crate::file_dialog::GuardedDialog;
 use crate::{
     document_session::SessionKey, documents::DocumentManager,
     window_render_cache::WindowRenderCache,
@@ -415,16 +416,17 @@ impl Parfait {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
     }
-    pub fn save_project(&mut self, save_as: bool) {
+    pub fn save_project(&mut self, save_as: bool, ctx: &egui::Context) {
         let Some(target) = self.documents.active_key() else {
             return;
         };
-        self.save_project_for(target, save_as);
+        self.save_project_for(target, save_as, ctx);
     }
     pub(crate) fn save_project_for(
         &mut self,
         target: SessionKey,
         save_as: bool,
+        ctx: &egui::Context,
     ) {
         self.finish_layer_edit_for(target);
         let session = self.documents.get_by_key(target).unwrap();
@@ -433,6 +435,7 @@ impl Parfait {
                 rfd::FileDialog::new()
                     .add_filter("Parfait project", &["parfait"])
                     .set_file_name(format!("{}.parfait", session.document.name))
+                    .guarded(ctx)
                     .save_file()
             });
         if let Some(path) = path {
@@ -456,7 +459,7 @@ impl Parfait {
             path,
         )
     }
-    pub fn open_project(&mut self) {
+    pub fn open_project(&mut self, ctx: &egui::Context) {
         if self.dialog_open() {
             return;
         }
@@ -464,6 +467,7 @@ impl Parfait {
             self.finish_layer_edit();
             if let Some(path) = rfd::FileDialog::new()
                 .add_filter("Parfait project", &["parfait"])
+                .guarded(ctx)
                 .pick_file()
                 && let Err(error) = self.open_project_from(path)
             {
@@ -480,6 +484,7 @@ impl Parfait {
             .add_filter("Parfait 작업 파일", &["parfait"])
             .add_filter("Photoshop 문서", &["psd"])
             .add_filter("PNG / JPEG 이미지", &["png", "jpg", "jpeg"])
+            .guarded(ctx)
             .pick_files()
             && let Err(error) = self.queue_artwork_files(paths)
         {
@@ -544,6 +549,7 @@ impl Parfait {
                 "{}.png",
                 self.documents.active_session.document.name
             ))
+            .guarded(ctx)
             .save_file()
             && let Err(error) = self.queue_export(
                 path,
@@ -600,6 +606,10 @@ impl Parfait {
 impl Parfait {
     pub(crate) fn draw_ui(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
+        crate::file_dialog::drain_return_input(&ctx);
+        if crate::file_dialog::input_blocked(&ctx) {
+            self.tabs.input_barrier = true;
+        }
         self.saving();
         self.poll_image_import();
         self.poll_psd_import();
@@ -618,40 +628,41 @@ impl Parfait {
         // Native window controls remain usable while an editor dialog is open.
         self.menu_bar(ui);
         self.process_pending_window_focus(&ctx);
-        ui.add_enabled_ui(!self.dialog_open(), |ui| {
-            if self.documents.is_empty() {
-                if self.tabs.enabled {
-                    self.document_tabs_ui(ui);
+        ui.add_enabled_ui(
+            !self.dialog_open() && !crate::file_dialog::input_blocked(&ctx),
+            |ui| {
+                if self.documents.is_empty() {
+                    if self.tabs.enabled {
+                        self.document_tabs_ui(ui);
+                    }
+                    egui::CentralPanel::default().show(ui, |ui| {
+                        ui.heading("열린 그림이 없습니다");
+                        if ui.button("새 그림…").clicked() {
+                            self.request_new_drawing();
+                        }
+                        if ui.button("그림 열기…").clicked() {
+                            self.open_project(&ctx);
+                        }
+                        if let Some(message) = &self.notice {
+                            ui.label(message);
+                        }
+                    });
+                    return;
                 }
-                egui::CentralPanel::default().show(ui, |ui| {
-                    ui.heading("열린 그림이 없습니다");
-                    if ui.button("새 그림…").clicked() {
-                        self.request_new_drawing();
-                    }
-                    if ui.button("그림 열기…").clicked() {
-                        self.open_project();
-                    }
-                    if let Some(message) = &self.notice {
-                        ui.label(message);
-                    }
-                });
-                return;
-            }
-            self.workspace_ui(ui);
-            self.settle_layer_edit(&ctx);
-            egui::CentralPanel::default()
-                .frame(
-                    egui::Frame::NONE.fill(egui::Color32::from_gray(
+                self.workspace_ui(ui);
+                self.settle_layer_edit(&ctx);
+                egui::CentralPanel::default()
+                    .frame(egui::Frame::NONE.fill(egui::Color32::from_gray(
                         self.display.background,
-                    )),
-                )
-                .show(ui, |ui| {
-                    self.top_panel(ui);
-                    self.bottom_panel(ui);
-                    self.canvas_document_strip(ui);
-                    self.canvas(ui);
-                });
-        });
+                    )))
+                    .show(ui, |ui| {
+                        self.top_panel(ui);
+                        self.bottom_panel(ui);
+                        self.canvas_document_strip(ui);
+                        self.canvas(ui);
+                    });
+            },
+        );
         // Keep suspended editors intact while a failure is acknowledged.
         // Draw the error last so its closing input cannot reach an editor.
         if self.error.is_none() {

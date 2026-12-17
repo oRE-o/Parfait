@@ -1,5 +1,6 @@
 //! Portable brush presets and pressure controls; no platform-specific assets.
 use crate::brush_details::PropertyLayout;
+use crate::file_dialog::GuardedDialog;
 use crate::{app::Parfait, widgets};
 use eframe::egui;
 use parfait_core::{Brush, BrushOperation, BrushTip, Document, Point, Stroke};
@@ -734,11 +735,11 @@ impl Parfait {
                             );
                         }
                         if ui.button("Import tips / presets…").clicked() {
-                            self.import_brushes();
+                            self.import_brushes(ui.ctx());
                             ui.close();
                         }
                         if ui.button("Export active preset…").clicked() {
-                            self.export_brush();
+                            self.export_brush(ui.ctx());
                             ui.close();
                         }
                         ui.separator();
@@ -809,12 +810,13 @@ impl Parfait {
             );
         }
     }
-    fn import_brushes(&mut self) {
+    fn import_brushes(&mut self, ctx: &egui::Context) {
         let Some(paths) = rfd::FileDialog::new()
             .add_filter(
                 "Brush presets / image tips",
                 &["pbrush", "png", "jpg", "jpeg"],
             )
+            .guarded(ctx)
             .pick_files()
         else {
             return;
@@ -923,10 +925,11 @@ impl Parfait {
             self.error = Some(errors.join("\n"));
         }
     }
-    fn export_brush(&mut self) {
+    fn export_brush(&mut self, ctx: &egui::Context) {
         if let Some(path) = rfd::FileDialog::new()
             .add_filter("Parfait brush", &["pbrush"])
             .set_file_name("brush.pbrush")
+            .guarded(ctx)
             .save_file()
         {
             let file = BrushFile {

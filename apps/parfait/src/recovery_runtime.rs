@@ -1,4 +1,5 @@
 //! Stage-3 durability integration. Original binding validation remains stage 4.
+use crate::file_dialog::GuardedDialog;
 use crate::{
     app::Parfait,
     document_session::{DocumentId, DocumentSession, SessionKey},
@@ -545,6 +546,7 @@ impl Parfait {
                     if ui.button("Locate source").clicked()
                         && let Some(path) = rfd::FileDialog::new()
                             .add_filter("Parfait project", &["parfait"])
+                            .guarded(ui.ctx())
                             .pick_file()
                     {
                         self.retry_recovery_item(id, Some(path));

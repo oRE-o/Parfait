@@ -1,3 +1,4 @@
+use crate::file_dialog::GuardedDialog;
 use crate::{
     app::Parfait, display::DisplaySettings, shortcuts::Command, widgets::Icon,
 };
@@ -254,7 +255,7 @@ impl Parfait {
                     EditFontSettings=>{
                         ui.label("기본 UI 글꼴은 Pretendard입니다. 다른 TTF/OTF 파일을 선택하면 기본 글꼴 앞에 추가합니다.");
                         ui.label(dialog.candidate.font_path.as_ref().map_or("기본 글꼴".into(),|p|p.display().to_string()));
-                        if ui.button("글꼴 파일 추가 / 선택…").clicked()&&let Some(path)=rfd::FileDialog::new().add_filter("OpenType", &["ttf","otf"]).pick_file(){dialog.candidate.font_path=Some(path);}
+                        if ui.button("글꼴 파일 추가 / 선택…").clicked()&&let Some(path)=rfd::FileDialog::new().add_filter("OpenType", &["ttf","otf"]).guarded(ctx).pick_file(){dialog.candidate.font_path=Some(path);}
                         if ui.button("기본 글꼴로 복원").clicked(){dialog.candidate.font_path=None;}
                         crate::widgets::numeric_slider(ui,&mut dialog.candidate.font_size,8. ..=24.,"UI 글꼴 크기",1,"");
                     }

@@ -176,7 +176,14 @@ impl Parfait {
             })
             || self.navigation_tool == 1;
         let launcher_owns = self.selection_launcher_ui(ui, rect, size, &events);
+        let picker_return = crate::file_dialog::input_blocked(&ctx);
+        if picker_return {
+            self.tabs.input_barrier = true;
+            self.documents.active_session.view.cancel_gesture();
+            self.pressure = 1.;
+        }
         let blocked = launcher_owns
+            || picker_return
             || self.dialog_open()
             || self.workspace.has_drag()
             || self.workspace.resizing

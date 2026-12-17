@@ -1,4 +1,5 @@
 //! Bounded, local PNG/JPEG decoding and session-targeted import transactions.
+use crate::file_dialog::GuardedDialog;
 use crate::{app::Parfait, document_session::SessionKey};
 use anyhow::{Context, ensure};
 use eframe::egui;
@@ -182,7 +183,7 @@ impl Parfait {
         });
         Ok(())
     }
-    pub(crate) fn import_image(&mut self, as_layer: bool) {
+    pub(crate) fn import_image(&mut self, as_layer: bool, ctx: &egui::Context) {
         if self.dialog_open()
             || self.image_import.job.is_some()
             || self.psd_import.reserved_bytes() != 0
@@ -191,6 +192,7 @@ impl Parfait {
         }
         if let Some(path) = rfd::FileDialog::new()
             .add_filter("PNG / JPEG", &["png", "jpg", "jpeg"])
+            .guarded(ctx)
             .pick_file()
             && let Err(error) = self.queue_image_import(path, as_layer)
         {

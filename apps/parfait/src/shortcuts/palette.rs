@@ -22,6 +22,10 @@ impl Parfait {
         if ctx.viewport_id() == egui::ViewportId::ROOT {
             return;
         }
+        if crate::file_dialog::input_blocked(ctx) {
+            crate::file_dialog::drain_return_input(ctx);
+            return;
+        }
         if self.dialog_open() {
             super::input::strip_paired_keys(ctx);
             return;
@@ -68,6 +72,7 @@ impl Parfait {
             return;
         }
         if self.dialog_open()
+            || crate::file_dialog::input_blocked(ctx)
             || (ctx.input(|input| input.raw.focused) && ctx.text_edit_focused())
             || egui::Popup::is_any_open(ctx)
             || self.workspace.has_drag()
@@ -83,10 +88,13 @@ impl Parfait {
         {
             return;
         }
+        let picker_generation = crate::file_dialog::generation(ctx);
         for request in pending {
             // Closing/switching a drawing must never retarget a queued edit.
             self.execute_command_for(request.owner, request.command, ctx);
-            if self.dialog_open() {
+            if self.dialog_open()
+                || crate::file_dialog::generation(ctx) != picker_generation
+            {
                 break;
             }
         }

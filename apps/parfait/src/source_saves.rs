@@ -3,6 +3,7 @@ use crate::{
     app::Parfait,
     document_session::{DocumentId, SessionKey},
 };
+use eframe::egui;
 use parfait_storage::{JobKey, SnapshotHead, SourceFailure, SourceRequest};
 use std::{collections::HashMap, path::PathBuf, time::Instant};
 mod ui;
@@ -210,7 +211,7 @@ impl Parfait {
             }
         }
     }
-    fn resolve_source_prompt(&mut self, action: u8) {
+    fn resolve_source_prompt(&mut self, action: u8, ctx: &egui::Context) {
         let mut prompt = self.source_saves.prompts.remove(0);
         if action == 3 {
             return;
@@ -224,7 +225,7 @@ impl Parfait {
         };
         let target = session.key;
         if action == 2 {
-            self.save_project_for(target, true);
+            self.save_project_for(target, true, ctx);
             return;
         }
         prompt.request.expected_head = prompt.observed;
@@ -291,7 +292,7 @@ mod tests {
         assert_eq!(app.project_status(), "파일 저장 중");
         drain(&mut app);
         assert_eq!(app.project_status(), "덮어쓰기 확인 필요");
-        app.resolve_source_prompt(3);
+        app.resolve_source_prompt(3, &egui::Context::default());
         assert_eq!(app.project_status(), "파일 수정됨");
         assert_eq!(app.documents.active_session.document, before);
         assert_eq!(app.documents.active_session.saved_edit_state, baseline);
@@ -317,7 +318,7 @@ mod tests {
                 .clean_shutdown()
                 .unwrap()
         );
-        app.resolve_source_prompt(3);
+        app.resolve_source_prompt(3, &egui::Context::default());
         app.flush_document_recovery(true).unwrap();
     }
     #[test]

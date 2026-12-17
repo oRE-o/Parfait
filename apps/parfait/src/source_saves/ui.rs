@@ -129,7 +129,7 @@ impl Parfait {
             action = 3;
         }
         if action != 0 {
-            self.resolve_source_prompt(action);
+            self.resolve_source_prompt(action, ctx);
             self.tabs.input_barrier = true;
             ctx.request_repaint();
         }

@@ -1,3 +1,4 @@
+use crate::file_dialog::GuardedDialog;
 use crate::{app::Parfait, document_session::SessionKey, shortcuts::Command};
 use eframe::egui;
 use parfait_core::{CanvasEdit, PixelClipboard, PixelEdit};
@@ -502,6 +503,7 @@ impl Parfait {
         ) {
             let Some(path) = rfd::FileDialog::new()
                 .add_filter("PNG/JPEG", &["png", "jpg", "jpeg"])
+                .guarded(ctx)
                 .pick_file()
             else {
                 return;

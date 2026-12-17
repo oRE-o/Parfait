@@ -1008,6 +1008,9 @@ impl Command {
 
 impl Parfait {
     pub fn execute_command(&mut self, command: Command, ctx: &egui::Context) {
+        if crate::file_dialog::input_blocked(ctx) {
+            return;
+        }
         if command.is_window_command() {
             if let Some(reason) = self.command_disabled_reason(command) {
                 self.notice = Some(reason.into());
@@ -1018,7 +1021,7 @@ impl Parfait {
         }
         if matches!(command, Command::ImportImage | Command::ImportImageLayer) {
             if self.command_disabled_reason(command).is_none() {
-                self.import_image(command == Command::ImportImageLayer);
+                self.import_image(command == Command::ImportImageLayer, ctx);
             }
             return;
         }
@@ -1041,7 +1044,7 @@ impl Parfait {
             if command == Command::NewDrawing {
                 self.request_new_drawing();
             } else {
-                self.open_project();
+                self.open_project(ctx);
             }
             return;
         }
@@ -1058,7 +1061,8 @@ impl Parfait {
         command: Command,
         ctx: &egui::Context,
     ) {
-        if self.documents.is_empty()
+        if crate::file_dialog::input_blocked(ctx)
+            || self.documents.is_empty()
             || self.documents.active_session.key != target
         {
             return;
@@ -1079,13 +1083,13 @@ impl Parfait {
             }
             Command::Quit => self.request_close(ctx),
             Command::ImportImage | Command::ImportImageLayer => {
-                self.import_image(command == Command::ImportImageLayer)
+                self.import_image(command == Command::ImportImageLayer, ctx)
             }
             Command::NewDrawing => self.confirm_new = true,
             Command::NewFromClipboard => self.new_from_clipboard(),
-            Command::OpenProject => self.open_project(),
-            Command::SaveProject => self.save_project(false),
-            Command::SaveAs => self.save_project(true),
+            Command::OpenProject => self.open_project(ctx),
+            Command::SaveProject => self.save_project(false, ctx),
+            Command::SaveAs => self.save_project(true, ctx),
             Command::ExportPng => self.export(ctx),
             Command::ExportJpeg => self.jpeg_export_dialog(),
             Command::RevertProject => self.request_project_revert(),

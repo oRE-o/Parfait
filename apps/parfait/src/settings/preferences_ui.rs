@@ -1,4 +1,5 @@
 use super::*;
+use crate::file_dialog::GuardedDialog;
 
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Page {
@@ -123,7 +124,7 @@ impl Parfait {
                     }),
                     Page::Fonts => group(ui,"UI 글꼴",|ui| {
                         ui.label(dialog.candidate.font_path.as_ref().map_or("Pretendard".into(),|p|p.display().to_string()));
-                        if ui.button("글꼴 파일 선택…").clicked() && let Some(path)=rfd::FileDialog::new().add_filter("OpenType", &["ttf","otf"]).pick_file() {dialog.candidate.font_path=Some(path);}
+                        if ui.button("글꼴 파일 선택…").clicked() && let Some(path)=rfd::FileDialog::new().add_filter("OpenType", &["ttf","otf"]).guarded(ui.ctx()).pick_file() {dialog.candidate.font_path=Some(path);}
                         if ui.button("기본 글꼴로 복원").clicked() {dialog.candidate.font_path=None;}
                         crate::widgets::numeric_slider(ui,&mut dialog.candidate.font_size,8. ..=24.,"UI 글꼴 크기",1,"");
                     }),

@@ -24,6 +24,10 @@ impl Parfait {
     }
 
     fn handle_shortcuts(&mut self, ctx: &egui::Context, deferred: bool) {
+        if crate::file_dialog::input_blocked(ctx) {
+            crate::file_dialog::clear_input(ctx);
+            return;
+        }
         // An error suspends even the guide/Esc and in-progress selection keys.
         if self.error.is_some() {
             return;
@@ -101,6 +105,7 @@ impl Parfait {
         let widget_focused = ctx.egui_wants_keyboard_input();
         // Preserve event order and collapse the bridge's semantic/raw pair.
         let inputs = ctx.input(|state| input::ordered(&state.events));
+        let picker_generation = crate::file_dialog::generation(ctx);
         for event in inputs {
             use input::{Clipboard, ShortcutInput};
             let (press, clipboard) = match event {
@@ -166,7 +171,9 @@ impl Parfait {
                 }
                 self.dispatch_shortcut(command, ctx, deferred);
             }
-            if self.dialog_open() {
+            if self.dialog_open()
+                || crate::file_dialog::generation(ctx) != picker_generation
+            {
                 break;
             }
         }
