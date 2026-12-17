@@ -11,7 +11,17 @@ impl Parfait {
             |ui| {
                 ui.set_min_height(20.);
                 let Some(message) = self.notice.as_ref() else {
-                    if ui.available_width() > 260. {
+                    if let Some((hint, guide)) = self.quick_mask_context_hint()
+                    {
+                        ui.add_sized(
+                            [ui.available_width().max(1.), 20.],
+                            egui::Label::new(
+                                egui::RichText::new(hint).size(11.).weak(),
+                            )
+                            .truncate(),
+                        )
+                        .on_hover_text(guide);
+                    } else if ui.available_width() > 260. {
                         ui.weak(if cfg!(target_os = "macos") {
                             "Space 이동 · Shift+Space 회전 · Option 색 취득"
                         } else {
