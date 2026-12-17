@@ -266,11 +266,7 @@ impl Parfait {
                 });
             }
             Err(error) => {
-                self.file_opens.cancel_waiting();
-                self.error = Some(format!(
-                    "PSD 열기 실패: {}\n{error}",
-                    job.path.display()
-                ));
+                self.fail_artwork_open(&job.path, &error);
             }
         }
     }
@@ -316,11 +312,17 @@ impl Parfait {
             let response = egui::Modal::new(egui::Id::new("psd_loading")).show(
                 ctx,
                 |ui| {
+                    ui.set_width((ctx.content_rect().width() - 48.).clamp(1., 380.));
                     ui.horizontal(|ui| {
                         ui.spinner();
                         ui.label("PSD 읽는 중…");
                     });
-                    ui.button("취소").clicked()
+                    if let Some(job) = &self.psd_import.job {
+                        ui.add(egui::Label::new(crate::ui_text::display_name(&job.path.file_name().unwrap_or_default().to_string_lossy())).truncate())
+                            .on_hover_text(job.path.display().to_string());
+                    }
+                    self.file_opens.hint_ui(ui);
+                    ui.button("취소").on_hover_text("현재 PSD와 나머지 대기 파일을 취소합니다. 열린 그림은 유지합니다.").clicked()
                 },
             );
             if response.inner || response.should_close() {
@@ -377,7 +379,8 @@ impl Parfait {
         let response = egui::Modal::new(egui::Id::new("psd_review")).show(ctx, |ui| {
             ui.set_width(460.);
             ui.heading("PSD 열기");
-            ui.label(crate::ui_text::display_name(&review.path.file_name().unwrap_or_default().to_string_lossy()));
+            ui.label(crate::ui_text::display_name(&review.path.file_name().unwrap_or_default().to_string_lossy())).on_hover_text(review.path.display().to_string());
+            self.file_opens.hint_ui(ui);
             ui.horizontal(|ui| {
                 preview_ui(ui, &texture, original);
                 ui.vertical(|ui| {

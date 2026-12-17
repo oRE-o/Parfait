@@ -1,6 +1,8 @@
 //! A bounded, serial opening queue shared by the picker and native file drops.
 use crate::{app::Parfait, theme::ACCENT};
-use eframe::egui::{self, Color32};
+use anyhow::Context;
+use eframe::egui;
+mod ui;
 use std::{
     collections::VecDeque,
     path::{Path, PathBuf},
@@ -39,10 +41,16 @@ struct Request {
 #[derive(Default)]
 pub(crate) struct FileOpens {
     pending: VecDeque<Request>,
+    paused: bool,
 }
 impl FileOpens {
     pub(crate) fn cancel_waiting(&mut self) {
         self.pending.clear();
+        self.paused = false;
+    }
+    fn pause_after_failure(&mut self) -> usize {
+        self.paused = !self.pending.is_empty();
+        self.pending.len()
     }
 }
 impl Parfait {
@@ -52,7 +60,13 @@ impl Parfait {
     ) -> anyhow::Result<()> {
         let requests = paths
             .into_iter()
-            .map(|path| Kind::for_path(&path).map(|kind| (path, kind)))
+            .map(|path| {
+                Kind::for_path(&path)
+                    .with_context(|| {
+                        format!("파일 확인 실패: {}", path.display())
+                    })
+                    .map(|kind| (path, kind))
+            })
             .collect::<anyhow::Result<_>>()?;
         self.queue_typed_files(requests)
     }
@@ -94,14 +108,18 @@ impl Parfait {
                 path.as_os_str().len() <= 4096,
                 "파일 경로가 너무 깁니다."
             );
-            let path = crate::project_paths::allowed(
-                &path,
-                self.recovery_path.parent().unwrap(),
-            )?;
-            anyhow::ensure!(
-                path.metadata()?.is_file(),
-                "일반 그림 파일을 선택해 주세요."
-            );
+            let path = (|| -> anyhow::Result<PathBuf> {
+                let target = crate::project_paths::allowed(
+                    &path,
+                    self.recovery_path.parent().unwrap(),
+                )?;
+                anyhow::ensure!(
+                    target.metadata()?.is_file(),
+                    "일반 그림 파일을 선택해 주세요."
+                );
+                Ok(target)
+            })()
+            .with_context(|| format!("파일 확인 실패: {}", path.display()))?;
             if !requests
                 .iter()
                 .chain(self.file_opens.pending.iter())
@@ -116,7 +134,7 @@ impl Parfait {
         Ok(())
     }
     pub(crate) fn poll_artwork_opens(&mut self, ctx: &egui::Context) {
-        if self.file_opens.pending.is_empty() {
+        if self.file_opens.pending.is_empty() || self.file_opens.paused {
             return;
         }
         ctx.request_repaint_after(Duration::from_millis(100));
@@ -131,13 +149,12 @@ impl Parfait {
         }
         let request = self.file_opens.pending.pop_front().unwrap();
         let result = match request.kind {
-            Kind::Project => self.open_project_from(request.path),
-            Kind::Image => self.queue_image_import(request.path, false),
-            Kind::Psd => self.queue_psd_import(request.path),
+            Kind::Project => self.open_project_from(request.path.clone()),
+            Kind::Image => self.queue_image_import(request.path.clone(), false),
+            Kind::Psd => self.queue_psd_import(request.path.clone()),
         };
         if let Err(error) = result {
-            self.file_opens.cancel_waiting();
-            self.error = Some(format!("파일 열기 실패: {error:#}"));
+            self.fail_artwork_open(&request.path, &format!("{error:#}"));
         }
     }
     pub(crate) fn file_drop_input(&mut self, ctx: &egui::Context) {
@@ -153,60 +170,22 @@ impl Parfait {
             self.notice = Some(format!("파일을 열 수 없습니다: {error:#}"));
         }
     }
-    pub(crate) fn file_open_ui(&mut self, ctx: &egui::Context) {
-        if !self.file_opens.pending.is_empty() {
-            egui::Area::new(egui::Id::new("file_open_queue"))
-                .order(egui::Order::Foreground)
-                .anchor(egui::Align2::RIGHT_TOP, egui::vec2(-18., 42.))
-                .show(ctx, |ui| {
-                    egui::Frame::popup(ui.style()).show(ui, |ui| {
-                        ui.horizontal(|ui| {
-                            ui.label(format!(
-                                "파일 열기 · {}개 대기",
-                                self.file_opens.pending.len()
-                            ));
-                            if ui.button("대기 취소").clicked() {
-                                self.file_opens.cancel_waiting();
-                            }
-                        });
-                    });
-                });
-        }
-        let count = ctx.input(|i| i.raw.hovered_files.len());
-        if count == 0 {
-            return;
-        }
-        let rect = ctx.content_rect().shrink(8.);
-        let painter = ctx.layer_painter(egui::LayerId::new(
-            egui::Order::Tooltip,
-            egui::Id::new("file_drop_target"),
+    pub(crate) fn fail_artwork_open(&mut self, path: &Path, reason: &str) {
+        let remaining = self.file_opens.pause_after_failure();
+        let hint = if remaining > 0 {
+            format!(
+                "\n\n나머지 {remaining}개 파일은 대기 중입니다. 이 창을 닫은 뒤 계속 열거나 대기를 취소할 수 있습니다."
+            )
+        } else {
+            String::new()
+        };
+        self.error = Some(format!(
+            "파일 열기 실패: {}\n{}\n{reason}{hint}",
+            crate::ui_text::display_name(
+                &path.file_name().unwrap_or_default().to_string_lossy()
+            ),
+            path.display()
         ));
-        painter.rect_filled(rect, 0., Color32::from_black_alpha(170));
-        painter.rect_stroke(
-            rect,
-            0.,
-            egui::Stroke::new(2., ACCENT),
-            egui::StrokeKind::Inside,
-        );
-        let allowed = !self.dialog_open() && self.tabs.enabled;
-        painter.text(
-            rect.center() - egui::vec2(0., 14.),
-            egui::Align2::CENTER_CENTER,
-            if allowed {
-                format!("{count}개 파일을 새 탭으로 열기")
-            } else {
-                "현재 편집 창을 마친 뒤 파일을 놓아 주세요".into()
-            },
-            egui::FontId::proportional(20.),
-            Color32::WHITE,
-        );
-        painter.text(
-            rect.center() + egui::vec2(0., 20.),
-            egui::Align2::CENTER_CENTER,
-            "Parfait · PSD · PNG · JPEG",
-            egui::FontId::proportional(13.),
-            Color32::LIGHT_GRAY,
-        );
     }
 }
 

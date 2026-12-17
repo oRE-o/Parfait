@@ -305,13 +305,19 @@ impl Parfait {
             }
             Ok(()) => {}
             Err(error) => {
-                self.error = Some(format!(
-                    "이미지 가져오기 실패: {}\n{error:#}",
-                    job.path.as_ref().map_or_else(
-                        || "클립보드".into(),
-                        |path| path.display().to_string()
-                    )
-                ))
+                if matches!(job.target, Target::New)
+                    && let Some(path) = &job.path
+                {
+                    self.fail_artwork_open(path, &format!("{error:#}"));
+                } else {
+                    self.error = Some(format!(
+                        "이미지 가져오기 실패: {}\n{error:#}",
+                        job.path.as_ref().map_or_else(
+                            || "클립보드".into(),
+                            |path| path.display().to_string()
+                        )
+                    ));
+                }
             }
         }
     }
@@ -408,6 +414,7 @@ impl Parfait {
         }
         let response =
             egui::Modal::new(egui::Id::new("image_import")).show(ctx, |ui| {
+                ui.set_width((ctx.content_rect().width() - 48.).clamp(1., 380.));
                 ui.horizontal(|ui| {
                     ui.spinner();
                     ui.label(if self.image_import.clipboard_busy() {
@@ -416,10 +423,16 @@ impl Parfait {
                         "이미지 가져오는 중"
                     });
                 });
-                ui.button("취소").clicked()
+                if let Some(path) = self.image_import.job.as_ref().and_then(|j| j.path.as_ref()) {
+                    ui.add(egui::Label::new(crate::ui_text::display_name(&path.file_name().unwrap_or_default().to_string_lossy())).truncate())
+                        .on_hover_text(path.display().to_string());
+                }
+                self.file_opens.hint_ui(ui);
+                ui.button("취소").on_hover_text("현재 가져오기와 나머지 대기 파일을 취소합니다. 열린 그림은 유지합니다.").clicked()
             });
         if response.inner
             || (response.is_top_modal
+                && !response.any_popup_open
                 && ctx.input_mut(|i| {
                     i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)
                 }))

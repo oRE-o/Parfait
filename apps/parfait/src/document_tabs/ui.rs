@@ -112,7 +112,12 @@ impl Parfait {
                                     if active==Some(id){ui.painter().hline(r.x_range(),r.bottom(),egui::Stroke::new(2.,crate::theme::ACCENT));}
                                 });
                             }
-                            for(id,title)in self.tabs.pending.iter().map(|p|(p.id,p.path.file_name().unwrap_or_default().to_string_lossy().into_owned())).collect::<Vec<_>>(){ui.label(format!("불러오는 중: {title}"));if ui.small_button("취소").clicked(){self.cancel_project_open(id);}}
+                            for (id, path, cancelled) in self.tabs.pending.iter().map(|p| (p.id, p.path.clone(), p.cancelled)).collect::<Vec<_>>() {
+                                let title = crate::ui_text::display_name(&path.file_name().unwrap_or_default().to_string_lossy());
+                                ui.add_sized([160., 24.], egui::Label::new(format!("{}: {title}", if cancelled { "읽기 취소 중" } else { "불러오는 중" })).truncate())
+                                    .on_hover_text(if cancelled { format!("읽기 결과를 버리고 메모리를 정리하는 중입니다.\n{}", path.display()) } else { path.display().to_string() });
+                                if !cancelled && ui.small_button("취소").on_hover_text("현재 읽기와 나머지 대기 파일을 취소합니다. 읽기는 백그라운드에서 정리하며 열린 그림은 유지합니다.").clicked() { self.cancel_project_open(id); }
+                            }
                         });
                     });
                 });

@@ -280,6 +280,7 @@ impl Parfait {
     }
     fn start_next_open(&mut self) {
         if self.tabs.in_flight.is_some()
+            || self.error.is_some()
             || self.psd_import.reserved_bytes() != 0
         {
             return;
@@ -290,17 +291,15 @@ impl Parfait {
         let (id, path) = (pending.id, pending.path.clone());
         if !self.reserve_pixel_headroom(512 * 1024 * 1024) {
             self.tabs.pending.remove(0);
-            self.notice = Some(
-                "Not enough retained pixel budget to read another drawing."
-                    .into(),
-            );
+            self.fail_artwork_open(&path,
+                "다른 그림을 읽을 픽셀 메모리 여유가 부족합니다. 열린 그림을 닫거나 작업을 마친 뒤 다시 열어 주세요.");
             return;
         }
-        match self.tabs.loader.as_ref().unwrap().submit(id, path) {
+        match self.tabs.loader.as_ref().unwrap().submit(id, path.clone()) {
             Ok(()) => self.tabs.in_flight = Some(id),
             Err(error) => {
                 self.tabs.pending.remove(0);
-                self.error = Some(error.to_string());
+                self.fail_artwork_open(&path, &format!("{error:#}"));
             }
         }
     }
@@ -318,10 +317,24 @@ impl Parfait {
             }
             Ok(None) => {}
             Err(_) => {
+                let path = self
+                    .tabs
+                    .pending
+                    .iter()
+                    .find(|p| Some(p.id) == self.tabs.in_flight)
+                    .map(|p| p.path.clone());
                 self.tabs.pending.clear();
                 self.tabs.in_flight = None;
                 self.project_revert = Default::default();
-                self.error = Some("Project reader disconnected".into());
+                if let Some(path) = path {
+                    self.fail_artwork_open(
+                        &path,
+                        "파일 읽기 작업이 중단되었습니다.",
+                    );
+                } else {
+                    self.error =
+                        Some("파일 읽기 작업이 중단되었습니다.".into());
+                }
             }
         }
         self.start_next_open();
@@ -385,7 +398,9 @@ impl Parfait {
                     self.activate_document(id, false);
                 }
             }
-            Err(error) => self.error = Some(format!("Open failed: {error:#}")),
+            Err(error) => {
+                self.fail_artwork_open(&recent_path, &format!("{error:#}"))
+            }
         }
     }
 }

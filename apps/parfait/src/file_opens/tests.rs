@@ -124,6 +124,7 @@ fn dropped_files_validate_together_respect_dialogs_and_bound_memory_without_disc
     );
     assert!(app.file_opens.pending.is_empty());
     assert!(app.notice.as_ref().unwrap().contains("PNG"));
+    assert!(app.notice.as_ref().unwrap().contains("unsupported.svg"));
     app.request_new_drawing();
     drop(&mut app, vec![path.clone()]);
     assert!(app.new_drawing.is_some());
@@ -180,4 +181,196 @@ fn cancelling_the_current_image_also_cancels_remaining_open_requests() {
     drain(&mut app, &ctx);
     assert_eq!(app.documents.tab_order.len(), count);
     assert!(app.documents.active_session.document.same_edit_state(&before));
+}
+
+fn ui_frame(
+    app: &mut Parfait,
+    ctx: &egui::Context,
+    events: Vec<egui::Event>,
+    full_root: bool,
+) -> String {
+    let mut out = ctx.run_ui(
+        egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(960., 640.),
+            )),
+            events,
+            ..Default::default()
+        },
+        |ui| {
+            if full_root { app.draw_ui(ui) } else { app.file_open_ui(ui.ctx()) }
+        },
+    );
+    fn texts(shape: &egui::Shape, out: &mut String) {
+        match shape {
+            egui::Shape::Text(t) => {
+                out.push_str(t.galley.text());
+                out.push('\n');
+            }
+            egui::Shape::Vec(shapes) => {
+                for shape in shapes {
+                    texts(shape, out);
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut labels = String::new();
+    for shape in &out.shapes {
+        texts(&shape.shape, &mut labels);
+    }
+    out.textures_delta.clear();
+    labels
+}
+fn button_click(
+    app: &mut Parfait,
+    ctx: &egui::Context,
+    label: &str,
+    full_root: bool,
+) {
+    let rect: egui::Rect = ctx
+        .data(|d| d.get_temp(egui::Id::new(("action_button", label))))
+        .unwrap();
+    for pressed in [true, false] {
+        ui_frame(
+            app,
+            ctx,
+            vec![
+                egui::Event::PointerMoved(rect.center()),
+                egui::Event::PointerButton {
+                    pos: rect.center(),
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers: Default::default(),
+                },
+            ],
+            full_root,
+        );
+    }
+}
+#[test]
+fn mixed_batch_failures_name_the_source_pause_and_explicitly_resume_or_cancel_without_losing_art()
+ {
+    for extension in ["parfait", "png", "psd"] {
+        let (directory, mut app) = app();
+        app.edit(|d| *d = Document::new(8, 8));
+        app.edit_named("Opacity", |d| d.layers[1].opacity = 0.5);
+        app.undo();
+        let original = app.documents.active_id().unwrap();
+        let before = app.documents.active_session.document.clone();
+        let state = app.documents.active_session.history.state_id();
+        let first = directory.path().join("먼저 열린 그림.parfait");
+        parfait_storage::Store::open(&first)
+            .unwrap()
+            .save(&Document::new(6, 4))
+            .unwrap();
+        let bad = directory.path().join(format!("실패한 파일.{extension}"));
+        std::fs::write(&bad, b"deliberately invalid QA source").unwrap();
+        let last = directory.path().join("다음 그림.png");
+        image(&last, image::ImageFormat::Png);
+        let paths = [first.clone(), bad.clone(), last.clone()];
+        let bytes: Vec<_> =
+            paths.iter().map(|p| std::fs::read(p).unwrap()).collect();
+        app.queue_artwork_files(paths.to_vec()).unwrap();
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx);
+        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        while app.error.is_none() {
+            app.poll_project_opens();
+            app.poll_image_import();
+            app.poll_psd_import();
+            app.poll_artwork_opens(&ctx);
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        assert!(
+            app.error.as_ref().unwrap().contains(&bad.display().to_string())
+        );
+        assert!(app.error.as_ref().unwrap().contains("나머지 1개"));
+        assert!(app.file_opens.paused);
+        assert_eq!(app.file_opens.pending.len(), 1);
+        assert_eq!(app.documents.tab_order.len(), 2);
+        assert_eq!(app.tabs.reserved_pixels(), 0);
+        assert_eq!(app.image_import.reserved_bytes(), 0);
+        assert_eq!(app.psd_import.reserved_bytes(), 0);
+        assert_eq!(app.documents.get(original).unwrap().document, before);
+        assert_eq!(
+            app.documents.get(original).unwrap().history.state_id(),
+            state
+        );
+        // Actual root order: acknowledging the error must not start the tail.
+        ui_frame(&mut app, &ctx, vec![], true);
+        ui_frame(&mut app, &ctx, vec![], true);
+        button_click(&mut app, &ctx, "확인", true);
+        assert!(app.error.is_none());
+        for _ in 0..3 {
+            ui_frame(&mut app, &ctx, vec![], true);
+        }
+        let labels = ui_frame(&mut app, &ctx, vec![], true);
+        assert!(labels.contains("파일 열기 일시 중지"), "{labels}");
+        assert!(labels.contains("다음 그림.png"));
+        assert!(app.tabs.pending.is_empty());
+        assert_eq!(app.documents.tab_order.len(), 2);
+        let cancel = extension == "png";
+        button_click(
+            &mut app,
+            &ctx,
+            if cancel { "대기 취소" } else { "계속 열기" },
+            true,
+        );
+        assert!(!app.file_opens.paused);
+        drain(&mut app, &ctx);
+        assert_eq!(app.documents.tab_order.len(), if cancel { 2 } else { 3 });
+        assert!(app.activate_document(original, true));
+        app.redo();
+        assert_eq!(
+            app.documents.active_session.document.layers[1].opacity,
+            0.5
+        );
+        for (path, bytes) in paths.iter().zip(bytes) {
+            assert_eq!(std::fs::read(path).unwrap(), bytes);
+        }
+    }
+}
+#[test]
+fn waiting_cancel_keeps_the_current_reader_and_atomic_validation_keeps_the_existing_queue()
+ {
+    let (directory, mut app) = app();
+    let first = directory.path().join("읽는 중.parfait");
+    parfait_storage::Store::open(&first)
+        .unwrap()
+        .save(&Document::new(6, 4))
+        .unwrap();
+    let tail = directory.path().join("대기.png");
+    image(&tail, image::ImageFormat::Png);
+    let original = app.documents.active_id().unwrap();
+    let before = app.documents.active_session.document.clone();
+    let first_bytes = std::fs::read(&first).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    app.queue_artwork_files(vec![first.clone(), tail.clone()]).unwrap();
+    app.poll_artwork_opens(&ctx);
+    let reading = app.tabs.in_flight.unwrap();
+    assert_eq!(app.tabs.reserved_pixels(), 512 * 1024 * 1024);
+    let missing = directory.path().join("사라진 그림.png");
+    let error = app
+        .queue_artwork_files(vec![tail.clone(), missing.clone()])
+        .unwrap_err();
+    assert!(format!("{error:#}").contains(&missing.display().to_string()));
+    assert_eq!(app.file_opens.pending.len(), 1);
+    // Render this control before publishing the already-running reader. Its
+    // result can be ready, but it still owns the same reservation until polled.
+    for _ in 0..3 {
+        ui_frame(&mut app, &ctx, vec![], false);
+    }
+    button_click(&mut app, &ctx, "대기 취소", false);
+    assert!(app.file_opens.pending.is_empty());
+    assert_eq!(app.tabs.in_flight, Some(reading));
+    assert!(!app.tabs.pending[0].cancelled);
+    drain(&mut app, &ctx);
+    assert_eq!(app.documents.tab_order.len(), 2);
+    assert_eq!(app.tabs.reserved_pixels(), 0);
+    assert_eq!(app.documents.get(original).unwrap().document, before);
+    assert_eq!(std::fs::read(first).unwrap(), first_bytes);
 }
