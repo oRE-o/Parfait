@@ -1771,6 +1771,8 @@ impl Workspace {
 impl Parfait {
     pub fn workspace_ui(&mut self, ui: &mut egui::Ui) {
         self.update_previews(ui.ctx());
+        // Publish ready canvas textures before any palette records its image.
+        self.poll_composite(ui.ctx());
         let mut workspace = std::mem::take(&mut self.workspace);
         workspace.draw(ui, self);
         self.workspace = workspace;

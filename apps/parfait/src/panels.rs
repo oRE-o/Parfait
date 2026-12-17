@@ -434,49 +434,11 @@ impl Parfait {
                 }
             }
             Palette::Navigator => {
-                if let Some(texture) = self
-                    .local_canvas_texture()
-                    .or(self.transform_canvas_texture())
-                    .or(self.render_cache.texture.as_ref())
-                {
-                    let w = ui.available_width();
-                    let h = (w * self.documents.active_session.document.height
-                        as f32
-                        / self.documents.active_session.document.width as f32)
-                        .min((body_height - 66.).clamp(30., 180.));
-                    let size = egui::vec2(
-                        h * self.documents.active_session.document.width as f32
-                            / self.documents.active_session.document.height
-                                as f32,
-                        h,
-                    );
-                    ui.vertical_centered(|ui| {
-                        let (rect, _) =
-                            ui.allocate_exact_size(size, egui::Sense::hover());
-                        let painter = if self.dialog_open() {
-                            egui::Painter::new(
-                                ui.ctx().clone(),
-                                ui.layer_id(),
-                                ui.clip_rect(),
-                            )
-                        } else {
-                            ui.painter().clone()
-                        };
-                        painter.image(
-                            texture.id(),
-                            rect,
-                            egui::Rect::from_min_max(
-                                egui::Pos2::ZERO,
-                                egui::pos2(1., 1.),
-                            ),
-                            Color32::WHITE,
-                        );
-                    });
-                }
+                self.navigator_preview_ui(ui, body_height);
                 ui.horizontal(|ui| {
                     ui.spacing_mut().slider_width =
                         (ui.available_width() - 108.).max(24.);
-                    ui.add(
+                    let zoom_slider = ui.add(
                         egui::Slider::new(
                             &mut self.documents.active_session.view.zoom,
                             0.05..=12.,
@@ -484,6 +446,14 @@ impl Parfait {
                         .logarithmic(true)
                         .show_value(false),
                     );
+                    #[cfg(test)]
+                    ui.data_mut(|data| {
+                        data.insert_temp(
+                            egui::Id::new("navigator_zoom_slider"),
+                            zoom_slider.rect,
+                        )
+                    });
+                    let _ = zoom_slider;
                     ui.add_sized(
                         [44., 24.],
                         egui::Label::new(format!(

@@ -8,6 +8,9 @@ pub(crate) struct CompositeJob {
     pub snapshot: std::sync::Arc<Document>,
     pub reserved_bytes: u64,
 }
+
+#[cfg(test)]
+mod tests;
 pub(crate) struct CompositeResult {
     owner: SessionKey,
     revision: u64,

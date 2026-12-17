@@ -658,6 +658,9 @@ impl Parfait {
                         image,
                         egui::TextureOptions::LINEAR,
                     ));
+                    // The navigator was drawn before this first synchronous
+                    // image existed. Give it one frame without waiting for input.
+                    ctx.request_repaint();
                 }
                 self.render_cache.rendered =
                     self.documents.active_session.document.revision;
