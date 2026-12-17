@@ -48,6 +48,7 @@ mod project_paths;
 mod project_revert;
 mod project_state;
 mod psd_import;
+mod quick_mask;
 mod raster_conversion;
 mod recent_files;
 mod recovery_runtime;

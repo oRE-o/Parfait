@@ -188,6 +188,7 @@ impl Parfait {
                 "Not enough pixel budget to validate the previous source snapshot before saving"
             );
         }
+        self.finish_quick_mask_for_save(target)?;
         let session = self.documents.get_by_key_mut(target).unwrap();
         let mut candidate = session.document.clone();
         if let Some(name) = path.file_stem().and_then(|name| name.to_str())

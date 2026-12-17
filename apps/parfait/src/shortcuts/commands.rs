@@ -216,6 +216,8 @@ pub enum Command {
     ExportJpeg,
     RevertProject,
     FitToNavigator,
+    QuickMask,
+    CancelQuickMask,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -466,10 +468,14 @@ impl Command {
         Self::ExportJpeg,
         Self::RevertProject,
         Self::FitToNavigator,
+        Self::QuickMask,
+        Self::CancelQuickMask,
     ];
 
     pub fn label(self) -> &'static str {
         match self {
+            Self::QuickMask => "퀵 마스크",
+            Self::CancelQuickMask => "퀵 마스크 취소",
             Self::FitToNavigator => "피팅 · 창 크기 따라 맞추기",
             Self::RevertProject => "저장된 상태로 되돌리기…",
             Self::ExportJpeg => "JPEG로 통합 내보내기…",
@@ -692,6 +698,8 @@ impl Command {
         }
         match self {
             Self::SelectAll
+            | Self::QuickMask
+            | Self::CancelQuickMask
             | Self::Deselect
             | Self::Reselect
             | Self::InvertSelection => Category::Edit,
@@ -1096,6 +1104,9 @@ impl Parfait {
             }
             Command::SaveSelectionLayer | Command::LoadSelectionLayer => {
                 self.execute_selection_layer(command)
+            }
+            Command::QuickMask | Command::CancelQuickMask => {
+                self.execute_quick_mask(command)
             }
             command if command.is_pixel_selection() => {
                 self.execute_pixel_selection(command)

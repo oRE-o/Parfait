@@ -220,6 +220,37 @@ impl Parfait {
             job.cancel.store(true, Ordering::Release);
         }
     }
+    pub(crate) fn cancel_region_tools_for(
+        &mut self,
+        owner: crate::document_session::SessionKey,
+    ) {
+        if self
+            .region_tools
+            .pending
+            .as_ref()
+            .is_some_and(|r| r.gesture.owner == owner)
+        {
+            self.region_tools.pending = None;
+        }
+        if let Some(job) = &self.region_tools.job
+            && job.request.gesture.owner == owner
+        {
+            job.cancel.store(true, Ordering::Release);
+        }
+    }
+    pub(crate) fn has_pending_region_edit_for(
+        &self,
+        owner: crate::document_session::SessionKey,
+    ) -> bool {
+        self.region_tools
+            .pending
+            .as_ref()
+            .is_some_and(|r| r.gesture.owner == owner)
+            || self.region_tools.job.as_ref().is_some_and(|j| {
+                j.request.gesture.owner == owner
+                    && !j.cancel.load(Ordering::Acquire)
+            })
+    }
     pub(crate) fn has_pending_region_edit(&self) -> bool {
         self.region_tools
             .pending

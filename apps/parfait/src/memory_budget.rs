@@ -192,8 +192,15 @@ impl Parfait {
         // Multi-layer duplication can at most double the current logical allocation.
         let lower = label.to_ascii_lowercase();
         let shared_selection = label == Command::SaveSelectionLayer.label()
-            || label == Command::LoadSelectionLayer.label();
-        let growth = if label.starts_with("Brush:")
+            || label == Command::LoadSelectionLayer.label()
+            || label == Command::QuickMask.label()
+            || label == Command::CancelQuickMask.label()
+            || label == crate::quick_mask::APPLY_LABEL;
+        let growth = if label == Command::QuickMask.label()
+            && doc.quick_mask.is_none()
+        {
+            canvas
+        } else if label.starts_with("Brush:")
             || label.starts_with("Mask brush:")
             || label.starts_with("Selection layer brush:")
         {

@@ -20,6 +20,9 @@ impl Parfait {
         &self,
         command: Command,
     ) -> Option<&'static str> {
+        if matches!(command, Command::QuickMask | Command::CancelQuickMask) {
+            return self.quick_mask_reason(command);
+        }
         if matches!(
             command,
             Command::SaveSelectionLayer | Command::LoadSelectionLayer

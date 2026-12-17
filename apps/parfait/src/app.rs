@@ -276,7 +276,7 @@ impl Parfait {
         target: SessionKey,
         label: &str,
     ) -> bool {
-        self.cancel_region_tools();
+        self.cancel_region_tools_for(target);
         if !self.preflight_edit(target, label) {
             return false;
         }

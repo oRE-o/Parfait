@@ -441,6 +441,7 @@ impl Parfait {
             }
             Palette::Layers => {
                 let controls_top = ui.cursor().top();
+                self.quick_mask_controls(ui);
                 let active = self.documents.active_session.document.active;
                 let mut opacity = self.documents.active_session.document.layers
                     [active]

@@ -655,6 +655,24 @@ impl Parfait {
     ) {
         let key = self.documents.active_session.key;
         ui.push_id(key, |ui| self.layer_rows_contents(ui, available_height));
+        let apply = ui.data_mut(|data| {
+            data.remove_temp::<LayerId>(egui::Id::new((
+                "apply_quick_mask",
+                key,
+            )))
+        });
+        if let Some(id) = apply
+            && self.documents.active_session.key == key
+            && self
+                .documents
+                .active_session
+                .document
+                .quick_mask
+                .as_ref()
+                .is_some_and(|q| q.layer() == id)
+        {
+            self.execute_quick_mask(Command::QuickMask);
+        }
     }
 
     fn layer_rows_contents(

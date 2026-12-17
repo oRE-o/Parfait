@@ -34,10 +34,13 @@ impl Parfait {
         let doc = &self.documents.active_session.document;
         if command == Command::SaveSelectionLayer {
             let name = self.next_selection_layer_name();
-            if let Some(reason) = doc.selection_layer_creation_reason(&name) {
+            let mut proposed =
+                doc.persistable_projection().unwrap_or_else(|| doc.clone());
+            if let Some(reason) =
+                proposed.selection_layer_creation_reason(&name)
+            {
                 return Some(reason);
             }
-            let mut proposed = doc.clone();
             if proposed.save_selection_layer(name).is_none() {
                 return Some("선택 레이어를 만들 수 없습니다.");
             }
@@ -90,6 +93,7 @@ impl Parfait {
         let name = self.next_selection_layer_name();
         self.edit_named(command.label(), |doc| {
             if command == Command::SaveSelectionLayer {
+                doc.finish_quick_mask(true);
                 doc.save_selection_layer(name);
             } else {
                 doc.load_selection_layer(doc.active, SelectionMode::Replace);

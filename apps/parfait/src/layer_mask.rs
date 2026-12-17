@@ -130,10 +130,27 @@ impl Parfait {
         ui.data_mut(|data| {
             data.insert_temp(egui::Id::new(("layer_target", layer, mask)), rect)
         });
-        if selection_layer && response.double_clicked() {
+        let quick_mask =
+            self.documents.active_session.document.is_quick_mask_layer(layer);
+        if quick_mask && response.double_clicked() {
+            // The layer list still reads this row after the thumbnail returns.
+            // Apply after the entire list is painted, using the owning session.
+            let key = self.documents.active_session.key;
+            let id = self.documents.active_session.document.layers[layer].id;
+            #[cfg(test)]
+            ui.data_mut(|data| {
+                data.insert_temp(
+                    egui::Id::new(("quick_mask_thumbnail_double_click", key)),
+                    true,
+                )
+            });
+            ui.data_mut(|data| {
+                data.insert_temp(egui::Id::new(("apply_quick_mask", key)), id)
+            });
+        } else if selection_layer && response.double_clicked() {
             self.execute_selection_layer(Command::LoadSelectionLayer);
         }
-        response.on_hover_text(if selection_layer { "선택 영역을 그리거나 지웁니다. 두 번 클릭하면 저장한 선택 범위를 불러옵니다." } else if mask {
+        response.on_hover_text(if quick_mask { "퀵 마스크: 펜으로 칠하고 지우개로 지웁니다. 두 번 클릭하면 선택 범위로 확정합니다." } else if selection_layer { "선택 영역을 그리거나 지웁니다. 두 번 클릭하면 저장한 선택 범위를 불러옵니다." } else if mask {
             "마스크에 그리면 영역을 표시하고 지우면 숨깁니다. 그리기색은 사용하지 않습니다. 비활성 마스크는 먼저 활성화해 주세요. 색 혼합·흐리기·문지르기는 마스크에서 지원하지 않습니다."
         } else {
             "레이어의 원본을 편집합니다. 레이어 이름을 드래그하면 순서를 바꿉니다."

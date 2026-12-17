@@ -294,6 +294,9 @@ impl Parfait {
                 == reference;
         }
         match command {
+            Command::QuickMask => {
+                self.documents.active_session.document.quick_mask.is_some()
+            }
             Command::EditTextInkBounds => {
                 self.documents.active_session.editing.align.text_ink
             }

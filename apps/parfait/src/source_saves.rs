@@ -55,6 +55,7 @@ impl Parfait {
             self.reserve_pixel_headroom(512 * 1024 * 1024),
             "Not enough pixel budget to inspect the original before saving"
         );
+        self.finish_quick_mask_for_save(target)?;
         let session = self.documents.get_by_key(target).unwrap();
         let same = session
             .project
