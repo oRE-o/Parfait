@@ -590,6 +590,9 @@ impl Parfait {
                     if self.documents.active_session.document.layers[active]
                         .kind
                         .is_paper()
+                        || self.documents.active_session.document.layers[active]
+                            .kind
+                            .is_selection()
                     {
                         ui.disable();
                     }

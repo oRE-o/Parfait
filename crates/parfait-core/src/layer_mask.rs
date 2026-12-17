@@ -91,6 +91,9 @@ impl Document {
         let Some(target) = self.layers.get(layer) else {
             return Some("The target layer no longer exists.");
         };
+        if target.kind.is_selection() {
+            return Some("선택 레이어에는 별도의 마스크를 만들 수 없습니다.");
+        }
         if target.kind.is_paper() {
             return Some("Paper layers do not have masks.");
         }
@@ -120,6 +123,9 @@ impl Document {
     }
 
     pub fn remove_layer_mask(&mut self, layer: usize) -> bool {
+        if self.layers.get(layer).is_some_and(|l| l.kind.is_selection()) {
+            return false;
+        }
         if !self.layer_ancestors_unlocked(layer) {
             return false;
         }
@@ -136,6 +142,9 @@ impl Document {
     }
 
     pub fn clear_layer_mask(&mut self, layer: usize) -> bool {
+        if self.layers.get(layer).is_some_and(|l| l.kind.is_selection()) {
+            return self.clear_selection_layer(layer);
+        }
         if !self.validate() || !self.layer_ancestors_unlocked(layer) {
             return false;
         }
@@ -169,6 +178,9 @@ impl Document {
         layer: usize,
         enabled: bool,
     ) -> bool {
+        if self.layers.get(layer).is_some_and(|l| l.kind.is_selection()) {
+            return false;
+        }
         let Some(mask) =
             self.layers.get_mut(layer).and_then(|layer| layer.mask.as_mut())
         else {
@@ -183,6 +195,9 @@ impl Document {
     }
 
     pub fn apply_layer_mask(&mut self, layer: usize) -> bool {
+        if self.layers.get(layer).is_some_and(|l| l.kind.is_selection()) {
+            return false;
+        }
         if self.native_content(layer).is_some() {
             return false;
         }

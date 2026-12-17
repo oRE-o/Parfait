@@ -90,6 +90,12 @@ impl MaskPaint {
         if !dab.has_strength(brush) {
             return None;
         }
+        let selection = if document.layers[document.active].kind.is_selection()
+        {
+            None
+        } else {
+            document.selection.as_ref()
+        };
         let mask = document.layers[document.active]
             .mask
             .as_mut()
@@ -101,7 +107,7 @@ impl MaskPaint {
         for row in dab.bounds.y0 as usize..dab.bounds.y1 as usize {
             for column in dab.bounds.x0 as usize..dab.bounds.x1 as usize {
                 let limit = crate::selection::strength(
-                    document.selection.as_ref(),
+                    selection,
                     row * self.width as usize + column,
                     limit,
                 );

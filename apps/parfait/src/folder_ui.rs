@@ -217,11 +217,12 @@ impl Parfait {
             .iter()
             .enumerate()
             .any(|(index, layer)| {
-                selection & (1 << index) != 0 && layer.kind.is_paper()
+                selection & (1 << index) != 0
+                    && (layer.kind.is_paper() || layer.kind.is_selection())
             })
         {
             return Some(
-                "용지는 클리핑이나 참조, 밑그림으로 설정할 수 없습니다.",
+                "용지·선택 레이어는 클리핑이나 참조, 밑그림으로 설정할 수 없습니다.",
             );
         }
         match command {

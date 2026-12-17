@@ -171,10 +171,11 @@ impl Parfait {
                 return;
             }
             if self.tools.opacity == 0.
-                || matches!(
-                    self.documents.active_session.document.selection,
-                    Some(MaskCoverage::Uniform(0))
-                )
+                || (!self.editing_selection_layer()
+                    && matches!(
+                        self.documents.active_session.document.selection,
+                        Some(MaskCoverage::Uniform(0))
+                    ))
             {
                 return;
             }
@@ -315,6 +316,20 @@ impl Parfait {
     }
     fn tool_raster_allowed(&mut self) -> bool {
         let doc = &self.documents.active_session.document;
+        if self.editing_selection_layer()
+            && matches!(
+                self.active_tool(),
+                Some(K::FillAll | K::FillLayer | K::FillReference)
+            )
+        {
+            return doc.layer_ancestors_allow_edit(doc.active);
+        }
+        if self.editing_selection_layer() {
+            self.notice = Some(
+                "선택 레이어에는 펜·지우개·채우기 도구를 사용해 주세요.".into(),
+            );
+            return false;
+        }
         if self.editing_layer_mask() {
             self.notice =
                 Some("마스크에는 브러시와 지우개를 사용해 주세요.".into());

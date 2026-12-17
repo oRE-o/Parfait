@@ -152,10 +152,19 @@ impl Document {
                     return None;
                 }
                 for x in 0..self.width {
-                    pixels.extend_from_slice(
-                        &self.layers[self.active]
-                            .source_pixel((y * self.width + x) as usize),
-                    );
+                    let layer = &self.layers[self.active];
+                    let index = (y * self.width + x) as usize;
+                    let pixel = if layer.kind.is_selection() {
+                        [
+                            255,
+                            255,
+                            255,
+                            layer.mask.as_ref().unwrap().coverage.value(index),
+                        ]
+                    } else {
+                        layer.source_pixel(index)
+                    };
+                    pixels.extend_from_slice(&pixel);
                 }
             }
         } else {

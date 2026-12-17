@@ -31,10 +31,10 @@ fn main() {
         let full_bounds = PixelRect { x0: 0, y0: 0, x1: 1024, y1: 768 };
         let mut full = document.composite();
         let untinted = full.clone();
-        assert!(mask_area::tint_mask_area(
+        assert!(mask_area::tint_layer_area(
             &mut full,
-            [1024, 768],
-            &coverage,
+            &document,
+            1,
             full_bounds
         ));
         for (index, (before, after)) in untinted

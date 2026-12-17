@@ -47,6 +47,7 @@ mod raster_conversion;
 mod selection;
 mod selection_display;
 mod selection_edit;
+mod selection_layers;
 mod selection_paint;
 pub use selection_display::SelectionDisplayGrid;
 mod smudge;

@@ -79,6 +79,9 @@ fn records(
     for (index, layer) in
         doc.layers.iter().enumerate().rev().filter(|(_, l)| l.parent == parent)
     {
+        if layer.kind.is_selection() {
+            continue;
+        }
         if layer.kind == LayerKind::Folder {
             out.push(Record { layer: index, section: 1 });
             records(doc, Some(layer.id), out);

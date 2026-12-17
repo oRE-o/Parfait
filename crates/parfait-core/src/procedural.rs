@@ -11,6 +11,10 @@ impl LayerKind {
         }
     }
 
+    pub fn is_selection(self) -> bool {
+        matches!(self, Self::Selection)
+    }
+
     pub fn is_paper(self) -> bool {
         matches!(self, Self::Paper(_))
     }

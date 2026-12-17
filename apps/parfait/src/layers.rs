@@ -772,10 +772,15 @@ impl Parfait {
                         ui.ctx().request_repaint();
                     }
                     check.on_hover_text("레이어 추가 선택 / 선택에서 제외");
+                    let selection_layer =
+                        self.documents.active_session.document.layers[layer]
+                            .kind
+                            .is_selection();
                     let has_mask =
                         self.documents.active_session.document.layers[layer]
                             .mask
-                            .is_some();
+                            .is_some()
+                            && !selection_layer;
                     let compact = rect.width() < 210.;
                     let thumbnail_size = if compact { 24. } else { 36. };
                     let controls_width = if compact { 22. } else { 44. };
@@ -929,7 +934,10 @@ impl Parfait {
                     }
                     if !folder {
                         self.layer_target_thumbnail(
-                            ui, layer, thumbnail, false,
+                            ui,
+                            layer,
+                            thumbnail,
+                            selection_layer,
                         );
                     }
                     if self.documents.active_session.document.layers[layer]
@@ -1024,6 +1032,19 @@ impl Parfait {
                             ),
                             0.,
                             Color32::from_rgb(r, g, b),
+                        );
+                    }
+                    if selection_layer {
+                        let badge = Rect::from_min_size(
+                            thumbnail.right_bottom() - egui::vec2(14., 14.),
+                            egui::vec2(14., 14.),
+                        );
+                        crate::widgets::paint_flat_icon(
+                            ui,
+                            badge,
+                            Icon::SelectionPen,
+                            true,
+                            14.,
                         );
                     }
                     if let Some(node) = doc.native_content(layer) {
@@ -1301,6 +1322,13 @@ impl Parfait {
                         ui.separator();
                         self.layer_operations_menu(ui);
                         ui.menu_button("레이어 마스크", |ui| {
+                            if selection_layer {
+                                self.command_menu_item(
+                                    ui,
+                                    Command::LoadSelectionLayer,
+                                );
+                                ui.separator();
+                            }
                             self.layer_mask_menu(ui)
                         });
                         ui.separator();

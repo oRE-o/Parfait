@@ -569,7 +569,11 @@ impl Dab {
         brush: &Brush,
         point: Point,
     ) -> Option<Self> {
-        Self::new_target(doc, brush, point, true, false)
+        let selection_layer = doc.layers[doc.active].kind.is_selection();
+        if selection_layer && !doc.layer_ancestors_allow_edit(doc.active) {
+            return None;
+        }
+        Self::new_target(doc, brush, point, true, selection_layer)
     }
     pub(crate) fn new_selection(
         doc: &Document,

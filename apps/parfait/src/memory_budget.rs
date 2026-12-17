@@ -2,6 +2,7 @@
 use crate::{
     app::Parfait,
     document_session::{DocumentId, SessionKey},
+    shortcuts::Command,
 };
 use parfait_core::BufferCensus;
 use std::collections::HashMap;
@@ -190,8 +191,11 @@ impl Parfait {
         // Reserve all potential COW buffers plus a full raster/mask/selection growth.
         // Multi-layer duplication can at most double the current logical allocation.
         let lower = label.to_ascii_lowercase();
+        let shared_selection = label == Command::SaveSelectionLayer.label()
+            || label == Command::LoadSelectionLayer.label();
         let growth = if label.starts_with("Brush:")
             || label.starts_with("Mask brush:")
+            || label.starts_with("Selection layer brush:")
         {
             0
         } else if label == "New layer"
@@ -231,12 +235,17 @@ impl Parfait {
             );
             return false;
         }
-        let reserve = if label.starts_with("Brush:") {
+        let reserve = if shared_selection {
+            // Save and Replace restore share an already charged coverage buffer.
+            0
+        } else if label.starts_with("Brush:") {
             canvas * 4
         } else if label.starts_with("Selection brush:") {
             // One COW output and one maximum-coverage stroke union; artwork is shared.
             canvas * 2
-        } else if label.starts_with("Mask brush:") {
+        } else if label.starts_with("Mask brush:")
+            || label.starts_with("Selection layer brush:")
+        {
             canvas
         } else {
             doc.logical_pixel_bytes()

@@ -388,8 +388,8 @@ const SELECT: &[MenuItem] = &[
     Planned("선택 범위 안의 벡터 선택"),
     Separator,
     Planned("퀵 마스크"),
-    Planned("선택 범위 저장"),
-    Planned("저장된 선택 범위 복구"),
+    Action(Command::SaveSelectionLayer),
+    Action(Command::LoadSelectionLayer),
 ];
 
 pub(super) const VIEW: &[MenuItem] = &[

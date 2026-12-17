@@ -2,11 +2,11 @@ use parfait_core::{MaskCoverage, PixelRect};
 
 const TINT: [u8; 3] = [112, 96, 255];
 
-fn tint_pixel(pixel: &mut [u8], alpha: u16) {
+fn tint_pixel(pixel: &mut [u8], alpha: u16, color: [u8; 3]) {
     if alpha == 0 {
         return;
     }
-    for (target, color) in pixel[..3].iter_mut().zip(TINT) {
+    for (target, color) in pixel[..3].iter_mut().zip(color) {
         *target = ((u16::from(*target) * (255 - alpha)
             + u16::from(color) * alpha
             + 127)
@@ -19,6 +19,47 @@ pub(crate) fn tint_mask_area(
     dimensions: [u32; 2],
     coverage: &MaskCoverage,
     region: PixelRect,
+) -> bool {
+    tint_area(pixels, dimensions, coverage, region, TINT, true)
+}
+
+pub(crate) fn tint_layer_area(
+    pixels: &mut [u8],
+    document: &parfait_core::Document,
+    index: usize,
+    region: PixelRect,
+) -> bool {
+    let Some(layer) = document.layers.get(index) else {
+        return false;
+    };
+    let Some(mask) = &layer.mask else {
+        return false;
+    };
+    if !layer.kind.is_selection() {
+        return tint_mask_area(
+            pixels,
+            [document.width, document.height],
+            &mask.coverage,
+            region,
+        );
+    }
+    let color = document.layer_color(layer.id).unwrap_or([80, 190, 110]);
+    tint_area(
+        pixels,
+        [document.width, document.height],
+        &mask.coverage,
+        region,
+        color,
+        false,
+    )
+}
+fn tint_area(
+    pixels: &mut [u8],
+    dimensions: [u32; 2],
+    coverage: &MaskCoverage,
+    region: PixelRect,
+    color: [u8; 3],
+    inverse: bool,
 ) -> bool {
     let [width, height] = dimensions;
     if width == 0
@@ -37,10 +78,13 @@ pub(crate) fn tint_mask_area(
     }
     match coverage {
         MaskCoverage::Uniform(value) => {
-            let alpha = (u16::from(255 - value) * 128 + 127) / 255;
+            let alpha = (u16::from(if inverse { 255 - value } else { *value })
+                * 128
+                + 127)
+                / 255;
             if alpha != 0 {
                 for pixel in pixels.as_chunks_mut::<4>().0.iter_mut() {
-                    tint_pixel(pixel, alpha);
+                    tint_pixel(pixel, alpha, color);
                 }
             }
         }
@@ -56,10 +100,14 @@ pub(crate) fn tint_mask_area(
                 for (column, pixel) in
                     row.as_chunks_mut::<4>().0.iter_mut().enumerate()
                 {
-                    let alpha =
-                        (u16::from(255 - values[offset + column]) * 128 + 127)
-                            / 255;
-                    tint_pixel(pixel, alpha);
+                    let alpha = (u16::from(if inverse {
+                        255 - values[offset + column]
+                    } else {
+                        values[offset + column]
+                    }) * 128
+                        + 127)
+                        / 255;
+                    tint_pixel(pixel, alpha, color);
                 }
             }
         }
@@ -71,6 +119,45 @@ pub(crate) fn tint_mask_area(
 mod tests {
     use super::*;
     use std::sync::Arc;
+
+    #[test]
+    fn selection_layer_overlay_uses_forward_coverage_and_label_color_without_changing_art()
+     {
+        let mut doc = parfait_core::Document::new(3, 2);
+        doc.selection =
+            Some(MaskCoverage::Dense(Arc::new(vec![0, 64, 128, 255, 0, 255])));
+        let id = doc.save_selection_layer("Saved".into()).unwrap();
+        let art = doc.composite();
+        for color in [None, Some([230, 80, 50])] {
+            doc.set_layer_color(id, color);
+            let mut pixels = art.clone();
+            assert!(tint_layer_area(
+                &mut pixels,
+                &doc,
+                doc.active,
+                PixelRect { x0: 0, y0: 0, x1: 3, y1: 2 }
+            ));
+            assert_eq!(&pixels[..4], &art[..4]); // Unselected pixels receive no tint.
+            let tint = color.unwrap_or([80, 190, 110]);
+            let expected: Vec<u8> = tint
+                .into_iter()
+                .map(|v| {
+                    ((255_u16 * 127 + u16::from(v) * 128 + 127) / 255) as u8
+                })
+                .chain([255])
+                .collect();
+            assert_eq!(&pixels[12..16], expected.as_slice());
+            let mut partial = art[4..12].to_vec();
+            assert!(tint_layer_area(
+                &mut partial,
+                &doc,
+                doc.active,
+                PixelRect { x0: 1, y0: 0, x1: 3, y1: 1 }
+            ));
+            assert_eq!(partial, pixels[4..12]);
+            assert_eq!(doc.composite(), art);
+        }
+    }
 
     #[test]
     fn tint_matches_independent_integer_reference_and_preserves_alpha() {

@@ -139,13 +139,16 @@ pub fn snapshot_size(document: &Document) -> Option<u64> {
             bytes = bytes.checked_add(mask_payload_size(mask)?)?;
         }
     }
-    if !document.contents.is_empty() || !document.layer_colors.is_empty() {
+    if document.has_selection_layers()
+        || !document.contents.is_empty()
+        || !document.layer_colors.is_empty()
+    {
         bytes = bytes.checked_add(8)?;
         for node in &document.contents {
             bytes = bytes.checked_add(node.encoded_bytes()?)?;
         }
     }
-    if !document.layer_colors.is_empty() {
+    if document.has_selection_layers() || !document.layer_colors.is_empty() {
         bytes =
             bytes.checked_add(8 + document.layer_colors.len() as u64 * 11)?;
     }

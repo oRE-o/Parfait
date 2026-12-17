@@ -363,6 +363,9 @@ impl Parfait {
                 } else {
                     ui.label("보이는 결과를 하나의 픽셀 레이어로 전달합니다.");
                 }
+                if document.has_selection_layers() {
+                    ui.weak("선택 레이어는 그림 출력에 포함되지 않습니다. 영역을 보존하려면 Parfait 작업 파일을 저장해 주세요.");
+                }
                 ui.checkbox(&mut dialog.options.include_drafts, "밑그림 포함");
                 ui.weak("편집 가능한 원본은 Parfait 작업 파일에 보존됩니다. 내보내기는 원본의 저장 상태를 바꾸지 않습니다.");
                 ui.separator();

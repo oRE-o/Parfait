@@ -162,6 +162,13 @@ impl Request {
                 self.gesture.mode,
                 &stop,
             )
+        } else if work.layers[work.active].kind.is_selection() {
+            work.fill_selection_layer_cancellable(
+                &coverage,
+                self.opacity,
+                self.erase,
+                &stop,
+            )
         } else {
             work.paint_tool_cancellable(
                 Some(&coverage),
@@ -412,6 +419,9 @@ impl Parfait {
         // multi-layer selection). Publish only the requested coverage/pixels.
         if request.gesture.kind.is_selection() {
             prepared.selection = work.selection;
+        } else if current.layers[current.active].kind.is_selection() {
+            prepared.layers[prepared.active].mask =
+                work.layers[work.active].mask.clone();
         } else {
             prepared.layers[prepared.active].pixels =
                 work.layers[work.active].pixels.clone();

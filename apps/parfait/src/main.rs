@@ -55,6 +55,7 @@ mod rulers;
 mod screen_picker;
 mod selection_brush;
 mod selection_launcher;
+mod selection_layers;
 #[cfg(test)]
 mod session_target_tests;
 mod settings;

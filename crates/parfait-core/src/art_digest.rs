@@ -56,6 +56,7 @@ impl Document {
             match layer.kind {
                 LayerKind::Raster => hash.update([0]),
                 LayerKind::Folder => hash.update([1]),
+                LayerKind::Selection => hash.update([4]),
                 LayerKind::Fill(color) => {
                     hash.update([2]);
                     hash.update(color);

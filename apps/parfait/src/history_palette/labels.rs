@@ -4,6 +4,7 @@ use std::{borrow::Cow, collections::HashMap, sync::OnceLock};
 
 pub(super) fn display(text: &str) -> Cow<'_, str> {
     for (prefix, title) in [
+        ("Selection layer brush: ", "선택 레이어 브러시"),
         ("Mask brush: ", "마스크 브러시"),
         ("Selection brush: ", "선택 브러시"),
         ("Brush: ", "브러시"),

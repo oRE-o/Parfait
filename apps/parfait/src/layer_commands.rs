@@ -20,6 +20,12 @@ impl Parfait {
         &self,
         command: Command,
     ) -> Option<&'static str> {
+        if matches!(
+            command,
+            Command::SaveSelectionLayer | Command::LoadSelectionLayer
+        ) {
+            return self.selection_layer_reason(command);
+        }
         if command == Command::RevertProject {
             return self.project_revert_reason();
         }
@@ -296,6 +302,20 @@ impl Parfait {
         else {
             return Some("The target layer no longer exists.");
         };
+        if target.kind.is_selection()
+            && matches!(
+                command,
+                Command::LayerDetails
+                    | Command::LayerClipping
+                    | Command::LayerReference
+                    | Command::LayerDraft
+                    | Command::LayerAlphaLock
+            )
+        {
+            return Some(
+                "선택 레이어에는 영역 표시·잠금·이름과 표시 색상을 설정할 수 있습니다.",
+            );
+        }
         if target.kind.is_paper()
             && matches!(
                 command,

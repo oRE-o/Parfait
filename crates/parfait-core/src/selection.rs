@@ -223,7 +223,10 @@ impl Document {
                 let (children, current) = folders.split_at_mut(index);
                 current[0].fill(0);
                 for (child, layer) in self.layers[..index].iter().enumerate() {
-                    if layout.parents[child] != index || !layer.visible {
+                    if layout.parents[child] != index
+                        || !layer.visible
+                        || layer.kind.is_selection()
+                    {
                         continue;
                     }
                     for (column, target) in current[0].iter_mut().enumerate() {
@@ -250,8 +253,12 @@ impl Document {
                     } else {
                         layer.source_pixel(pixel)[3]
                     };
-                    alpha = SelectionMode::Add
-                        .combine(alpha, layer.mask_alpha(pixel, source));
+                    let value = if layer.kind.is_selection() {
+                        layer.mask.as_ref().unwrap().coverage.value(pixel)
+                    } else {
+                        layer.mask_alpha(pixel, source)
+                    };
+                    alpha = SelectionMode::Add.combine(alpha, value);
                 }
                 *target = mode.combine(self.selection_value(pixel), alpha);
             }

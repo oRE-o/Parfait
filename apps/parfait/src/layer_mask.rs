@@ -4,6 +4,24 @@ use parfait_core::{BrushOperation, Point, Stroke};
 
 impl Parfait {
     pub(crate) fn active_mask_overlay(&self) -> Option<parfait_core::LayerId> {
+        let doc = &self.documents.active_session.document;
+        if doc.layers.get(doc.active).is_some_and(|l| l.kind.is_selection()) {
+            let mut index = doc.active;
+            for _ in 0..=doc.layers.len() {
+                let layer = doc.layers.get(index)?;
+                if !layer.visible {
+                    return None;
+                }
+                let Some(parent) = layer.parent else {
+                    return doc.layers[doc.active]
+                        .mask
+                        .as_ref()
+                        .map(|_| doc.layers[doc.active].id);
+                };
+                index = doc.layer_index(parent)?;
+            }
+            return None;
+        }
         self.documents
             .active_session
             .document
@@ -24,6 +42,10 @@ impl Parfait {
         rect: egui::Rect,
         mask: bool,
     ) {
+        let selection_layer = self.documents.active_session.document.layers
+            [layer]
+            .kind
+            .is_selection();
         let selected = layer == self.documents.active_session.document.active
             && self.editing_layer_mask() == mask;
         if mask {
@@ -91,7 +113,9 @@ impl Parfait {
                 egui::WidgetType::SelectableLabel,
                 ui.is_enabled(),
                 selected,
-                if mask {
+                if selection_layer {
+                    "선택 레이어 편집"
+                } else if mask {
                     "레이어 마스크 편집"
                 } else {
                     "레이어 원본 편집"
@@ -106,7 +130,10 @@ impl Parfait {
         ui.data_mut(|data| {
             data.insert_temp(egui::Id::new(("layer_target", layer, mask)), rect)
         });
-        response.on_hover_text(if mask {
+        if selection_layer && response.double_clicked() {
+            self.execute_selection_layer(Command::LoadSelectionLayer);
+        }
+        response.on_hover_text(if selection_layer { "선택 영역을 그리거나 지웁니다. 두 번 클릭하면 저장한 선택 범위를 불러옵니다." } else if mask {
             "마스크에 그리면 영역을 표시하고 지우면 숨깁니다. 그리기색은 사용하지 않습니다. 비활성 마스크는 먼저 활성화해 주세요. 색 혼합·흐리기·문지르기는 마스크에서 지원하지 않습니다."
         } else {
             "레이어의 원본을 편집합니다. 레이어 이름을 드래그하면 순서를 바꿉니다."
@@ -120,8 +147,9 @@ impl Parfait {
             .layers
             .get(self.documents.active_session.document.active)
             .is_some_and(|layer| {
-                self.documents.active_session.editing.mask_target
-                    == Some(layer.id)
+                (layer.kind.is_selection()
+                    || self.documents.active_session.editing.mask_target
+                        == Some(layer.id))
                     && layer.mask.is_some()
             })
     }
@@ -140,6 +168,10 @@ impl Parfait {
         {
             return;
         }
+        let mask = mask
+            || self.documents.active_session.document.layers[layer]
+                .kind
+                .is_selection();
         let target = mask
             .then_some(self.documents.active_session.document.layers[layer].id);
         if self.documents.active_session.editing.mask_target != target {
@@ -158,6 +190,11 @@ impl Parfait {
     ) -> Option<&'static str> {
         let target =
             self.documents.active_session.document.layers.get(layer)?;
+        if target.kind.is_selection() && command != Command::ClearLayerMask {
+            return Some(
+                "선택 레이어의 영역은 그리기·지우기와 선택 범위 복구 명령으로 편집합니다.",
+            );
+        }
         if matches!(
             command,
             Command::LayerMaskRevealAll | Command::LayerMaskHideAll
@@ -326,10 +363,13 @@ impl Parfait {
         }
         let session = self.documents.get_by_key(target).unwrap();
         if session.editing.stroke.is_some()
-            || matches!(
-                session.document.selection,
-                Some(parfait_core::MaskCoverage::Uniform(0))
-            )
+            || (!session.document.layers[session.document.active]
+                .kind
+                .is_selection()
+                && matches!(
+                    session.document.selection,
+                    Some(parfait_core::MaskCoverage::Uniform(0))
+                ))
             || self.dialog_open()
             || (session.document.layers[session.document.active].kind
                 != parfait_core::LayerKind::Raster
@@ -350,7 +390,13 @@ impl Parfait {
             target,
             &format!(
                 "{}: {}",
-                if mask { "Mask brush" } else { "Brush" },
+                if self.editing_selection_layer() {
+                    "Selection layer brush"
+                } else if mask {
+                    "Mask brush"
+                } else {
+                    "Brush"
+                },
                 self.tip_name
             ),
         ) {

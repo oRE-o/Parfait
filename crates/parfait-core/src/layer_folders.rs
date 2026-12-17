@@ -18,6 +18,7 @@ pub enum LayerKind {
     Folder,
     Fill([u8; 3]),
     Paper([u8; 3]),
+    Selection,
 }
 
 pub(crate) struct FolderLayout {

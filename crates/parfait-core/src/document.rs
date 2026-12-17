@@ -196,6 +196,16 @@ impl Document {
                                     * self.height as usize
                                     * 4
                     }
+                    crate::LayerKind::Selection => {
+                        l.pixels.is_empty()
+                            && !l.alpha_locked
+                            && !l.clipped
+                            && l.opacity == 1.
+                            && l.blend_mode == BlendMode::Normal
+                            && !l.reference
+                            && !l.draft
+                            && l.mask.as_ref().is_some_and(|m| m.enabled)
+                    }
                     crate::LayerKind::Folder => {
                         l.pixels.is_empty() && !l.alpha_locked
                     }
@@ -309,6 +319,10 @@ impl Document {
         if column >= self.width || row >= self.height {
             return None;
         }
+        if let Some((art, _)) = self.artwork_projection(u64::MAX) {
+            let index = art.layer_at(column, row)?;
+            return self.layer_index(art.layers[index].id);
+        }
         if self.has_non_raster_layers() {
             return self.folder_layer_at(column, row);
         }
@@ -343,6 +357,7 @@ impl Document {
             .enumerate()
             .rfind(|(below, layer)| {
                 layer.parent == parent
+                    && !layer.kind.is_selection()
                     && !layer.clipped
                     && excluded & (1 << below) == 0
             })
@@ -449,6 +464,9 @@ impl Document {
         rect: PixelRect,
         mask: u64,
     ) -> Vec<u8> {
+        if let Some((art, mask)) = self.artwork_projection(mask) {
+            return art.composite_region_layers(rect, mask);
+        }
         if self.has_non_raster_layers() {
             return self.composite_folder_region(rect, mask);
         }

@@ -630,18 +630,11 @@ impl Parfait {
                     }
                 }
                 if overlay.is_some() {
-                    let mask = self.documents.active_session.document.layers
-                        [self.documents.active_session.document.active]
-                        .mask
-                        .as_ref()
-                        .unwrap();
-                    crate::mask_area::tint_mask_area(
+                    let doc = &self.documents.active_session.document;
+                    crate::mask_area::tint_layer_area(
                         &mut pixels,
-                        [
-                            self.documents.active_session.document.width,
-                            self.documents.active_session.document.height,
-                        ],
-                        &mask.coverage,
+                        doc,
+                        doc.active,
                         region,
                     );
                 }

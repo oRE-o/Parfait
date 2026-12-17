@@ -32,13 +32,11 @@ fn composite(
         }
         p[3] = 255;
     }
-    if let Some(index) = overlay.and_then(|id| document.layer_index(id))
-        && let Some(mask) = &document.layers[index].mask
-    {
-        crate::mask_area::tint_mask_area(
+    if let Some(index) = overlay.and_then(|id| document.layer_index(id)) {
+        crate::mask_area::tint_layer_area(
             &mut pixels,
-            [document.width, document.height],
-            &mask.coverage,
+            document,
+            index,
             parfait_core::PixelRect {
                 x0: 0,
                 y0: 0,

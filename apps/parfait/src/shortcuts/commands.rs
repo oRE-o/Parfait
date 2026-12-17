@@ -206,6 +206,8 @@ pub enum Command {
     ShrinkSelection,
     FeatherSelection,
     SelectColorGamut,
+    SaveSelectionLayer,
+    LoadSelectionLayer,
     MinimizeWindow,
     ToggleMaximizeWindow,
     BringAllWindowsForward,
@@ -453,6 +455,8 @@ impl Command {
         Self::ShrinkSelection,
         Self::FeatherSelection,
         Self::SelectColorGamut,
+        Self::SaveSelectionLayer,
+        Self::LoadSelectionLayer,
         Self::MinimizeWindow,
         Self::ToggleMaximizeWindow,
         Self::BringAllWindowsForward,
@@ -474,6 +478,8 @@ impl Command {
             Self::ShrinkSelection => "선택 범위 축소…",
             Self::FeatherSelection => "경계 흐리기…",
             Self::SelectColorGamut => "색역 선택…",
+            Self::SaveSelectionLayer => "선택 범위를 레이어로 저장",
+            Self::LoadSelectionLayer => "선택 레이어에서 선택 범위 복구",
             Self::NextCanvas => "다음 캔버스",
             Self::PreviousCanvas => "이전 캔버스",
             Self::CloseCanvas => "닫기",
@@ -672,6 +678,9 @@ impl Command {
     }
 
     pub fn category(self) -> Category {
+        if matches!(self, Self::SaveSelectionLayer | Self::LoadSelectionLayer) {
+            return Category::Layer;
+        }
         if self.is_native_command() {
             return Category::Layer;
         }
@@ -1081,6 +1090,9 @@ impl Parfait {
             }
             command if command.is_image_edit() => {
                 self.execute_image_edit(command, ctx)
+            }
+            Command::SaveSelectionLayer | Command::LoadSelectionLayer => {
+                self.execute_selection_layer(command)
             }
             command if command.is_pixel_selection() => {
                 self.execute_pixel_selection(command)
