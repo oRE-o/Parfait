@@ -16,6 +16,33 @@ pub(super) fn paint(
         Rect::from_min_max(point(x, y), point(x + width, y + height))
     };
     match kind {
+        Icon::ActualSize => {
+            painter.text(
+                bounds.center(),
+                egui::Align2::CENTER_CENTER,
+                "1:1",
+                egui::FontId::proportional(side * 0.5),
+                color,
+            );
+        }
+        Icon::FlipHorizontal | Icon::FlipVertical => {
+            let p = |x, y| {
+                if matches!(kind, Icon::FlipVertical) {
+                    point(y, x)
+                } else {
+                    point(x, y)
+                }
+            };
+            for (a, b) in [(-8., -5.), (-2., 1.), (5., 8.)] {
+                painter.line_segment([p(0., a), p(0., b)], stroke);
+            }
+            for sign in [-1., 1.] {
+                painter.add(egui::Shape::closed_line(
+                    vec![p(sign * 3., -6.), p(sign * 9., 6.), p(sign * 3., 6.)],
+                    stroke,
+                ));
+            }
+        }
         Icon::SelectionPen | Icon::SelectionEraser => {
             paint(painter, bounds, Icon::SelectEllipse, color, side);
             let badge = rectangle(1., 0., 9., 10.);

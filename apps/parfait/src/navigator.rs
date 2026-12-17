@@ -76,6 +76,162 @@ fn clipped_frame(
 }
 
 impl Parfait {
+    fn own_navigator_control(&mut self, response: &egui::Response) {
+        self.navigator.owns_pointer |= response.is_pointer_button_down_on()
+            || response.drag_stopped()
+            || response.clicked();
+    }
+
+    fn navigator_input_enabled(&self, ui: &egui::Ui) -> bool {
+        ui.is_enabled()
+            && !self.dialog_open()
+            && !crate::file_dialog::input_blocked(ui.ctx())
+            && self.documents.active_session.editing.stroke.is_none()
+            && !self.documents.active_session.layer_ui.list.owns_pointer()
+            && !self.documents.active_session.view.canvas_gesture_active()
+            && (self.tools.drag.is_none() || self.has_polyline_selection())
+    }
+
+    pub(crate) fn navigator_ui(&mut self, ui: &mut egui::Ui, height: f32) {
+        use crate::{
+            shortcuts::Command,
+            widgets::{self, Icon},
+        };
+        self.navigator_preview_ui(ui, height);
+        let enabled =
+            self.navigator_input_enabled(ui) && !self.navigator.owns_pointer;
+        ui.add_enabled_ui(enabled, |ui| {
+            ui.spacing_mut().item_spacing.x = 2.;
+            ui.spacing_mut().interact_size.y = 20.;
+            ui.horizontal(|ui| {
+                // Keep all four actions reachable in a minimum-width palette.
+                ui.spacing_mut().slider_width =
+                    (ui.available_width() - 144.).max(12.);
+                let mut percent =
+                    self.documents.active_session.view.zoom * 100.;
+                let slider = ui.add(
+                    egui::Slider::new(&mut percent, 5. ..=1200.)
+                        .logarithmic(true)
+                        .show_value(false),
+                );
+                slider.widget_info(|| {
+                    egui::WidgetInfo::slider(
+                        ui.is_enabled(),
+                        f64::from(percent),
+                        "확대율 (%)",
+                    )
+                });
+                let number = ui.add_sized(
+                    [48., 20.],
+                    egui::DragValue::new(&mut percent)
+                        .range(5. ..=1200.)
+                        .suffix("%")
+                        .speed(1.)
+                        .max_decimals(1),
+                );
+                number.widget_info(|| {
+                    let mut info = egui::WidgetInfo::drag_value(
+                        ui.is_enabled(),
+                        f64::from(percent),
+                    );
+                    info.label = Some("확대율 (%)".into());
+                    info
+                });
+                let number =
+                    number.on_hover_text("확대율 · 두 번 눌러 직접 입력");
+                self.own_navigator_control(&slider);
+                self.own_navigator_control(&number);
+                if slider.changed() || number.changed() {
+                    self.documents.active_session.view.request_zoom(
+                        crate::canvas::ViewZoom::Scale(percent / 100.),
+                    );
+                }
+                #[cfg(test)]
+                ui.data_mut(|data| {
+                    data.insert_temp(
+                        egui::Id::new("navigator_zoom_slider"),
+                        slider.rect,
+                    );
+                    data.insert_temp(
+                        egui::Id::new("navigator_zoom_number"),
+                        number.rect,
+                    );
+                });
+                for (icon, command, label) in [
+                    (Icon::Minus, Command::ZoomOut, "내비게이터 축소"),
+                    (Icon::Plus, Command::ZoomIn, "내비게이터 확대"),
+                    (Icon::ActualSize, Command::ActualSize, "100% 표시"),
+                    (Icon::Fit, Command::FitCanvas, "전체 그림에 맞추기"),
+                ] {
+                    let selected = command == Command::ActualSize
+                        && (self.documents.active_session.view.zoom - 1.).abs()
+                            < 0.0001;
+                    let action =
+                        widgets::flat_icon(ui, icon, selected, label, 20.);
+                    self.own_navigator_control(&action);
+                    if action.clicked() {
+                        self.execute_command(command, ui.ctx());
+                    }
+                }
+            });
+            ui.horizontal(|ui| {
+                let side = if ui.available_width() < 180. { 18. } else { 20. };
+                let mut degrees =
+                    self.documents.active_session.view.angle_degrees();
+                let angle = ui.add_sized(
+                    [44., 20.],
+                    egui::DragValue::new(&mut degrees)
+                        .range(-180. ..=180.)
+                        .suffix("°")
+                        .speed(0.5)
+                        .max_decimals(1),
+                );
+                angle.widget_info(|| {
+                    let mut info = egui::WidgetInfo::drag_value(
+                        ui.is_enabled(),
+                        f64::from(degrees),
+                    );
+                    info.label = Some("표시 회전각 (도)".into());
+                    info
+                });
+                if angle.changed() {
+                    self.documents.active_session.view.angle =
+                        degrees.to_radians();
+                }
+                self.own_navigator_control(&angle);
+                angle.on_hover_text("표시 회전각 · 두 번 눌러 직접 입력");
+                for (icon, command, label) in [
+                    (Icon::Undo, Command::RotateLeft, "왼쪽으로 회전"),
+                    (Icon::Redo, Command::RotateRight, "오른쪽으로 회전"),
+                    (Icon::Rotate, Command::ResetRotation, "표시 회전 초기화"),
+                    (
+                        Icon::FlipHorizontal,
+                        Command::FlipHorizontal,
+                        "표시 좌우 반전",
+                    ),
+                    (
+                        Icon::FlipVertical,
+                        Command::FlipVertical,
+                        "표시 상하 반전",
+                    ),
+                ] {
+                    let view = &self.documents.active_session.view;
+                    let selected = match command {
+                        Command::FlipHorizontal => view.flip_horizontal,
+                        Command::FlipVertical => view.flip_vertical,
+                        _ => false,
+                    };
+                    let action =
+                        widgets::flat_icon(ui, icon, selected, label, side);
+                    self.own_navigator_control(&action);
+                    if action.clicked() {
+                        self.execute_command(command, ui.ctx());
+                    }
+                }
+            });
+        });
+    }
+
     pub(crate) fn repaint_changed_navigator(
         &self,
         ctx: &egui::Context,
@@ -104,20 +260,13 @@ impl Parfait {
         let document_size = egui::vec2(doc.width as f32, doc.height as f32);
         // Palette geometry belongs to its host, not the drawing's aspect ratio
         // or whether a background texture has arrived yet.
-        let size = egui::vec2(ui.available_width(), (height - 66.).max(30.));
+        let size = egui::vec2(ui.available_width(), (height - 48.).max(12.));
         let texture = self
             .local_canvas_texture()
             .or(self.transform_canvas_texture())
             .or(self.render_cache.texture.as_ref())
             .cloned();
-        let enabled = ui.is_enabled()
-            && texture.is_some()
-            && !self.dialog_open()
-            && !crate::file_dialog::input_blocked(ui.ctx())
-            && self.documents.active_session.editing.stroke.is_none()
-            && !self.documents.active_session.layer_ui.list.owns_pointer()
-            && !self.documents.active_session.view.canvas_gesture_active()
-            && (self.tools.drag.is_none() || self.has_polyline_selection());
+        let enabled = texture.is_some() && self.navigator_input_enabled(ui);
         ui.vertical_centered(|ui| {
             let (rect, response) =
                 ui.allocate_exact_size(size, egui::Sense::click_and_drag());

@@ -70,6 +70,9 @@ pub enum Icon {
     Rectangle,
     Ellipse,
     Rotate,
+    ActualSize,
+    FlipHorizontal,
+    FlipVertical,
 }
 impl Icon {
     pub fn glyph(self) -> &'static str {
@@ -138,7 +141,10 @@ impl Icon {
             | Icon::SelectionNew
             | Icon::SelectionAdd
             | Icon::SelectionSubtract
-            | Icon::SelectionIntersect => "",
+            | Icon::SelectionIntersect
+            | Icon::ActualSize
+            | Icon::FlipHorizontal
+            | Icon::FlipVertical => "",
         }
     }
 }

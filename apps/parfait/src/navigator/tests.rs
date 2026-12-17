@@ -29,6 +29,202 @@ fn button(pos: egui::Pos2, pressed: bool) -> egui::Event {
         modifiers: Default::default(),
     }
 }
+
+fn footer_click(app: &mut Parfait, ctx: &egui::Context, label: &str) {
+    let position = ctx
+        .data(|d| d.get_temp::<egui::Rect>(egui::Id::new(("flat_icon", label))))
+        .unwrap()
+        .center();
+    frame(app, ctx, vec![egui::Event::PointerMoved(position)])
+        .textures_delta
+        .clear();
+    frame(app, ctx, vec![button(position, true)]).textures_delta.clear();
+    frame(app, ctx, vec![button(position, false)]).textures_delta.clear();
+}
+
+#[test]
+fn navigator_footer_commands_and_slider_preserve_center_draft_artwork_and_redo()
+{
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_document_tabs(dir.path().into()).unwrap();
+    app.documents.active_session.document = Document::new(128, 96);
+    app.documents
+        .active_session
+        .view
+        .request_zoom(crate::canvas::ViewZoom::Scale(12.));
+    app.edit_named("temporary", |d| d.layers[1].name = "changed".into());
+    app.undo();
+    let original = app.documents.active_session.document.clone();
+    let state = app.documents.active_session.history.state_id();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    for _ in 0..3 {
+        frame(&mut app, &ctx, vec![]).textures_delta.clear();
+    }
+    let canvas = rect(&ctx, "canvas_rect");
+    let size = egui::vec2(128., 96.);
+    let center = egui::vec2(80., 60.);
+    app.documents.active_session.view.center_on(center, size);
+    for (label, zoom) in
+        [("내비게이터 축소", 10.), ("내비게이터 확대", 12.), ("100% 표시", 1.)]
+    {
+        footer_click(&mut app, &ctx, label);
+        near(
+            app.documents.active_session.view.document(
+                canvas.center(),
+                canvas,
+                size,
+            ),
+            center,
+        );
+        assert!((app.documents.active_session.view.zoom - zoom).abs() < 0.0001);
+    }
+    footer_click(&mut app, &ctx, "표시 좌우 반전");
+    assert!(app.documents.active_session.view.flip_horizontal);
+    footer_click(&mut app, &ctx, "표시 상하 반전");
+    assert!(app.documents.active_session.view.flip_vertical);
+    footer_click(&mut app, &ctx, "왼쪽으로 회전");
+    assert!(
+        (app.documents.active_session.view.angle.to_degrees().rem_euclid(360.)
+            - (360. - app.display.rotation_step))
+            .abs()
+            < 0.001
+    );
+    footer_click(&mut app, &ctx, "오른쪽으로 회전");
+    assert!(app.documents.active_session.view.angle.sin().abs() < 0.0001);
+    assert!(app.documents.active_session.view.angle.cos() > 0.99999);
+    footer_click(&mut app, &ctx, "표시 회전 초기화");
+    assert_eq!(app.documents.active_session.view.angle, 0.);
+    footer_click(&mut app, &ctx, "전체 그림에 맞추기");
+    near(app.documents.active_session.view.pan, egui::Vec2::ZERO);
+    for degrees in [355_f32, 397., -355., -397., 540.] {
+        let angle = degrees.to_radians();
+        app.documents.active_session.view.angle = angle;
+        frame(&mut app, &ctx, vec![]).textures_delta.clear();
+        assert_eq!(
+            app.documents.active_session.view.angle, angle,
+            "displaying controls must not clamp accumulated canvas turns"
+        );
+    }
+    app.documents.active_session.view.angle = 0.;
+    app.documents
+        .active_session
+        .view
+        .request_zoom(crate::canvas::ViewZoom::Scale(8.));
+    frame(&mut app, &ctx, vec![]).textures_delta.clear();
+    app.documents.active_session.view.center_on(center, size);
+    let tool = app
+        .tools
+        .subtools
+        .iter()
+        .find(|t| t.kind == crate::tools::ToolKind::PolylineSelect)
+        .unwrap()
+        .id;
+    app.choose_subtool(tool);
+    app.tool_pointer_down(egui::vec2(20., 20.), Default::default());
+    let slider = rect(&ctx, "navigator_zoom_slider");
+    frame(&mut app, &ctx, vec![egui::Event::PointerMoved(slider.center())])
+        .textures_delta
+        .clear();
+    let draft = app.tools.drag.clone();
+    frame(&mut app, &ctx, vec![button(slider.center(), true)])
+        .textures_delta
+        .clear();
+    assert!((app.documents.active_session.view.zoom - 8.).abs() > 0.01);
+    near(
+        app.documents.active_session.view.document(
+            canvas.center(),
+            canvas,
+            size,
+        ),
+        center,
+    );
+    frame(
+        &mut app,
+        &ctx,
+        vec![
+            egui::Event::PointerMoved(canvas.center()),
+            button(canvas.center(), false),
+        ],
+    )
+    .textures_delta
+    .clear();
+    near(
+        app.documents.active_session.view.document(
+            canvas.center(),
+            canvas,
+            size,
+        ),
+        center,
+    );
+    assert!(app.tools.drag == draft);
+    assert!(app.has_polyline_selection());
+    assert_eq!(app.documents.active_session.document, original);
+    assert_eq!(app.documents.active_session.history.state_id(), state);
+    assert!(app.documents.active_session.history.can_redo());
+}
+
+#[test]
+fn navigator_compact_controls_fit_short_narrow_hosts() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+    app.documents.active_session.view.zoom = 12.;
+    app.documents.active_session.view.angle = (-179.9_f32).to_radians();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    for width in [156., 180., 210., 260.] {
+        for height in [60., 190., 360.] {
+            let mut measured = egui::Rect::NOTHING;
+            let mut out = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(800., 640.),
+                    )),
+                    ..Default::default()
+                },
+                |ui| {
+                    egui::CentralPanel::default().show(ui, |ui| {
+                        ui.scope_builder(
+                            egui::UiBuilder::new().max_rect(
+                                egui::Rect::from_min_size(
+                                    ui.cursor().min,
+                                    egui::vec2(width, height),
+                                ),
+                            ),
+                            |ui| {
+                                ui.set_width(width);
+                                app.navigator_ui(ui, height);
+                                measured = ui.min_rect();
+                            },
+                        );
+                    });
+                },
+            );
+            out.textures_delta.clear();
+            assert!(
+                measured.width() <= width + 0.1,
+                "{width}x{height}: {measured:?}"
+            );
+            assert!(
+                measured.height() <= height + 0.1,
+                "{width}x{height}: {measured:?}"
+            );
+            for label in ["100% 표시", "전체 그림에 맞추기", "표시 상하 반전"]
+            {
+                let action = ctx
+                    .data(|d| {
+                        d.get_temp::<egui::Rect>(egui::Id::new((
+                            "flat_icon",
+                            label,
+                        )))
+                    })
+                    .unwrap();
+                assert!(measured.contains_rect(action));
+            }
+        }
+    }
+}
 fn near(actual: egui::Vec2, expected: egui::Vec2) {
     assert!((actual - expected).length() < 0.002, "{actual:?} != {expected:?}");
 }

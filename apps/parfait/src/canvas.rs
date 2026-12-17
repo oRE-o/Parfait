@@ -53,6 +53,11 @@ pub enum ViewZoom {
 }
 
 impl View {
+    /// Display an equivalent signed angle without clamping accumulated turns.
+    pub(crate) fn angle_degrees(&self) -> f32 {
+        (self.angle.to_degrees() + 180.).rem_euclid(360.) - 180.
+    }
+
     pub(crate) fn cancel_gesture(&mut self) {
         self.gesture = None;
         self.navigator_drag = None;

@@ -125,7 +125,7 @@ impl Parfait {
                     }
                     ui.separator();
                     let mut angle =
-                        self.documents.active_session.view.angle.to_degrees();
+                        self.documents.active_session.view.angle_degrees();
                     let number = ui.add(
                         egui::DragValue::new(&mut angle)
                             .range(-180. ..=180.)
@@ -434,95 +434,7 @@ impl Parfait {
                 }
             }
             Palette::Navigator => {
-                self.navigator_preview_ui(ui, body_height);
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().slider_width =
-                        (ui.available_width() - 108.).max(24.);
-                    let zoom_slider = ui.add(
-                        egui::Slider::new(
-                            &mut self.documents.active_session.view.zoom,
-                            0.05..=12.,
-                        )
-                        .logarithmic(true)
-                        .show_value(false),
-                    );
-                    #[cfg(test)]
-                    ui.data_mut(|data| {
-                        data.insert_temp(
-                            egui::Id::new("navigator_zoom_slider"),
-                            zoom_slider.rect,
-                        )
-                    });
-                    let _ = zoom_slider;
-                    ui.add_sized(
-                        [44., 24.],
-                        egui::Label::new(format!(
-                            "{:.1}%",
-                            self.documents.active_session.view.zoom * 100.
-                        ))
-                        .halign(egui::Align::RIGHT),
-                    );
-                    if widgets::flat_icon(
-                        ui,
-                        Icon::Minus,
-                        false,
-                        "Zoom out",
-                        24.,
-                    )
-                    .clicked()
-                    {
-                        self.documents.active_session.view.zoom =
-                            (self.documents.active_session.view.zoom / 1.2)
-                                .max(0.05);
-                    }
-                    if widgets::flat_icon(ui, Icon::Plus, false, "Zoom in", 24.)
-                        .clicked()
-                    {
-                        self.documents.active_session.view.zoom =
-                            (self.documents.active_session.view.zoom * 1.2)
-                                .min(12.);
-                    }
-                });
-                ui.horizontal(|ui| {
-                    let mut deg =
-                        self.documents.active_session.view.angle.to_degrees();
-                    if ui
-                        .add_sized(
-                            [64., 24.],
-                            egui::DragValue::new(&mut deg)
-                                .speed(0.5)
-                                .suffix("°"),
-                        )
-                        .changed()
-                    {
-                        self.documents.active_session.view.angle =
-                            deg.to_radians();
-                    }
-                    widgets::action_row(ui, |ui| {
-                        if widgets::flat_icon(
-                            ui,
-                            Icon::Fit,
-                            false,
-                            "Fit canvas",
-                            24.,
-                        )
-                        .clicked()
-                        {
-                            self.view_command(crate::display::ViewCommand::Fit);
-                        }
-                        if widgets::flat_icon(
-                            ui,
-                            Icon::Undo,
-                            false,
-                            "Reset rotation",
-                            24.,
-                        )
-                        .clicked()
-                        {
-                            self.documents.active_session.view.angle = 0.;
-                        }
-                    });
-                });
+                self.navigator_ui(ui, body_height);
             }
             Palette::Layers => {
                 let controls_top = ui.cursor().top();
