@@ -69,7 +69,11 @@ impl Document {
         let pixels = u64::from(self.width) * u64::from(self.height);
         self.layers.iter().fold(
             self.contents.iter().fold(
-                pixels * u64::from(self.selection.is_some()),
+                pixels
+                    * (u64::from(self.selection.is_some())
+                        + u64::from(self.quick_mask.as_ref().is_some_and(
+                            |q| q.original_selection().is_some(),
+                        ))),
                 |total, n| total.saturating_add(n.logical_bytes()),
             ),
             |bytes, layer| {

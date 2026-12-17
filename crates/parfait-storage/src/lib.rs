@@ -171,6 +171,8 @@ impl Store {
         source_check: Option<Option<SnapshotHead>>,
     ) -> Result<SnapshotHead> {
         ensure!(doc.validate(), "Invalid document");
+        let projection = doc.persistable_projection();
+        let doc = projection.as_ref().unwrap_or(doc);
         ensure!(
             doc.logical_pixel_bytes() <= MAX_BYTES,
             "Drawing exceeds 512 MiB logical pixel budget"

@@ -25,6 +25,11 @@ impl BufferCensus {
         if let Some(selection) = &doc.selection {
             self.add_coverage(selection);
         }
+        if let Some(selection) =
+            doc.quick_mask.as_ref().and_then(|q| q.original_selection())
+        {
+            self.add_coverage(selection);
+        }
     }
     pub fn add_content(&mut self, body: &Arc<crate::LayerContent>) {
         self.buffers.entry(Arc::as_ptr(body) as usize).or_insert_with(|| {

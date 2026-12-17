@@ -111,6 +111,9 @@ pub fn mask_edit_error(
 }
 
 pub fn snapshot_size(document: &Document) -> Option<u64> {
+    if let Some(projected) = document.persistable_projection() {
+        return snapshot_size(&projected);
+    }
     let pixels = u64::from(document.width)
         .checked_mul(u64::from(document.height))?
         .checked_mul(4)?;

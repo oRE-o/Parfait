@@ -140,13 +140,20 @@ impl Document {
             if erase { SelectionMode::Subtract } else { SelectionMode::Add };
         let mut values = Vec::with_capacity(count);
         let mut changed = false;
+        let selection = self
+            .is_quick_mask_layer(i)
+            .then_some(self.selection.as_ref())
+            .flatten();
         for index in 0..count {
             if index.is_multiple_of(4096) && cancelled() {
                 return false;
             }
             let before = original.value(index);
-            let strength = (f32::from(coverage.value(index)) * opacity.min(1.))
-                .round() as u8;
+            let clip =
+                selection.map_or(1., |s| f32::from(s.value(index)) / 255.);
+            let strength =
+                (f32::from(coverage.value(index)) * opacity.min(1.) * clip)
+                    .round() as u8;
             let value = mode.combine(before, strength);
             changed |= before != value;
             values.push(value);
@@ -174,6 +181,7 @@ impl Document {
         }
         let active = self.layers.get(self.active).map(|l| l.id);
         let mut out = self.clone();
+        out.quick_mask = None;
         let mut mask = 0_u64;
         let mut index = 0;
         let mut art_index = 0;

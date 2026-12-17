@@ -45,6 +45,9 @@ impl Document {
         if !self.validate() {
             return None;
         }
+        if let Some(document) = self.persistable_projection() {
+            return document.art_digest_v1();
+        }
         let mut hash = Sha256::new();
         hash.update(b"Parfait.ArtDigest\0");
         hash.update(1_u32.to_le_bytes());

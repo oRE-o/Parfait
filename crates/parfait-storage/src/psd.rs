@@ -194,6 +194,9 @@ fn selection_resources(layers: &[&Layer]) -> Result<Vec<u8>> {
 /// Validate and bound uncompressed size before creating an output file.
 pub fn estimated_bytes(doc: &Document, options: Options) -> Result<u64> {
     ensure!(doc.validate(), "Cannot export an invalid document");
+    if let Some(projected) = doc.persistable_projection() {
+        return estimated_bytes(&projected, options);
+    }
     let selections = selections(doc);
     let saved_bytes = selection_resources(&selections)?.len() as u64
         + u64::from(doc.width)
@@ -252,6 +255,8 @@ pub fn write(
     options: Options,
     cancelled: impl Fn() -> bool,
 ) -> Result<()> {
+    let projection = doc.persistable_projection();
+    let doc = projection.as_ref().unwrap_or(doc);
     estimated_bytes(doc, options)?;
     write_with_selections(doc, w, options, &selections(doc), &cancelled)
 }

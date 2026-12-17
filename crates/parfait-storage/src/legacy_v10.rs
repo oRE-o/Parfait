@@ -25,6 +25,7 @@ impl From<LegacyDocument> for Document {
             selection: d.selection,
             contents: Vec::new(),
             layer_colors: Vec::new(),
+            quick_mask: None,
         }
     }
 }

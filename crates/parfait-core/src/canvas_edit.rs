@@ -73,6 +73,11 @@ impl Document {
         (bytes <= 512 * 1024 * 1024).then_some(bytes)
     }
     pub fn canvas_edit_reason(&self, edit: CanvasEdit) -> Option<&'static str> {
+        if self.quick_mask.is_some() {
+            return Some(
+                "캔버스 크기를 바꾸기 전에 퀵 마스크를 확정해 주세요.",
+            );
+        }
         if !self.validate() {
             return Some("이미지 데이터가 유효하지 않습니다.");
         }

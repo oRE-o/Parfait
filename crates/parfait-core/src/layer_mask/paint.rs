@@ -91,6 +91,7 @@ impl MaskPaint {
             return None;
         }
         let selection = if document.layers[document.active].kind.is_selection()
+            && !document.is_quick_mask_layer(document.active)
         {
             None
         } else {

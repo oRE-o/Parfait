@@ -18,6 +18,7 @@ impl From<LegacyDocument> for Document {
         Self {
             contents: Vec::new(),
             layer_colors: Vec::new(),
+            quick_mask: None,
             width: old.width,
             height: old.height,
             name: old.name,

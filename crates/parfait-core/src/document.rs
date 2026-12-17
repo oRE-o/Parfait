@@ -87,6 +87,9 @@ pub struct Document {
         deserialize_with = "crate::content::deserialize_layer_colors"
     )]
     pub layer_colors: Vec<(LayerId, [u8; 3])>,
+    /// Temporary history state; native saves use `persistable_projection`.
+    #[serde(skip)]
+    pub quick_mask: Option<crate::QuickMask>,
 }
 
 impl Document {
@@ -104,6 +107,7 @@ impl Document {
             selection: None,
             contents: Vec::new(),
             layer_colors: Vec::new(),
+            quick_mask: None,
             layers: vec![
                 Layer {
                     id: LayerId(1),
@@ -152,7 +156,8 @@ impl Document {
         }
     }
     pub fn validate(&self) -> bool {
-        self.layer_colors.len() <= 64
+        self.quick_mask_valid()
+            && self.layer_colors.len() <= 64
             && self.layer_colors.iter().enumerate().all(|(i, (id, _))| {
                 (i == 0 || self.layer_colors[i - 1].0.0 < id.0)
                     && self.layers.iter().any(|layer| layer.id == *id)
@@ -265,12 +270,14 @@ impl Document {
             .retain(|(id, _)| self.layers.iter().any(|layer| layer.id == *id));
     }
     pub fn touch(&mut self) {
+        self.reconcile_quick_mask();
         self.prune_layer_colors();
         self.prune_contents();
         self.revision += 1;
     }
     pub fn same_edit_state(&self, other: &Self) -> bool {
-        self.layer_colors == other.layer_colors
+        self.same_quick_mask_state(other)
+            && self.layer_colors == other.layer_colors
             && self.contents.len() == other.contents.len()
             && self
                 .contents
