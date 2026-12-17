@@ -97,7 +97,12 @@ impl Parfait {
             shortcuts::Command,
             widgets::{self, Icon},
         };
+        // Keep this frame's geometry stable when the popup changes its layout.
+        let controls = self.display.navigator_controls;
         self.navigator_preview_ui(ui, height);
+        if !controls {
+            return;
+        }
         let enabled =
             self.navigator_input_enabled(ui) && !self.navigator.owns_pointer;
         ui.add_enabled_ui(enabled, |ui| {
@@ -260,13 +265,17 @@ impl Parfait {
         let document_size = egui::vec2(doc.width as f32, doc.height as f32);
         // Palette geometry belongs to its host, not the drawing's aspect ratio
         // or whether a background texture has arrived yet.
-        let size = egui::vec2(ui.available_width(), (height - 48.).max(12.));
+        let footer = if self.display.navigator_controls { 48. } else { 0. };
+        let size = egui::vec2(ui.available_width(), (height - footer).max(12.));
         let texture = self
             .local_canvas_texture()
             .or(self.transform_canvas_texture())
             .or(self.render_cache.texture.as_ref())
             .cloned();
         let enabled = texture.is_some() && self.navigator_input_enabled(ui);
+        let menu_id = ui.make_persistent_id("navigator_settings_popup");
+        let menu_open = egui::Popup::is_id_open(ui.ctx(), menu_id);
+        self.navigator.owns_pointer |= menu_open;
         ui.vertical_centered(|ui| {
             let (rect, response) =
                 ui.allocate_exact_size(size, egui::Sense::click_and_drag());
@@ -275,6 +284,10 @@ impl Parfait {
             let image = egui::Rect::from_center_size(
                 rect.center(),
                 document_size * scale,
+            );
+            let side = rect.height().min(20.);
+            let menu_rect = egui::Rect::from_min_size(
+                rect.right_top() - egui::vec2(side, 0.), egui::vec2(side,side),
             );
             if let Some(canvas) = self.image_edit.canvas_rect {
                 let owner = self.documents.active_session.key;
@@ -290,7 +303,7 @@ impl Parfait {
                         )),
                     )
                 });
-                if !enabled || escape || interrupted {
+                if !enabled || menu_open || escape || interrupted {
                     if let Some(drag) = view.navigator_drag.take() {
                         self.navigator.owns_pointer = true;
                         if escape {
@@ -303,6 +316,7 @@ impl Parfait {
                     if pressed && (response.is_pointer_button_down_on()
                         || response.clicked_by(egui::PointerButton::Primary))
                         && image.contains(position)
+                        && !menu_rect.contains(position)
                     {
                         let center = view.document(canvas.center(), canvas, document_size);
                         let grab = if canvas.contains(view.screen(point, canvas, document_size)) {
@@ -348,7 +362,7 @@ impl Parfait {
                     ),
                     egui::Color32::WHITE,
                 );
-                if let Some((_, points)) = self.navigator.shown {
+                if let Some((_, points)) = self.navigator.shown.filter(|_| self.display.navigator_frame) {
                     let points = points.map(|p| image.min + p.to_vec2() * scale);
                     let frame = clipped_frame(points, image);
                     if frame.len() >= 3 {
@@ -388,6 +402,7 @@ impl Parfait {
                     },
                 )
             });
+            self.navigator_menu_button(ui, menu_rect, menu_id);
             if enabled {
                 let cursor = if self.documents.active_session.view.navigator_drag.is_some() {
                     egui::CursorIcon::Grabbing
@@ -395,7 +410,7 @@ impl Parfait {
                     egui::CursorIcon::Grab
                 };
                 response.on_hover_cursor(cursor)
-                    .on_hover_text("표시 영역을 끌어 이동 · 바깥을 눌러 중심 이동 · Esc로 이동 취소");
+                    .on_hover_text("표시 영역을 끌어 이동 · 바깥을 눌러 중심 이동 · Esc로 이동 취소 · ⋯ 표시 설정");
             }
             #[cfg(test)]
             ui.data_mut(|data| {
@@ -403,5 +418,104 @@ impl Parfait {
                 data.insert_temp(egui::Id::new("navigator_image"), image);
             });
         });
+    }
+
+    fn navigator_menu_button(
+        &mut self,
+        ui: &mut egui::Ui,
+        rect: egui::Rect,
+        id: egui::Id,
+    ) {
+        use crate::{shortcuts::Command, widgets::Icon};
+        let enabled = self.navigator_input_enabled(ui);
+        // An overlay child must not advance the host palette's cursor.
+        let mut overlay =
+            ui.new_child(egui::UiBuilder::new().max_rect(rect).layout(
+                egui::Layout::centered_and_justified(egui::Direction::TopDown),
+            ));
+        if !enabled {
+            overlay.disable();
+        }
+        overlay.spacing_mut().button_padding = egui::vec2(1., 1.);
+        overlay.spacing_mut().interact_size.y = rect.height();
+        let response = overlay.add_sized(
+            rect.size(),
+            egui::Button::new(egui::RichText::new(Icon::More.glyph()).font(
+                egui::FontId::new(
+                    (rect.height() - 6.).max(6.),
+                    egui::FontFamily::Name("icons".into()),
+                ),
+            ))
+            .min_size(egui::Vec2::ZERO),
+        );
+        response.widget_info(|| {
+            egui::WidgetInfo::labeled(
+                egui::WidgetType::Button,
+                enabled,
+                "내비게이터 표시 설정",
+            )
+        });
+        self.own_navigator_control(&response);
+        #[cfg(test)]
+        ui.data_mut(|data| {
+            data.insert_temp(
+                egui::Id::new("navigator_menu_button"),
+                response.rect,
+            )
+        });
+        let response = response.on_hover_text("내비게이터 표시 설정");
+        let popup = egui::Popup::menu(&response)
+            .id(id)
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+            .show(|ui| {
+                for (value, label) in [
+                    (&mut self.display.navigator_frame, "캔버스 표시 테두리"),
+                    (&mut self.display.navigator_controls, "하단 조작 바 표시"),
+                ] {
+                    let response = ui.checkbox(value, label);
+                    if response.changed() {
+                        ui.ctx().request_repaint();
+                    }
+                    #[cfg(test)]
+                    ui.data_mut(|data| {
+                        data.insert_temp(
+                            egui::Id::new(("navigator_option", label)),
+                            response.rect,
+                        )
+                    });
+                }
+                ui.separator();
+                for command in [
+                    Command::ZoomOut,
+                    Command::ZoomIn,
+                    Command::ActualSize,
+                    Command::DoubleSize,
+                    Command::FitCanvas,
+                ] {
+                    self.command_menu_item(ui, command);
+                }
+                ui.menu_button("회전 / 반전", |ui| {
+                    for command in [
+                        Command::RotateLeft,
+                        Command::RotateRight,
+                        Command::ResetRotation,
+                    ] {
+                        self.command_menu_item(ui, command);
+                    }
+                    ui.separator();
+                    self.command_toggle(
+                        ui,
+                        Command::FlipHorizontal,
+                        self.documents.active_session.view.flip_horizontal,
+                    );
+                    self.command_toggle(
+                        ui,
+                        Command::FlipVertical,
+                        self.documents.active_session.view.flip_vertical,
+                    );
+                });
+                self.command_menu_item(ui, Command::ResetDisplay);
+            });
+        self.navigator.owns_pointer |= popup.is_some();
     }
 }

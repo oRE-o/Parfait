@@ -11,6 +11,8 @@ pub struct DisplaySettings {
     pub brush_cursor: bool,
     pub background: u8,
     pub rotation_step: f32,
+    pub navigator_frame: bool,
+    pub navigator_controls: bool,
 }
 
 #[cfg(test)]
@@ -147,6 +149,8 @@ impl Default for DisplaySettings {
             brush_cursor: true,
             background: 44,
             rotation_step: 5.,
+            navigator_frame: true,
+            navigator_controls: true,
         }
     }
 }
@@ -242,6 +246,8 @@ impl Parfait {
                         ui.checkbox(&mut self.display.rulers, "Ruler bar (document pixels)");
                         ui.checkbox(&mut self.display.pixel_grid, "Pixel grid at 800% or higher");
                         ui.checkbox(&mut self.display.brush_cursor, "Brush cursor outline");
+                        ui.checkbox(&mut self.display.navigator_frame, "내비게이터 캔버스 표시 테두리");
+                        ui.checkbox(&mut self.display.navigator_controls, "내비게이터 하단 조작 바");
                         ui.separator();
                         widgets::numeric_slider(ui, &mut self.display.background, 20..=96, "캔버스 바깥 밝기", 0, "");
                         widgets::numeric_slider(ui, &mut self.display.rotation_step, 1.0..=90., "보기 회전 간격", 1, "°");

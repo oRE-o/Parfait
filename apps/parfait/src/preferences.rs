@@ -585,6 +585,8 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let mut app = Parfait::open_legacy(dir.path().to_owned()).unwrap();
         app.display = crate::display::DisplaySettings {
+            navigator_frame: false,
+            navigator_controls: false,
             selection_launcher: Default::default(),
             rulers: false,
             pixel_grid: true,

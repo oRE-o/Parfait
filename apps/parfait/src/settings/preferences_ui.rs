@@ -115,6 +115,10 @@ impl Parfait {
                         group(ui,"표시 각도",|ui| {
                             crate::widgets::numeric_slider(ui,&mut dialog.display.rotation_step,1. ..=90.,"회전 간격",1,"°");
                         });
+                        group(ui,"내비게이터",|ui| {
+                            ui.checkbox(&mut dialog.display.navigator_frame,"캔버스 표시 테두리");
+                            ui.checkbox(&mut dialog.display.navigator_controls,"하단 조작 바 표시");
+                        });
                     }
                     Page::File => group(ui,"로컬 자동 복구",|ui| {
                         crate::widgets::numeric_slider(ui,&mut dialog.candidate.autosave_delay_ms,100..=2000,"복구 제출 지연",0," ms");

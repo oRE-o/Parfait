@@ -43,6 +43,113 @@ fn footer_click(app: &mut Parfait, ctx: &egui::Context, label: &str) {
 }
 
 #[test]
+fn navigator_display_menu_survives_hidden_controls_and_preserves_drawing_redo_and_preferences()
+ {
+    fn click(app: &mut Parfait, ctx: &egui::Context, position: egui::Pos2) {
+        for events in [
+            vec![egui::Event::PointerMoved(position)],
+            vec![button(position, true)],
+            vec![button(position, false)],
+        ] {
+            frame(app, ctx, events).textures_delta.clear();
+        }
+        // A new popup measures its contents before settling against the right
+        // viewport edge. Read targets after that layout frame.
+        frame(app, ctx, vec![]).textures_delta.clear();
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_document_tabs(dir.path().into()).unwrap();
+    app.edit_named("temporary", |d| d.layers[1].name = "changed".into());
+    app.undo();
+    let original = app.documents.active_session.document.clone();
+    let state = app.documents.active_session.history.state_id();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    for _ in 0..3 {
+        frame(&mut app, &ctx, vec![]).textures_delta.clear();
+    }
+    let canvas = rect(&ctx, "canvas_rect");
+    let preview = rect(&ctx, "navigator_preview");
+    let pan = app.documents.active_session.view.pan;
+    let menu = rect(&ctx, "navigator_menu_button");
+    click(&mut app, &ctx, menu.center());
+    for label in ["캔버스 표시 테두리", "하단 조작 바 표시"] {
+        let option = ctx
+            .data(|d| {
+                d.get_temp::<egui::Rect>(egui::Id::new((
+                    "navigator_option",
+                    label,
+                )))
+            })
+            .unwrap();
+        click(&mut app, &ctx, option.center());
+    }
+    assert!(
+        !app.display.navigator_frame && !app.display.navigator_controls,
+        "frame={}, controls={}",
+        app.display.navigator_frame,
+        app.display.navigator_controls
+    );
+    frame(
+        &mut app,
+        &ctx,
+        vec![egui::Event::Key {
+            key: egui::Key::Escape,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Default::default(),
+        }],
+    )
+    .textures_delta
+    .clear();
+    frame(&mut app, &ctx, vec![]).textures_delta.clear();
+    assert_eq!(rect(&ctx, "canvas_rect"), canvas);
+    assert!(
+        (rect(&ctx, "navigator_preview").height() - preview.height() - 48.)
+            .abs()
+            < 0.1
+    );
+    assert!(
+        rect(&ctx, "navigator_preview")
+            .contains_rect(rect(&ctx, "navigator_menu_button"))
+    );
+    app.persist_preferences(true);
+    let mut old = serde_json::to_value(app.display).unwrap();
+    old.as_object_mut().unwrap().remove("navigator_frame");
+    old.as_object_mut().unwrap().remove("navigator_controls");
+    let defaults: crate::display::DisplaySettings =
+        serde_json::from_value(old).unwrap();
+    assert!(defaults.navigator_frame && defaults.navigator_controls);
+    assert!(app.documents.active_session.document.same_edit_state(&original));
+    assert_eq!(app.documents.active_session.history.state_id(), state);
+    assert_eq!(app.documents.active_session.view.pan, pan);
+    app.redo();
+    assert_eq!(app.documents.active_session.document.layers[1].name, "changed");
+    // The menu remains usable with the footer hidden, so the setting cannot trap users.
+    let menu = rect(&ctx, "navigator_menu_button");
+    click(&mut app, &ctx, menu.center());
+    let option = ctx
+        .data(|d| {
+            d.get_temp::<egui::Rect>(egui::Id::new((
+                "navigator_option",
+                "하단 조작 바 표시",
+            )))
+        })
+        .unwrap();
+    click(&mut app, &ctx, option.center());
+    assert!(app.display.navigator_controls);
+    app.display.navigator_controls = false;
+    app.persist_preferences(true);
+    drop(app);
+    let restored = Parfait::open_document_tabs(dir.path().into()).unwrap();
+    assert!(
+        !restored.display.navigator_frame
+            && !restored.display.navigator_controls
+    );
+}
+
+#[test]
 fn navigator_footer_commands_and_slider_preserve_center_draft_artwork_and_redo()
 {
     let dir = tempfile::tempdir().unwrap();
@@ -202,6 +309,10 @@ fn navigator_compact_controls_fit_short_narrow_hosts() {
                 },
             );
             out.textures_delta.clear();
+            assert!(
+                rect(&ctx, "navigator_preview")
+                    .contains_rect(rect(&ctx, "navigator_menu_button"))
+            );
             assert!(
                 measured.width() <= width + 0.1,
                 "{width}x{height}: {measured:?}"
