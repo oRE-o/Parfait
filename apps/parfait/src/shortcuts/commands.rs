@@ -218,6 +218,7 @@ pub enum Command {
     FitToNavigator,
     QuickMask,
     CancelQuickMask,
+    ColorSettings,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -470,10 +471,12 @@ impl Command {
         Self::FitToNavigator,
         Self::QuickMask,
         Self::CancelQuickMask,
+        Self::ColorSettings,
     ];
 
     pub fn label(self) -> &'static str {
         match self {
+            Self::ColorSettings => "Color settings…",
             Self::QuickMask => "퀵 마스크",
             Self::CancelQuickMask => "퀵 마스크 취소",
             Self::FitToNavigator => "피팅 · 창 크기 따라 맞추기",
@@ -781,6 +784,7 @@ impl Command {
             | Self::PaletteLayers
             | Self::PaletteHistory => Category::Window,
             Self::ToolInk
+            | Self::ColorSettings
             | Self::ToolSketch
             | Self::ToolPaint
             | Self::ToolAirbrush
@@ -1107,6 +1111,9 @@ impl Parfait {
             }
             Command::QuickMask | Command::CancelQuickMask => {
                 self.execute_quick_mask(command)
+            }
+            Command::ColorSettings => {
+                self.open_color_settings(self.tools.color_slot, ctx)
             }
             command if command.is_pixel_selection() => {
                 self.execute_pixel_selection(command)

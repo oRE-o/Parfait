@@ -244,3 +244,81 @@ fn swatch_double_click_and_numeric_drafts_apply_cancel_without_editing_artwork()
         );
     }
 }
+
+#[test]
+fn registered_color_command_supports_shortcuts_and_saved_command_lists_with_guards()
+ {
+    use crate::shortcuts::{Chord, Command};
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().to_owned()).unwrap();
+    app.documents.active_session.document = parfait_core::Document::new(4, 4);
+    let document = app.documents.active_session.document.clone();
+    let history = app.documents.active_session.history.state_id();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    let command = Command::ColorSettings;
+    let chord = Chord::new(Key::F6, false, false, false);
+    app.keymap.assign(command, None, chord, true).unwrap();
+    app.options.toolbar.push(command);
+    app.options.quick.push(command);
+    assert_eq!(Command::CancelQuickMask as u8, 208);
+    assert_eq!(command as u8, 209);
+    assert!(Command::ALL.contains(&command));
+    assert_eq!(crate::menus::menu_label(command), "색상 값 입력…");
+    frame(&mut app, &ctx, vec![], false);
+    frame(
+        &mut app,
+        &ctx,
+        vec![Event::Key {
+            key: Key::F6,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        }],
+        false,
+    );
+    assert!(app.settings.color_dialog.is_some());
+    assert!(app.command_disabled_reason(command).is_some());
+    frame(
+        &mut app,
+        &ctx,
+        vec![
+            Event::Key {
+                key: Key::F6,
+                physical_key: None,
+                pressed: false,
+                repeat: false,
+                modifiers: Modifiers::NONE,
+            },
+            Event::Key {
+                key: Key::Escape,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: Modifiers::NONE,
+            },
+        ],
+        false,
+    );
+    assert!(app.settings.color_dialog.is_none());
+    app.tools.color_slot = 2;
+    assert!(app.command_disabled_reason(command).unwrap().contains("투명색"));
+    app.execute_command(command, &ctx);
+    assert!(app.settings.color_dialog.is_none());
+    app.tools.color_slot = 0;
+    app.workspace.resizing = true;
+    assert!(app.command_disabled_reason(command).is_some());
+    app.execute_command(command, &ctx);
+    assert!(app.settings.color_dialog.is_none());
+    app.workspace.resizing = false;
+    assert!(app.command_disabled_reason(command).is_none());
+    assert_eq!(app.documents.active_session.document, document);
+    assert_eq!(app.documents.active_session.history.state_id(), history);
+    app.persist_preferences(true);
+    drop(app);
+    let app = Parfait::open_legacy(dir.path().to_owned()).unwrap();
+    assert_eq!(app.keymap.resolve(chord, None), Some(command));
+    assert!(app.options.toolbar.contains(&command));
+    assert!(app.options.quick.contains(&command));
+}

@@ -76,6 +76,20 @@ impl Parfait {
                 Some("Open a drawing first.")
             };
         }
+        if command == Command::ColorSettings {
+            if self.dialog_open() {
+                return Some("현재 편집 창을 마쳐 주세요.");
+            }
+            if self.workspace.has_drag()
+                || self.workspace.resizing
+                || self.documents.active_session.layer_ui.list.owns_pointer()
+                || self.documents.active_session.editing.stroke.is_some()
+            {
+                return Some("현재 그리기·팔레트·레이어 이동을 마쳐 주세요.");
+            }
+            return (self.tools.color_slot == 2)
+                .then_some("투명색은 색상 값을 변경할 수 없습니다.");
+        }
         if matches!(
             command,
             Command::NextCanvas

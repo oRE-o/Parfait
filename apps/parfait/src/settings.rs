@@ -360,6 +360,7 @@ impl Parfait {
         let commands = self.options.toolbar.clone();
         for command in commands {
             let icon = match command {
+                Command::ColorSettings => Some(Icon::Picker),
                 Command::NewDrawing => Some(Icon::Plus),
                 Command::NewFromClipboard => Some(Icon::Clipboard),
                 Command::OpenProject => Some(Icon::Folder),
