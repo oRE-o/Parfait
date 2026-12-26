@@ -12,6 +12,7 @@ pub(crate) mod gesture_search;
 mod gestures;
 pub(crate) use gestures::Gesture;
 mod preferences_ui;
+mod quick_menu;
 pub(crate) mod search;
 #[cfg(test)]
 mod tests;
@@ -172,6 +173,8 @@ pub(crate) struct SettingsState {
     pub(crate) display_zoom_editor: crate::zoom_levels::Editor,
     pub dialog: Option<SettingsDialog>,
     pub quick_open: bool,
+    quick_focus: Option<usize>,
+    quick_offset: f32,
     pub about_open: bool,
     gilrs: Option<gilrs::Gilrs>,
     controller_failed: bool,
@@ -193,6 +196,8 @@ impl Parfait {
     ) {
         if command == Command::ShowQuickMenu {
             self.settings.quick_open = true;
+            self.settings.quick_focus = None;
+            self.settings.quick_offset = 0.;
             return;
         }
         if command == Command::CycleTools {
@@ -259,36 +264,7 @@ impl Parfait {
             return;
         }
         if self.settings.quick_open {
-            let mut chosen = None;
-            let mut close = false;
-            egui::Modal::new(egui::Id::new("quick_menu")).show(ctx, |ui| {
-                ui.heading("퀵 메뉴");
-                egui::Grid::new("quick_commands").show(ui, |ui| {
-                    for (i, command) in self.options.quick.iter().enumerate() {
-                        // The quick menu itself owns the modal; inspect command state after it closes.
-                        if ui
-                            .button(crate::menus::menu_label(*command))
-                            .on_hover_text(
-                                self.command_tooltip(*command).as_ref(),
-                            )
-                            .clicked()
-                        {
-                            chosen = Some(*command);
-                        }
-                        if i % 3 == 2 {
-                            ui.end_row();
-                        }
-                    }
-                });
-                close |= ui.button("닫기").clicked();
-            });
-            close |= ctx.input(|i| i.key_pressed(egui::Key::Escape));
-            if close || chosen.is_some() {
-                self.settings.quick_open = false;
-            }
-            if let Some(command) = chosen {
-                self.execute_command(command, ctx);
-            }
+            self.quick_menu_ui(ctx);
             return;
         }
         let Some(mut dialog) = self.settings.dialog.take() else {
@@ -309,11 +285,21 @@ impl Parfait {
             preferred_width.min((ctx.content_rect().width() - 40.).max(200.));
         crate::editor_window::window(ctx,dialog.command,width).open(&mut open).show(ctx,|ui|{
             ui.set_width(width);
-            let height = (ui.ctx().content_rect().bottom()-ui.cursor().top()-60.).clamp(120.,620.);
+            // Keep the command picker footer stationary during window sizing.
+            let picker = matches!(dialog.command, Command::EditCommandBarSettings | Command::EditQuickSettings | Command::EditToolCycleSettings);
+            let height = if picker {
+                (ctx.content_rect().height() - 200.).clamp(120., 620.)
+            } else {
+                (ctx.content_rect().bottom()-ui.cursor().top()-60.).clamp(120.,620.)
+            };
             if dialog.command == Command::EditPreferences {
                 self.preferences_contents(ui, &mut dialog, height);
             } else {
-            egui::ScrollArea::both().max_height(height).max_width(width).show(ui,|ui|{
+            let mut scroll = egui::ScrollArea::both().max_height(height).max_width(width);
+            if picker {
+                scroll = scroll.min_scrolled_height(height).auto_shrink([false, false]);
+            }
+            scroll.show(ui,|ui|{
                 use Command::*;
                 match dialog.command {
                     EditModifierSettings=>dialog.candidate.gesture_controls(ui, &mut dialog.reveal_gesture, &Gesture::ALL),

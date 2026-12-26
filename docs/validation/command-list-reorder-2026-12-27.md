@@ -41,3 +41,19 @@ cargo test --locked --offline -j 1 -p parfait --bin parfait -- settings::command
 예를 들어 파일 분류에서 Image Size를 검색하면 **모든 분류에서 찾기** 버튼이 나타난다. 눌러서 검색어를 유지한 채 분류만 해제하면 이미지 해상도 변경을 추가할 수 있다. 이미 등록한 항목을 찾을 때도 지정한 분류 안에서만 일치 여부를 확인한다. 분류와 검색은 설정을 닫을 때까지 유지하며 등록 내용이나 되돌리기 이력에 포함되지 않는다.
 
 [작은 화면 검사](../../apps/parfait/src/settings/command_picker/tests/compact.rs)에서 세 편집기의 분류 팝업 선택, 결과가 없을 때 Enter 처리, 분류 해제와 재선택, 추가와 위치 찾기, 되돌리기, 검색어 유지와 취소를 확인했다. 도구 순환에서는 분류가 숨겨지고 도구만 표시됐다. 위와 같은 명령으로 총 17개 검사가 통과했다.
+
+## 퀵 메뉴 실행
+
+[CLIP STUDIO PAINT의 퀵 액세스 팔레트](https://help.clip-studio.com/en-us/manual_en/690_interface/Quick_Access_Palette.htm)에서 자주 쓰는 명령을 등록하고 표시 크기를 조절하는 흐름을 참고했다. Parfait에서 기본 단축키 Q로 [퀵 메뉴](../../apps/parfait/src/settings/quick_menu.rs)를 연다. 창 너비와 글꼴 크기에 맞춰 1~3열로 정렬한다. 선택한 명령 이름과 현재 단축키를 아래에 표시하고 긴 이름은 마우스를 올려 확인할 수 있다.
+
+- 방향키나 Tab과 Shift+Tab으로 이동한다. Home으로 첫 번째 사용 가능한 항목, End로 닫기를 선택한다. Enter나 Space로 실행하고 Esc로 취소한다.
+- 지금 실행할 수 없는 항목은 건너뛰며 마우스를 올리면 이유가 표시된다. 목록이 길면 명령 부분만 스크롤된다. 설정과 닫기는 하단에 남는다.
+- 등록 목록이 비었을 때도 **퀵 메뉴 설정**으로 들어가 명령을 추가할 수 있다. 기존에 퀵 메뉴 열기를 퀵 메뉴 자체에 등록했다면 해당 버튼이 비활성화된다.
+
+[egui 입력 검사](../../apps/parfait/src/settings/quick_menu/tests.rs)로 410×520, 글꼴 24의 빈 메뉴와 명령 16개, 비활성 버튼과 키보드 실행, 960×640 세 열에서 긴 이름의 버튼 너비를 확인했다. 처음에는 마지막 선택 항목이 화면 밖에 남아 행 높이로 스크롤 위치를 계산하도록 수정했다. 빈 커맨드 바에서 설정을 열자마자 취소할 때 하단 버튼이 움직이는 문제도 고쳤다. 운영체제 창과 실물 펜은 별도 확인이 필요하다.
+
+```sh
+cargo test --locked --offline -j 1 -p parfait --bin parfait -- settings::quick_menu settings::command_picker::tests compact_preferences settings::tests acknowledgement_suspends --test-threads=1
+```
+
+위 명령으로 31개 검사가 통과했다.
