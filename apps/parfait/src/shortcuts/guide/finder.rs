@@ -5,9 +5,9 @@ use crate::shortcuts::Keymap;
 pub(crate) struct GuideSearch {
     pub(super) query: String,
     pub(super) selected: Option<usize>,
-    pub(super) results: Vec<Command>,
+    pub(super) results: Vec<Hit>,
+    pub(super) wheel: bool,
     active: String,
-    browsing: bool,
     initialized: bool,
     composing: bool,
     direction: i8,
@@ -82,7 +82,7 @@ impl GuideSearch {
         &mut self,
         ui: &mut egui::Ui,
         map: &Keymap,
-    ) -> (bool, bool, bool) {
+    ) -> (bool, bool) {
         const HINT: &str = "한글·영어 이름이나 키 조합으로 검색합니다. ↑ ↓ 이동 · Enter 편집 · Esc 지우기";
         let id = Self::id();
         ui.horizontal(|ui| {
@@ -92,7 +92,7 @@ impl GuideSearch {
                         .id(id)
                         .char_limit(80)
                         .desired_width(ui.available_width() - 44.)
-                        .hint_text("명령 또는 단축키 검색"),
+                        .hint_text("명령·단축키·보조키 검색"),
                 )
                 .on_hover_text(HINT);
             if !self.initialized || self.focus {
@@ -132,18 +132,48 @@ impl GuideSearch {
             self.initialized = true;
             // Bindings cannot be edited until the guide has closed.
             let query = Query::new(&self.active);
-            self.browsing = query.is_empty();
+            let browsing = query.is_empty();
             self.results.clear();
-            self.results.extend(Command::ALL.iter().copied().filter(|&cmd| {
-                if self.browsing {
-                    !map.hint(cmd).is_empty()
-                } else {
-                    query.matches(cmd, map)
+            let term = gestures::normalized(&self.active);
+            let mut partial = Vec::new();
+            for gesture in Gesture::ALL {
+                if browsing {
+                    self.results.push(Hit::Gesture(gesture));
+                } else if let Some(rank) = gestures::rank(gesture, &term) {
+                    if rank == gestures::Match::Exact {
+                        self.results.push(Hit::Gesture(gesture));
+                    } else {
+                        partial.push(Hit::Gesture(gesture));
+                    }
                 }
-            }));
-            self.results.sort_by_key(|cmd| cmd.category() as usize);
+            }
+            self.wheel = browsing
+                || (!term.is_empty()
+                    && [
+                        "마우스휠",
+                        "휠확대축소",
+                        "mousewheel",
+                        "wheelzoom",
+                        "scrollwheel",
+                    ]
+                    .iter()
+                    .any(|alias| alias.contains(&term)));
+            let mut commands: Vec<_> = Command::ALL
+                .iter()
+                .copied()
+                .filter(|&cmd| {
+                    if browsing {
+                        !map.hint(cmd).is_empty()
+                    } else {
+                        query.matches(cmd, map)
+                    }
+                })
+                .collect();
+            commands.sort_by_key(|cmd| cmd.category() as usize);
+            self.results.extend(commands.into_iter().map(Hit::Command));
+            self.results.extend(partial);
             self.selected =
-                (!self.browsing && !self.results.is_empty()).then_some(0);
+                (!browsing && !self.results.is_empty()).then_some(0);
         }
         let direction = std::mem::take(&mut self.direction);
         if direction != 0 && !self.results.is_empty() {
@@ -152,10 +182,6 @@ impl GuideSearch {
             });
             self.selected = Some(next.min(self.results.len() - 1));
         }
-        (
-            self.browsing,
-            changed || direction != 0,
-            std::mem::take(&mut self.enter),
-        )
+        (changed || direction != 0, std::mem::take(&mut self.enter))
     }
 }

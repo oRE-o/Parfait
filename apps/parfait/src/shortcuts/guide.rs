@@ -1,8 +1,15 @@
 use super::Command;
 use super::search::Query;
-use crate::{app::Parfait, menus::menu_label, widgets};
+use crate::{app::Parfait, menus::menu_label, settings::Gesture, widgets};
 use eframe::egui::{self, Key, Modifiers};
 mod finder;
+mod gestures;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum Hit {
+    Command(Command),
+    Gesture(Gesture),
+}
 pub(crate) use finder::GuideSearch;
 
 impl Parfait {
@@ -29,89 +36,100 @@ impl Parfait {
                 let row =
                     ui.text_style_height(&egui::TextStyle::Button).max(16.)
                         + 6.;
-                let actions = (5. * row).clamp(116., (width - 92.) * 0.5);
-                let (browsing, reveal, enter) = search.field(ui, &self.keymap);
+                let stacked = width < row * 10. + 94.;
+                let (reveal, enter) = search.field(ui, &self.keymap);
                 let results = &search.results;
                 if enter {
                     selected = search.selected.map(|index| results[index]);
                 }
-                let body = (height - 3. * row - 55.).max(80.);
-                egui::ScrollArea::vertical()
+                let body = (height
+                    - 3. * row
+                    - 55.
+                    - if stacked { row + 6. } else { 0. })
+                .max(80.);
+                let area = egui::ScrollArea::vertical()
                     .id_salt("shortcut_guide_body")
                     .max_height(body)
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
-                        if browsing {
-                            if reveal && search.selected.is_none() {
-                                ui.scroll_to_cursor(Some(egui::Align::Min));
-                            }
-                            ui.strong("캔버스 조작");
-                            egui::Grid::new("applied_gestures")
-                                .spacing([18., 4.])
-                                .show(ui, |ui| {
-                                    for (name, keys, enabled) in
-                                        self.options.gesture_rows()
-                                    {
-                                        ui.label(name);
-                                        ui.add_enabled(
-                                            *enabled,
-                                            egui::Label::new(keys),
-                                        );
-                                        if !*enabled {
-                                            ui.weak("끔");
-                                        }
-                                        ui.end_row();
-                                    }
-                                    ui.label("휠 확대·축소");
-                                    ui.label("마우스 휠");
-                                    ui.end_row();
-                                });
-                            ui.separator();
-                        } else if results.is_empty() {
+                        if reveal && search.selected.is_none() {
+                            ui.scroll_to_cursor(Some(egui::Align::Min));
+                        }
+                        ui.add_space(2.);
+                        if results.is_empty() && !search.wheel {
                             ui.weak("일치하는 명령이 없습니다.");
                         }
                         let mut previous = None;
-                        for (index, &command) in results.iter().enumerate() {
-                            if previous != Some(command.category()) {
-                                ui.add_space(4.);
-                                ui.strong(command.category().label());
-                                previous = Some(command.category());
+                        let mut wheel = search.wheel;
+                        for (index, &hit) in results.iter().enumerate() {
+                            let heading = match hit {
+                                Hit::Gesture(_) => "캔버스 조작",
+                                Hit::Command(cmd) => cmd.category().label(),
+                            };
+                            if previous != Some(heading) {
+                                if previous == Some("캔버스 조작") && wheel
+                                {
+                                    ui.weak("휠 확대·축소 · 마우스 휠");
+                                    wheel = false;
+                                }
+                                ui.strong(heading);
+                                previous = Some(heading);
                             }
                             let focused = search.selected == Some(index);
                             let response = ui
-                                .push_id(command, |ui| {
-                                    command_row(
+                                .push_id(hit, |ui| match hit {
+                                    Hit::Gesture(gesture) => gestures::row(
+                                        ui,
+                                        gesture,
+                                        gesture.enabled(&self.options),
+                                        focused,
+                                    ),
+                                    Hit::Command(command) => command_row(
                                         ui,
                                         command,
                                         self.keymap.hint(command),
                                         focused,
                                         row,
                                     )
+                                    .on_hover_text(
+                                        self.keymap.tooltip(command),
+                                    ),
                                 })
                                 .inner;
                             if focused && reveal {
-                                response.scroll_to_me(if index == 0 {
-                                    Some(egui::Align::Center)
-                                } else {
-                                    None
-                                });
+                                response.scroll_to_me_animation(
+                                    if index == 0 {
+                                        Some(egui::Align::Center)
+                                    } else {
+                                        None
+                                    },
+                                    egui::style::ScrollAnimation::none(),
+                                );
                             }
-                            if response
-                                .on_hover_text(self.keymap.tooltip(command))
-                                .clicked()
-                            {
-                                selected = Some(command);
+                            if response.clicked() {
+                                selected = Some(hit);
                             }
                         }
+                        if wheel {
+                            ui.weak("휠 확대·축소 · 마우스 휠");
+                        }
                     });
+                #[cfg(test)]
+                ui.data_mut(|d| {
+                    d.insert_temp(
+                        egui::Id::new("guide_body"),
+                        (area.inner_rect, area.content_size),
+                    )
+                });
+                let _ = area;
                 ui.separator();
-                widgets::action_row(ui, |ui| {
-                    if widgets::action_button(ui, "닫기", 72.)
-                        .on_hover_text("Esc")
-                        .clicked()
-                    {
-                        self.show_help = false;
-                    }
+                let actions = if stacked {
+                    (width - 6.) / 2.
+                } else {
+                    (5. * row).min((width - 92.) * 0.5)
+                };
+                let mut editors = |ui: &mut egui::Ui| {
+                    ui.spacing_mut().interact_size.y = row.max(24.);
                     edit_keys = widgets::action_button(
                         ui,
                         menu_label(Command::ShortcutSettings),
@@ -124,15 +142,35 @@ impl Parfait {
                         actions,
                     )
                     .clicked();
+                };
+                if stacked {
+                    widgets::action_row(ui, &mut editors);
+                }
+                widgets::action_row(ui, |ui| {
+                    ui.spacing_mut().interact_size.y = row.max(24.);
+                    if widgets::action_button(ui, "닫기", 72.)
+                        .on_hover_text("Esc")
+                        .clicked()
+                    {
+                        self.show_help = false;
+                    }
+                    if !stacked {
+                        editors(ui);
+                    }
                 });
             });
         self.show_help &= open;
-        if edit_modifiers {
+        if edit_modifiers || matches!(selected, Some(Hit::Gesture(_))) {
             self.show_help = false;
             self.execute_command(Command::EditModifierSettings, ctx);
+            if let (Some(Hit::Gesture(gesture)), Some(dialog)) =
+                (selected, self.settings.dialog.as_mut())
+            {
+                dialog.reveal_gesture = Some(gesture);
+            }
         } else if edit_keys || selected.is_some() {
             self.open_shortcut_settings();
-            if let (Some(command), Some(editor)) =
+            if let (Some(Hit::Command(command)), Some(editor)) =
                 (selected, self.shortcut_editor.as_mut())
             {
                 editor.selected = command;

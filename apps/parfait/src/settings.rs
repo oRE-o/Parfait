@@ -9,6 +9,7 @@ use command_picker::command_list;
 mod controllers;
 mod dialog_keys;
 mod gestures;
+pub(crate) use gestures::Gesture;
 mod preferences_ui;
 pub(crate) mod search;
 #[cfg(test)]
@@ -150,6 +151,7 @@ pub(crate) struct SettingsDialog {
     page: preferences_ui::Page,
     page_search: preferences_ui::PageSearch,
     composing: Option<egui::Id>,
+    pub(crate) reveal_gesture: Option<Gesture>,
     mask_preview: bool,
     workspace: crate::workspace::Workspace,
     calibration: parfait_core::PressureCalibration,
@@ -228,6 +230,7 @@ impl Parfait {
             page: preferences_ui::Page::Interface,
             page_search: Default::default(),
             composing: None,
+            reveal_gesture: None,
             mask_preview: !self.documents.is_empty()
                 && self.active_mask_overlay().is_some(),
             workspace: self.workspace.clone(),
@@ -312,7 +315,7 @@ impl Parfait {
             egui::ScrollArea::both().max_height(height).max_width(width).show(ui,|ui|{
                 use Command::*;
                 match dialog.command {
-                    EditModifierSettings=>dialog.candidate.gesture_controls(ui),
+                    EditModifierSettings=>dialog.candidate.gesture_controls(ui, &mut dialog.reveal_gesture),
                     EditCommandBarSettings|EditQuickSettings|EditToolCycleSettings=>{
                         command_list(ui, &mut dialog, &self.keymap);
                         ui.label(if dialog.command==EditQuickSettings{format!("열기 단축키: {}",self.keymap.hint(ShowQuickMenu))}else if dialog.command==EditToolCycleSettings{format!("순환 단축키: {}",self.keymap.hint(CycleTools))}else{String::new()});
