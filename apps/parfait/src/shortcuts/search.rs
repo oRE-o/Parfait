@@ -60,6 +60,18 @@ impl Command {
             ToolHand => &["pan", "패닝", "손도구"],
             ToolPicker => &["eyedropper", "색상추출", "스포이트"],
             ToolPaint => &["brushtool", "브러쉬도구", "브러시도구"],
+            ColorSet => &[
+                "swatches",
+                "colorset",
+                "색상견본",
+                "고정색상",
+                "스와치",
+                "색상세트",
+                "색상팔레트",
+            ],
+            ColorHistory => {
+                &["recentcolors", "최근사용색상", "색상기록", "색상히스토리"]
+            }
             ColorSettings => &[
                 "colorpicker",
                 "컬러피커",

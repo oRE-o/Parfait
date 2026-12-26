@@ -12,6 +12,7 @@ mod color_readout;
 #[cfg(test)]
 mod polyline_tests;
 mod recent_colors;
+pub(crate) use recent_colors::SwatchDialog;
 mod selection_antialias;
 #[cfg(test)]
 mod selection_brush_tests;
@@ -301,7 +302,8 @@ pub struct ToolSettings {
     pub secondary: [u8; 3],
     pub color_slot: u8,
     pub color_readout_rgb: bool,
-    pub(crate) recent_colors: recent_colors::RecentColors,
+    pub(crate) recent_colors: recent_colors::Swatches,
+    pinned_colors: recent_colors::Swatches,
     #[serde(default)]
     pub front_color: u8,
     #[serde(skip)]
@@ -385,6 +387,7 @@ impl Default for ToolSettings {
             color_slot: 0,
             color_readout_rgb: false,
             recent_colors: Default::default(),
+            pinned_colors: Default::default(),
             front_color: 0,
             drag: None,
         }
@@ -445,6 +448,7 @@ impl ToolSettings {
                 .is_none_or(|id| self.subtools.iter().any(|t| t.id == id))
             && self.color_slot <= 2
             && self.recent_colors.valid()
+            && self.pinned_colors.valid()
             && self.front_color <= 1
             && self.selection_mode <= 3
             && self.subtools.iter().enumerate().all(|(i, t)| {

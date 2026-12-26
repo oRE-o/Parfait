@@ -222,6 +222,8 @@ pub enum Command {
     RegisterWorkspace,
     ManageWorkspaces,
     PreviousWorkspace,
+    ColorSet,
+    ColorHistory,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -478,11 +480,15 @@ impl Command {
         Self::RegisterWorkspace,
         Self::ManageWorkspaces,
         Self::PreviousWorkspace,
+        Self::ColorSet,
+        Self::ColorHistory,
     ];
 
     pub fn label(self) -> &'static str {
         match self {
             Self::ColorSettings => "Color settings…",
+            Self::ColorSet => "Color set…",
+            Self::ColorHistory => "Color history…",
             Self::QuickMask => "퀵 마스크",
             Self::CancelQuickMask => "퀵 마스크 취소",
             Self::FitToNavigator => "피팅 · 창 크기 따라 맞추기",
@@ -787,6 +793,8 @@ impl Command {
             | Self::RegisterWorkspace
             | Self::ManageWorkspaces
             | Self::PreviousWorkspace
+            | Self::ColorSet
+            | Self::ColorHistory
             | Self::PaletteTools
             | Self::PaletteBrushes
             | Self::PaletteProperties
@@ -1126,6 +1134,9 @@ impl Parfait {
             }
             Command::ColorSettings => {
                 self.open_color_settings(self.tools.color_slot, ctx)
+            }
+            Command::ColorSet | Command::ColorHistory => {
+                self.open_swatches(command, ctx)
             }
             command if command.is_pixel_selection() => {
                 self.execute_pixel_selection(command)
