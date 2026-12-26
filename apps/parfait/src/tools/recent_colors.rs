@@ -1,9 +1,11 @@
 //! Shared drawing inks. Only committed paint operations promote a color.
 use super::color_readout::{hex_text, hsv_text, rgb_text};
 use crate::{app::Parfait, shortcuts::Command};
+mod mixing;
 mod swatches;
 mod variations;
 use eframe::egui::{self, Color32, Rect, Sense, Stroke, Ui, vec2};
+pub(crate) use mixing::{MixedSheet, Mixing};
 use serde::{Deserialize, Serialize};
 pub(crate) use swatches::SwatchDialog;
 pub(crate) use variations::ColorGrid;
@@ -199,6 +201,19 @@ impl Parfait {
             self.tools.recent_colors.0.clear();
             ui.ctx().request_repaint();
         }
+    }
+
+    pub(crate) fn drawing_inks(&self) -> ([Ink; 2], usize) {
+        let front = usize::from(if self.tools.color_slot < 2 {
+            self.tools.color_slot
+        } else {
+            self.tools.front_color
+        });
+        let mut inks = [self.tools.primary, self.tools.secondary];
+        if self.tools.color_slot < 2 {
+            inks[front] = self.brush.color;
+        }
+        (inks, front)
     }
 
     fn use_ink(&mut self, ink: Ink, other: bool) {

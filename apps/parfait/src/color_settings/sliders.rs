@@ -364,15 +364,7 @@ impl Sliders {
 
 impl Parfait {
     pub(crate) fn open_color_sliders(&mut self) {
-        let active = usize::from(if self.tools.color_slot < 2 {
-            self.tools.color_slot
-        } else {
-            self.tools.front_color
-        });
-        let mut colors = [self.tools.primary, self.tools.secondary];
-        if self.tools.color_slot < 2 {
-            colors[active] = self.brush.color;
-        }
+        let (colors, active) = self.drawing_inks();
         self.settings.color_sliders = Some(Sliders {
             inks: [Ink::new(0, colors[0]), Ink::new(1, colors[1])],
             active,

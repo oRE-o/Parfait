@@ -89,6 +89,7 @@ impl Parfait {
             command,
             Command::ColorSettings
                 | Command::ColorSlider
+                | Command::ColorMixing
                 | Command::ColorSet
                 | Command::ColorHistory
                 | Command::IntermediateColor

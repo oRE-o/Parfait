@@ -615,7 +615,7 @@ const WINDOW: &[MenuItem] = &[
     Action(Command::IntermediateColor),
     Action(Command::ApproximateColor),
     Action(Command::ColorHistory),
-    Planned("색 혼합 팔레트"),
+    Action(Command::ColorMixing),
     Separator,
     Toggle(Command::PaletteLayers),
     Planned("레이어 검색"),

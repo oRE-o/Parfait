@@ -629,3 +629,5 @@ fn color_grid_short_and_narrow_viewports_keep_actions_inside() {
         press(&mut app, &ctx, egui::Key::Escape);
     }
 }
+
+mod mixing;
