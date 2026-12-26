@@ -112,10 +112,19 @@ impl ShortcutEditor {
         }
         let mut open = true;
         let mut outcome = Outcome::Keep;
+        let font = ctx.style_of(egui::Theme::Dark).text_styles
+            [&egui::TextStyle::Button]
+            .size;
+        let scale = (font / 12.).clamp(1., 2.);
+        let pane = (font * 13.5).max(150.);
+        let initial = (650. + (scale - 1.) * 210.)
+            .min((ctx.content_rect().width() - 48.).max(560.));
+        let minimum = (560. + (scale - 1.) * 200.).min(initial);
+        let action = 100. + (scale - 1.) * 60.;
         egui::Window::new("단축키 설정")
             .id(egui::Id::new("parfait_shortcut_settings"))
-            .open(&mut open).collapsible(false).default_width(650.).min_width(560.)
-            .default_pos(ctx.content_rect().center() - egui::vec2(325., 260.))
+            .open(&mut open).collapsible(false).default_width(initial).min_width(minimum)
+            .default_pos(ctx.content_rect().center() - egui::vec2(initial * 0.5, 260.))
             .show(ctx, |ui| {
                 ui.spacing_mut().item_spacing.y = 2.;
                 ui.add_enabled_ui(enabled, |ui| {
@@ -123,7 +132,7 @@ impl ShortcutEditor {
                         let filters = (self.category, self.assignment);
                         let mut changed = std::mem::take(&mut self.reset_scroll);
                         ui.horizontal(|ui| {
-                            egui::ComboBox::from_id_salt("shortcut_category").width(90.)
+                            egui::ComboBox::from_id_salt("shortcut_category").width(90. * scale)
                                 .selected_text(self.category.map_or("모든 분류", Category::label))
                                 .show_ui(ui, |ui| {
                                     ui.selectable_value(&mut self.category, None, "모든 분류");
@@ -131,7 +140,7 @@ impl ShortcutEditor {
                                         ui.selectable_value(&mut self.category, Some(category), category.label());
                                     }
                                 });
-                            let search_width = (ui.available_width() - 170.).max(120.);
+                            let search_width = (ui.available_width() - 135. * scale - 46.).max(120.);
                             let search = ui.add(egui::TextEdit::singleline(&mut self.query)
                                 .id_salt("shortcut_search").hint_text("명령·단축키 검색 · 곡선, Image Size")
                                 .char_limit(128).desired_width(search_width))
@@ -144,7 +153,7 @@ impl ShortcutEditor {
                             if widgets::icon(ui, widgets::Icon::Close, false, "검색 지우기").clicked() {
                                 self.query.clear(); changed = true; self.focus_search = true;
                             }
-                            egui::ComboBox::from_id_salt("shortcut_assignment").width(92.)
+                            egui::ComboBox::from_id_salt("shortcut_assignment").width(92. * scale)
                                 .selected_text(self.assignment.label()).show_ui(ui, |ui| {
                                     for filter in [AssignmentFilter::All, AssignmentFilter::Assigned, AssignmentFilter::Unassigned] {
                                         ui.selectable_value(&mut self.assignment, filter, filter.label());
@@ -159,7 +168,7 @@ impl ShortcutEditor {
                             self.selected = commands[0]; self.slot = 0; self.message = None;
                         }
                         ui.separator();
-                        let width = (ui.available_width() - 162.).max(240.);
+                        let width = (ui.available_width() - pane - 12.).max(240.);
                         let list_height = (ctx.content_rect().height() - 320.).clamp(80., 260.);
                         ui.horizontal_top(|ui| {
                             ui.vertical(|ui| {
@@ -180,22 +189,22 @@ impl ShortcutEditor {
                                 });
                             });
                             ui.vertical(|ui| {
-                                ui.set_width(150.);
+                                ui.set_width(pane);
                                 if commands.is_empty() { ui.weak("선택할 명령 없음"); return; }
-                                self.assignment_ui(ui);
+                                self.assignment_ui(ui, pane);
                             });
                         });
                     });
                     ui.separator();
-                    self.information_ui(ui);
+                    self.information_ui(ui, action);
                     ui.separator();
                     widgets::action_row(ui, |ui| {
                         ui.add_enabled_ui(self.capture.is_none() && self.draft.validate(), |ui| {
-                            if widgets::action_button(ui, "적용 후 닫기", 100.).clicked() { outcome = Outcome::Apply; }
+                            if widgets::action_button(ui, "적용 후 닫기", action).clicked() { outcome = Outcome::Apply; }
                         });
                         if widgets::action_button(ui, "취소", 64.).clicked() { outcome = Outcome::Cancel; }
                         ui.add_enabled_ui(self.capture.is_none(), |ui| {
-                            if widgets::action_button(ui, "전체 기본값", 100.)
+                            if widgets::action_button(ui, "전체 기본값", action)
                                 .on_hover_text("모든 단축키를 기본값으로 되돌립니다. 적용 후 닫기를 눌러야 저장됩니다.")
                                 .clicked() { self.draft = Default::default(); self.slot = 0; self.message = None; }
                         });
@@ -212,7 +221,7 @@ impl ShortcutEditor {
         if !open { Outcome::Cancel } else { outcome }
     }
 
-    fn assignment_ui(&mut self, ui: &mut egui::Ui) {
+    fn assignment_ui(&mut self, ui: &mut egui::Ui, pane: f32) {
         ui.label(
             egui::RichText::new(crate::menus::menu_label(self.selected))
                 .color(ACCENT),
@@ -226,9 +235,8 @@ impl ShortcutEditor {
             let label = chord.label();
             if ui
                 .add_sized(
-                    [150., 22.],
-                    egui::Button::selectable(self.slot == index, &label)
-                        .truncate(),
+                    [pane, 22.],
+                    egui::Button::selectable(self.slot == index, &label).wrap(),
                 )
                 .on_hover_text(label)
                 .clicked()
@@ -239,17 +247,17 @@ impl ShortcutEditor {
         ui.separator();
         let selected = chords.get(self.slot).copied();
         ui.add_enabled_ui(selected.is_some(), |ui| {
-            if widgets::action_button(ui, "키 변경", 150.).clicked() {
+            if widgets::action_button(ui, "키 변경", pane).clicked() {
                 self.begin_capture(selected);
             }
         });
         ui.add_enabled_ui(chords.len() < 4, |ui| {
-            if widgets::action_button(ui, "키 추가", 150.).clicked() {
+            if widgets::action_button(ui, "키 추가", pane).clicked() {
                 self.begin_capture(None);
             }
         });
         ui.add_enabled_ui(selected.is_some(), |ui| {
-            if widgets::action_button(ui, "키 삭제", 150.).clicked()
+            if widgets::action_button(ui, "키 삭제", pane).clicked()
                 && let Some(chord) = selected
             {
                 self.draft.remove(self.selected, chord);
@@ -258,7 +266,7 @@ impl ShortcutEditor {
         });
     }
 
-    fn information_ui(&mut self, ui: &mut egui::Ui) {
+    fn information_ui(&mut self, ui: &mut egui::Ui, action: f32) {
         let candidate =
             self.capture.as_ref().and_then(|capture| capture.candidate);
         let conflict = candidate
@@ -284,7 +292,7 @@ impl ShortcutEditor {
             });
         if self.capture.is_some() {
             widgets::action_row(ui, |ui| {
-                if widgets::action_button(ui, "키 입력 취소", 100.).clicked()
+                if widgets::action_button(ui, "키 입력 취소", action).clicked()
                 {
                     self.capture = None;
                     self.message = None;
@@ -299,7 +307,7 @@ impl ShortcutEditor {
                             } else {
                                 "지정"
                             },
-                            150.,
+                            action * 1.5,
                         )
                         .clicked()
                         {

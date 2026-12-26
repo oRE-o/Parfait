@@ -183,3 +183,30 @@ fn expanded_notice_copy_and_close_do_not_paint_or_discard_redo() {
     app.undo();
     assert!(app.documents.active_session.document.same_edit_state(&original));
 }
+
+#[test]
+fn idle_status_opens_guide_without_changing_canvas() {
+    for size in [egui::vec2(960., 640.), egui::vec2(1440., 920.)] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = Parfait::open_document_tabs(dir.path().into()).unwrap();
+        app.documents.active_session.document = Document::new(32, 24);
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx);
+        app.notice = None;
+        settle(&mut app, &ctx, size);
+        let before = app.documents.active_session.document.clone();
+        let zoom = app.documents.active_session.view.zoom;
+        let canvas = rect(&ctx, "canvas_rect");
+        let button = rect(&ctx, "status_shortcut_guide");
+        assert!(
+            ctx.content_rect().contains_rect(button),
+            "{size:?} {button:?}"
+        );
+        click(&mut app, &ctx, size, button.center());
+        settle(&mut app, &ctx, size);
+        assert!(app.show_help, "{size:?}");
+        assert_eq!(before, app.documents.active_session.document);
+        assert_eq!(zoom, app.documents.active_session.view.zoom);
+        assert_eq!(canvas, rect(&ctx, "canvas_rect"));
+    }
+}

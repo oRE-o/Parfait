@@ -1274,7 +1274,10 @@ impl Parfait {
                 );
             }
             Command::SubToolDetail => self.brush_details.open = true,
-            Command::ShortcutGuide => self.show_help = true,
+            Command::ShortcutGuide => {
+                self.guide_search = Default::default();
+                self.show_help = true;
+            }
             Command::Notices => self.show_licenses = true,
             _ => {
                 if let Some(palette) = command.palette()

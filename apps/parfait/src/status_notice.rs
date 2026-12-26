@@ -21,8 +21,12 @@ impl Parfait {
                             .truncate(),
                         )
                         .on_hover_text(guide);
-                    } else if ui.available_width() > 260. {
-                        let hint = self.options.gesture_hint();
+                    } else if ui.available_width() >= 24. {
+                        let hint = match ui.available_width() {
+                            w if w > 260. => self.options.gesture_hint(),
+                            w if w > 72. => "단축키 안내",
+                            _ => "?",
+                        };
                         let response = ui
                             .add_sized(
                                 [ui.available_width(), 20.],
@@ -33,6 +37,13 @@ impl Parfait {
                                 .sense(egui::Sense::click()),
                             )
                             .on_hover_text("키보드 단축키와 보조키 안내 열기");
+                        #[cfg(test)]
+                        ui.data_mut(|data| {
+                            data.insert_temp(
+                                egui::Id::new("status_shortcut_guide"),
+                                response.rect,
+                            )
+                        });
                         if response.clicked() {
                             self.execute_command(
                                 crate::shortcuts::Command::ShortcutGuide,
