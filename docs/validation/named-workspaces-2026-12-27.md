@@ -27,4 +27,20 @@ cargo test --offline --locked -j 1 -p parfait --bin parfait -- workspace::saved 
 - [등록·복원 검사](../../apps/parfait/src/workspace/saved/tests.rs)에서 선화와 채색을 등록하고 관리 창에서 전환했다. 삭제 후 취소와 삭제 후 저장을 각각 확인했다. 다시 열어 목록과 독립 창 배치 데이터를 비교하고, 그림과 키 설정 보존 및 한글 중복 이름 처리를 확인했다.
 - 버전 43 설정에서 배치 유지, 손상된 배치 보호, 설정 파일 쓰기 실패 시 목록·현재 배치 복구와 재시도를 확인했다.
 
-실제 다중 모니터 환경에서 같은 독립 창의 위치가 다른 두 배치를 번갈아 적용할 때, 운영체제의 이전 위치 보고가 새 위치를 덮는지 확인해야 한다. 이름 변경과 기존 배치 교체의 화면 조작, 16개 목록 스크롤, 실제 한글 입력기 후보 확정, Windows와 Linux는 추가 검증이 필요하다.
+## 관리 창과 독립 팔레트 복원 후속 검사
+
+[Photoshop의 저장된 작업 영역 복원](https://helpx.adobe.com/au/photoshop/desktop/get-started/learn-the-basics/restore-workspaces.html)과 [CLIP STUDIO PAINT의 워크스페이스 관리](https://help.clip-studio.com/en-us/manual_en/690_interface/Register_and_manage_your_workspace.htm)를 참고했다. Parfait에서 배치 이름을 다시 선택하면 명시적으로 등록하거나 교체했을 때의 팔레트 구성을 불러온다.
+
+- 관리 창을 열면 현재 배치와 일치하는 행까지 스크롤한다. ↑와 ↓로 선택하고 Home과 End로 처음과 마지막에 이동한다. 선택 행에서 Enter를 누르거나 행을 두 번 클릭하면 전환된다.
+- F2로 이름 전체를 선택하고 Enter로 변경한다. 편집 중인 이름은 다른 행을 눌러도 사라지지 않는다. Esc는 편집 중인 이름이나 교체·삭제 확인부터 취소한다. 교체와 삭제 확인에는 대상 이름도 표시한다.
+- [독립 팔레트 위치 복원](../../apps/parfait/src/workspace/restore.rs)은 운영체제가 이전 위치나 크기를 늦게 보고할 때 저장한 배치가 곧바로 바뀌지 않게 한다. 목표 위치와 크기를 한 번 요청하고 최대 350ms 동안 응답을 기다린다. 사용자가 포인터로 조작하거나 운영체제가 위치를 조정하면 실제 위치를 다시 따른다. 접힌 팔레트의 펼친 높이도 보존한다.
+
+macOS에서 단일 작업으로 다음 검사 9개가 통과했다.
+
+```sh
+cargo test --offline --locked -j 1 -p parfait --bin parfait -- workspace::saved workspace::restore named_workspace_submenu native_header_input preference_comparison_covers side_docking_preview --test-threads=1
+```
+
+[960×640 화면 입력 검사](../../apps/parfait/src/workspace/saved/tests.rs)에서 16개 목록의 마지막 행과 첫 행이 표시 범위에 들어오는지 확인했다. 이름 편집과 취소, 배치 교체 취소와 확인, 재시작 후 저장값, 키보드 전환과 더블클릭 전환을 검사했다. 독립 창은 egui 자식 창 입력으로 이전 좌표와 새 좌표, 크기만 늦게 바뀌는 경우, 음수 좌표, 운영체제 위치 보정과 사용자 개입을 재현했다.
+
+실제 다중 모니터에서 창의 위치가 다른 두 배치를 번갈아 전환하는 검사, 한글 입력기 후보 확정, Windows와 Linux는 남아 있다.

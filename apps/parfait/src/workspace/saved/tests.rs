@@ -191,3 +191,92 @@ fn legacy_upgrade_invalid_names_and_failed_switch_protect_saved_layouts() {
     app.persist_preferences(true);
     assert_eq!(app.saved_preferences_json(), original);
 }
+
+#[test]
+fn manager_reveals_current_row_navigates_renames_and_confirms_replacement() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    for i in 1..=LIMIT {
+        let mut layout = Workspace::default();
+        layout.left_width = 250. + i as f32;
+        app.layouts
+            .library
+            .0
+            .push(Entry { name: format!("배치 {i}"), layout });
+    }
+    assert!(app.command_disabled_reason(Command::RegisterWorkspace).is_some());
+    app.workspace = app.layouts.library.0.last().unwrap().layout.clone();
+    let current = app.workspace.clone();
+    let visible = |app: &mut Parfait, label: &str| {
+        for _ in 0..3 {
+            frame(app, &ctx, vec![]);
+        }
+        let out = frame(app, &ctx, vec![]);
+        assert!(
+            out.shapes.iter().any(|s| point(&s.shape, label)
+                .is_some_and(|p| s.clip_rect.contains(p)
+                    && ctx.content_rect().contains(p))),
+            "missing {label}"
+        );
+    };
+    app.execute_command(Command::ManageWorkspaces, &ctx);
+    visible(&mut app, "배치 16");
+    frame(&mut app, &ctx, vec![key(Key::Home)]);
+    visible(&mut app, "배치 1");
+    frame(&mut app, &ctx, vec![key(Key::F2)]);
+    frame(&mut app, &ctx, vec![Event::Text("임시 이름".into())]);
+    frame(&mut app, &ctx, vec![key(Key::Escape)]);
+    assert!(app.layouts.dialog.is_some());
+    frame(&mut app, &ctx, vec![key(Key::F2)]);
+    frame(&mut app, &ctx, vec![Event::Text("선화 수정".into())]);
+    frame(&mut app, &ctx, vec![key(Key::Enter)]);
+    visible(&mut app, "선화 수정");
+    click(&mut app, &ctx, "현재 배치로 교체");
+    frame(&mut app, &ctx, vec![key(Key::Escape)]);
+    click(&mut app, &ctx, "저장");
+    assert_eq!(app.layouts.library.0[0].name, "선화 수정");
+    assert_eq!(app.layouts.library.0[0].layout.left_width, 251.);
+    app.execute_command(Command::ManageWorkspaces, &ctx);
+    frame(&mut app, &ctx, vec![]);
+    frame(&mut app, &ctx, vec![key(Key::Home)]);
+    visible(&mut app, "선화 수정");
+    click(&mut app, &ctx, "현재 배치로 교체");
+    click(&mut app, &ctx, "교체 확인");
+    click(&mut app, &ctx, "저장");
+    assert!(app.layouts.dialog.is_none());
+    assert!(app.workspace.same_preferences(&current));
+    drop(app);
+    let app = Parfait::open_legacy(dir.path().into()).unwrap();
+    assert_eq!(app.layouts.library.0[0].name, "선화 수정");
+    assert!(app.layouts.library.0[0].layout.same_preferences(&current));
+}
+
+#[test]
+fn keyboard_and_double_click_switch_to_the_visible_choice() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    for (name, width) in [("일러스트", 280.), ("만화", 315.), ("채색", 335.)]
+    {
+        let mut layout = app.workspace.snapshot();
+        layout.left_width = width;
+        app.layouts.library.0.push(Entry { name: name.into(), layout });
+    }
+    app.execute_command(Command::ManageWorkspaces, &ctx);
+    for _ in 0..3 {
+        frame(&mut app, &ctx, vec![]);
+    }
+    frame(&mut app, &ctx, vec![key(Key::End)]);
+    frame(&mut app, &ctx, vec![key(Key::ArrowUp)]);
+    frame(&mut app, &ctx, vec![key(Key::Enter)]);
+    assert!(app.layouts.dialog.is_none());
+    assert_eq!(app.workspace.left_width, 315.);
+    app.execute_command(Command::ManageWorkspaces, &ctx);
+    click(&mut app, &ctx, "채색");
+    click(&mut app, &ctx, "채색");
+    assert!(app.layouts.dialog.is_none());
+    assert_eq!(app.workspace.left_width, 335.);
+}
