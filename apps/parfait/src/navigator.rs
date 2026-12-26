@@ -2,6 +2,9 @@
 use crate::app::Parfait;
 use eframe::egui;
 
+mod rotation;
+pub(crate) use rotation::{angle_input, rotation_slider};
+
 #[cfg(test)]
 mod tests;
 
@@ -120,6 +123,7 @@ impl Parfait {
                 let slider = ui.add(
                     egui::Slider::new(&mut percent, crate::canvas::View::percent_range())
                         .logarithmic(true)
+                        .handle_shape(egui::style::HandleShape::Rect { aspect_ratio: 0.25 })
                         .show_value(false),
                 );
                 slider.widget_info(|| {
@@ -146,7 +150,7 @@ impl Parfait {
                     info
                 });
                 let number =
-                    number.on_hover_text("확대율 · 두 번 눌러 직접 입력");
+                    number.on_hover_text("확대율 · 클릭하여 직접 입력");
                 self.own_navigator_control(&slider);
                 self.own_navigator_control(&number);
                 if slider.changed() || number.changed() {
@@ -191,31 +195,9 @@ impl Parfait {
                 }
             });
             ui.horizontal(|ui| {
-                let side = if ui.available_width() < 180. { 18. } else { 20. };
-                let mut degrees =
-                    self.documents.active_session.view.angle_degrees();
-                let angle = ui.add_sized(
-                    [44., 20.],
-                    egui::DragValue::new(&mut degrees)
-                        .range(-180. ..=180.)
-                        .suffix("°")
-                        .speed(0.5)
-                        .max_decimals(1),
-                );
-                angle.widget_info(|| {
-                    let mut info = egui::WidgetInfo::drag_value(
-                        ui.is_enabled(),
-                        f64::from(degrees),
-                    );
-                    info.label = Some("표시 회전각 (도)".into());
-                    info
-                });
-                if angle.changed() {
-                    self.documents.active_session.view.angle =
-                        degrees.to_radians();
-                }
-                self.own_navigator_control(&angle);
-                angle.on_hover_text("표시 회전각 · 두 번 눌러 직접 입력");
+                let side = if ui.available_width() < 180. { 16. } else { 20. };
+                let width = (ui.available_width() - 5. * side - 66.).max(10.);
+                self.navigator_rotation(ui, width);
                 for (icon, command, label) in [
                     (Icon::Undo, Command::RotateLeft, "왼쪽으로 회전"),
                     (Icon::Redo, Command::RotateRight, "오른쪽으로 회전"),

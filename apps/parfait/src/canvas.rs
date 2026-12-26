@@ -81,7 +81,25 @@ impl View {
     }
     /// Display an equivalent signed angle without clamping accumulated turns.
     pub(crate) fn angle_degrees(&self) -> f32 {
-        (self.angle.to_degrees() + 180.).rem_euclid(360.) - 180.
+        let degrees = self.angle.to_degrees() % 360.;
+        if degrees > 180. {
+            degrees - 360.
+        } else if degrees < -180. {
+            degrees + 360.
+        } else {
+            degrees
+        }
+    }
+
+    /// Pan is a screen-space offset. Turn it with the canvas so the point
+    /// under the center of the viewport stays put, including reflected views.
+    pub(crate) fn rotate_to(&mut self, radians: f32) {
+        if radians.is_finite() && radians != self.angle {
+            if self.angle.is_finite() {
+                self.pan = rotate(self.pan, radians - self.angle);
+            }
+            self.angle = radians;
+        }
     }
 
     pub(crate) fn cancel_gesture(&mut self) {
@@ -563,8 +581,9 @@ impl Parfait {
                                 self.documents.active_session.view.pan_by(delta)
                             }
                             Gesture::Rotate => {
-                                self.documents.active_session.view.angle +=
-                                    delta.x * 0.008
+                                let view =
+                                    &mut self.documents.active_session.view;
+                                view.rotate_to(view.angle + delta.x * 0.008);
                             }
                             Gesture::Zoom => {
                                 let view =
@@ -585,7 +604,14 @@ impl Parfait {
                             .active_session
                             .view
                             .document(pos, rect, size);
-                        self.tool_pointer_move(p, modifiers.shift);
+                        // A polyline waits for the next click. Moving to a
+                        // palette must not pull its preview across the canvas.
+                        // Other tools still track drags beyond the viewport.
+                        if !self.has_polyline_selection()
+                            || (rect.contains(pos) && response.hovered())
+                        {
+                            self.tool_pointer_move(p, modifiers.shift);
+                        }
                         let previous =
                             self.documents.active_session.document.revision;
                         let session = &mut *self.documents.active_session;
@@ -822,7 +848,7 @@ impl Parfait {
         if response.double_clicked() && !blocked && !self.navigator.owns_pointer
         {
             if self.navigation_tool == 3 {
-                self.documents.active_session.view.angle = 0.;
+                self.documents.active_session.view.rotate_to(0.);
             }
             if self.navigation_tool == 6
                 && self

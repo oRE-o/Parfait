@@ -626,7 +626,7 @@ impl Parfait {
                     if self.active_tool()
                         == Some(crate::tools::ToolKind::Rotate)
                     {
-                        self.documents.active_session.view.angle = 0.;
+                        self.documents.active_session.view.rotate_to(0.);
                     }
                     self.tools.tolerance = 10.;
                     self.tools.area_scaling = 0.;

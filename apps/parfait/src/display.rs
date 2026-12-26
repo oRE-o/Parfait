@@ -214,13 +214,13 @@ impl Parfait {
                 } else {
                     1.
                 };
-                session.view.angle = (session.view.angle
-                    + direction * self.display.rotation_step.to_radians())
-                .rem_euclid(std::f32::consts::TAU);
+                let angle = session.view.angle
+                    + direction * self.display.rotation_step.to_radians();
+                session.view.rotate_to(angle % std::f32::consts::TAU);
             }
-            ViewCommand::ResetRotation => session.view.angle = 0.,
+            ViewCommand::ResetRotation => session.view.rotate_to(0.),
             ViewCommand::ResetOrientation => {
-                session.view.angle = 0.;
+                session.view.rotate_to(0.);
                 session.view.flip_horizontal = false;
                 session.view.flip_vertical = false;
             }

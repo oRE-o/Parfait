@@ -129,22 +129,20 @@ impl Parfait {
                     ui.separator();
                     let mut angle =
                         self.documents.active_session.view.angle_degrees();
-                    let number = ui.add(
-                        egui::DragValue::new(&mut angle)
-                            .range(-180. ..=180.)
-                            .speed(0.5)
-                            .suffix("°")
-                            .max_decimals(1),
-                    );
+                    let number =
+                        ui.add(crate::navigator::angle_input(&mut angle));
                     ui.spacing_mut().slider_width =
                         ((ui.available_width() - 72.) * 0.45).clamp(24., 65.);
-                    let slider = ui.add(
-                        egui::Slider::new(&mut angle, -180. ..=180.)
-                            .show_value(false),
+                    let slider = crate::navigator::rotation_slider(
+                        ui,
+                        &mut angle,
+                        self.display.rotation_step,
                     );
                     if number.changed() || slider.changed() {
-                        self.documents.active_session.view.angle =
-                            angle.to_radians();
+                        self.documents
+                            .active_session
+                            .view
+                            .rotate_to(angle.to_radians());
                     }
                     if widgets::flat_icon(
                         ui,
@@ -155,7 +153,7 @@ impl Parfait {
                     )
                     .clicked()
                     {
-                        self.documents.active_session.view.angle = 0.;
+                        self.documents.active_session.view.rotate_to(0.);
                     }
                     self.status_notice_ui(ui);
                 });
