@@ -26,6 +26,28 @@ impl Command {
             }
             EditQuickSettings => &["quickaccess", "quickmenu", "퀵액세스"],
             ShortcutSettings => &["keyboardshortcuts", "hotkeys", "키설정"],
+            RegisterWorkspace => &[
+                "saveworkspace",
+                "newworkspace",
+                "작업영역저장",
+                "작업공간등록",
+                "배치저장",
+                "워크스페이스저장",
+            ],
+            ManageWorkspaces => &[
+                "manageworkspaces",
+                "switchworkspace",
+                "작업영역관리",
+                "작업공간관리",
+                "배치전환",
+                "워크스페이스전환",
+            ],
+            PreviousWorkspace => &[
+                "previousworkspace",
+                "restoreworkspace",
+                "이전배치",
+                "배치복원",
+            ],
             ResetPaletteLayout => {
                 &["resetworkspace", "작업영역초기화", "워크스페이스초기화"]
             }

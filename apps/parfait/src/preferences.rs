@@ -1,6 +1,6 @@
 use crate::{app::Parfait, brushes::Preset, workspace::Workspace};
 use serde::{Deserialize, Serialize};
-pub(crate) const VERSION: u32 = 43;
+pub(crate) const VERSION: u32 = 44;
 
 #[derive(Serialize, Deserialize)]
 pub struct Preferences {
@@ -18,6 +18,8 @@ pub struct Preferences {
     #[serde(default)]
     pub tools: crate::tools::ToolSettings,
     pub workspace: Workspace,
+    #[serde(default)]
+    workspaces: crate::workspace::saved::Library,
     pub presets: Vec<Preset>,
     pub brush: parfait_core::Brush,
     pub tip_name: String,
@@ -44,6 +46,7 @@ impl Preferences {
             keymap: app.keymap.preferences(),
             display: app.display,
             workspace: app.workspace.clone(),
+            workspaces: app.layouts.library.clone(),
             presets: app.presets.clone(),
             brush: app.brush.clone(),
             tip_name: app.tip_name.clone(),
@@ -62,6 +65,7 @@ impl Preferences {
             && self.display == app.display
             && self.calibration == app.calibration
             && self.workspace.same_preferences(&app.workspace)
+            && self.workspaces == app.layouts.library
             && self.presets == app.presets
             && self.brush == app.brush
             && self.tip_name == app.tip_name
@@ -81,6 +85,7 @@ impl Preferences {
             && self.display.validate()
             && self.calibration.validate()
             && self.workspace.validate()
+            && self.workspaces.valid()
             && self.presets.len() <= 64
             && self
                 .presets
@@ -154,6 +159,7 @@ impl Parfait {
                 self.keymap = pref.keymap.clone();
                 self.keymap.refresh();
                 self.workspace = pref.workspace.clone();
+                self.layouts.library = pref.workspaces.clone();
                 self.presets = pref.presets.clone();
                 self.brush = pref.brush.clone();
                 self.tip_name = pref.tip_name.clone();
@@ -616,7 +622,7 @@ mod tests {
         app.persist_preferences(true);
         let migrated: serde_json::Value =
             serde_json::from_str(&app.saved_preferences_json()).unwrap();
-        assert_eq!(migrated["version"], 43);
+        assert_eq!(migrated["version"], VERSION);
         for version in 1..=6 {
             let mut legacy: serde_json::Value =
                 serde_json::from_str(&json).unwrap();

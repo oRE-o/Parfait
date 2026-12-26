@@ -76,6 +76,15 @@ impl Parfait {
                 Some("Open a drawing first.")
             };
         }
+        if matches!(
+            command,
+            Command::RegisterWorkspace
+                | Command::ManageWorkspaces
+                | Command::PreviousWorkspace
+                | Command::ResetPaletteLayout
+        ) {
+            return self.workspace_disabled_reason(command);
+        }
         if command == Command::ColorSettings {
             if self.dialog_open() {
                 return Some("현재 편집 창을 마쳐 주세요.");

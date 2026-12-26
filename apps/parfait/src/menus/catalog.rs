@@ -586,10 +586,11 @@ const WINDOW: &[MenuItem] = &[
         "워크스페이스",
         &[
             Action(Command::ResetPaletteLayout),
-            Planned("워크스페이스 등록…"),
+            Action(Command::PreviousWorkspace),
+            Action(Command::RegisterWorkspace),
             Planned("소재로 등록…"),
             Planned("워크스페이스 소재 찾기…"),
-            Planned("워크스페이스 관리…"),
+            Action(Command::ManageWorkspaces),
             Planned("가져오기 설정…"),
             Planned("다시 가져오기"),
             Separator,

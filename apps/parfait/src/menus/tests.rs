@@ -929,3 +929,71 @@ fn file_quit_uses_durable_shutdown_with_unsaved_and_empty_workspaces() {
         }
     }
 }
+
+#[test]
+fn named_workspace_submenu_switches_and_preserves_the_previous_layout() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+    app.documents.active_session.document = Document::new(8, 8);
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    let open_layouts = |app: &mut Parfait| {
+        frame(app, &ctx, vec![], 960.);
+        frame(app, &ctx, vec![], 960.);
+        open(app, &ctx, TopMenu::Window);
+        let index = catalog::entries(TopMenu::Window)
+            .iter()
+            .position(|item| {
+                matches!(item, catalog::MenuItem::Group("워크스페이스", _))
+            })
+            .unwrap();
+        open_group(app, &ctx, root_path(TopMenu::Window), index)
+    };
+    app.workspace.left_width = 330.;
+    open_layouts(&mut app);
+    click(
+        &mut app,
+        &ctx,
+        rect(&ctx, ("menu_item", Command::RegisterWorkspace.label())),
+    );
+    assert!(app.layouts.dialog.is_some());
+    for events in [
+        vec![],
+        vec![],
+        vec![egui::Event::Text("선화".into())],
+        vec![egui::Event::Key {
+            key: egui::Key::Enter,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Default::default(),
+        }],
+    ] {
+        let mut output = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(960., 640.),
+                )),
+                events,
+                ..Default::default()
+            },
+            |ui| app.workspace_dialog_ui(ui.ctx()),
+        );
+        output.textures_delta.clear();
+    }
+    assert!(app.layouts.dialog.is_none());
+    app.workspace.left_width = 251.;
+    let path = open_layouts(&mut app);
+    let target =
+        reveal(&mut app, &ctx, path, |ctx| rect(ctx, ("saved_layout", 0usize)));
+    click(&mut app, &ctx, target);
+    assert_eq!(app.workspace.left_width, 330.);
+    assert!(!egui::Popup::is_any_open(&ctx));
+    app.execute_command(Command::PreviousWorkspace, &ctx);
+    assert_eq!(app.workspace.left_width, 251.);
+    app.execute_command(Command::ResetPaletteLayout, &ctx);
+    assert!(app.workspace.same_preferences(&Default::default()));
+    app.execute_command(Command::PreviousWorkspace, &ctx);
+    assert_eq!(app.workspace.left_width, 251.);
+}

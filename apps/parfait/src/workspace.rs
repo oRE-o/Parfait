@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 #[cfg(any(target_os = "macos", test))]
 mod native_drag;
 mod resize;
+pub(crate) mod saved;
 
 fn default_width_weight() -> f32 {
     1.

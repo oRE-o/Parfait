@@ -1,0 +1,193 @@
+use super::*;
+use crate::workspace::Palette;
+use egui::{Event, Key, Modifiers, Pos2, Rect};
+use unicode_normalization::UnicodeNormalization;
+
+fn frame(
+    app: &mut Parfait,
+    ctx: &egui::Context,
+    events: Vec<Event>,
+) -> egui::FullOutput {
+    let mut output = ctx.run_ui(
+        egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(
+                Pos2::ZERO,
+                egui::vec2(960., 640.),
+            )),
+            events,
+            ..Default::default()
+        },
+        |ui| {
+            app.shortcuts(ui.ctx());
+            app.workspace_dialog_ui(ui.ctx());
+        },
+    );
+    output.textures_delta.clear();
+    output
+}
+
+fn point(shape: &egui::Shape, label: &str) -> Option<Pos2> {
+    match shape {
+        egui::Shape::Text(s) if s.galley.text() == label => {
+            Some(s.pos + s.galley.size() * 0.5)
+        }
+        egui::Shape::Vec(shapes) => shapes.iter().find_map(|s| point(s, label)),
+        _ => None,
+    }
+}
+
+fn click(app: &mut Parfait, ctx: &egui::Context, label: &str) {
+    for _ in 0..2 {
+        frame(app, ctx, vec![]);
+    }
+    let out = frame(app, ctx, vec![]);
+    let pos = out
+        .shapes
+        .iter()
+        .find_map(|s| {
+            point(&s.shape, label).filter(|p| s.clip_rect.contains(*p))
+        })
+        .unwrap_or_else(|| panic!("missing {label}"));
+    assert!(ctx.content_rect().contains(pos));
+    frame(app, ctx, vec![Event::PointerMoved(pos)]);
+    for pressed in [true, false] {
+        frame(
+            app,
+            ctx,
+            vec![Event::PointerButton {
+                pos,
+                pressed,
+                button: egui::PointerButton::Primary,
+                modifiers: Default::default(),
+            }],
+        );
+    }
+}
+
+fn register(app: &mut Parfait, ctx: &egui::Context, name: &str) {
+    app.execute_command(Command::RegisterWorkspace, ctx);
+    frame(app, ctx, vec![]);
+    frame(app, ctx, vec![]);
+    frame(app, ctx, vec![Event::Text(name.into())]);
+    click(app, ctx, "등록");
+}
+
+fn key(key: Key) -> Event {
+    Event::Key {
+        key,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers::NONE,
+    }
+}
+
+#[test]
+fn register_switch_return_cancel_delete_and_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    let original = app.documents.active_session.document.clone();
+    let keys = app.keymap.clone();
+    app.workspace.left_width = 314.;
+    app.workspace.panels[0].inactive_opacity = 0.35;
+    app.workspace.panels[0].scroll_offset = 99.;
+    let ink = app.workspace.clone();
+    register(&mut app, &ctx, " 선화 ");
+    assert!(app.layouts.dialog.is_none());
+    assert_eq!(app.layouts.library.0[0].name, "선화");
+    assert_eq!(app.layouts.library.0[0].layout.panels[0].scroll_offset, 0.);
+    register(&mut app, &ctx, &"선화".nfd().collect::<String>());
+    assert!(app.layouts.dialog.is_some());
+    frame(&mut app, &ctx, vec![key(Key::Escape)]);
+    assert_eq!(app.layouts.library.0.len(), 1);
+    app.workspace.relocate(
+        Palette::Color,
+        Location::Window,
+        None,
+        egui::pos2(30., 40.),
+    );
+    app.workspace.panels[0].collapsed = true;
+    app.workspace.right_width = 360.;
+    let color = app.workspace.clone();
+    register(&mut app, &ctx, "채색");
+    assert_eq!(app.layouts.library.0.len(), 2);
+    app.execute_command(Command::ManageWorkspaces, &ctx);
+    click(&mut app, &ctx, "선화");
+    click(&mut app, &ctx, "전환");
+    assert!(app.workspace.same_preferences(&ink));
+    assert!(app.layouts.dialog.is_none());
+    app.execute_command(Command::PreviousWorkspace, &ctx);
+    assert!(app.workspace.same_preferences(&color));
+    app.execute_command(Command::ManageWorkspaces, &ctx);
+    click(&mut app, &ctx, "삭제");
+    click(&mut app, &ctx, "삭제 확인");
+    click(&mut app, &ctx, "취소");
+    assert_eq!(app.layouts.library.0.len(), 2);
+    assert!(app.documents.active_session.document.same_edit_state(&original));
+    assert!(app.keymap == keys);
+    drop(app);
+    let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+    assert!(app.workspace.same_preferences(&color));
+    assert_eq!(app.layouts.library.0.len(), 2);
+    assert!(app.layouts.library.0[0].layout.same_preferences(&ink));
+    assert!(app.command_disabled_reason(Command::PreviousWorkspace).is_some());
+    app.execute_command(Command::ManageWorkspaces, &ctx);
+    click(&mut app, &ctx, "삭제");
+    click(&mut app, &ctx, "삭제 확인");
+    click(&mut app, &ctx, "저장");
+    drop(app);
+    let app = Parfait::open_legacy(dir.path().into()).unwrap();
+    assert_eq!(app.layouts.library.0.len(), 1);
+    assert_eq!(app.layouts.library.0[0].name, "선화");
+    assert!(app.workspace.same_preferences(&color));
+}
+
+#[test]
+fn legacy_upgrade_invalid_names_and_failed_switch_protect_saved_layouts() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+    let ctx = egui::Context::default();
+    app.workspace.right_width = 318.;
+    app.persist_preferences(true);
+    let mut legacy: serde_json::Value =
+        serde_json::from_str(&app.saved_preferences_json()).unwrap();
+    legacy["version"] = 43.into();
+    legacy.as_object_mut().unwrap().remove("workspaces");
+    let path = dir.path().join("preferences.sqlite");
+    parfait_storage::save_preferences(&path, &legacy.to_string()).unwrap();
+    app.restore_preferences();
+    assert!(app.layouts.library.0.is_empty());
+    assert_eq!(app.workspace.right_width, 318.);
+    app.workspace.dragging = Some(Palette::Tools);
+    assert!(app.command_disabled_reason(Command::RegisterWorkspace).is_some());
+    app.workspace.dragging = None;
+    let old = app.workspace.clone();
+    let new = Workspace::default();
+    let library =
+        Library(vec![Entry { name: "Paint".to_owned(), layout: new.clone() }]);
+    for name in ["paint", "  ", "a\nb", &"x".repeat(41)] {
+        assert!(library.name(name, None).is_err());
+    }
+    let backup = dir.path().join("backup");
+    std::fs::rename(&path, &backup).unwrap();
+    std::fs::create_dir(&path).unwrap();
+    assert!(!app.commit_layouts(&ctx, library.clone(), Some(new.clone())));
+    assert!(app.error.take().is_some());
+    assert!(app.workspace.same_preferences(&old));
+    assert!(app.layouts.previous.is_none());
+    assert!(app.layouts.library.0.is_empty());
+    std::fs::remove_dir(&path).unwrap();
+    std::fs::rename(&backup, &path).unwrap();
+    assert!(app.commit_layouts(&ctx, library, Some(new)));
+    let mut bad: serde_json::Value =
+        serde_json::from_str(&app.saved_preferences_json()).unwrap();
+    bad["workspaces"][0]["layout"]["left_width"] = 0.into();
+    let original = bad.to_string();
+    parfait_storage::save_preferences(&path, &original).unwrap();
+    app.restore_preferences();
+    assert!(app.preferences_read_failed);
+    app.persist_preferences(true);
+    assert_eq!(app.saved_preferences_json(), original);
+}

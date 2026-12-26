@@ -40,6 +40,7 @@ pub struct Parfait {
     pub calibration: parfait_core::PressureCalibration,
     pub calibration_dialog: Option<crate::calibration::CalibrationDialog>,
     pub workspace: crate::workspace::Workspace,
+    pub(crate) layouts: crate::workspace::saved::Layouts,
     pub presets: Vec<crate::brushes::Preset>,
     pub brush_library: crate::brushes::BrushLibrary,
     pub preferences_saved: Option<crate::preferences::Preferences>,
@@ -140,6 +141,7 @@ impl Parfait {
             calibration: Default::default(),
             calibration_dialog: None,
             workspace: Default::default(),
+            layouts: Default::default(),
             presets: crate::brushes::defaults(),
             brush_library: Default::default(),
             preferences_saved: None,
@@ -195,6 +197,7 @@ impl Parfait {
             || self.image_import.dialog_open()
             || self.tab_close_dialog_open()
             || self.settings.dialog.is_some()
+            || self.layouts.dialog.is_some()
             || self.settings.color_dialog.is_some()
             || self.exports.dialog.is_some()
             || self.new_drawing.is_some()
@@ -670,6 +673,7 @@ impl Parfait {
         // Draw the error last so its closing input cannot reach an editor.
         if self.error.is_none() {
             self.settings_ui(&ctx);
+            self.workspace_dialog_ui(&ctx);
             self.color_settings_ui(&ctx);
             self.new_drawing_ui(&ctx);
             self.export_ui(&ctx);

@@ -219,6 +219,9 @@ pub enum Command {
     QuickMask,
     CancelQuickMask,
     ColorSettings,
+    RegisterWorkspace,
+    ManageWorkspaces,
+    PreviousWorkspace,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -472,6 +475,9 @@ impl Command {
         Self::QuickMask,
         Self::CancelQuickMask,
         Self::ColorSettings,
+        Self::RegisterWorkspace,
+        Self::ManageWorkspaces,
+        Self::PreviousWorkspace,
     ];
 
     pub fn label(self) -> &'static str {
@@ -619,6 +625,9 @@ impl Command {
             Self::ShortcutSettings => "Shortcut settings…",
             Self::HidePalettes => "Hide palettes",
             Self::ResetPaletteLayout => "Reset palette layout",
+            Self::RegisterWorkspace => "워크스페이스 등록…",
+            Self::ManageWorkspaces => "워크스페이스 관리…",
+            Self::PreviousWorkspace => "직전 팔레트 배치로 전환",
             Self::PaletteTools => "도구 팔레트",
             Self::PaletteBrushes => "Sub tools palette",
             Self::PaletteProperties => "Tool property palette",
@@ -775,6 +784,9 @@ impl Command {
             | Self::UngroupLayerFolder => Category::Layer,
             Self::HidePalettes
             | Self::ResetPaletteLayout
+            | Self::RegisterWorkspace
+            | Self::ManageWorkspaces
+            | Self::PreviousWorkspace
             | Self::PaletteTools
             | Self::PaletteBrushes
             | Self::PaletteProperties
@@ -1231,15 +1243,11 @@ impl Parfait {
             }
             Command::ShortcutSettings => self.open_shortcut_settings(),
             Command::HidePalettes => self.hide_panels = !self.hide_panels,
-            Command::ResetPaletteLayout => {
-                self.workspace = Default::default();
-                ctx.data_mut(|data| {
-                    for dock in ["dock_left", "dock_right"] {
-                        data.remove::<egui::containers::panel::PanelState>(
-                            egui::Id::new(dock),
-                        );
-                    }
-                });
+            Command::ResetPaletteLayout
+            | Command::RegisterWorkspace
+            | Command::ManageWorkspaces
+            | Command::PreviousWorkspace => {
+                self.workspace_command(command, ctx);
             }
             Command::ToolInk => self.select_brush_group(BrushGroup::Ink),
             Command::ToolSketch => self.select_brush_group(BrushGroup::Sketch),
