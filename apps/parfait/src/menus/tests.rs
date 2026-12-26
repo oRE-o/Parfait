@@ -373,9 +373,8 @@ fn every_menu_opens_and_escape_closes_without_changing_artwork() {
     for menu in TopMenu::ALL {
         open(&mut app, &ctx, menu);
         assert!(egui::Popup::is_any_open(&ctx));
-        let caption = rect(&ctx, ("catalog_caption", menu));
         let viewport = rect(&ctx, ("catalog_viewport", root_path(menu)));
-        assert!(viewport.top() >= caption.bottom());
+        assert!(viewport.height() > 0. && viewport.bottom() <= 640.);
         escape(&mut app, &ctx);
         assert!(!egui::Popup::is_any_open(&ctx));
         assert_eq!(app.documents.active_session.document, before);
@@ -495,43 +494,34 @@ fn edit_menu_conversions_change_only_content_and_share_history() {
 }
 
 #[test]
-fn unimplemented_selection_and_filter_items_are_disabled_and_never_paint() {
+fn compact_filter_hides_empty_groups_but_keeps_locked_actions_and_opens_edits() {
     let dir = tempfile::tempdir().unwrap();
     let mut app = Parfait::open_legacy(dir.path().to_owned()).unwrap();
     app.documents.active_session.document = Document::new(8, 8);
-    let before = app.documents.active_session.document.clone();
     let ctx = egui::Context::default();
     crate::theme::apply(&ctx);
     frame(&mut app, &ctx, vec![], 960.);
     frame(&mut app, &ctx, vec![], 960.);
-    for (menu, label) in
-        [(TopMenu::Select, "선택 범위 확장…"), (TopMenu::Filter, "선명하게")]
-    {
-        open(&mut app, &ctx, menu);
-        if menu == TopMenu::Filter {
-            let index = catalog::entries(menu)
-                .iter()
-                .position(|item| {
-                    matches!(item, catalog::MenuItem::Group("선명하게", _))
-                })
-                .unwrap();
-            open_group(&mut app, &ctx, root_path(menu), index);
+    app.documents.active_session.document.layers[1].locked = true;
+    open(&mut app, &ctx, TopMenu::Filter);
+    let path = root_path(TopMenu::Filter);
+    for (index, item) in catalog::entries(TopMenu::Filter).iter().enumerate() {
+        if matches!(item, catalog::MenuItem::Group("선명하게", _)) {
+            let id = egui::Id::new(("catalog_group", path.with(index)));
+            assert!(ctx.data(|d| d.get_temp::<(egui::Rect, bool)>(id)).is_none());
         }
-        let (target, enabled) = ctx
-            .data(|data| {
-                data.get_temp::<(egui::Rect, bool)>(egui::Id::new((
-                    "unsupported_menu",
-                    label,
-                )))
-            })
-            .unwrap();
-        assert!(!enabled);
-        click(&mut app, &ctx, target);
-        assert_eq!(app.documents.active_session.document, before);
-        assert_eq!(app.documents.active_session.history.rows().count(), 0);
-        assert!(app.documents.active_session.editing.stroke.is_none());
-        escape(&mut app, &ctx);
     }
+    let target = rect(&ctx, ("menu_item", Command::EditPosterize.label()));
+    click(&mut app, &ctx, target);
+    assert!(app.image_edit.dialog.is_none());
+    escape(&mut app, &ctx);
+    app.documents.active_session.document.layers[1].locked = false;
+    let before = app.documents.active_session.document.clone();
+    open(&mut app, &ctx, TopMenu::Filter);
+    click(&mut app, &ctx, target);
+    assert!(app.image_edit.dialog.is_some());
+    assert_eq!(app.documents.active_session.document, before);
+    assert_eq!(app.documents.active_session.history.rows().count(), 0);
 }
 
 #[test]
@@ -563,6 +553,8 @@ fn static_menu_catalog_is_bounded_unique_and_separates_actions_from_plans() {
                                     | Command::ShowMaskArea
                                     | Command::RulerBar
                                     | Command::PixelGrid
+                                    | Command::QuickMask
+                                    | Command::FitToNavigator
                                     | Command::FlipHorizontal
                                     | Command::FlipVertical
                                     | Command::HidePalettes
@@ -714,6 +706,7 @@ fn every_catalog_group_opens_and_planned_widgets_remain_disabled_without_edits()
     let mut app = Parfait::open_legacy(dir.path().to_owned()).unwrap();
     app.documents.active_session.document = Document::new(8, 8);
     let artwork = app.documents.active_session.document.clone();
+    app.options.show_planned_menu_items = true;
     app.persist_preferences(true);
     let preferences = app.saved_preferences_json();
     let snapshot: crate::preferences::Preferences =

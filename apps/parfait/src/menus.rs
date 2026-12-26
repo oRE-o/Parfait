@@ -173,18 +173,6 @@ impl Parfait {
     }
 
     fn top_menu_contents(&mut self, ui: &mut egui::Ui, menu: TopMenu) {
-        let caption = ui.label(
-            RichText::new("미구현 표시 항목은 준비 중입니다.").small().weak(),
-        );
-        #[cfg(test)]
-        ui.data_mut(|data| {
-            data.insert_temp(
-                egui::Id::new(("catalog_caption", menu)),
-                caption.rect,
-            );
-        });
-        let _ = caption;
-        ui.separator();
         if menu == TopMenu::View {
             self.display_menu(ui);
         } else {
@@ -219,7 +207,22 @@ impl Parfait {
             .id_salt(path)
             .max_height(height)
             .show(ui, |ui| {
+                // Keep original indices for submenu IDs, even when entire sections disappear.
+                let mut has_rows = false;
+                let mut pending_separator = false;
                 for (index, item) in items.iter().enumerate() {
+                    if matches!(item, catalog::MenuItem::Separator) {
+                        pending_separator = has_rows;
+                        continue;
+                    }
+                    if !item.visible(self.options.show_planned_menu_items) {
+                        continue;
+                    }
+                    if pending_separator {
+                        ui.separator();
+                        pending_separator = false;
+                    }
+                    has_rows = true;
                     let id = path.with(index);
                     ui.push_id(id, |ui| match item {
                         catalog::MenuItem::Action(command) => self.top_menu_command(ui, *command),
@@ -268,9 +271,7 @@ impl Parfait {
                         catalog::MenuItem::RecentFiles => {
                             ui.menu_button("최근 사용 파일", |ui| self.recent_files_menu(ui));
                         }
-                        catalog::MenuItem::Separator => {
-                            ui.separator();
-                        }
+                        catalog::MenuItem::Separator => unreachable!(),
                     });
                 }
             })

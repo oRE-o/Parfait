@@ -82,6 +82,8 @@ impl Parfait {
                     Page::Interface => {
                         group(ui,"표시",|ui| {
                             crate::widgets::numeric_slider(ui,&mut dialog.candidate.font_size,8. ..=24.,"UI 글꼴 크기",1,"");
+                            ui.checkbox(&mut dialog.candidate.show_planned_menu_items, "메뉴에 미구현 항목도 표시")
+                                .on_hover_text("아직 사용할 수 없는 예정 기능을 회색으로 표시합니다. 레이어 잠금 등으로 잠시 사용할 수 없는 명령은 항상 표시됩니다.");
                         });
                         group(ui,"분리 팔레트",|ui| {
                             ui.label("마우스 밖 불투명도 · 마우스를 올리면 100%로 복원");
