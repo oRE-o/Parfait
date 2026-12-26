@@ -9,7 +9,7 @@ use command_picker::command_list;
 mod controllers;
 mod gestures;
 mod preferences_ui;
-mod search;
+pub(crate) mod search;
 #[cfg(test)]
 mod tests;
 
@@ -148,6 +148,7 @@ pub(crate) struct SettingsState {
     pub(crate) color_dialog: Option<crate::color_settings::Dialog>,
     pub(crate) color_sliders: Option<crate::color_settings::Sliders>,
     pub(crate) swatches: Option<crate::tools::SwatchDialog>,
+    pub(crate) layer_search: Option<crate::layers::LayerSearch>,
     pub(crate) mixing: Option<crate::tools::Mixing>,
     pub(crate) mixed_sheet: Option<crate::tools::MixedSheet>,
     pub(crate) color_grid: Option<crate::tools::ColorGrid>,

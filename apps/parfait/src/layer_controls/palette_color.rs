@@ -3,7 +3,7 @@ use eframe::egui::{self, Color32};
 use parfait_core::{Document, LayerId};
 
 const SNAPSHOT_LIMIT: u64 = 512 * 1024 * 1024;
-const COLORS: [(&str, Option<[u8; 3]>); 8] = [
+pub(crate) const COLORS: [(&str, Option<[u8; 3]>); 8] = [
     ("없음", None),
     ("빨강", Some([216, 96, 96])),
     ("주황", Some([220, 152, 83])),

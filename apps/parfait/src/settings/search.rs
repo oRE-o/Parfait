@@ -2,19 +2,19 @@
 use eframe::egui::{self, Event, ImeEvent, Key, Modifiers};
 
 #[derive(Default)]
-pub(super) struct SearchInput {
-    pub(super) composing: bool,
+pub(crate) struct SearchInput {
+    pub(crate) composing: bool,
 }
 
 #[derive(Default)]
-pub(super) struct Navigation {
-    pub(super) find: bool,
-    pub(super) direction: isize,
-    pub(super) enter: bool,
+pub(crate) struct Navigation {
+    pub(crate) find: bool,
+    pub(crate) direction: isize,
+    pub(crate) enter: bool,
 }
 
 impl SearchInput {
-    pub(super) fn read(
+    pub(crate) fn read(
         &mut self,
         ui: &egui::Ui,
         id: egui::Id,
@@ -108,7 +108,7 @@ impl SearchInput {
     }
 }
 
-pub(super) fn select_all(field: &egui::Response, text: &str) {
+pub(crate) fn select_all(field: &egui::Response, text: &str) {
     field.request_focus();
     if let Some(mut state) = egui::TextEdit::load_state(&field.ctx, field.id) {
         state.cursor.set_char_range(Some(egui::text::CCursorRange::two(
