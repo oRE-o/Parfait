@@ -46,3 +46,15 @@ cargo test --locked --offline -j 1 -p parfait --bin parfait -- file_exports:: so
 ```
 
 실제 운영체제의 저장 창, 외부 드라이브와 Windows·Linux의 파일 시스템 동작은 확인이 남아 있다.
+
+## 옵션 초기화와 키보드 확인
+
+[복제 저장 및 통합 내보내기 창](../../apps/parfait/src/file_exports/options.rs)에서 **Cmd+Enter**(macOS) 또는 **Ctrl+Enter**(Windows·Linux)로 저장 위치 선택을 연다. 버튼을 가리키면 키가 표시된다. 운영체제 선택 창을 취소하면 작성 중인 출력 옵션으로 돌아온다. 옵션 창 자체는 Esc로 닫는다.
+
+이미지 출력의 **초기화**는 밑그림 포함을 끄고 JPEG 품질은 90, 투명 영역의 배경은 흰색으로 돌린다. PSD의 레이어 유지 여부는 처음 고른 명령을 따른다. 편집 가능한 Parfait 사본은 선택 옵션이 없어 초기화 버튼을 표시하지 않는다.
+
+[공통 키 처리](../../apps/parfait/src/widgets/dialog_keys.rs)를 환경설정과 공유한다. [창 입력 검사](../../apps/parfait/src/file_dialog/tests.rs)에서 조합 확정·추가 보조키·길게 누른 Enter를 건너뛰고 연속 입력과 선택 창 복귀 시 중복 호출을 막는지 확인했다. 선택 창 응답을 모의해 취소 후 옵션 유지와 다시 확인한 PNG를 검사했다. [작은 창 검사](../../apps/parfait/src/file_exports/copy_tests.rs)에서는 410×520, 글꼴 24로 초기화를 클릭해 버튼 위치, 밑그림, PSD 형식과 JPEG 옵션을 확인했다. 다음 검사 11개가 통과했다.
+
+```sh
+cargo test --locked --offline -j 1 -p parfait --bin parfait -- file_dialog::tests file_exports::copy_tests settings::preferences_ui::tests::compact --test-threads=1
+```

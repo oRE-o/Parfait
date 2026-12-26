@@ -50,6 +50,7 @@ impl Format {
     }
 }
 pub(crate) struct ExportDialog {
+    keys: crate::widgets::dialog_keys::DialogKeys,
     owner: SessionKey,
     copy: bool,
     pub options: psd::Options,
@@ -201,6 +202,7 @@ impl Parfait {
     pub(crate) fn psd_export_dialog(&mut self, layered: bool) {
         if let Some(owner) = self.documents.active_key() {
             self.exports.dialog = Some(ExportDialog {
+                keys: Default::default(),
                 owner,
                 copy: layered,
                 options: psd::Options { layered, include_drafts: false },
@@ -566,6 +568,7 @@ mod tests {
             }
             if blocker == 4 {
                 app.exports.dialog = Some(ExportDialog {
+                    keys: Default::default(),
                     owner,
                     copy: false,
                     options: psd::Options {

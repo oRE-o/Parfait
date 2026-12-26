@@ -1,5 +1,6 @@
 use super::*;
 use crate::shortcuts::Command;
+use crate::widgets::dialog_keys::APPLY;
 
 impl Parfait {
     pub(crate) fn output_dialog(&mut self, command: Command) {
@@ -15,6 +16,7 @@ impl Parfait {
             _ => return,
         };
         self.exports.dialog = Some(ExportDialog {
+            keys: Default::default(),
             owner,
             format,
             copy: command != Command::ExportJpeg,
@@ -116,8 +118,14 @@ impl ExportDialog {
     ) -> (bool, bool) {
         let mut accept = false;
         let mut cancel = false;
+        let mut submit = false;
         let id = egui::Id::new("image_export_options");
         let output = egui::Modal::new(id).show(ctx, |ui| {
+            if ctx.memory(|m| m.top_modal_layer() == Some(ui.layer_id()))
+                && !crate::file_dialog::input_blocked(ctx)
+            {
+                submit = self.keys.apply_shortcut(ctx);
+            }
             let width = (ctx.content_rect().width() - 52.).clamp(180., 460.);
             ui.set_width(width);
             let action =
@@ -152,22 +160,49 @@ impl ExportDialog {
             let _ = (body, start);
             ui.separator();
             crate::widgets::action_row(ui, |ui| {
-                cancel = crate::widgets::action_button(ui, "취소", 82.)
-                    .on_hover_text("Esc")
-                    .clicked();
+                let reset = self.format != Format::Project;
+                let cancel_width = (width * 0.23).clamp(54., 82.);
+                let reset_width = (width * 0.26).clamp(64., 92.);
+                let reserved = if reset { reset_width + 6. } else { 0. };
+                cancel =
+                    crate::widgets::action_button(ui, "취소", cancel_width)
+                        .on_hover_text("Esc")
+                        .clicked();
                 accept = crate::widgets::action_button(
                     ui,
                     "저장 위치…",
-                    (line * 5.).clamp(108., 160.).min(ui.available_width()),
+                    (line * 5.)
+                        .clamp(108., 160.)
+                        .min(ui.available_width() - reserved),
                 )
+                .on_hover_text(format!("저장 위치 선택 · {APPLY}"))
                 .clicked();
+                if reset
+                    && crate::widgets::action_button(ui, "초기화", reset_width)
+                        .on_hover_text(
+                            "이 창의 출력 옵션을 기본값으로 되돌립니다.",
+                        )
+                        .clicked()
+                {
+                    self.options.include_drafts = false;
+                    if let Format::Jpeg(options) = &mut self.format {
+                        *options = JpegOptions::default();
+                    }
+                }
+                if ui.available_width() > line * 5.8 {
+                    ui.weak(APPLY);
+                }
             });
         });
         #[cfg(test)]
         ctx.data_mut(|d| {
             d.insert_temp(egui::Id::new("output_modal"), output.response.rect)
         });
-        if output.is_top_modal && !output.any_popup_open {
+        if output.is_top_modal
+            && !output.any_popup_open
+            && !egui::Popup::is_any_open(ctx)
+        {
+            accept |= submit;
             cancel |= ctx.input_mut(|i| {
                 i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)
             });

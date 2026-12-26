@@ -1,12 +1,16 @@
-use super::SettingsDialog;
 use eframe::egui::{self, Event, ImeEvent, Key};
 
-pub(super) const APPLY: &str =
+pub(crate) const APPLY: &str =
     if cfg!(target_os = "macos") { "Cmd+Enter" } else { "Ctrl+Enter" };
 
-impl SettingsDialog {
+#[derive(Default)]
+pub(crate) struct DialogKeys {
+    composing: Option<egui::Id>,
+}
+
+impl DialogKeys {
     // Inspect input before a focused button or single-line editor handles Enter.
-    pub(super) fn apply_shortcut(&mut self, ctx: &egui::Context) -> bool {
+    pub(crate) fn apply_shortcut(&mut self, ctx: &egui::Context) -> bool {
         let focused = ctx.memory(|m| m.focused());
         let popup = egui::Popup::is_any_open(ctx);
         if self.composing != focused {

@@ -262,3 +262,63 @@ fn palette_picker_discards_deferred_tail_and_root_aliases_without_retargeting_ow
     app.execute_command(Command::Undo, &ctx);
     assert_eq!(app.documents.active_session.document.layers, before.layers);
 }
+
+#[test]
+fn output_shortcut_requires_fresh_confirmation_and_keeps_options_on_picker_cancel()
+ {
+    let (dir, mut app, ctx) = fixture();
+    let dest = dir.path().join("시안.png");
+    let before = app.documents.active_session.document.clone();
+    mock(&ctx, vec![None, Some(vec![dest.clone()])]);
+    app.execute_command(Command::SaveCopyPng, &ctx);
+    app.exports.dialog.as_mut().unwrap().options.include_drafts = true;
+    for _ in 0..4 {
+        frame(&mut app, &ctx, vec![]);
+    }
+    let enter = || keys(egui::Key::Enter, false);
+    // egui derives repeat from held keys. Hold Shift+Cmd/Ctrl+Enter,
+    // then release just Shift before the next Enter event.
+    let mut held = keys(egui::Key::Enter, true);
+    held.pop();
+    frame(&mut app, &ctx, held);
+    assert!(calls(&ctx).is_empty(), "extra modifier");
+    frame(&mut app, &ctx, enter());
+    assert!(calls(&ctx).is_empty(), "held key");
+    frame(
+        &mut app,
+        &ctx,
+        std::iter::once(egui::Event::Ime(egui::ImeEvent::Commit(
+            "그림".into(),
+        )))
+        .chain(enter())
+        .collect(),
+    );
+    assert!(calls(&ctx).is_empty());
+    frame(&mut app, &ctx, enter().into_iter().chain(enter()).collect());
+    assert_eq!(calls(&ctx), [Kind::Save]);
+    assert!(app.exports.dialog.as_ref().unwrap().options.include_drafts);
+    frame(&mut app, &ctx, enter());
+    assert_eq!(calls(&ctx), [Kind::Save]);
+    assert!(!dest.exists());
+    frame(&mut app, &ctx, vec![]);
+    frame(
+        &mut app,
+        &ctx,
+        enter().into_iter().chain(keys(egui::Key::N, true)).collect(),
+    );
+    assert_eq!(calls(&ctx), [Kind::Save, Kind::Save]);
+    assert!(app.exports.dialog.is_none());
+    let deadline =
+        std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while app.exports.pending.is_some() {
+        assert!(std::time::Instant::now() < deadline);
+        frame(&mut app, &ctx, vec![]);
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    assert_eq!(
+        image::open(dest).unwrap().to_rgba8().into_raw(),
+        before.composite()
+    );
+    assert_eq!(app.documents.active_session.document, before);
+    assert!(app.documents.active_session.project.is_none());
+}

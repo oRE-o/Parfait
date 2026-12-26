@@ -7,7 +7,7 @@ mod command_bar;
 mod command_picker;
 use command_picker::command_list;
 mod controllers;
-mod dialog_keys;
+use crate::widgets::dialog_keys;
 pub(crate) mod gesture_search;
 mod gestures;
 pub(crate) use gestures::Gesture;
@@ -152,7 +152,7 @@ pub(crate) struct SettingsDialog {
     error: Option<String>,
     page: preferences_ui::Page,
     page_search: preferences_ui::PageSearch,
-    composing: Option<egui::Id>,
+    keys: dialog_keys::DialogKeys,
     pub(crate) reveal_gesture: Option<Gesture>,
     mask_preview: bool,
     workspace: crate::workspace::Workspace,
@@ -235,7 +235,7 @@ impl Parfait {
             error: None,
             page: preferences_ui::Page::Interface,
             page_search: Default::default(),
-            composing: None,
+            keys: Default::default(),
             reveal_gesture: None,
             mask_preview: !self.documents.is_empty()
                 && self.active_mask_overlay().is_some(),
@@ -271,7 +271,7 @@ impl Parfait {
             return;
         };
         let popup_open = egui::Popup::is_any_open(ctx);
-        let apply_shortcut = dialog.apply_shortcut(ctx);
+        let apply_shortcut = dialog.keys.apply_shortcut(ctx);
         let mut accept = false;
         let mut cancel = false;
         let mut open = true;
