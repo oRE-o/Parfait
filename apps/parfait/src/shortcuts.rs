@@ -12,6 +12,7 @@ pub use editor::ShortcutEditor;
 pub(crate) use guide::GuideSearch;
 pub use keymap::{Chord, Keymap};
 pub(crate) use palette::PaletteShortcuts;
+pub(crate) use search::Query as CommandQuery;
 impl Parfait {
     pub fn shortcuts(&mut self, ctx: &egui::Context) {
         self.handle_shortcuts(ctx, false);
