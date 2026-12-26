@@ -152,3 +152,68 @@ fn compact_picker_add_by_enter_and_save_with_shortcut() {
     let app = Parfait::open_legacy(dir.path().into()).unwrap();
     assert_eq!(app.options.toolbar.last(), Some(&EditToneCurve));
 }
+
+#[test]
+fn compact_picker_category_and_search_filter_both_lists_without_changing_the_draft()
+ {
+    use crate::shortcuts::Category;
+    let results = |ctx: &Context| {
+        ctx.data(|d| {
+            d.get_temp::<Vec<Command>>(Id::new("command_picker_candidates"))
+        })
+        .unwrap()
+    };
+    for command in [EditPreferences, EditQuickSettings, EditCommandBarSettings]
+    {
+        let (_dir, mut app, ctx) = setup(command);
+        let original = list(&app);
+        let category = |app: &mut Parfait, label: &str| {
+            click(app, &ctx, rect(&ctx, "picker_category"));
+            assert!(egui::Popup::is_any_open(&ctx));
+            let item = ctx
+                .data(|d| {
+                    d.get_temp::<Rect>(Id::new(("picker_category_item", label)))
+                })
+                .unwrap();
+            click(app, &ctx, item);
+            assert!(!egui::Popup::is_any_open(&ctx));
+            layout(&ctx, command);
+        };
+        category(&mut app, "파일");
+        let files = results(&ctx);
+        assert!(files.contains(&SaveAs));
+        assert!(files.iter().all(|c| c.category() == Category::File));
+        click(&mut app, &ctx, rect(&ctx, "command_picker_search"));
+        frame(&mut app, &ctx, vec![Event::Text("Image Size".into())]);
+        settle(&mut app, &ctx);
+        assert!(results(&ctx).is_empty());
+        key(&mut app, &ctx, Key::Enter, false);
+        assert_eq!(list(&app), original);
+        click(&mut app, &ctx, rect(&ctx, "picker_clear_category"));
+        assert_eq!(results(&ctx), [EditResolution]);
+        category(&mut app, "편집");
+        assert_eq!(results(&ctx), [EditResolution]);
+        pick(
+            &mut app,
+            &ctx,
+            target(&ctx, ("command_picker_add", EditResolution)),
+        );
+        assert_eq!(list(&app).last(), Some(&EditResolution));
+        category(&mut app, "파일");
+        assert!(results(&ctx).is_empty());
+        click(&mut app, &ctx, rect(&ctx, "picker_clear_category"));
+        click(&mut app, &ctx, rect(&ctx, "command_picker_existing"));
+        assert_eq!(list(&app).len(), original.len() + 1);
+        click(&mut app, &ctx, rect(&ctx, "registered_undo"));
+        assert_eq!(list(&app), original);
+        assert_eq!(results(&ctx), [EditResolution]);
+        assert_eq!(app.settings.dialog.as_ref().unwrap().filter, "Image Size");
+        click(&mut app, &ctx, rect(&ctx, "settings_cancel"));
+        assert!(app.settings.dialog.is_none());
+    }
+    let (_dir, _app, ctx) = setup(EditToolCycleSettings);
+    assert!(
+        ctx.data(|d| d.get_temp::<Rect>(Id::new("picker_category"))).is_none()
+    );
+    assert!(results(&ctx).iter().all(|c| c.is_tool()));
+}

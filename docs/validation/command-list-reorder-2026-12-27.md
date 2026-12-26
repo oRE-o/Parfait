@@ -33,3 +33,11 @@ macOS에서 위 명령으로 선택된 19개 검사가 통과했다. 첫 실행�
 ```sh
 cargo test --locked --offline -j 1 -p parfait --bin parfait -- settings::command_picker::tests compact_preferences settings_drafts_cancel acknowledgement_suspends --test-threads=1
 ```
+
+## 분류와 명령 검색
+
+[CLIP STUDIO PAINT 커맨드 바 설정의 분류 선택](https://help.clip-studio.com/en-us/manual_en/690_interface/Command_Bar.htm)을 참고해 Parfait의 단축키 편집과 같은 8개 분류를 사용한다. 커맨드 바, 퀵 메뉴, 환경설정의 커맨드 바에서 **모든 분류**를 열어 파일이나 편집 등을 선택한다. 도구 순환은 원래 도구만 보여 주므로 이 선택기를 생략한다.
+
+예를 들어 파일 분류에서 Image Size를 검색하면 **모든 분류에서 찾기** 버튼이 나타난다. 눌러서 검색어를 유지한 채 분류만 해제하면 이미지 해상도 변경을 추가할 수 있다. 이미 등록한 항목을 찾을 때도 지정한 분류 안에서만 일치 여부를 확인한다. 분류와 검색은 설정을 닫을 때까지 유지하며 등록 내용이나 되돌리기 이력에 포함되지 않는다.
+
+[작은 화면 검사](../../apps/parfait/src/settings/command_picker/tests/compact.rs)에서 세 편집기의 분류 팝업 선택, 결과가 없을 때 Enter 처리, 분류 해제와 재선택, 추가와 위치 찾기, 되돌리기, 검색어 유지와 취소를 확인했다. 도구 순환에서는 분류가 숨겨지고 도구만 표시됐다. 위와 같은 명령으로 총 17개 검사가 통과했다.

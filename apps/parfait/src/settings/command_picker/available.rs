@@ -1,9 +1,10 @@
 use super::{Command, Keymap, egui};
 use crate::{
     settings::search::{self, Navigation, SearchInput},
-    shortcuts::CommandQuery,
+    shortcuts::{Category, CommandQuery},
 };
 use egui::Ui;
+mod categories;
 
 pub(in crate::settings) fn search_id(dialog: Command) -> egui::Id {
     egui::Id::new(("command_picker_search", dialog))
@@ -13,6 +14,7 @@ pub(in crate::settings) fn search_id(dialog: Command) -> egui::Id {
 pub(in crate::settings) struct Available {
     input: SearchInput,
     committed: String,
+    category: Option<Category>,
     // Each dialog has one list type and a fixed keymap until it closes.
     registered: Option<Vec<Command>>,
     candidates: Vec<Command>,
@@ -87,8 +89,7 @@ impl Available {
         });
         if !self.input.composing && text != &self.committed {
             self.committed.clone_from(text);
-            self.registered = None;
-            self.selected = (!text.trim().is_empty()).then_some(0);
+            self.reset_results();
         }
         nav
     }
@@ -99,32 +100,11 @@ impl Available {
         map: &Keymap,
         items: &[Command],
         tools: bool,
-        nav: Navigation,
+        mut nav: Navigation,
         row: f32,
         height: f32,
     ) -> Option<Command> {
-        let refresh = self.registered.as_deref() != Some(items);
-        if refresh {
-            let query = CommandQuery::new(&self.committed);
-            self.candidates.clear();
-            self.candidates.extend(Command::ALL.iter().copied().filter(
-                |&command| {
-                    (!tools || command.is_tool())
-                        && !items.contains(&command)
-                        && query.matches(command, map)
-                },
-            ));
-            self.existing = None;
-            if self.candidates.is_empty() && !self.committed.trim().is_empty() {
-                let mut existing = items
-                    .iter()
-                    .copied()
-                    .filter(|&command| query.matches(command, map));
-                self.existing =
-                    existing.next().filter(|_| existing.next().is_none());
-            }
-            self.registered = Some(items.to_vec());
-        }
+        let refresh = self.result_header(ui, map, items, tools, &mut nav, row);
         let count = self.candidates.len();
         self.selected = if count == 0 {
             None
@@ -153,43 +133,6 @@ impl Available {
                 self.selected,
             );
         });
-        ui.horizontal(|ui| {
-            if self.existing.is_some() {
-                ui.strong("이미 등록한 명령");
-                return;
-            }
-            let narrow = ui.available_width() < row * 13.;
-            ui.strong(if narrow { "추가" } else { "추가할 명령" });
-            ui.weak(format!("{count}개"));
-            if !enabled {
-                ui.add(
-                    egui::Label::new(
-                        egui::RichText::new(if narrow {
-                            "16개 등록됨 · 해제 필요"
-                        } else {
-                            "16개 등록됨 · 하나를 해제해 주세요."
-                        })
-                        .weak(),
-                    )
-                    .truncate(),
-                )
-                .on_hover_text(
-                    "등록한 명령을 지우면 다른 명령을 추가할 수 있습니다.",
-                );
-            } else {
-                ui.add(
-                    egui::Label::new(
-                        egui::RichText::new(if narrow {
-                            "↑ ↓ · Enter 등록"
-                        } else {
-                            "↑ ↓ 이동 · Enter 등록"
-                        })
-                        .weak(),
-                    )
-                    .truncate(),
-                );
-            }
-        });
         let mut add = None;
         egui::Frame::group(ui.style()).inner_margin(4.).show(ui, |ui| {
             if count == 0 {
@@ -216,6 +159,26 @@ impl Available {
                     });
                     if button.clicked() {
                         add = Some(command);
+                    }
+                } else if self.category.is_some() {
+                    let all = ui
+                        .add(
+                            egui::Button::new("모든 분류에서 찾기")
+                                .min_size(egui::vec2(ui.available_width(), row))
+                                .truncate(),
+                        )
+                        .on_hover_text("분류만 해제하고 검색어 유지");
+                    #[cfg(test)]
+                    ui.data_mut(|d| {
+                        d.insert_temp(
+                            egui::Id::new("picker_clear_category"),
+                            all.rect,
+                        )
+                    });
+                    if all.clicked() {
+                        self.category = None;
+                        self.reset_results();
+                        ui.ctx().request_repaint();
                     }
                 } else {
                     ui.weak("추가할 명령이 없습니다.");
