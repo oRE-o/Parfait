@@ -55,6 +55,7 @@ pub(crate) struct ExportJob {
     pub snapshot: Document,
     pub reserved_bytes: u64,
     pub path: PathBuf,
+    copy: bool,
     format: Format,
     cancel: Arc<AtomicBool>,
     receiver: mpsc::Receiver<Result<(), String>>,
@@ -161,6 +162,16 @@ impl Parfait {
         options: psd::Options,
         ctx: &egui::Context,
     ) -> anyhow::Result<()> {
+        self.queue_output(path, format, options, false, ctx)
+    }
+    fn queue_output(
+        &mut self,
+        path: PathBuf,
+        format: Format,
+        options: psd::Options,
+        copy: bool,
+        ctx: &egui::Context,
+    ) -> anyhow::Result<()> {
         anyhow::ensure!(
             self.exports.pending.is_none(),
             "진행 중인 내보내기가 있습니다."
@@ -253,6 +264,7 @@ impl Parfait {
             })?;
         self.exports.pending = Some(ExportJob {
             snapshot,
+            copy,
             reserved_bytes: reservation,
             path,
             format,
@@ -278,21 +290,24 @@ impl Parfait {
             }
         };
         let job = self.exports.pending.take().unwrap();
-        if job.cancel.load(Ordering::Acquire) {
-            self.notice =
-                Some("내보내기를 취소했습니다. 작업 그림은 유지됩니다.".into());
-        } else {
-            match result {
-                Ok(()) => {
-                    self.notice = Some(format!(
-                        "{} 내보내기 완료 · {}",
-                        job.format.label(),
-                        job.path.display()
-                    ))
-                }
-                Err(error) => {
-                    self.error = Some(format!("내보내기 실패: {error}"))
-                }
+        let action = if job.copy { "복제 저장" } else { "내보내기" };
+        let format = job.format.label();
+        // Cancellation can arrive after the atomic rename but before polling.
+        // A committed image must still be reported as successfully saved.
+        match result {
+            Ok(()) => {
+                self.notice = Some(format!(
+                    "{format} {action} 완료 · {}",
+                    job.path.display()
+                ));
+            }
+            Err(_) if job.cancel.load(Ordering::Acquire) => {
+                self.notice = Some(format!(
+                    "{format} {action} 취소 · 작업 그림은 유지됩니다."
+                ));
+            }
+            Err(error) => {
+                self.error = Some(format!("{format} {action} 실패 · {error}"))
             }
         }
     }
@@ -310,6 +325,8 @@ impl Parfait {
                                 job.format.label(),
                                 if job.cancel.load(Ordering::Acquire) {
                                     "취소하는 중…"
+                                } else if job.copy {
+                                    "복제 저장 중…"
                                 } else {
                                     "내보내는 중…"
                                 }
@@ -348,7 +365,13 @@ impl Parfait {
                 .guarded(ctx)
                 .save_file()
         {
-            match self.queue_export(path, dialog.format, dialog.options, ctx) {
+            match self.queue_output(
+                path,
+                dialog.format,
+                dialog.options,
+                dialog.copy,
+                ctx,
+            ) {
                 Ok(()) => return,
                 Err(error) => self.error = Some(error.to_string()),
             }
@@ -527,6 +550,7 @@ mod tests {
             if blocker == 5 {
                 app.exports.pending = Some(ExportJob {
                     snapshot: before.clone(),
+                    copy: false,
                     reserved_bytes: 1234,
                     path: dir.path().join("pending.jpg"),
                     format: Format::Jpeg(JpegOptions::default()),

@@ -106,8 +106,14 @@ fn image_copies_keep_source_binding_unsaved_edits_and_history() {
         assert!(dialog.copy && !dialog.options.include_drafts);
         dialog.options.include_drafts = drafts;
         let path = dir.path().join(dialog.filename(&before.name));
-        app.queue_export(path.clone(), dialog.format, dialog.options, &ctx)
-            .unwrap();
+        app.queue_output(
+            path.clone(),
+            dialog.format,
+            dialog.options,
+            dialog.copy,
+            &ctx,
+        )
+        .unwrap();
         let deadline = std::time::Instant::now() + Duration::from_secs(5);
         while app.exports.pending.is_some() {
             assert!(std::time::Instant::now() < deadline);
@@ -115,6 +121,7 @@ fn image_copies_keep_source_binding_unsaved_edits_and_history() {
             std::thread::sleep(Duration::from_millis(5));
         }
         assert!(app.error.is_none(), "{:?}", app.error);
+        assert!(app.notice.as_deref().unwrap().contains("복제 저장 완료"));
         let image = image::open(&path).unwrap();
         if command == SaveCopyPng {
             assert_eq!(
@@ -141,4 +148,30 @@ fn image_copies_keep_source_binding_unsaved_edits_and_history() {
         assert_eq!(app.recent_files, recent);
         assert_eq!(std::fs::read(&source).unwrap(), original);
     }
+}
+
+#[test]
+fn cancel_after_file_commit_reports_completed_copy() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+    app.documents.active_session.document = Document::new(2, 2);
+    let ctx = egui::Context::default();
+    let path = dir.path().join("late.png");
+    app.execute_command(SaveCopyPng, &ctx);
+    let dialog = app.exports.dialog.take().unwrap();
+    app.queue_output(
+        path.clone(),
+        dialog.format,
+        dialog.options,
+        dialog.copy,
+        &ctx,
+    )
+    .unwrap();
+    let job = app.exports.pending.as_mut().unwrap();
+    job.thread.take().unwrap().join().unwrap();
+    job.cancel.store(true, Ordering::Release);
+    app.poll_exports(&ctx);
+    assert!(app.notice.as_deref().unwrap().contains("PNG 복제 저장 완료"));
+    assert!(app.exports.pending.is_none());
+    assert_eq!(image::open(&path).unwrap().width(), 2);
 }
