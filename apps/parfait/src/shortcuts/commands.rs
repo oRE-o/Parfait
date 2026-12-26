@@ -231,6 +231,8 @@ pub enum Command {
     SearchLayers,
     ParentPaletteColor,
     CanvasPaletteColor,
+    SaveCopyPng,
+    SaveCopyJpeg,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -496,6 +498,8 @@ impl Command {
         Self::SearchLayers,
         Self::ParentPaletteColor,
         Self::CanvasPaletteColor,
+        Self::SaveCopyPng,
+        Self::SaveCopyJpeg,
     ];
 
     pub fn label(self) -> &'static str {
@@ -516,6 +520,8 @@ impl Command {
             Self::CancelQuickMask => "퀵 마스크 취소",
             Self::FitToNavigator => "피팅 · 창 크기 따라 맞추기",
             Self::RevertProject => "저장된 상태로 되돌리기…",
+            Self::SaveCopyPng => "PNG로 복제 저장…",
+            Self::SaveCopyJpeg => "JPEG로 복제 저장…",
             Self::ExportJpeg => "JPEG로 통합 내보내기…",
             Self::Reselect => "다시 선택",
             Self::MinimizeWindow => "최소화",
@@ -764,6 +770,8 @@ impl Command {
             | Self::OpenProject
             | Self::SaveProject
             | Self::SaveAs
+            | Self::SaveCopyPng
+            | Self::SaveCopyJpeg
             | Self::ExportPng
             | Self::ExportJpeg
             | Self::RevertProject
@@ -1190,7 +1198,9 @@ impl Parfait {
             Command::SaveProject => self.save_project(false, ctx),
             Command::SaveAs => self.save_project(true, ctx),
             Command::ExportPng => self.export(ctx),
-            Command::ExportJpeg => self.jpeg_export_dialog(),
+            Command::ExportJpeg
+            | Command::SaveCopyPng
+            | Command::SaveCopyJpeg => self.image_output_dialog(command),
             Command::RevertProject => self.request_project_revert(),
             Command::ExportPsd => self.psd_export_dialog(true),
             Command::ExportPsdFlattened => self.psd_export_dialog(false),

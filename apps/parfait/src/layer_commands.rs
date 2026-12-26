@@ -140,6 +140,8 @@ impl Parfait {
         if matches!(
             command,
             Command::ExportPng
+                | Command::SaveCopyPng
+                | Command::SaveCopyJpeg
                 | Command::ExportJpeg
                 | Command::ExportPsd
                 | Command::ExportPsdFlattened

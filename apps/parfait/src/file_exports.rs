@@ -17,7 +17,10 @@ use std::{
     thread::JoinHandle,
     time::{Duration, SystemTime},
 };
+#[cfg(test)]
+mod copy_tests;
 mod jpeg;
+mod options;
 use jpeg::JpegOptions;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -44,6 +47,7 @@ impl Format {
 }
 pub(crate) struct ExportDialog {
     owner: SessionKey,
+    copy: bool,
     pub options: psd::Options,
     format: Format,
 }
@@ -144,17 +148,9 @@ impl Parfait {
         if let Some(owner) = self.documents.active_key() {
             self.exports.dialog = Some(ExportDialog {
                 owner,
+                copy: layered,
                 options: psd::Options { layered, include_drafts: false },
                 format: Format::Psd,
-            });
-        }
-    }
-    pub(crate) fn jpeg_export_dialog(&mut self) {
-        if let Some(owner) = self.documents.active_key() {
-            self.exports.dialog = Some(ExportDialog {
-                owner,
-                options: psd::Options { layered: false, include_drafts: false },
-                format: Format::Jpeg(JpegOptions::default()),
             });
         }
     }
@@ -337,70 +333,18 @@ impl Parfait {
         if self.documents.active_key() != Some(dialog.owner) {
             return;
         }
-        let mut accept = false;
-        let mut cancel = false;
-        let output = egui::Modal::new(egui::Id::new("image_export_options"))
-            .show(ctx, |ui| {
-                ui.set_width(420.);
-                ui.heading(if matches!(dialog.format, Format::Jpeg(_)) {
-                    "JPEG 통합 내보내기"
-                } else if dialog.options.layered {
-                    "PSD 복제 저장"
-                } else {
-                    "PSD 통합 내보내기"
-                });
-                ui.separator();
-                let document = &self.documents.active_session.document;
-                ui.label(format!(
-                    "{} × {} px · RGB / 8비트",
-                    document.width, document.height
-                ));
-                if let Format::Jpeg(jpeg) = &mut dialog.format {
-                    jpeg.controls(ui);
-                } else if dialog.options.layered {
-                    ui.label("레이어·폴더·이름·표시·불투명도·합성 모드·마스크를 보존합니다.");
-                    ui.label("텍스트·벡터·용지·채우기는 모양을 유지한 픽셀 레이어로 전달합니다.");
-                } else {
-                    ui.label("보이는 결과를 하나의 픽셀 레이어로 전달합니다.");
-                }
-                if document.has_selection_layers() {
-                    if matches!(dialog.format, Format::Jpeg(_)) {
-                        ui.weak("선택 레이어는 그림 출력에 포함되지 않습니다. 영역을 보존하려면 Parfait 작업 파일을 저장해 주세요.");
-                    } else {
-                        ui.weak("선택 레이어의 이름과 영역을 PSD 알파 채널로 보존합니다. 표시색과 폴더 배치는 작업 파일에 보존됩니다.");
-                    }
-                }
-                ui.checkbox(&mut dialog.options.include_drafts, "밑그림 포함");
-                ui.weak("편집 가능한 원본은 Parfait 작업 파일에 보존됩니다. 내보내기는 원본의 저장 상태를 바꾸지 않습니다.");
-                ui.separator();
-                crate::widgets::action_row(ui, |ui| {
-                    cancel = crate::widgets::action_button(ui, "취소", 80.)
-                        .clicked();
-                    accept = crate::widgets::action_button(ui, "저장 위치…", 100.)
-                        .clicked();
-                });
-            });
-        if output.is_top_modal && !output.any_popup_open {
-            cancel |= ctx.input_mut(|i| {
-                i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)
-            });
-        }
+        let (accept, cancel) =
+            dialog.controls(ctx, &self.documents.active_session.document);
         if cancel {
             return;
         }
-        let extensions: &[&str] = if matches!(dialog.format, Format::Jpeg(_)) {
-            &["jpg", "jpeg"]
-        } else {
-            &["psd"]
-        };
         if accept
             && let Some(path) = rfd::FileDialog::new()
-                .add_filter(dialog.format.label(), extensions)
-                .set_file_name(format!(
-                    "{}.{}",
-                    self.documents.active_session.document.name,
-                    dialog.format.extension(),
-                ))
+                .add_filter(dialog.format.label(), dialog.extensions())
+                .set_file_name(
+                    dialog
+                        .filename(&self.documents.active_session.document.name),
+                )
                 .guarded(ctx)
                 .save_file()
         {
@@ -543,6 +487,8 @@ mod tests {
         let owner = app.documents.active_session.key;
         let commands = [
             Command::ExportPng,
+            Command::SaveCopyPng,
+            Command::SaveCopyJpeg,
             Command::ExportJpeg,
             Command::ExportPsd,
             Command::ExportPsdFlattened,
@@ -566,6 +512,7 @@ mod tests {
             if blocker == 4 {
                 app.exports.dialog = Some(ExportDialog {
                     owner,
+                    copy: false,
                     options: psd::Options {
                         layered: false,
                         include_drafts: true,

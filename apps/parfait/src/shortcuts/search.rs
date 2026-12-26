@@ -14,6 +14,41 @@ impl Command {
     fn search_terms(self) -> &'static [&'static str] {
         use Command::*;
         match self {
+            SaveCopyPng => &[
+                "saveacopypng",
+                "saveasacopypng",
+                "saveduplicatepng",
+                "savepngcopy",
+                "pngcopy",
+                "복제저장png",
+                "사본저장png",
+                "png사본저장",
+                "png저장",
+            ],
+            SaveCopyJpeg => &[
+                "saveacopyjpeg",
+                "saveacopyjpg",
+                "saveasacopyjpeg",
+                "saveduplicatejpeg",
+                "savejpegcopy",
+                "jpegcopy",
+                "jpgcopy",
+                "복제저장jpeg",
+                "사본저장jpeg",
+                "jpeg사본저장",
+                "jpg복제저장",
+                "jpg저장",
+                "jpeg저장",
+            ],
+            ExportPsd => &[
+                "saveacopypsd",
+                "saveduplicatepsd",
+                "복제저장psd",
+                "사본저장psd",
+                "psd사본저장",
+            ],
+            SaveAs => &["다른이름으로저장", "saveas"],
+            ExportJpeg => &["exportjpeg", "exportjpg", "jpg내보내기"],
             EditPreferences => {
                 &["preferences", "settings", "기본설정", "환경설정"]
             }

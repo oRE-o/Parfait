@@ -1,0 +1,22 @@
+# PNG와 JPEG 복제 저장 · 2026-12-27
+
+[CLIP STUDIO PAINT 복제 저장](https://help.clip-studio.com/en-us/manual_en/210_file/Save_file.htm)과 [Photoshop의 Save a Copy](https://helpx.adobe.com/photoshop/desktop/save-and-export/save-files/save-your-work.html)를 참고했다. 레이어를 편집하던 원본을 그대로 열어 둔 채 전달용 이미지 한 장을 저장한다.
+
+## 사용 방법
+
+- **파일 → 복제 저장**에서 PNG 또는 JPEG를 고른다. F1이나 단축키 설정에서도 Save a Copy PNG, Save Duplicate JPEG, 사본 저장 JPEG 등으로 찾을 수 있다.
+- [저장 옵션](../../apps/parfait/src/file_exports/options.rs)에서 크기와 제안 파일명을 확인한다. 예를 들어 시안.02.PNG의 JPEG 사본은 시안.02 복사본.jpg로 제안한다. 밑그림은 기본으로 제외하며 필요하면 **밑그림 포함**을 켠다.
+- PNG는 투명도를 유지하고 JPEG는 투명한 영역을 지정한 배경에 합성한다. JPEG 품질은 1~100에서 고른다. 두 형식 모두 편집용 레이어 구조를 담지 않는다. 레이어를 유지할 작업 파일은 별도로 저장해야 한다.
+- **저장 위치…**로 로컬 파일을 지정한다. 복제 저장은 작업 파일 경로나 수정 상태를 바꾸지 않는다. 기존 PNG 내보내기 단축키는 그대로 위치 선택 창을 연다. PSD 복제 저장에도 파일명에 복사본을 붙이는 제안을 적용했다.
+
+## 확인한 범위
+
+[복제 저장 검사](../../apps/parfait/src/file_exports/copy_tests.rs)에서는 임시 폴더에 작업 파일을 먼저 저장하고 반투명 밑그림을 추가했다. 밑그림을 뺀 PNG와 포함한 PNG를 다시 읽어 각각 합성 결과와 픽셀을 비교했다. JPEG는 흰 배경에 합성한 색과 비교했다. 원본 파일의 바이트, 경로, 수정 상태, 실행 취소 이력 위치, 현재 그림과 최근 파일 목록을 확인했다.
+
+410×520, 글꼴 24에서 복제 저장 세 형식과 JPEG 통합 내보내기의 버튼 영역 및 Esc 취소를 egui로 확인했다. 본문이 길면 옵션만 스크롤된다. [기존 내보내기 검사](../../apps/parfait/src/file_exports.rs)에 새 명령도 추가해 다른 편집 창, 획 입력, 팔레트 조절, 처리 중인 내보내기를 방해하지 않는지 확인했다. 아래 검사 19개가 통과했다.
+
+```sh
+cargo test --locked --offline -j 1 -p parfait --bin parfait -- file_exports:: static_menu_catalog shortcuts::keymap::tests settings::command_picker::tests::compact --test-threads=1
+```
+
+운영체제의 실제 파일 선택 창과 다른 편집기에서 열기는 아직 확인하지 않았다. 복구 저장 코드와 프로젝트 형식은 변경하지 않았다. 진행 중과 완료 알림에는 공통 내보내기 문구를 사용한다.

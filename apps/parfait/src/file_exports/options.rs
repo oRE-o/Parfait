@@ -1,0 +1,161 @@
+use super::*;
+use crate::shortcuts::Command;
+
+impl Parfait {
+    pub(crate) fn image_output_dialog(&mut self, command: Command) {
+        let Some(owner) = self.documents.active_key() else {
+            return;
+        };
+        let format = match command {
+            Command::SaveCopyPng => Format::Png,
+            Command::SaveCopyJpeg | Command::ExportJpeg => {
+                Format::Jpeg(JpegOptions::default())
+            }
+            _ => return,
+        };
+        self.exports.dialog = Some(ExportDialog {
+            owner,
+            format,
+            copy: command != Command::ExportJpeg,
+            options: psd::Options { layered: false, include_drafts: false },
+        });
+    }
+}
+
+impl ExportDialog {
+    pub(super) fn extensions(&self) -> &'static [&'static str] {
+        match self.format {
+            Format::Jpeg(_) => &["jpg", "jpeg"],
+            Format::Png => &["png"],
+            Format::Psd => &["psd"],
+        }
+    }
+
+    pub(super) fn filename(&self, name: &str) -> String {
+        let extension = self.format.extension();
+        if !self.copy {
+            return format!("{name}.{extension}");
+        }
+        // Document titles can be imported and need not be valid local paths.
+        let clean = name.replace(
+            |c: char| c.is_control() || r#"\/:*?"<>|"#.contains(c),
+            "_",
+        );
+        let title = clean.trim().trim_matches('.');
+        let stem = title
+            .rsplit_once('.')
+            .filter(|(_, suffix)| {
+                ["png", "jpg", "jpeg", "psd", "parfait"]
+                    .iter()
+                    .any(|s| suffix.eq_ignore_ascii_case(s))
+            })
+            .map_or(title, |(stem, _)| stem);
+        let base = if stem.is_empty() { "그림" } else { stem };
+        format!(
+            "{} 복사본.{extension}",
+            base.chars().take(58).collect::<String>()
+        )
+    }
+
+    fn details(&mut self, ui: &mut egui::Ui, document: &Document) {
+        ui.label(format!(
+            "{} × {} px · RGB / 8비트",
+            document.width, document.height
+        ));
+        if self.copy {
+            let suggested = self.filename(&document.name);
+            ui.add(egui::Label::new(suggested.as_str()).truncate())
+                .on_hover_text(suggested);
+        }
+        ui.checkbox(&mut self.options.include_drafts, "밑그림 포함");
+        match &mut self.format {
+            Format::Png => {
+                ui.label(
+                    "보이는 레이어를 한 장으로 합칩니다. 투명도는 유지됩니다.",
+                );
+            }
+            Format::Jpeg(jpeg) => jpeg.controls(ui),
+            Format::Psd if self.options.layered => {
+                ui.label("레이어·폴더·이름·표시·불투명도·합성 모드·마스크를 보존합니다.");
+                ui.label("텍스트·벡터·용지·채우기는 모양을 유지한 픽셀 레이어로 전달합니다.");
+            }
+            Format::Psd => {
+                ui.label("보이는 결과를 하나의 픽셀 레이어로 전달합니다.");
+            }
+        }
+        if document.has_selection_layers() {
+            if self.format == Format::Psd {
+                ui.weak("선택 레이어의 이름과 영역을 PSD 알파 채널로 보존합니다. 표시색과 폴더 배치는 작업 파일에 보존됩니다.");
+            } else {
+                ui.weak("선택 레이어는 그림 출력에 포함되지 않습니다. 영역을 보존하려면 Parfait 작업 파일을 저장해 주세요.");
+            }
+        }
+        ui.weak("원본의 경로와 저장 상태는 그대로입니다. 편집 내용은 Parfait 작업 파일에 따로 저장하세요.");
+    }
+
+    pub(super) fn controls(
+        &mut self,
+        ctx: &egui::Context,
+        document: &Document,
+    ) -> (bool, bool) {
+        let mut accept = false;
+        let mut cancel = false;
+        let id = egui::Id::new("image_export_options");
+        let output = egui::Modal::new(id).show(ctx, |ui| {
+            let width = (ctx.content_rect().width() - 52.).clamp(180., 460.);
+            ui.set_width(width);
+            let action =
+                if self.copy { "복제 저장" } else { "통합 내보내기" };
+            ui.heading(format!("{} {action}", self.format.label()));
+            ui.separator();
+            let line = ui.text_style_height(&egui::TextStyle::Button);
+            let start = ui.cursor().top();
+            let body = egui::ScrollArea::vertical()
+                .id_salt(("output_options", self.format.extension(), self.copy))
+                .max_height(
+                    (ctx.content_rect().height() - 3. * line - 85.).max(60.),
+                )
+                .min_scrolled_height(60.)
+                .auto_shrink([false, true])
+                .show(ui, |ui| {
+                    self.details(ui, document);
+                });
+            #[cfg(test)]
+            {
+                let rect = egui::Rect::from_min_max(
+                    egui::pos2(body.inner_rect.left(), start),
+                    egui::pos2(body.inner_rect.right(), ui.min_rect().bottom()),
+                );
+                ui.data_mut(|d| {
+                    d.insert_temp(
+                        egui::Id::new("output_body"),
+                        (rect, body.content_size),
+                    )
+                });
+            }
+            let _ = (body, start);
+            ui.separator();
+            crate::widgets::action_row(ui, |ui| {
+                cancel = crate::widgets::action_button(ui, "취소", 82.)
+                    .on_hover_text("Esc")
+                    .clicked();
+                accept = crate::widgets::action_button(
+                    ui,
+                    "저장 위치…",
+                    (line * 5.).clamp(108., 160.).min(ui.available_width()),
+                )
+                .clicked();
+            });
+        });
+        #[cfg(test)]
+        ctx.data_mut(|d| {
+            d.insert_temp(egui::Id::new("output_modal"), output.response.rect)
+        });
+        if output.is_top_modal && !output.any_popup_open {
+            cancel |= ctx.input_mut(|i| {
+                i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)
+            });
+        }
+        (accept, cancel)
+    }
+}
