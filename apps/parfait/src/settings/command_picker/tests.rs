@@ -107,8 +107,12 @@ fn localized_picker_search_order_limits_apply_cancel_and_restart_use_real_widget
         if settings == Command::EditPreferences {
             app.settings.dialog.as_mut().unwrap().page = Page::Command;
         }
-        for query in
-            ["클립 보드".nfd().collect::<String>(), "NEW FROM CLIPBOARD".into()]
+        for (query, expected) in [
+            ("곡선".nfd().collect::<String>(), Command::EditToneCurve),
+            ("IMAGE size".into(), Command::EditResolution),
+            ("클립 보드".nfd().collect(), Command::NewFromClipboard),
+            ("NEW FROM CLIPBOARD".into(), Command::NewFromClipboard),
+        ]
         {
             app.settings.dialog.as_mut().unwrap().filter = query;
             settle(&mut app, &ctx);
@@ -119,7 +123,7 @@ fn localized_picker_search_order_limits_apply_cancel_and_restart_use_real_widget
                     ))
                 })
                 .unwrap();
-            assert_eq!(candidates, [Command::NewFromClipboard]);
+            assert_eq!(candidates, [expected]);
             for id in
                 ["command_picker_search", "settings_accept", "settings_cancel"]
             {

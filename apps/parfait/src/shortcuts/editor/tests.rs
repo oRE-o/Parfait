@@ -267,6 +267,17 @@ fn shortcut_search_uses_menu_names_aliases_exact_keys_and_blocks_empty_results()
     let active = app.keymap.clone();
     let artwork = app.documents.active_session.document.clone();
     app.open_shortcut_settings();
+    for (query, command) in [
+        ("Image Size", Command::EditResolution),
+        ("Canvas Size", Command::EditCanvasSize),
+        ("클리핑 마스크", Command::LayerClipping),
+        ("Curves", Command::EditToneCurve),
+        ("Eyedropper", Command::ToolPicker),
+    ] {
+        let editor = app.shortcut_editor.as_mut().unwrap();
+        editor.query = query.into();
+        assert_eq!(editor.filtered_commands(), [command], "{query}");
+    }
     for query in ["실행 취소", "Undo", " Command + Z ", "Cmd+Z"] {
         let editor = app.shortcut_editor.as_mut().unwrap();
         editor.query = query.into();

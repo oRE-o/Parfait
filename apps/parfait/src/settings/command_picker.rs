@@ -1,13 +1,7 @@
 //! Compact command registration shared by the command bar, quick menu and cycle.
 use super::{Command, egui};
 
-fn search_text(text: &str) -> String {
-    crate::ui_text::display_name(text)
-        .chars()
-        .filter(|ch| !ch.is_whitespace())
-        .flat_map(char::to_lowercase)
-        .collect()
-}
+use crate::ui_text::search_text;
 
 fn action(
     ui: &mut egui::Ui,
@@ -187,7 +181,11 @@ pub(super) fn command_list(
                             - ui.spacing().item_spacing.x)
                             .max(1.),
                     )
-                    .hint_text("추가할 명령 검색 · 한글 / 영문"),
+                    .hint_text(if tools {
+                        "도구 검색 · 예: 손 도구, Eyedropper"
+                    } else {
+                        "명령 검색 · 예: 곡선, Image Size"
+                    }),
             );
             #[cfg(test)]
             ui.data_mut(|data| {
@@ -222,10 +220,7 @@ pub(super) fn command_list(
             .filter(|command| {
                 (!tools || command.is_tool())
                     && !items.contains(command)
-                    && (query.is_empty()
-                        || search_text(crate::menus::menu_label(*command))
-                            .contains(&query)
-                        || search_text(command.label()).contains(&query))
+                    && command.matches_search(&query)
             })
             .collect();
         #[cfg(test)]

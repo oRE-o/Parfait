@@ -14,6 +14,19 @@ pub(super) enum MenuItem {
 
 use MenuItem::{Action, Group, Planned, Separator, Toggle};
 
+impl MenuItem {
+    pub(super) fn visible(&self, show_plans: bool) -> bool {
+        match self {
+            Planned(_) => show_plans,
+            Group(_, children) => {
+                children.iter().any(|child| child.visible(show_plans))
+            }
+            Separator => false,
+            _ => true,
+        }
+    }
+}
+
 pub(super) fn entries(menu: TopMenu) -> &'static [MenuItem] {
     match menu {
         TopMenu::File => FILE,
@@ -473,6 +486,11 @@ pub(super) const VIEW: &[MenuItem] = &[
 ];
 
 const FILTER: &[MenuItem] = &[
+    Action(Command::EditPosterize),
+    Action(Command::EditThreshold),
+    Action(Command::EditGradientMap),
+    Action(Command::EditAutoShade),
+    Separator,
     Group(
         "컬러 필터",
         &[
