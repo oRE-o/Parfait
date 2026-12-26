@@ -19,4 +19,14 @@
 cargo test --locked --offline -j 1 -p parfait --bin parfait -- file_exports:: static_menu_catalog shortcuts::keymap::tests settings::command_picker::tests::compact --test-threads=1
 ```
 
-운영체제의 실제 파일 선택 창과 다른 편집기에서 열기는 아직 확인하지 않았다. 복구 저장 코드와 프로젝트 형식은 변경하지 않았다. 진행 중과 완료 알림에는 공통 내보내기 문구를 사용한다.
+운영체제의 실제 파일 선택 창과 다른 편집기에서 열기는 아직 확인하지 않았다. 복구 저장 코드와 프로젝트 형식은 변경하지 않았다.
+
+## 저장과 취소 순서
+
+[작업 상태 표시](../../apps/parfait/src/file_exports.rs)에서 PNG·JPEG·PSD의 복제 저장과 일반 내보내기를 구분한다. 파일 저장을 끝낸 직후 앱이 완료 결과를 읽기 전에 취소 버튼을 눌러도 저장된 파일의 경로를 안내한다.
+
+[입력 순서 검사](../../apps/parfait/src/file_exports/copy_tests.rs)에서 저장 스레드가 끝난 뒤 취소 요청을 넣었다. PNG 사본을 다시 읽고 완료 메시지를 확인했다. 아래 명령으로 파일 출력 검사만 실행했다.
+
+```sh
+cargo test --locked --offline -j 1 -p parfait --bin parfait -- file_exports:: --test-threads=1
+```
