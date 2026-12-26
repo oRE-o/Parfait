@@ -73,7 +73,7 @@ impl Registered {
         }
     }
 
-    fn header(&mut self, ui: &mut Ui, list: &mut List<'_>) {
+    fn header(&mut self, ui: &mut Ui, list: &mut List<'_>, compact: bool) {
         let modified = list.items != list.defaults
             || list.dividers.as_deref().is_some_and(|d| d != Options::DIVIDERS);
         ui.horizontal(|ui| {
@@ -81,8 +81,10 @@ impl Registered {
                 >= ui.text_style_height(&egui::TextStyle::Button) * 16.
             {
                 ui.strong("등록한 명령");
+                ui.weak(format!("{} / 16", list.items.len()));
+            } else {
+                ui.strong(format!("등록 {}/16", list.items.len()));
             }
-            ui.weak(format!("{} / 16", list.items.len()));
             ui.with_layout(
                 egui::Layout::right_to_left(egui::Align::Center),
                 |ui| {
@@ -135,6 +137,9 @@ impl Registered {
                 },
             );
         });
+        if compact {
+            return;
+        }
         ui.add(egui::Label::new(egui::RichText::new(
             "드래그 또는 Shift + ↑ ↓로 이동 · Delete로 등록 해제"
         ).weak()).truncate()).on_hover_text("↑ ↓로 선택 · Home / End로 처음과 끝 선택 · Shift와 함께 누르면 명령 이동");
@@ -212,13 +217,15 @@ impl Registered {
         list: &mut List<'_>,
         row: f32,
         height: f32,
+        compact: bool,
     ) {
-        self.header(ui, list);
+        self.header(ui, list, compact);
         egui::Frame::group(ui.style()).inner_margin(4.).show(ui, |ui| {
             egui::ScrollArea::vertical()
                 .id_salt("registered_commands")
+                .min_scrolled_height(row)
                 .max_height(height)
-                .auto_shrink([false, true])
+                .auto_shrink([false, false])
                 .show(ui, |ui| {
                     self.rows(ui, list, row);
                 });

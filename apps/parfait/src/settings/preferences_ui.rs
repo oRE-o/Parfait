@@ -378,6 +378,7 @@ impl Parfait {
             scroll = scroll.scroll_offset(egui::Vec2::ZERO);
         }
         let result = scroll.show(ui, |ui| {
+            let top = ui.cursor().top();
             for section in list.sections {
                 ui.push_id(section, |ui| {
                     ui.group(|ui| {
@@ -390,7 +391,9 @@ impl Parfait {
                             heading
                         });
                         ui.add_space(4.);
-                        self.preference_section(ui, section, dialog);
+                        let remaining =
+                            body_height - (ui.cursor().top() - top) - 20.;
+                        self.preference_section(ui, section, dialog, remaining);
                     });
                 });
                 ui.add_space(6.);
@@ -411,6 +414,7 @@ impl Parfait {
         ui: &mut egui::Ui,
         section: Section,
         dialog: &mut SettingsDialog,
+        remaining: f32,
     ) {
         match section {
             Section::Modifiers => {
@@ -453,7 +457,7 @@ impl Parfait {
                 }
             }
             Section::Toolbar => {
-                command_list(ui, dialog, &self.keymap);
+                command_list(ui, dialog, &self.keymap, remaining);
             }
             Section::Appearance => {
                 crate::widgets::numeric_slider(
