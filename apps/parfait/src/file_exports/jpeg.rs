@@ -28,7 +28,7 @@ impl JpegOptions {
             "",
         );
         ui.weak("값이 높을수록 압축 손실이 줄고 파일이 커집니다.");
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.label("투명 영역 배경");
             ui.color_edit_button_srgb(&mut self.background);
             if ui

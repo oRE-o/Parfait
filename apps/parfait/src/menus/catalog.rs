@@ -55,8 +55,8 @@ const FILE: &[MenuItem] = &[
         &[
             Planned("Parfait 프로젝트…"),
             Planned("BMP…"),
-            Planned("JPEG…"),
-            Planned("PNG…"),
+            Action(Command::SaveCopyJpeg),
+            Action(Command::SaveCopyPng),
             Planned("TIFF…"),
             Planned("Targa…"),
             Planned("WebP…"),
