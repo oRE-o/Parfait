@@ -217,6 +217,12 @@ impl Parfait {
             &path,
             self.recovery_path.parent().unwrap(),
         )?;
+        anyhow::ensure!(
+            !self.exports.pending.as_ref().is_some_and(|job| {
+                crate::project_paths::same_source(&job.path, &path)
+            }),
+            "이 파일의 복제 저장이 끝난 뒤 열어 주세요."
+        );
         let existing = self
             .documents
             .sessions()

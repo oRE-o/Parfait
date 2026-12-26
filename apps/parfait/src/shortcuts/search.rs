@@ -14,6 +14,20 @@ impl Command {
     fn search_terms(self) -> &'static [&'static str] {
         use Command::*;
         match self {
+            SaveCopyProject => &[
+                "saveacopyparfait",
+                "saveacopyproject",
+                "saveduplicateproject",
+                "saveprojectcopy",
+                "duplicateproject",
+                "saveasacopy",
+                "복제저장parfait",
+                "복제저장프로젝트",
+                "작업파일복제저장",
+                "사본저장프로젝트",
+                "프로젝트사본저장",
+                "작업파일사본",
+            ],
             SaveCopyPng => &[
                 "saveacopypng",
                 "saveasacopypng",

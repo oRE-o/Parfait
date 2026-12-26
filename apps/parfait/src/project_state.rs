@@ -95,7 +95,7 @@ impl Parfait {
             !self.exports.pending.as_ref().is_some_and(|job| {
                 crate::project_paths::same_source(&job.path, &target)
             }),
-            "This target is reserved by an image export"
+            "이 파일의 복제 저장·내보내기가 진행 중입니다."
         );
         for session in self.documents.sessions() {
             if session.key != owner {

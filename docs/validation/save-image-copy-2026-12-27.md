@@ -1,4 +1,4 @@
-# PNG와 JPEG 복제 저장 · 2026-12-27
+# 작업 파일과 이미지 복제 저장 · 2026-12-27
 
 [CLIP STUDIO PAINT 복제 저장](https://help.clip-studio.com/en-us/manual_en/210_file/Save_file.htm)과 [Photoshop의 Save a Copy](https://helpx.adobe.com/photoshop/desktop/save-and-export/save-files/save-your-work.html)를 참고했다. 레이어를 편집하던 원본을 그대로 열어 둔 채 전달용 이미지 한 장을 저장한다.
 
@@ -30,3 +30,19 @@ cargo test --locked --offline -j 1 -p parfait --bin parfait -- file_exports:: st
 ```sh
 cargo test --locked --offline -j 1 -p parfait --bin parfait -- file_exports:: --test-threads=1
 ```
+
+## 편집 가능한 작업 파일 사본
+
+**파일 → 복제 저장 → Parfait 프로젝트로 복제 저장**을 열거나 F1에서 ‘작업 파일 사본’, ‘Save a Copy Parfait’, ‘Save Duplicate Project’를 찾는다. [CLIP STUDIO PAINT의 Save Duplicate와 Save As](https://help.clip-studio.com/en-us/manual_en/210_file/Save_file.htm) 및 [Photoshop의 Save a Copy](https://helpx.adobe.com/photoshop/desktop/save-and-export/save-files/save-your-work.html)처럼 사본을 만든 후에도 원래 탭에서 편집하도록 했다. 새 파일로 작업을 이어가려면 다른 이름으로 저장을 쓴다.
+
+- [사본 저장](../../apps/parfait/src/file_exports/project.rs)은 저장 위치를 정한 시점의 문서를 사용한다. 밑그림, 숨긴 레이어, 마스크 등 작업 파일의 편집 정보를 포함한다. 퀵 마스크를 편집 중이면 사본에서만 선택 범위로 기록한다. 원본의 실행 취소 기록은 원본 탭에 남는다.
+- 새 이름만 허용한다. 작업 파일이 이미 있거나 같은 이름의 SQLite 임시 파일이 남아 있으면 중단한다. 원본과 복구 영역을 보호하고, 저장하는 경로에 열기나 다른 저장이 겹치지 않도록 한다.
+- 기존 비동기 출력 작업과 저장소 인코더를 사용한다. 같은 파일 시스템의 임시 폴더에 기록하고 체크포인트를 마친 단일 파일을 새 경로에 게시한다. 취소 시 인코딩이 끝나기까지 걸릴 수 있다.
+
+[검사 코드](../../apps/parfait/src/file_exports/project.rs)에서 사본을 새 탭으로 열어 숨긴 밑그림의 픽셀과 이름까지 비교했다. 사본 저장을 시작한 뒤 원본을 다시 편집하고 실행 취소·다시 실행을 거쳐 비정상 종료 상태로 복구했다. 원본 파일의 바이트, 경로와 이후 수정 내용이 유지됐다. 이름 없는 그림에서 퀵 마스크 처리, 기존 파일·복구 경로·저널 충돌과 취소, 410×520 글꼴 24의 옵션 창과 Esc도 확인했다. 다음 검사 20개가 통과했다.
+
+```sh
+cargo test --locked --offline -j 1 -p parfait --bin parfait -- file_exports:: source_saves::tests::stage4_abnormal_and_clean_unsaved_restart static_menu_catalog shortcuts::keymap::tests --test-threads=1
+```
+
+실제 운영체제의 저장 창, 외부 드라이브와 Windows·Linux의 파일 시스템 동작은 확인이 남아 있다.

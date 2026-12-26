@@ -21,10 +21,12 @@ use std::{
 mod copy_tests;
 mod jpeg;
 mod options;
+mod project;
 use jpeg::JpegOptions;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Format {
+    Project,
     Png,
     Psd,
     Jpeg(JpegOptions),
@@ -32,6 +34,7 @@ pub(crate) enum Format {
 impl Format {
     fn extension(self) -> &'static str {
         match self {
+            Self::Project => "parfait",
             Self::Png => "png",
             Self::Psd => "psd",
             Self::Jpeg(_) => "jpg",
@@ -39,6 +42,7 @@ impl Format {
     }
     fn label(self) -> &'static str {
         match self {
+            Self::Project => "Parfait",
             Self::Png => "PNG",
             Self::Psd => "PSD",
             Self::Jpeg(_) => "JPEG",
@@ -144,6 +148,55 @@ impl<W: Write> Write for CancelWriter<'_, W> {
         self.inner.flush()
     }
 }
+fn write_output(
+    target: PathBuf,
+    source: Document,
+    format: Format,
+    options: psd::Options,
+    expected: Option<Fingerprint>,
+    stop: Arc<AtomicBool>,
+) -> anyhow::Result<()> {
+    if format == Format::Project {
+        return project::write_copy(&target, source, &stop);
+    }
+    atomic_write(&target, expected, &stop, |file| {
+        let mut writer =
+            BufWriter::new(CancelWriter { inner: file, cancel: &stop });
+        match format {
+            Format::Project => unreachable!("handled before image output"),
+            Format::Psd => psd::write(&source, &mut writer, options, || {
+                stop.load(Ordering::Acquire)
+            })?,
+            Format::Png => {
+                anyhow::ensure!(
+                    !stop.load(Ordering::Acquire),
+                    "내보내기를 취소했습니다."
+                );
+                let pixels = if options.include_drafts {
+                    source.composite()
+                } else {
+                    source.composite_for_export()
+                };
+                image::codecs::png::PngEncoder::new(&mut writer).write_image(
+                    &pixels,
+                    source.width,
+                    source.height,
+                    image::ExtendedColorType::Rgba8,
+                )?;
+            }
+            Format::Jpeg(jpeg) => jpeg::write(
+                &source,
+                &mut writer,
+                jpeg,
+                options.include_drafts,
+                &stop,
+            )?,
+        }
+        writer.flush()?;
+        Ok(())
+    })
+}
+
 impl Parfait {
     pub(crate) fn psd_export_dialog(&mut self, layered: bool) {
         if let Some(owner) = self.documents.active_key() {
@@ -174,7 +227,7 @@ impl Parfait {
     ) -> anyhow::Result<()> {
         anyhow::ensure!(
             self.exports.pending.is_none(),
-            "진행 중인 내보내기가 있습니다."
+            "진행 중인 복제 저장·내보내기 작업이 있습니다."
         );
         self.project_path_allowed(&path)?;
         let path = crate::project_paths::resolved(&path)?;
@@ -190,7 +243,7 @@ impl Parfait {
             !self.documents.sessions().any(|s| s.project.as_ref().is_some_and(
                 |source| crate::project_paths::same_source(source, &path)
             )),
-            "열린 작업 파일에 내보낼 수 없습니다. 다른 이름을 선택해 주세요."
+            "열린 작업 파일을 덮어쓸 수 없습니다. 다른 이름을 선택해 주세요."
         );
         let document = &self.documents.active_session.document;
         if format == Format::Psd {
@@ -199,15 +252,30 @@ impl Parfait {
         if let Format::Jpeg(options) = format {
             options.validate()?;
         }
-        let reservation =
+        let reservation = if format == Format::Project {
+            anyhow::ensure!(
+                copy && !self.has_pending_region_edit()
+                    && self.documents.active_session.editing.stroke.is_none(),
+                "현재 편집을 마친 뒤 복제 저장해 주세요."
+            );
+            project::check_destination(&path)?;
+            // The snapshot shares pixel buffers. Store gates encoding memory
+            // separately and never composites a project into a flat image.
+            0
+        } else {
             u64::from(document.width) * u64::from(document.height) * 16
-                + 8 * 1024 * 1024;
+                + 8 * 1024 * 1024
+        };
         // Exporting must not discard Undo just to find temporary memory.
         anyhow::ensure!(
             self.can_reserve_pixel_headroom(reservation),
             "내보내기에 필요한 메모리가 부족합니다. 다른 그림을 닫은 뒤 다시 시도해 주세요."
         );
-        let expected = Fingerprint::read(&path)?;
+        let expected = if format == Format::Project {
+            None
+        } else {
+            Fingerprint::read(&path)?
+        };
         let snapshot = document.clone();
         let source = snapshot.clone();
         let target = path.clone();
@@ -216,48 +284,11 @@ impl Parfait {
         let (sender, receiver) = mpsc::sync_channel(1);
         let repaint = ctx.clone();
         let thread = std::thread::Builder::new()
-            .name("parfait-image-export".into())
+            .name("parfait-file-output".into())
             .spawn(move || {
-                let result = atomic_write(&target, expected, &stop, |file| {
-                    let mut writer = BufWriter::new(CancelWriter {
-                        inner: file,
-                        cancel: &stop,
-                    });
-                    match format {
-                        Format::Psd => {
-                            psd::write(&source, &mut writer, options, || {
-                                stop.load(Ordering::Acquire)
-                            })?
-                        }
-                        Format::Png => {
-                            anyhow::ensure!(
-                                !stop.load(Ordering::Acquire),
-                                "내보내기를 취소했습니다."
-                            );
-                            let pixels = if options.include_drafts {
-                                source.composite()
-                            } else {
-                                source.composite_for_export()
-                            };
-                            image::codecs::png::PngEncoder::new(&mut writer)
-                                .write_image(
-                                    &pixels,
-                                    source.width,
-                                    source.height,
-                                    image::ExtendedColorType::Rgba8,
-                                )?;
-                        }
-                        Format::Jpeg(jpeg) => jpeg::write(
-                            &source,
-                            &mut writer,
-                            jpeg,
-                            options.include_drafts,
-                            &stop,
-                        )?,
-                    }
-                    writer.flush()?;
-                    Ok(())
-                })
+                let result = write_output(
+                    target, source, format, options, expected, stop,
+                )
                 .map_err(|error| format!("{error:#}"));
                 let _ = sender.send(result);
                 repaint.request_repaint();
@@ -293,7 +324,7 @@ impl Parfait {
         let action = if job.copy { "복제 저장" } else { "내보내기" };
         let format = job.format.label();
         // Cancellation can arrive after the atomic rename but before polling.
-        // A committed image must still be reported as successfully saved.
+        // A committed file must still be reported as successfully saved.
         match result {
             Ok(()) => {
                 self.notice = Some(format!(
@@ -510,6 +541,7 @@ mod tests {
         let owner = app.documents.active_session.key;
         let commands = [
             Command::ExportPng,
+            Command::SaveCopyProject,
             Command::SaveCopyPng,
             Command::SaveCopyJpeg,
             Command::ExportJpeg,
