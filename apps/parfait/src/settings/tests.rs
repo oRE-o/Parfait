@@ -83,7 +83,7 @@ fn preference_search_navigates_without_applying_the_draft() {
     draft.candidate.show_planned_menu_items = true;
     draft.filter = "명령 목록 검색".into();
     let frame = |app: &mut Parfait, events| {
-        let _ = ctx.run_ui(
+        let mut out = ctx.run_ui(
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(
                     egui::Pos2::ZERO,
@@ -94,6 +94,7 @@ fn preference_search_navigates_without_applying_the_draft() {
             },
             |ui| app.settings_ui(ui.ctx()),
         );
+        out.textures_delta.clear();
     };
     let key = |key, modifiers| egui::Event::Key {
         key,

@@ -263,6 +263,9 @@ impl Parfait {
         let body_height =
             (height - if dialog.error.is_some() { 54. } else { 0. }).max(100.);
         ui.horizontal_top(|ui| {
+            // A vertical separator otherwise inherits last frame's whole window height,
+            // pushing the footer down by one row on every pass.
+            ui.set_height(body_height);
             let found = ui.vertical(|ui| {
                 ui.set_width(168.);
                 dialog.page_search.sidebar(ui, &mut dialog.page, body_height)
