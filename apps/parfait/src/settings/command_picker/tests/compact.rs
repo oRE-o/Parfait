@@ -217,3 +217,35 @@ fn compact_picker_category_and_search_filter_both_lists_without_changing_the_dra
     );
     assert!(results(&ctx).iter().all(|c| c.is_tool()));
 }
+
+#[test]
+fn quick_menu_cannot_register_itself_but_legacy_entries_remain_removable() {
+    for command in [EditQuickSettings, EditCommandBarSettings] {
+        let (_dir, mut app, ctx) = setup(command);
+        let results = || {
+            ctx.data(|d| {
+                d.get_temp::<Vec<Command>>(Id::new("command_picker_candidates"))
+            })
+            .unwrap()
+        };
+        assert_eq!(
+            results().contains(&ShowQuickMenu),
+            command == EditCommandBarSettings
+        );
+        if command == EditQuickSettings {
+            app.settings.dialog.as_mut().unwrap().candidate.quick =
+                vec![ShowQuickMenu];
+            settle(&mut app, &ctx);
+            pick(
+                &mut app,
+                &ctx,
+                target(
+                    &ctx,
+                    ("command_picker_action", ShowQuickMenu, "등록 해제"),
+                ),
+            );
+            assert!(list(&app).is_empty());
+            assert!(!results().contains(&ShowQuickMenu));
+        }
+    }
+}

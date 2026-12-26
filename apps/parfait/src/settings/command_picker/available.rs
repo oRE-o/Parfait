@@ -15,6 +15,7 @@ pub(in crate::settings) struct Available {
     input: SearchInput,
     committed: String,
     category: Option<Category>,
+    quick: bool,
     // Each dialog has one list type and a fixed keymap until it closes.
     registered: Option<Vec<Command>>,
     candidates: Vec<Command>,
@@ -31,6 +32,7 @@ impl Available {
         dialog: Command,
         row: f32,
     ) -> Navigation {
+        self.quick = dialog == Command::EditQuickSettings;
         let id = search_id(dialog);
         let mut nav = self.input.read(ui, id, text, true);
         let tools = dialog == Command::EditToolCycleSettings;

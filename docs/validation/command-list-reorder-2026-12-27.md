@@ -57,3 +57,15 @@ cargo test --locked --offline -j 1 -p parfait --bin parfait -- settings::quick_m
 ```
 
 위 명령으로 31개 검사가 통과했다.
+
+## F1에서 퀵 메뉴에 추가
+
+[CLIP STUDIO PAINT 퀵 액세스의 검색 결과 등록](https://help.clip-studio.com/en-us/manual_en/690_interface/Quick_Access_Palette.htm)을 참고했다. F1에서 Image Size처럼 명령 이름을 검색해 **＋** 버튼을 누르거나 명령을 우클릭한다. 검색란에서 ↑ ↓로 선택한 뒤 Shift+Enter로도 같은 확인 창을 연다. Enter로 확인하고 Esc로 취소한다. 이미 등록한 명령의 **✓** 버튼은 해제 여부를 묻는다. 명령 이름을 일반 클릭하면 기존처럼 단축키 편집기로 이동한다.
+
+확인 창에서 한 번에 하나씩 저장한다. 실패하면 원래 목록을 유지하고 재시도할 수 있다. 최대 16개이며 퀵 메뉴 열기 자체는 새로 등록할 수 없다. 이전 버전에 등록한 항목은 사용자가 해제할 때까지 유지한다.
+
+[410×520, 글꼴 24의 입력 검사](../../apps/parfait/src/shortcuts/guide/tests/quick.rs)로 검색 결과 버튼과 명령 이름이 겹치지 않는지, 취소 후 검색어와 입력 초점이 유지되는지 확인했다. 등록과 해제 후 재실행, 한글 조합과 반복 입력, 문서 보존, 설정 저장 실패와 재시도를 검사했다. 실제 운영체제 입력기와 펜의 보조 클릭 확인은 남았다. 아래 egui 검사 24개가 통과했다.
+
+```sh
+cargo test --locked --offline -j 1 -p parfait --bin parfait -- shortcuts::guide settings::quick_menu settings::command_picker::tests acknowledgement_suspends --test-threads=1
+```
