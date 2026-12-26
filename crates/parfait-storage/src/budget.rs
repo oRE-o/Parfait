@@ -239,97 +239,98 @@ pub fn layer_duplication_error(
     document: &Document,
     selection: u64,
 ) -> Option<&'static str> {
-    if document.has_non_raster_layers() {
+    layer_duplication_error_named(document, selection, Default::default())
+}
+
+pub fn layer_duplication_error_named(
+    document: &Document,
+    selection: u64,
+    naming: parfait_core::CopyNaming,
+) -> Option<&'static str> {
+    duplication_error_with_limit(document, selection, naming, SNAPSHOT_LIMIT)
+}
+
+fn duplication_error_with_limit(
+    document: &Document,
+    selection: u64,
+    naming: parfait_core::CopyNaming,
+    limit: u64,
+) -> Option<&'static str> {
+    let tree = document.has_non_raster_layers();
+    let (expanded, roots) = if tree {
         if let Some(reason) = document.layer_tree_duplication_reason(selection)
         {
             return Some(reason);
         }
-        let expanded = document.layer_selection_subtrees(selection).unwrap();
-        let roots = document.layer_selection_roots(selection).unwrap();
-        let allowed = || -> Option<bool> {
-            let mut bytes = snapshot_size(document)?;
-            for (index, layer) in document
-                .layers
-                .iter()
-                .enumerate()
-                .filter(|(index, _)| expanded & (1 << index) != 0)
-            {
-                bytes = bytes
-                    .checked_add(44 + 8 * u64::from(layer.parent.is_some()))?
-                    .checked_add(layer.name.len() as u64)?
-                    .checked_add(
-                        3 * u64::from(layer.kind.solid_color().is_some()),
-                    )?
-                    .checked_add(5 * u64::from(roots & (1 << index) != 0))?
-                    .checked_add(layer.pixels.len() as u64)?;
-                if document.layer_color(layer.id).is_some() {
-                    bytes = bytes.checked_add(11)?;
-                }
-                if let Some(node) = document.native_content(index) {
-                    bytes = bytes.checked_add(node.encoded_bytes()?)?;
-                }
-                if let Some(mask) = &layer.mask {
-                    bytes = bytes.checked_add(mask_payload_size(mask)?)?;
-                }
-            }
-            Some(bytes <= SNAPSHOT_LIMIT)
-        };
-        return (allowed() != Some(true))
-            .then_some("Duplicating these subtrees would exceed the 512 MiB snapshot budget.");
-    }
-    if document.layers.is_empty()
-        || document.layers.len() > 64
-        || selection == 0
-        || selection & !(u64::MAX >> (64 - document.layers.len())) != 0
-    {
-        return Some("Select existing layers first.");
-    }
-    let selected: Vec<_> = document
-        .layers
-        .iter()
-        .enumerate()
-        .filter(|(index, _)| selection & (1 << index) != 0)
-        .map(|(_, layer)| layer)
-        .collect();
-    if selected.is_empty() {
-        return Some("Select an existing layer first.");
-    }
-    let Some(name_bytes) = selected.iter().try_fold(0usize, |bytes, layer| {
-        bytes.checked_add(layer.name.len())?.checked_add(5)
-    }) else {
-        return Some("The duplicated layer names exceed the snapshot budget.");
+        (
+            document.layer_selection_subtrees(selection).unwrap(),
+            document.layer_selection_roots(selection).unwrap(),
+        )
+    } else {
+        if document.layers.is_empty()
+            || document.layers.len() > 64
+            || selection == 0
+            || selection & !(u64::MAX >> (64 - document.layers.len())) != 0
+        {
+            return Some("Select existing layers first.");
+        }
+        let count = selection.count_ones() as usize;
+        if document.layers.len() + count > 64 {
+            return Some("The drawing cannot contain more than 64 layers.");
+        }
+        if !document.can_allocate_layers(count) {
+            return Some("The layer identifier space is exhausted.");
+        }
+        (selection, selection)
     };
-    if let Some(reason) =
-        layer_growth_count_error(document, selected.len(), name_bytes)
-    {
-        return Some(reason);
-    }
     let allowed = || -> Option<bool> {
         let pixels = u64::from(document.width)
             .checked_mul(u64::from(document.height))?;
         let mut logical = document.logical_pixel_bytes();
-        let mut snapshot = snapshot_size(document)?;
-        for layer in selected {
-            logical = logical.checked_add(
-                pixels.checked_mul(4 + u64::from(layer.mask.is_some()))?,
-            )?;
-            snapshot = snapshot
-                .checked_add(44)?
-                .checked_add(layer.name.len() as u64)?
-                .checked_add(5)?
-                .checked_add(pixels.checked_mul(4)?)?;
+        let mut bytes = snapshot_size(document)?;
+        let mut names = document.layer_copy_names(roots, naming).into_iter();
+        for (index, layer) in document
+            .layers
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| expanded & (1 << i) != 0)
+        {
+            let name_bytes = if roots & (1 << index) != 0 {
+                names.next()?.1.len()
+            } else {
+                layer.name.len()
+            };
+            if !tree {
+                logical =
+                    logical
+                        .checked_add(pixels.checked_mul(
+                            4 + u64::from(layer.mask.is_some()),
+                        )?)?;
+            }
+            bytes = bytes
+                .checked_add(44 + 8 * u64::from(layer.parent.is_some()))?
+                .checked_add(name_bytes as u64)?
+                .checked_add(3 * u64::from(layer.kind.solid_color().is_some()))?
+                .checked_add(
+                    if layer.kind == parfait_core::LayerKind::Raster {
+                        pixels.checked_mul(4)?
+                    } else {
+                        0
+                    },
+                )?;
             if document.layer_color(layer.id).is_some() {
-                snapshot = snapshot.checked_add(11)?;
+                bytes = bytes.checked_add(11)?;
+            }
+            if let Some(node) = document.native_content(index) {
+                bytes = bytes.checked_add(node.encoded_bytes()?)?;
             }
             if let Some(mask) = &layer.mask {
-                snapshot = snapshot.checked_add(mask_payload_size(mask)?)?;
+                bytes = bytes.checked_add(mask_payload_size(mask)?)?;
             }
         }
-        Some(logical <= PIXEL_LIMIT && snapshot <= SNAPSHOT_LIMIT)
+        Some(logical <= PIXEL_LIMIT && bytes <= limit)
     };
-    (allowed() != Some(true)).then_some(
-        "Duplicating these layers would exceed the 512 MiB snapshot or logical pixel budget.",
-    )
+    (allowed()!=Some(true)).then_some("Duplicating these layers would exceed the 512 MiB snapshot or logical pixel budget.")
 }
 
 pub fn layer_folder_growth_error(
@@ -450,6 +451,59 @@ mod tests {
         );
         document.width = u32::MAX;
         assert!(selection_update_error(&document, true).is_some());
+    }
+
+    #[test]
+    fn copy_naming_budget_counts_utf8_and_only_renames_selected_roots() {
+        use parfait_core::CopyNaming::*;
+        for tree in [false, true] {
+            let mut original = Document::new(4, 4);
+            original.layers[1].name = "구름".into();
+            original.set_layer_color(original.layers[1].id, Some([20, 50, 80]));
+            original.create_layer_mask(1, 127);
+            original.add_layer();
+            original.layers[2].name = "구름".into();
+            let selected = if tree {
+                original.group_layers_in_folder(6, "구름".into()).unwrap();
+                0b1100
+            } else {
+                6
+            };
+            for naming in [Copy, Korean, Number, Keep] {
+                let mut edited = original.clone();
+                let copied = edited
+                    .duplicate_layer_subtrees_named(selected, naming)
+                    .unwrap();
+                assert!(edited.validate());
+                let expected = snapshot_size(&edited).unwrap();
+                assert!(
+                    duplication_error_with_limit(
+                        &original, selected, naming, expected
+                    )
+                    .is_none()
+                );
+                assert!(
+                    duplication_error_with_limit(
+                        &original,
+                        selected,
+                        naming,
+                        expected - 1
+                    )
+                    .is_some()
+                );
+                if tree {
+                    assert_eq!(copied, 1 << 6);
+                    assert_eq!(edited.layers[5].name, "구름");
+                    assert_eq!(
+                        edited.layers[5].parent,
+                        Some(edited.layers[6].id)
+                    );
+                } else if naming == Number {
+                    assert_eq!(edited.layers[2].name, "구름 2");
+                    assert_eq!(edited.layers[4].name, "구름 3");
+                }
+            }
+        }
     }
 
     #[test]

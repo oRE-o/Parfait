@@ -1043,3 +1043,69 @@ fn center_drop_cancel_and_self_drop_preserve_redo() {
         );
     }
 }
+
+#[test]
+fn copy_naming_routes_preserve_selection_colors_buffers_and_history() {
+    use parfait_core::CopyNaming::*;
+    for (mode, expected) in [
+        (Copy, "선화 copy"),
+        (Korean, "선화 복사"),
+        (Number, "선화 2"),
+        (Keep, "선화"),
+    ] {
+        for (mask, folder) in [(2, false), (6, false), (6, true)] {
+            let dir = tempfile::tempdir().unwrap();
+            let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+            let doc = &mut app.documents.active_session.document;
+            *doc = Document::new(4, 4);
+            doc.add_layer();
+            doc.layers[1].name = if folder { "얼굴" } else { "선화" }.into();
+            doc.layers[2].name = "바탕".into();
+            doc.set_layer_color(doc.layers[1].id, Some([20, 40, 80]));
+            if folder {
+                doc.group_layers_in_folder(2, "선화".into()).unwrap();
+            }
+            doc.active = if folder { 2 } else { 1 };
+            let before = doc.clone();
+            app.set_layer_selection(mask, 1);
+            app.options.copy_naming = mode;
+            app.execute_command(
+                Command::DuplicateLayer,
+                &egui::Context::default(),
+            );
+            let after = &app.documents.active_session.document;
+            assert!(after.validate());
+            assert_eq!(after.layers[after.active].name, expected);
+            let child = if folder { 3 } else { 2 };
+            assert_eq!(
+                after.layer_color(after.layers[child].id),
+                Some([20, 40, 80])
+            );
+            assert!(Arc::ptr_eq(
+                &after.layers[child].pixels,
+                &before.layers[1].pixels
+            ));
+            if folder {
+                assert_eq!(after.layers[3].name, "얼굴");
+                assert_eq!(after.layers[3].parent, Some(after.layers[4].id));
+                assert_eq!(app.selected_layer_mask(), 16);
+            } else {
+                assert_eq!(after.active, 2);
+                assert_eq!(
+                    app.selected_layer_mask(),
+                    if mask == 2 { 4 } else { 20 }
+                );
+            }
+            let copied = after.clone();
+            app.undo();
+            assert!(
+                app.documents.active_session.document.same_edit_state(&before)
+            );
+            app.options.copy_naming = Keep;
+            app.redo();
+            assert!(
+                app.documents.active_session.document.same_edit_state(&copied)
+            );
+        }
+    }
+}

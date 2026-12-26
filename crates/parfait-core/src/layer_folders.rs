@@ -3,6 +3,8 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
 mod editing;
+mod naming;
+pub use naming::CopyNaming;
 mod render;
 #[cfg(test)]
 mod tests;

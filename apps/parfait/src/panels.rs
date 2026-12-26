@@ -154,32 +154,6 @@ impl Parfait {
         ui.separator();
         self.color_slots(ui, ui.available_width() < 96.);
     }
-    pub(crate) fn duplicate_layer(&mut self) {
-        if self.documents.active_session.document.has_non_raster_layers() {
-            self.execute_tree_collection(
-                Command::DuplicateLayer,
-                1 << self.documents.active_session.document.active,
-            );
-            return;
-        }
-        if let Some(reason) = parfait_storage::layer_duplication_error(
-            &self.documents.active_session.document,
-            1 << self.documents.active_session.document.active,
-        ) {
-            self.notice = Some(reason.into());
-            return;
-        }
-        self.edit_named("Duplicate layer", |document| {
-            let mut layer = document.layers[document.active].clone();
-            let color = document.layer_color(layer.id);
-            layer.id = document.allocate_layer_id().unwrap();
-            layer.name.push_str(" copy");
-            document.active += 1;
-            let id = layer.id;
-            document.layers.insert(document.active, layer);
-            document.set_layer_color(id, color);
-        });
-    }
     pub fn update_previews(&mut self, ctx: &egui::Context) {
         self.render_cache.ensure_session(self.documents.active_session.key);
         // Thumbnails catch up on pen-up; the canvas/navigator remain live.

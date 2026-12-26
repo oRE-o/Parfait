@@ -82,6 +82,17 @@ impl Parfait {
         self.reveal_layer(self.documents.active_session.document.active);
     }
 
+    pub(crate) fn layer_copy_error(
+        &self,
+        selection: u64,
+    ) -> Option<&'static str> {
+        parfait_storage::layer_duplication_error_named(
+            &self.documents.active_session.document,
+            selection,
+            self.options.copy_naming,
+        )
+    }
+
     pub(crate) fn tree_collection_reason(
         &self,
         command: Command,
@@ -93,12 +104,7 @@ impl Parfait {
                 .active_session
                 .document
                 .layer_tree_delete_reason(selection),
-            Command::DuplicateLayer => {
-                parfait_storage::layer_duplication_error(
-                    &self.documents.active_session.document,
-                    selection,
-                )
-            }
+            Command::DuplicateLayer => self.layer_copy_error(selection),
             Command::MoveLayerUp
             | Command::MoveLayerDown
             | Command::MoveActiveLayerUp
@@ -179,13 +185,17 @@ impl Parfait {
             );
         } else {
             let mut copied = None;
-            self.edit_named(command.label(), |document| {
+            let naming = self.options.copy_naming;
+            if !self.edit_named(command.label(), |document| {
                 if command == Command::DeleteLayer {
                     document.delete_layer_subtrees(selection);
                 } else {
-                    copied = document.duplicate_layer_subtrees(selection);
+                    copied = document
+                        .duplicate_layer_subtrees_named(selection, naming);
                 }
-            });
+            }) {
+                return;
+            }
             self.set_layer_selection(
                 copied.unwrap_or(
                     1 << self.documents.active_session.document.active,
