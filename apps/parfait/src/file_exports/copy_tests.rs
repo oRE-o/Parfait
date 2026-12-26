@@ -25,6 +25,8 @@ fn copy_search_and_compact_options_keep_footer_visible_and_cancel() {
         out.textures_delta.clear();
     };
     for (query, command) in [
+        ("Save a Copy Parfait", SaveCopyProject),
+        ("작업 파일 사본", SaveCopyProject),
         ("Save a Copy PNG", SaveCopyPng),
         ("사본 저장 JPEG", SaveCopyJpeg),
         ("Save Duplicate PSD", ExportPsd),
@@ -37,7 +39,11 @@ fn copy_search_and_compact_options_keep_footer_visible_and_cancel() {
         }
         let dialog = app.exports.dialog.as_ref().unwrap();
         assert_eq!(dialog.copy, command != ExportJpeg);
-        assert_eq!(dialog.options.layered, command == ExportPsd);
+        assert_eq!(
+            dialog.options.layered,
+            matches!(command, ExportPsd | SaveCopyProject)
+        );
+        assert_eq!(dialog.options.include_drafts, command == SaveCopyProject);
         let ext = dialog.format.extension();
         assert!(dialog.extensions().contains(&ext));
         if dialog.copy {

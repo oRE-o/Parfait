@@ -140,6 +140,7 @@ impl Parfait {
         if matches!(
             command,
             Command::ExportPng
+                | Command::SaveCopyProject
                 | Command::SaveCopyPng
                 | Command::SaveCopyJpeg
                 | Command::ExportJpeg
@@ -147,7 +148,12 @@ impl Parfait {
                 | Command::ExportPsdFlattened
         ) {
             if self.exports.pending.is_some() {
-                return Some("진행 중인 내보내기를 마쳐 주세요.");
+                return Some("진행 중인 복제 저장·내보내기를 마쳐 주세요.");
+            }
+            if command == Command::SaveCopyProject
+                && self.has_pending_region_edit()
+            {
+                return Some("영역 계산이 끝난 뒤 복제 저장해 주세요.");
             }
             if self.dialog_open() {
                 return Some("현재 편집 창을 마쳐 주세요.");

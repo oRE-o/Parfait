@@ -53,7 +53,7 @@ const FILE: &[MenuItem] = &[
     Group(
         "복제 저장",
         &[
-            Planned("Parfait 프로젝트…"),
+            Action(Command::SaveCopyProject),
             Planned("BMP…"),
             Action(Command::SaveCopyJpeg),
             Action(Command::SaveCopyPng),

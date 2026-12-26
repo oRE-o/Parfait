@@ -2,11 +2,12 @@ use super::*;
 use crate::shortcuts::Command;
 
 impl Parfait {
-    pub(crate) fn image_output_dialog(&mut self, command: Command) {
+    pub(crate) fn output_dialog(&mut self, command: Command) {
         let Some(owner) = self.documents.active_key() else {
             return;
         };
         let format = match command {
+            Command::SaveCopyProject => Format::Project,
             Command::SaveCopyPng => Format::Png,
             Command::SaveCopyJpeg | Command::ExportJpeg => {
                 Format::Jpeg(JpegOptions::default())
@@ -17,7 +18,10 @@ impl Parfait {
             owner,
             format,
             copy: command != Command::ExportJpeg,
-            options: psd::Options { layered: false, include_drafts: false },
+            options: psd::Options {
+                layered: format == Format::Project,
+                include_drafts: format == Format::Project,
+            },
         });
     }
 }
@@ -26,6 +30,7 @@ impl ExportDialog {
     pub(super) fn extensions(&self) -> &'static [&'static str] {
         match self.format {
             Format::Jpeg(_) => &["jpg", "jpeg"],
+            Format::Project => &["parfait"],
             Format::Png => &["png"],
             Format::Psd => &["psd"],
         }
@@ -67,8 +72,19 @@ impl ExportDialog {
             ui.add(egui::Label::new(suggested.as_str()).truncate())
                 .on_hover_text(suggested);
         }
-        ui.checkbox(&mut self.options.include_drafts, "밑그림 포함");
+        if self.format != Format::Project {
+            ui.checkbox(&mut self.options.include_drafts, "밑그림 포함");
+        }
         match &mut self.format {
+            Format::Project => {
+                ui.label("밑그림과 숨긴 레이어를 포함해 현재 그림을 편집 가능한 작업 파일로 저장합니다.");
+                if document.quick_mask.is_some() {
+                    ui.label("사본에는 퀵 마스크가 선택 범위로 저장됩니다.");
+                }
+                ui.label("기존 파일과 다른 새 이름을 선택하세요.");
+                ui.weak("저장한 뒤에도 원본에서 계속 작업합니다. 원본의 미저장 상태와 실행 취소 기록은 그대로입니다.");
+                return;
+            }
             Format::Png => {
                 ui.label(
                     "보이는 레이어를 한 장으로 합칩니다. 투명도는 유지됩니다.",

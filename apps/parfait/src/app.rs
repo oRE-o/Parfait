@@ -385,7 +385,7 @@ impl Parfait {
     }
     pub fn request_close(&mut self, ctx: &egui::Context) {
         if self.exports.pending.is_some() {
-            self.notice=Some("내보내기가 진행 중입니다. 완료를 기다리거나 취소한 뒤 종료해 주세요.".into());
+            self.notice=Some("복제 저장·내보내기 작업이 진행 중입니다. 완료를 기다리거나 취소한 뒤 종료해 주세요.".into());
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             return;
         }
