@@ -79,6 +79,29 @@ impl Kind {
     }
 }
 
+pub(crate) fn layer_identity(
+    doc: &Document,
+    index: usize,
+) -> (&'static str, Icon, String) {
+    let (name, icon, _) = Kind::of(doc, index).info();
+    (name, icon, folder_path(doc, index).0)
+}
+
+fn folder_path(doc: &Document, index: usize) -> (String, bool) {
+    let layer = &doc.layers[index];
+    let mut visible = layer.visible;
+    let mut parent = layer.parent;
+    let mut path = Vec::new();
+    while let Some(p) = parent.and_then(|id| doc.layer_index(id)) {
+        let folder = &doc.layers[p];
+        visible &= folder.visible;
+        path.push(display_name(&folder.name));
+        parent = folder.parent;
+    }
+    path.reverse();
+    (path.join(" / "), visible)
+}
+
 struct Row {
     index: usize,
     id: LayerId,
@@ -94,22 +117,13 @@ struct Row {
 impl Row {
     fn new(doc: &Document, index: usize) -> Self {
         let layer = &doc.layers[index];
-        let mut visible = layer.visible;
-        let mut parent = layer.parent;
-        let mut path = Vec::new();
-        while let Some(p) = parent.and_then(|id| doc.layer_index(id)) {
-            let folder = &doc.layers[p];
-            visible &= folder.visible;
-            path.push(display_name(&folder.name));
-            parent = folder.parent;
-        }
-        path.reverse();
+        let (path, visible) = folder_path(doc, index);
         Self {
             index,
             id: layer.id,
             name: display_name(&layer.name),
             normalized: search_text(&layer.name),
-            path: path.join(" / "),
+            path,
             kind: Kind::of(doc, index),
             flags: [
                 visible,

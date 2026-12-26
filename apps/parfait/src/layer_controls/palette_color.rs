@@ -1,4 +1,5 @@
 use crate::app::Parfait;
+use crate::color_settings::{hex, parse_hex};
 use eframe::egui::{self, Color32};
 use parfait_core::{Document, LayerId};
 
@@ -44,20 +45,6 @@ fn plan(
         return Err("레이어 구분 색상이 작업 파일의 저장 한도를 초과합니다.");
     }
     Ok(Some(Change { ids, color }))
-}
-fn hex(color: [u8; 3]) -> String {
-    format!("#{:02X}{:02X}{:02X}", color[0], color[1], color[2])
-}
-fn parse_hex(text: &str) -> Option<[u8; 3]> {
-    let text = text.trim().strip_prefix('#').unwrap_or(text.trim());
-    if text.len() != 6 || !text.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return None;
-    }
-    Some([
-        u8::from_str_radix(&text[0..2], 16).ok()?,
-        u8::from_str_radix(&text[2..4], 16).ok()?,
-        u8::from_str_radix(&text[4..6], 16).ok()?,
-    ])
 }
 impl Parfait {
     fn layer_palette_color_reason(&self) -> Option<&'static str> {
