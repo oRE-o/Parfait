@@ -139,3 +139,5 @@ fn preference_ime_candidate_navigation_and_escape_leave_results_until_commit() {
     assert_eq!(draft.page, Page::Tablet);
     assert!(visible(&out, "장치 필압 응답"));
 }
+
+mod palette_opacity;
