@@ -1,6 +1,7 @@
 //! Compact palette controls with bundled Font Awesome Free icons shared by the desktop palettes.
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke, Vec2};
 
+pub(crate) mod dialog_keys;
 mod tool_icons;
 
 #[derive(Clone, Copy)]

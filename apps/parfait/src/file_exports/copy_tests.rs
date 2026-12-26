@@ -72,6 +72,43 @@ fn copy_search_and_compact_options_keep_footer_visible_and_cancel() {
                 "{command:?} {label} {r:?} {view:?}"
             );
         }
+        if command != SaveCopyProject {
+            let button = |label: &'static str| {
+                ctx.data(|d| {
+                    d.get_temp::<Rect>(Id::new(("action_button", label)))
+                })
+                .unwrap()
+            };
+            let reset = button("초기화");
+            assert!(modal.contains_rect(reset) && reset.top() > view.bottom());
+            assert!(reset.right() < button("저장 위치…").left());
+            let dialog = app.exports.dialog.as_mut().unwrap();
+            dialog.options.include_drafts = true;
+            if let Format::Jpeg(jpeg) = &mut dialog.format {
+                jpeg.quality = 17;
+                jpeg.background = [24, 30, 67];
+            }
+            for pressed in [true, false] {
+                frame(
+                    &mut app,
+                    vec![
+                        egui::Event::PointerMoved(reset.center()),
+                        egui::Event::PointerButton {
+                            pos: reset.center(),
+                            button: egui::PointerButton::Primary,
+                            pressed,
+                            modifiers: egui::Modifiers::NONE,
+                        },
+                    ],
+                );
+            }
+            let dialog = app.exports.dialog.as_ref().unwrap();
+            assert!(!dialog.options.include_drafts);
+            assert_eq!(dialog.options.layered, command == ExportPsd);
+            if let Format::Jpeg(jpeg) = dialog.format {
+                assert_eq!(jpeg, JpegOptions::default());
+            }
+        }
         frame(
             &mut app,
             vec![egui::Event::Key {
