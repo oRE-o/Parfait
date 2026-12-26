@@ -392,3 +392,207 @@ fn shortcut_search_uses_menu_names_aliases_exact_keys_and_blocks_empty_results()
     assert!(app.shortcut_editor.is_none());
     assert!(app.keymap == active);
 }
+
+fn key(key: Key, modifiers: egui::Modifiers) -> egui::Event {
+    egui::Event::Key {
+        key,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers,
+    }
+}
+
+#[test]
+fn keyboard_search_row_actions_and_cancel_are_draft_only() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    let active = app.keymap.clone();
+    let artwork = app.documents.active_session.document.clone();
+    app.open_shortcut_settings();
+    let press = |app: &mut Parfait, k| {
+        let mut released = key(k, egui::Modifiers::NONE);
+        if let egui::Event::Key { pressed, .. } = &mut released {
+            *pressed = false;
+        }
+        app_frame(app, &ctx, vec![key(k, egui::Modifiers::NONE), released])
+    };
+    for _ in 0..3 {
+        app_frame(&mut app, &ctx, vec![]);
+    }
+    app_frame(&mut app, &ctx, vec![egui::Event::Text("Image Size".into())]);
+    assert_eq!(
+        app.shortcut_editor.as_ref().unwrap().selected,
+        Command::EditResolution
+    );
+    press(&mut app, Key::Enter);
+    assert!(app.shortcut_editor.as_ref().unwrap().is_capturing());
+    press(&mut app, Key::F6);
+    press(&mut app, Key::Enter);
+    let editor = app.shortcut_editor.as_ref().unwrap();
+    assert_eq!(editor.draft.hint(editor.selected), "F6");
+    assert_eq!(ctx.memory(|m| m.focused()), editor.row_id);
+    app_frame(&mut app, &ctx, vec![key(Key::Enter, egui::Modifiers::SHIFT)]);
+    assert!(app.shortcut_editor.as_ref().unwrap().is_capturing());
+    press(&mut app, Key::F8);
+    press(&mut app, Key::Enter);
+    let editor = app.shortcut_editor.as_ref().unwrap();
+    assert_eq!(editor.draft.hint(editor.selected), "F6 / F8");
+    assert_eq!(editor.slot, 1);
+    press(&mut app, Key::ArrowLeft);
+    press(&mut app, Key::Enter);
+    press(&mut app, Key::F7);
+    press(&mut app, Key::Enter);
+    let editor = app.shortcut_editor.as_ref().unwrap();
+    assert_eq!(editor.draft.hint(editor.selected), "F7 / F8");
+    app_frame(&mut app, &ctx, vec![key(Key::F, egui::Modifiers::COMMAND)]);
+    app_frame(&mut app, &ctx, vec![egui::Event::Text("F8".into())]);
+    assert_eq!(app.shortcut_editor.as_ref().unwrap().slot, 1);
+    press(&mut app, Key::Backspace);
+    assert_eq!(app.shortcut_editor.as_ref().unwrap().query, "F");
+    app_frame(&mut app, &ctx, vec![egui::Event::Text("8".into())]);
+    press(&mut app, Key::Tab);
+    press(&mut app, Key::Delete);
+    let editor = app.shortcut_editor.as_ref().unwrap();
+    assert_eq!(editor.draft.hint(Command::EditResolution), "F7");
+    press(&mut app, Key::Escape);
+    assert!(app.shortcut_editor.is_none());
+    assert!(app.keymap == active);
+    assert_eq!(app.documents.active_session.document, artwork);
+}
+
+#[test]
+fn filtered_rows_reveal_selection_and_ime_owns_candidate_keys() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    app.open_shortcut_settings();
+    let press = |app: &mut Parfait, k| {
+        let mut released = key(k, egui::Modifiers::NONE);
+        if let egui::Event::Key { pressed, .. } = &mut released {
+            *pressed = false;
+        }
+        app_frame(app, &ctx, vec![key(k, egui::Modifiers::NONE), released])
+    };
+    for _ in 0..3 {
+        app_frame(&mut app, &ctx, vec![]);
+    }
+    app_frame(
+        &mut app,
+        &ctx,
+        vec![
+            egui::Event::Ime(egui::ImeEvent::Preedit {
+                text: "레".into(),
+                active_range_chars: None,
+            }),
+            key(Key::ArrowDown, Default::default()),
+            key(Key::Enter, Default::default()),
+        ],
+    );
+    app_frame(
+        &mut app,
+        &ctx,
+        vec![
+            egui::Event::Ime(egui::ImeEvent::Commit("레이어".into())),
+            key(Key::Enter, Default::default()),
+        ],
+    );
+    let editor = app.shortcut_editor.as_ref().unwrap();
+    assert!(!editor.is_capturing());
+    let results = editor.filtered_commands();
+    assert!(results.len() > 10);
+    assert_eq!(editor.selected, results[0]);
+    press(&mut app, Key::ArrowDown);
+    assert_eq!(app.shortcut_editor.as_ref().unwrap().selected, results[1]);
+    assert!(ctx.text_edit_focused());
+    press(&mut app, Key::Tab);
+    for (key, expected) in
+        [(Key::End, *results.last().unwrap()), (Key::Home, results[0])]
+    {
+        press(&mut app, key);
+        for _ in 0..3 {
+            app_frame(&mut app, &ctx, vec![]);
+        }
+        assert_eq!(app.shortcut_editor.as_ref().unwrap().selected, expected);
+        let rect = |id| ctx.data(|d| d.get_temp::<egui::Rect>(id).unwrap());
+        let list = rect(egui::Id::new("shortcut_list_rect"));
+        let row = rect(egui::Id::new(("shortcut_command", expected)));
+        assert!(list.contains(row.center()), "{list:?} {row:?}");
+    }
+    app_frame(&mut app, &ctx, vec![key(Key::F, egui::Modifiers::COMMAND)]);
+    app_frame(
+        &mut app,
+        &ctx,
+        vec![egui::Event::Text("no-such-item-123".into())],
+    );
+    press(&mut app, Key::Enter);
+    assert!(!app.shortcut_editor.as_ref().unwrap().is_capturing());
+}
+
+#[test]
+fn large_type_conflict_and_footer_fit_short_screen() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    app.options.font_size = 24.;
+    app.apply_font_options(&ctx).unwrap();
+    app.open_shortcut_settings();
+    let editor = app.shortcut_editor.as_mut().unwrap();
+    editor.begin_capture(None);
+    editor.capture.as_mut().unwrap().candidate =
+        Some(Chord::new(Key::Y, true, false, false));
+    for pass in 0..4 {
+        let mut output = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(960., 520.),
+                )),
+                ..Default::default()
+            },
+            |ui| app.shortcut_settings_ui(ui.ctx()),
+        );
+        output.textures_delta.clear();
+        if pass < 3 {
+            continue;
+        }
+        for text in [
+            "사용 중",
+            "기존 지정 바꾸기",
+            "키 입력 취소",
+            "취소",
+            "적용 후 닫기",
+        ] {
+            let (bounds, clip) = output
+                .shapes
+                .iter()
+                .find_map(|shape| {
+                    let egui::Shape::Text(s) = &shape.shape else {
+                        return None;
+                    };
+                    let label = s.galley.text();
+                    let found = if text == "사용 중" {
+                        label.contains(text)
+                    } else {
+                        label == text
+                    };
+                    found.then(|| {
+                        (
+                            egui::Rect::from_min_size(s.pos, s.galley.size()),
+                            shape.clip_rect,
+                        )
+                    })
+                })
+                .unwrap_or_else(|| panic!("missing {text}"));
+            assert!(
+                clip.contains_rect(bounds)
+                    && ctx.content_rect().contains_rect(bounds),
+                "clipped {text}: {bounds:?} vs {clip:?}"
+            );
+        }
+    }
+}

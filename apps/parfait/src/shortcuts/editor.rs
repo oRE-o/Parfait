@@ -1,5 +1,6 @@
 use super::{Category, Chord, Command, Keymap};
 use crate::{app::Parfait, theme::ACCENT, widgets};
+mod navigation;
 mod search;
 mod ui;
 use eframe::egui::{self, Key};
@@ -14,6 +15,8 @@ pub struct ShortcutEditor {
     assignment: AssignmentFilter,
     focus_search: bool,
     reset_scroll: bool,
+    row_id: Option<egui::Id>,
+    focus_row: bool,
     composing: bool,
     capture: Option<Capture>,
     message: Option<String>,
@@ -39,6 +42,8 @@ impl ShortcutEditor {
             assignment: AssignmentFilter::All,
             focus_search: true,
             reset_scroll: true,
+            row_id: None,
+            focus_row: false,
             composing: false,
             capture: None,
             message: None,
