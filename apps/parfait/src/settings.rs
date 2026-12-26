@@ -1,10 +1,9 @@
 use crate::file_dialog::GuardedDialog;
-use crate::{
-    app::Parfait, display::DisplaySettings, shortcuts::Command, widgets::Icon,
-};
+use crate::{app::Parfait, display::DisplaySettings, shortcuts::Command};
 use eframe::egui;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
+mod command_bar;
 mod command_picker;
 use command_picker::command_list;
 mod controllers;
@@ -140,6 +139,7 @@ pub(crate) struct SettingsDialog {
 }
 #[derive(Default)]
 pub(crate) struct SettingsState {
+    bar: command_bar::BarState,
     pub(crate) color_dialog: Option<crate::color_settings::Dialog>,
     pub(crate) display_zoom_editor: crate::zoom_levels::Editor,
     pub dialog: Option<SettingsDialog>,
@@ -386,55 +386,6 @@ impl Parfait {
             }
         }
         self.settings.dialog = Some(dialog);
-    }
-    pub(crate) fn configured_command_bar(&mut self, ui: &mut egui::Ui) {
-        let commands = self.options.toolbar.clone();
-        for command in commands {
-            let icon = match command {
-                Command::ColorSettings => Some(Icon::Picker),
-                Command::NewDrawing => Some(Icon::Plus),
-                Command::NewFromClipboard => Some(Icon::Clipboard),
-                Command::OpenProject => Some(Icon::Folder),
-                Command::SaveProject | Command::SaveAs => Some(Icon::Save),
-                Command::Undo => Some(Icon::Undo),
-                Command::Redo => Some(Icon::Redo),
-                Command::FitCanvas => Some(Icon::Fit),
-                _ => None,
-            };
-            if let Some(icon) = icon {
-                self.command_icon(ui, icon, command);
-            } else {
-                let label: String =
-                    crate::menus::menu_label(command).chars().take(6).collect();
-                let response = ui
-                    .add_enabled(
-                        self.command_disabled_reason(command).is_none(),
-                        egui::Button::new(label),
-                    )
-                    .on_hover_text(self.command_tooltip(command).as_ref());
-                if response.clicked() {
-                    self.execute_command(command, ui.ctx());
-                }
-            }
-            if matches!(command, Command::SaveProject | Command::Redo) {
-                ui.separator();
-            }
-        }
-        ui.separator();
-        let _settings = ui.scope(|ui| {
-            self.command_icon(
-                ui,
-                Icon::Settings,
-                Command::EditCommandBarSettings,
-            );
-        });
-        #[cfg(test)]
-        ui.data_mut(|data| {
-            data.insert_temp(
-                egui::Id::new("command_bar_settings"),
-                _settings.response.rect,
-            )
-        });
     }
 }
 fn apply_font(ctx: &egui::Context, options: &Options) -> anyhow::Result<()> {

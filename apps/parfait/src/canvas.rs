@@ -273,9 +273,11 @@ impl Parfait {
             &self.display.zoom_levels,
         );
         let ctx = ui.ctx().clone();
-        // The navigator may release over the canvas. Keep ownership through
-        // that release without cancelling a suspended polyline selection.
-        let events = if self.navigator.owns_pointer {
+        // A palette or command bar drag may end over the canvas. Keep
+        // ownership through release without cancelling a suspended draft.
+        let outside_drag =
+            self.navigator.owns_pointer || self.settings.bar_owns_pointer();
+        let events = if outside_drag {
             Vec::new()
         } else {
             ctx.input(|i| i.events.clone())
@@ -326,7 +328,7 @@ impl Parfait {
             self.documents.active_session.view.gesture = None;
         }
         if !blocked
-            && !self.navigator.owns_pointer
+            && !outside_drag
             && self.documents.active_session.editing.stroke.is_none()
             && response.hovered()
         {
@@ -845,8 +847,7 @@ impl Parfait {
             self.documents.active_session.view.paint_pixel_grid(ui, rect, size);
         }
         self.paint_tool_gesture(ui, rect, size);
-        if response.double_clicked() && !blocked && !self.navigator.owns_pointer
-        {
+        if response.double_clicked() && !blocked && !outside_drag {
             if self.navigation_tool == 3 {
                 self.documents.active_session.view.rotate_to(0.);
             }

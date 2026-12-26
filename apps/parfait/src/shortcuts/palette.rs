@@ -72,6 +72,7 @@ impl Parfait {
             return;
         }
         if self.dialog_open()
+            || self.settings.reordering_bar()
             || crate::file_dialog::input_blocked(ctx)
             || (ctx.input(|input| input.raw.focused) && ctx.text_edit_focused())
             || egui::Popup::is_any_open(ctx)

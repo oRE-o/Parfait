@@ -631,6 +631,9 @@ impl Parfait {
         if !self.documents.is_empty() {
             self.prepare_layer_list(&ctx);
         }
+        if self.documents.is_empty() {
+            self.settings.cancel_bar_drag();
+        }
         self.process_palette_shortcuts(&ctx);
         self.shortcuts(&ctx);
         // Native window controls remain usable while an editor dialog is open.

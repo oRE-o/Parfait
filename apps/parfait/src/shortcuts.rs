@@ -24,7 +24,7 @@ impl Parfait {
             return;
         }
         // An error suspends even the guide/Esc and in-progress selection keys.
-        if self.error.is_some() {
+        if self.error.is_some() || self.settings.reordering_bar() {
             return;
         }
         if self
