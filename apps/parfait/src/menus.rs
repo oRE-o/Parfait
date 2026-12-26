@@ -225,7 +225,12 @@ impl Parfait {
                     has_rows = true;
                     let id = path.with(index);
                     ui.push_id(id, |ui| match item {
-                        catalog::MenuItem::Action(command) => self.top_menu_command(ui, *command),
+                        catalog::MenuItem::Action(command) => {
+                            self.top_menu_command(ui, *command);
+                            if *command == Command::ManageWorkspaces {
+                                self.saved_workspace_menu(ui);
+                            }
+                        }
                         catalog::MenuItem::Toggle(command) => {
                             let selected = self.menu_selected(*command);
                             self.top_menu_toggle(ui, *command, selected);
