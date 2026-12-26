@@ -5,16 +5,43 @@ use parfait_core::{CopyNaming, Document};
 
 impl Parfait {
     pub(crate) fn layer_preferences_menu_item(&mut self, ui: &mut egui::Ui) {
+        self.layer_settings_link(
+            ui,
+            "레이어 환경설정…",
+            "레이어 복제 이름과 마스크 표시 설정",
+            false,
+        );
+    }
+
+    pub(crate) fn mask_preferences_menu_item(&mut self, ui: &mut egui::Ui) {
+        self.layer_settings_link(
+            ui,
+            "마스크 표시 설정…",
+            "마스크 영역 색상과 불투명도 설정",
+            true,
+        );
+    }
+
+    fn layer_settings_link(
+        &mut self,
+        ui: &mut egui::Ui,
+        title: &str,
+        hint: &str,
+        mask: bool,
+    ) {
         let reason = self.layer_palette_color_reason();
         let response = ui
             .add_enabled_ui(reason.is_none(), |ui| {
-                widgets::menu_item(ui, "레이어 환경설정…", "")
+                widgets::menu_item(ui, title, "")
             })
             .inner;
         if response.clicked() {
             self.execute_command(Command::EditPreferences, ui.ctx());
             if let Some(draft) = self.settings.dialog.as_mut() {
                 draft.page = Page::Layers;
+                if mask {
+                    draft.page_search.query = "마스크".into();
+                }
             }
             ui.ctx().request_repaint_of(egui::ViewportId::ROOT);
             ui.close();
@@ -22,7 +49,7 @@ impl Parfait {
         if let Some(reason) = reason {
             response.on_disabled_hover_text(reason);
         } else {
-            response.on_hover_text("레이어와 폴더 복제 시 붙이는 이름 설정");
+            response.on_hover_text(hint);
         }
     }
 

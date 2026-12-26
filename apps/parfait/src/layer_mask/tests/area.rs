@@ -188,8 +188,12 @@ fn update_cache(
                 .unwrap()
                 .coverage
                 .value(index);
-            let tint_alpha = (u32::from(255 - coverage) * 128 + 127) / 255;
-            for (target, tint) in expected.iter_mut().zip([112u32, 96, 255]) {
+            let strength =
+                (u32::from(app.options.mask_opacity) * 255 + 50) / 100;
+            let tint_alpha = (u32::from(255 - coverage) * strength + 127) / 255;
+            for (target, tint) in
+                expected.iter_mut().zip(app.options.mask_color.map(u32::from))
+            {
                 *target = ((u32::from(*target) * (255 - tint_alpha)
                     + tint * tint_alpha
                     + 127)
@@ -237,6 +241,10 @@ fn overlay_toggles_and_mask_strokes_keep_full_and_partial_texture_output_equal()
         ),
         saved
     );
+    app.options.mask_color = [53, 224, 91];
+    app.options.mask_opacity = 37;
+    let output = canvas_frame(&mut app, &context, vec![]);
+    update_cache(&app, &output, &mut cache, false);
     app.documents.active_session.view.pan += egui::vec2(8., 4.);
     let output = canvas_frame(&mut app, &context, vec![]);
     assert!(output.is_none());
@@ -421,4 +429,73 @@ fn layer_pick_recomputes_overlay_after_input_before_uploading_a_first_frame() {
     assert!(app.render_cache.rendered_overlay.is_none());
     let mut cache = vec![egui::Color32::TRANSPARENT; 128 * 128];
     update_cache(&app, &output, &mut cache, false);
+}
+
+#[test]
+fn new_mask_display_respects_preferences_for_all_creation_commands() {
+    let ctx = egui::Context::default();
+    for command in [
+        Command::LayerMaskRevealAll,
+        Command::LayerMaskHideAll,
+        Command::LayerMaskOutsideSelection,
+        Command::LayerMaskSelection,
+    ] {
+        for enabled in [true, false] {
+            let dir = tempfile::tempdir().unwrap();
+            let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+            let doc = &mut app.documents.active_session.document;
+            *doc = Document::new(8, 8);
+            doc.selection = Some(MaskCoverage::Uniform(120));
+            let before = doc.clone();
+            app.options.show_new_masks = enabled;
+            app.execute_command(command, &ctx);
+            assert!(app.editing_layer_mask(), "{command:?} {:?}", app.notice);
+            assert_eq!(app.active_mask_overlay().is_some(), enabled);
+            assert_eq!(app.mask_display_overlay().is_some(), enabled);
+            app.undo();
+            assert!(
+                app.documents.active_session.document.same_edit_state(&before)
+            );
+            assert!(app.mask_display_overlay().is_none());
+        }
+    }
+}
+
+#[test]
+fn mask_display_is_not_sampled_by_canvas_eyedropper() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+    let ctx = egui::Context::default();
+    let doc = &mut app.documents.active_session.document;
+    *doc = Document::new(32, 32);
+    doc.create_layer_mask(1, 0);
+    let before = doc.clone();
+    app.options.mask_color = [255, 0, 0];
+    app.options.mask_opacity = 100;
+    app.execute_command(Command::ShowMaskArea, &ctx);
+    let out = canvas_frame(&mut app, &ctx, vec![]).unwrap();
+    let egui::ImageData::Color(image) = out.image;
+    assert!(image.pixels.iter().all(|p| *p == egui::Color32::RED));
+    let rect = ctx
+        .data(|d| d.get_temp::<egui::Rect>(egui::Id::new("canvas_rect")))
+        .unwrap();
+    app.navigation_tool = 2;
+    app.brush.color = [0; 3];
+    for pressed in [true, false] {
+        canvas_frame(
+            &mut app,
+            &ctx,
+            vec![
+                egui::Event::PointerMoved(rect.center()),
+                egui::Event::PointerButton {
+                    pos: rect.center(),
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers: Default::default(),
+                },
+            ],
+        );
+    }
+    assert_eq!(app.brush.color, [255; 3]);
+    assert_eq!(app.documents.active_session.document, before);
 }

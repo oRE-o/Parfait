@@ -102,7 +102,7 @@ impl Parfait {
         } else {
             None
         };
-        self.edit_named(command.label(), |document| {
+        let changed = self.edit_named(command.label(), |document| {
             if let Some(mode) = command.selection_mode() {
                 document.selection_from_layers(selected, mode);
             } else {
@@ -140,12 +140,9 @@ impl Parfait {
             command,
             Command::LayerMaskOutsideSelection | Command::LayerMaskSelection
         ) {
-            self.documents.active_session.editing.mask_target = Some(
-                self.documents.active_session.document.layers
-                    [self.documents.active_session.document.active]
-                    .id,
-            );
-            self.documents.active_session.editing.mask_overlay = None;
+            if changed {
+                self.target_new_mask();
+            }
         } else if self.documents.active_session.document.selection.is_none()
             && command != Command::Deselect
         {

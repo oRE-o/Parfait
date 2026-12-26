@@ -31,6 +31,9 @@ pub(crate) struct Options {
     pub remember_recent_files: bool,
     pub show_planned_menu_items: bool,
     pub copy_naming: parfait_core::CopyNaming,
+    pub mask_color: [u8; 3],
+    pub mask_opacity: u8,
+    pub show_new_masks: bool,
     pub clipboard_write: bool,
     pub autosave_delay_ms: u32,
     pub font_path: Option<PathBuf>,
@@ -81,6 +84,9 @@ impl Default for Options {
             remember_recent_files: true,
             show_planned_menu_items: false,
             copy_naming: Default::default(),
+            mask_color: crate::mask_area::TINT,
+            mask_opacity: 50,
+            show_new_masks: false,
             clipboard_write: true,
             autosave_delay_ms: 400,
             font_path: None,
@@ -111,6 +117,7 @@ impl Options {
                 .font_path
                 .as_ref()
                 .is_none_or(|p| p.as_os_str().len() <= 4096)
+            && self.mask_opacity <= 100
             && self.controllers.validate()
             && self.new_canvas.validate()
     }
@@ -139,6 +146,7 @@ pub(crate) struct SettingsDialog {
     error: Option<String>,
     page: preferences_ui::Page,
     page_search: preferences_ui::PageSearch,
+    mask_preview: bool,
     workspace: crate::workspace::Workspace,
     calibration: parfait_core::PressureCalibration,
     pressure_point: Option<usize>,
@@ -215,6 +223,8 @@ impl Parfait {
             error: None,
             page: preferences_ui::Page::Interface,
             page_search: Default::default(),
+            mask_preview: !self.documents.is_empty()
+                && self.active_mask_overlay().is_some(),
             workspace: self.workspace.clone(),
             calibration: self.calibration.clone(),
             pressure_point: None,
@@ -275,6 +285,7 @@ impl Parfait {
         let Some(mut dialog) = self.settings.dialog.take() else {
             return;
         };
+        let popup_open = egui::Popup::is_any_open(ctx);
         let mut accept = false;
         let mut cancel = false;
         let mut open = true;
@@ -326,15 +337,17 @@ impl Parfait {
         });
         let _ = response;
         cancel |= !open;
-        if !egui::Popup::is_any_open(ctx) {
+        if !popup_open && !egui::Popup::is_any_open(ctx) {
             cancel |= ctx.input_mut(|i| {
                 i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)
             });
         }
         if cancel {
+            ctx.request_repaint();
             return;
         }
         if accept {
+            ctx.request_repaint();
             if !dialog.candidate.validate()
                 || !dialog.display.validate()
                 || !dialog.calibration.validate()

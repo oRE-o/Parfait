@@ -38,7 +38,7 @@ impl Page {
             Self::Interface => &[Appearance, Floating],
             Self::Performance => &[Memory, Delay],
             Self::Cursor => &[BrushCursor],
-            Self::Layers => &[CopyName],
+            Self::Layers => &[CopyName, Mask],
             Self::Canvas => &[Display, Rotation, Zoom, Navigator],
             Self::File => &[Recovery],
             Self::Fonts => &[Typeface],
@@ -72,6 +72,7 @@ impl Page {
 }
 
 mod layer_names;
+mod mask;
 mod opacity;
 mod sections;
 #[cfg(test)]
@@ -297,6 +298,7 @@ impl Parfait {
             Section::Modifiers => {
                 dialog.candidate.gesture_controls(ui);
             }
+            Section::Mask => self.mask_controls(ui, dialog),
             Section::CopyName => {
                 self.copy_name_controls(ui, &mut dialog.candidate.copy_naming)
             }

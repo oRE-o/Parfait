@@ -35,7 +35,8 @@ fn main() {
             &mut full,
             &document,
             1,
-            full_bounds
+            full_bounds,
+            mask_area::Tint::default()
         ));
         for (index, (before, after)) in untinted
             .as_chunks::<4>()
@@ -64,7 +65,8 @@ fn main() {
                 &mut tinted,
                 [1024, 768],
                 &coverage,
-                bounds
+                bounds,
+                mask_area::Tint::default()
             ));
             let width = (bounds.x1 - bounds.x0) as usize;
             for row in bounds.y0..bounds.y1 {
@@ -90,7 +92,8 @@ fn main() {
                     black_box(&mut tinted),
                     [1024, 768],
                     &coverage,
-                    bounds
+                    bounds,
+                    mask_area::Tint::default()
                 ));
                 tint_ms += start.elapsed().as_secs_f64() * 1000. / 20.;
                 black_box(checksum(&tinted));

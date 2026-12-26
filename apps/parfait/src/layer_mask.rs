@@ -275,6 +275,13 @@ impl Parfait {
         None
     }
 
+    pub(crate) fn target_new_mask(&mut self) {
+        let s = &mut *self.documents.active_session;
+        let id = s.document.layers[s.document.active].id;
+        s.editing.mask_target = Some(id);
+        s.editing.mask_overlay = self.options.show_new_masks.then_some(id);
+    }
+
     pub(crate) fn execute_mask_command(&mut self, command: Command) {
         if !command.is_layer_mask() {
             return;
@@ -295,39 +302,42 @@ impl Parfait {
             };
             return;
         }
-        self.edit_named(command.label(), |document| match command {
-            Command::LayerMaskRevealAll | Command::LayerMaskHideAll => {
-                document.create_layer_mask(
-                    layer,
-                    if command == Command::LayerMaskRevealAll {
-                        255
-                    } else {
-                        0
-                    },
-                );
-            }
-            Command::DeleteLayerMask => {
-                document.remove_layer_mask(layer);
-            }
-            Command::ApplyLayerMask => {
-                document.apply_layer_mask(layer);
-            }
-            Command::LayerMaskEnabled => {
-                let enabled =
-                    !document.layers[layer].mask.as_ref().unwrap().enabled;
-                document.set_layer_mask_enabled(layer, enabled);
-            }
-            Command::ClearLayerMask => {
-                document.clear_layer_mask(layer);
-            }
-            _ => unreachable!(),
-        });
+        let changed =
+            self.edit_named(command.label(), |document| match command {
+                Command::LayerMaskRevealAll | Command::LayerMaskHideAll => {
+                    document.create_layer_mask(
+                        layer,
+                        if command == Command::LayerMaskRevealAll {
+                            255
+                        } else {
+                            0
+                        },
+                    );
+                }
+                Command::DeleteLayerMask => {
+                    document.remove_layer_mask(layer);
+                }
+                Command::ApplyLayerMask => {
+                    document.apply_layer_mask(layer);
+                }
+                Command::LayerMaskEnabled => {
+                    let enabled =
+                        !document.layers[layer].mask.as_ref().unwrap().enabled;
+                    document.set_layer_mask_enabled(layer, enabled);
+                }
+                Command::ClearLayerMask => {
+                    document.clear_layer_mask(layer);
+                }
+                _ => unreachable!(),
+            });
+        if !changed {
+            return;
+        }
         if matches!(
             command,
             Command::LayerMaskRevealAll | Command::LayerMaskHideAll
         ) {
-            self.documents.active_session.editing.mask_target =
-                Some(self.documents.active_session.document.layers[layer].id);
+            self.target_new_mask();
         } else if matches!(
             command,
             Command::DeleteLayerMask | Command::ApplyLayerMask
@@ -461,6 +471,7 @@ impl Parfait {
             Command::ShowMaskArea,
             self.active_mask_overlay().is_some(),
         );
+        self.mask_preferences_menu_item(ui);
     }
 }
 

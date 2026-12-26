@@ -195,3 +195,55 @@ fn navigator_pending_and_ready_images_keep_controls_in_place_for_all_aspects() {
         }
     }
 }
+
+#[test]
+fn mask_display_rejects_late_colors_and_replaces_same_revision_texture() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+    let d = &mut app.documents.active_session.document;
+    *d = document(32, 24, [22, 78, 127]);
+    d.create_layer_mask(1, 0);
+    let doc = d.clone();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    frame(&mut app, &ctx).textures_delta.clear();
+    let rev = app.render_cache.rendered;
+    let id = app.render_cache.texture.as_ref().unwrap().id();
+    let owner = app.documents.active_session.key;
+    app.execute_command(crate::shortcuts::Command::ShowMaskArea, &ctx);
+    let job = |overlay| {
+        let (tx, receiver) = mpsc::channel();
+        tx.send(CompositeResult {
+            owner,
+            revision: doc.revision,
+            overlay,
+            image: composite(&doc, overlay),
+        })
+        .unwrap();
+        CompositeJob {
+            receiver,
+            snapshot: Arc::new(doc.clone()),
+            reserved_bytes: 0,
+        }
+    };
+    let stale = app.mask_display_overlay();
+    app.render_cache.composite_job = Some(job(stale));
+    app.options.mask_opacity = 100;
+    app.options.mask_color = [21, 153, 217];
+    app.poll_composite(&ctx);
+    assert!(app.render_cache.rendered_overlay.is_none());
+    let current = app.mask_display_overlay();
+    app.render_cache.composite_job = Some(job(current));
+    app.poll_composite(&ctx);
+    assert_eq!(app.render_cache.rendered_overlay, current);
+    assert_eq!(app.render_cache.rendered, rev);
+    let mut out = frame(&mut app, &ctx);
+    assert_color(&out, id, [21, 153, 217]);
+    out.textures_delta.clear();
+    app.options.mask_opacity = 0;
+    let mut out = frame(&mut app, &ctx);
+    assert!(app.render_cache.rendered_overlay.is_none());
+    assert_color(&out, id, [255, 255, 255]);
+    out.textures_delta.clear();
+    assert_eq!(app.documents.active_session.document, doc);
+}

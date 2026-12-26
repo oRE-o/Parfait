@@ -306,3 +306,5 @@ fn copy_naming_layer_menu_opens_the_preferences_page_and_preserves_the_selection
     assert_eq!(app.selected_layer_mask(), 3);
     assert_eq!(app.documents.active_session.document, before);
 }
+
+mod mask;
