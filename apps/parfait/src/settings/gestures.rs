@@ -79,14 +79,22 @@ impl Options {
         &mut self,
         ui: &mut egui::Ui,
         reveal: &mut Option<Gesture>,
+        shown: &[Gesture],
     ) {
         let narrow = ui.available_width()
             < ui.text_style_height(&egui::TextStyle::Body) * 16.;
         let mut rows = |ui: &mut egui::Ui| {
-            for gesture in Gesture::ALL {
+            for &gesture in shown {
                 let (label, keys) = gesture.labels();
                 let enabled = gesture.value(self);
                 let response = ui.checkbox(enabled, label);
+                #[cfg(test)]
+                ui.data_mut(|data| {
+                    data.insert_temp(
+                        egui::Id::new(("gesture_toggle", gesture)),
+                        response.rect,
+                    )
+                });
                 if *reveal == Some(gesture) && !ui.is_sizing_pass() {
                     response.request_focus();
                     response.scroll_to_me_animation(
@@ -108,17 +116,30 @@ impl Options {
         if narrow {
             rows(ui);
         } else {
-            egui::Grid::new("canvas_modifiers")
+            egui::Grid::new(("canvas_modifiers", shown))
                 .spacing([20., 6.])
                 .show(ui, rows);
         }
-        if cfg!(target_os = "macos") {
-            ui.weak("확대·축소와 레이어 선택에는 Cmd 대신 Ctrl도 사용할 수 있습니다.");
+        if cfg!(target_os = "macos")
+            && (shown.contains(&Gesture::Zoom)
+                || shown.contains(&Gesture::Layer))
+        {
+            ui.weak("Cmd 대신 Ctrl도 사용할 수 있습니다.");
         }
         ui.add_space(4.);
-        if ui.button("보조키만 기본값으로").clicked() {
+        let label = if shown.len() == Gesture::ALL.len() {
+            "보조키만 기본값으로".to_owned()
+        } else {
+            format!("검색된 보조키 {}개만 초기화", shown.len())
+        };
+        let reset = ui.button(label);
+        #[cfg(test)]
+        ui.data_mut(|data| {
+            data.insert_temp(egui::Id::new("gesture_reset"), reset.rect)
+        });
+        if reset.clicked() {
             let defaults = Self::default();
-            for gesture in Gesture::ALL {
+            for &gesture in shown {
                 *gesture.value(self) = gesture.enabled(&defaults);
             }
         }

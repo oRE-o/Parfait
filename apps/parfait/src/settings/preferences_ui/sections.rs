@@ -128,30 +128,9 @@ impl Section {
                 "numbering",
                 "keeporiginalname",
             ],
-            Self::Modifiers => &[
-                "보조키",
-                "수식키",
-                "modifierkeys",
-                "option",
-                "alt",
-                "shift",
-                "ctrl",
-                "cmd",
-                "pan",
-                "rotate",
-                "eyedropper",
-                "middlemouse",
-                "space",
-                "손바닥",
-                "캔버스이동",
-                "보기회전",
-                "확대축소",
-                "스포이드",
-                "캔버스색추출",
-                "레이어선택",
-                "가운데버튼",
-                "마우스로이동",
-            ],
+            Self::Modifiers => {
+                &["보조키", "수식키", "modifierkeys", "option", "ctrl", "cmd"]
+            }
             Self::Pressure => &[
                 "타블렛",
                 "태블렛",

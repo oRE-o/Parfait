@@ -191,3 +191,63 @@ fn compact_preferences_numeric_input_and_no_results_keep_footer() {
     assert!(app.settings.dialog.is_none());
     assert_eq!(app.workspace.panels[0].inactive_opacity, 0.48);
 }
+
+#[test]
+fn compact_preferences_gesture_aliases_and_filtered_reset_preserve_other_edits()
+{
+    let (_dir, mut app, ctx) = setup();
+    let before = app.options.clone();
+    let candidate = &mut app.settings.dialog.as_mut().unwrap().candidate;
+    candidate.middle_pan = false;
+    candidate.autosave_delay_ms = 1200;
+    for (query, expected) in [
+        ("Rotate View", Gesture::Rotate),
+        ("⌘⇧ 클릭", Gesture::Layer),
+        ("스포이드", Gesture::Pick),
+        ("Spacebar + Shift", Gesture::Rotate),
+        ("⌃ Space", Gesture::Zoom),
+        ("Alt 클릭", Gesture::Pick),
+    ] {
+        narrow(&mut app, &ctx, vec![key(Key::F)]);
+        narrow(&mut app, &ctx, vec![Event::Text(query.into())]);
+        for _ in 0..3 {
+            narrow(&mut app, &ctx, vec![]);
+        }
+        let out = narrow(&mut app, &ctx, vec![]);
+        let dialog = app.settings.dialog.as_ref().unwrap();
+        assert_eq!(dialog.page, Page::Tools, "{query}");
+        assert_eq!(dialog.page_search.matched_gestures, [expected], "{query}");
+        let (name, keys) = expected.labels();
+        for label in [name, keys, "검색된 보조키 1개만 초기화", "확인"]
+        {
+            assert!(visible(&out, label), "{query} · {label}");
+        }
+        assert!(!visible(&out, "마우스로 이동"));
+    }
+    tap(&mut app, &ctx, Id::new(("gesture_toggle", Gesture::Pick)));
+    assert!(!app.settings.dialog.as_ref().unwrap().candidate.alt_picker);
+    tap(&mut app, &ctx, Id::new("gesture_reset"));
+    let candidate = &app.settings.dialog.as_ref().unwrap().candidate;
+    assert!(candidate.alt_picker && !candidate.middle_pan);
+    assert_eq!(candidate.autosave_delay_ms, 1200);
+    narrow(&mut app, &ctx, vec![key(Key::F)]);
+    narrow(&mut app, &ctx, vec![Event::Text("Space".into())]);
+    narrow(&mut app, &ctx, vec![]);
+    assert_eq!(
+        app.settings.dialog.as_ref().unwrap().page_search.matched_gestures,
+        [Gesture::Pan, Gesture::Rotate, Gesture::Zoom]
+    );
+    narrow(&mut app, &ctx, vec![key(Key::Escape)]);
+    assert!(
+        app.settings
+            .dialog
+            .as_ref()
+            .unwrap()
+            .page_search
+            .matched_gestures
+            .is_empty()
+    );
+    tap(&mut app, &ctx, Id::new("settings_cancel"));
+    assert!(app.settings.dialog.is_none());
+    assert_eq!(app.options, before);
+}
