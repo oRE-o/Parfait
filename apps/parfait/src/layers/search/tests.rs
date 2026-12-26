@@ -257,3 +257,14 @@ fn return_reveals_scrolled_layer_and_large_type_fits() {
         }
     }
 }
+
+#[test]
+fn parent_color_is_not_a_stored_folder_color_for_search() {
+    let (_dir, mut app, ctx) = setup();
+    app.select_layer(2);
+    app.execute_command(Command::ParentPaletteColor, &ctx);
+    assert!(app.palette_display_checked(Command::ParentPaletteColor));
+    let doc = &app.documents.active_session.document;
+    assert_eq!(Row::new(doc, 2).color, Some([12, 34, 56]));
+    assert_eq!(Row::new(doc, 3).color, None);
+}

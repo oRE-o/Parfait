@@ -47,7 +47,7 @@ fn plan(
     Ok(Some(Change { ids, color }))
 }
 impl Parfait {
-    fn layer_palette_color_reason(&self) -> Option<&'static str> {
+    pub(crate) fn layer_palette_color_reason(&self) -> Option<&'static str> {
         if self.documents.is_empty() {
             return Some("열린 그림이 없습니다.");
         }
@@ -160,6 +160,14 @@ impl Parfait {
         response.on_hover_text(reason.unwrap_or("선택한 레이어의 구분 색상을 함께 변경합니다. 그림 색은 바뀌지 않습니다."));
     }
     pub(crate) fn layer_palette_color_choices(&mut self, ui: &mut egui::Ui) {
+        let height = (ui.ctx().content_rect().height() - 80.).max(120.);
+        egui::ScrollArea::vertical()
+            .id_salt("layer_color_options")
+            .max_height(height)
+            .show(ui, |ui| self.palette_color_options(ui));
+    }
+
+    fn palette_color_options(&mut self, ui: &mut egui::Ui) {
         let active = self.documents.active_session.document.active;
         let (selected, common) = self.palette_color_state(active);
         ui.set_min_width(192.);
@@ -259,6 +267,8 @@ impl Parfait {
         }
         ui.data_mut(|d| d.insert_temp(key, text));
         ui.weak("그림 색은 바뀌지 않습니다.");
+        ui.separator();
+        self.palette_display_controls(ui);
     }
 }
 

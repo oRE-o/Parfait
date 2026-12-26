@@ -554,6 +554,8 @@ fn static_menu_catalog_is_bounded_unique_and_separates_actions_from_plans() {
                                     | Command::LayerClipping
                                     | Command::LayerMaskEnabled
                                     | Command::ShowMaskArea
+                                    | Command::ParentPaletteColor
+                                    | Command::CanvasPaletteColor
                                     | Command::RulerBar
                                     | Command::PixelGrid
                                     | Command::QuickMask
@@ -996,4 +998,46 @@ fn named_workspace_submenu_switches_and_preserves_the_previous_layout() {
     assert!(app.workspace.same_preferences(&Default::default()));
     app.execute_command(Command::PreviousWorkspace, &ctx);
     assert_eq!(app.workspace.left_width, 251.);
+}
+
+#[test]
+fn parent_color_and_canvas_color_toggle_from_the_layer_settings_menu() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+    let doc = &mut app.documents.active_session.document;
+    *doc = Document::new(8, 8);
+    doc.group_layers_in_folder(2, "Folder".into()).unwrap();
+    doc.set_layer_color(doc.layers[1].id, Some([24, 60, 99]));
+    doc.active = 1;
+    let before = doc.clone();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    frame(&mut app, &ctx, vec![], 960.);
+    frame(&mut app, &ctx, vec![], 960.);
+    for (cmd, queries) in [
+        (Command::ParentPaletteColor, ["부모 폴더 색상", "Folder Color"]),
+        (Command::CanvasPaletteColor, ["캔버스 색상", "Color Overlay"]),
+    ] {
+        for q in queries {
+            assert!(
+                crate::shortcuts::CommandQuery::new(q)
+                    .matches(cmd, &app.keymap)
+            );
+        }
+        open(&mut app, &ctx, TopMenu::Layer);
+        let index = catalog::entries(TopMenu::Layer)
+            .iter()
+            .position(|item| {
+                matches!(item, catalog::MenuItem::Group("레이어 설정", _))
+            })
+            .unwrap();
+        let path = open_group(&mut app, &ctx, root_path(TopMenu::Layer), index);
+        let target = reveal(&mut app, &ctx, path, |ctx| {
+            rect(ctx, ("command_toggle", cmd))
+        });
+        click(&mut app, &ctx, target);
+        assert!(app.menu_selected(cmd));
+        assert_eq!(app.documents.active_session.document, before);
+        escape(&mut app, &ctx);
+    }
 }

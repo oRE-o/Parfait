@@ -332,6 +332,12 @@ impl Keymap {
                 if command == Command::LayerDraft {
                     tooltip.push_str("\n캔버스에는 보이고 PNG 출력에서는 제외됩니다.\n작업 파일과 복구 기록에는 그대로 저장합니다.");
                 }
+                if command == Command::ParentPaletteColor {
+                    tooltip.push_str("\n표시를 켠 자식 중 맨 위 레이어의 색을 부모 폴더에 표시합니다. 폴더 자체의 색이 우선합니다.\n이 탭에서만 적용됩니다.");
+                }
+                if command == Command::CanvasPaletteColor {
+                    tooltip.push_str("\n표시를 켠 레이어 중 맨 위 색을 캔버스에 반투명하게 덧씌웁니다.\n이 탭에서만 보이며 스포이트와 저장 결과는 그대로입니다.");
+                }
                 if command == Command::ShowMaskArea {
                     tooltip.push_str("\n활성 레이어의 숨긴 마스크 범위를 보라색으로 표시합니다.\n비활성 마스크도 진단하며, 저장·내보내기에는 포함하지 않습니다.\n다른 레이어와 재시작 시 표시 범위가 달라질 수 있는 세션 표시입니다.");
                 }

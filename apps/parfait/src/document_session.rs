@@ -74,6 +74,7 @@ pub(crate) struct DocumentEditingState {
 #[derive(Default)]
 pub(crate) struct DocumentLayerUi {
     pub list: LayerList,
+    pub palette_display: crate::layers::PaletteDisplay,
     pub rename: Option<RenameLayer>,
     pub details: Option<LayerDetails>,
 }

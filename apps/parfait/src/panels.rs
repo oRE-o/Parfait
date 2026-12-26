@@ -117,6 +117,7 @@ impl Parfait {
                     {
                         self.documents.active_session.view.rotate_to(0.);
                     }
+                    self.canvas_label_status(ui);
                     self.status_notice_ui(ui);
                 });
             });
