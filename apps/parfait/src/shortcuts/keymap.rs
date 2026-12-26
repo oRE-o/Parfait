@@ -311,9 +311,6 @@ impl Keymap {
                 } else {
                     format!("{} · {keys}", crate::menus::menu_label(command))
                 };
-                if command == Command::ToolHand {
-                    tooltip.push_str(" · Space를 누르는 동안 이동");
-                }
                 if command == Command::Reselect {
                     tooltip.push_str("\n이 그림에서 마지막으로 해제한 선택 범위를 복원합니다. 캔버스 크기가 바뀌거나 그림을 다시 열면 기억을 비웁니다.");
                 }
@@ -322,9 +319,6 @@ impl Keymap {
                 }
                 if command == Command::BringAllWindowsForward {
                     tooltip.push_str("\n메인 창과 표시 중인 독립 팔레트를 앞으로 가져옵니다. 숨긴 팔레트는 열지 않습니다.");
-                }
-                if command == Command::ToolPicker {
-                    tooltip.push_str(if cfg!(target_os = "macos") { " · Option을 누르는 동안 색 취득" } else { " · Alt를 누르는 동안 색 취득" });
                 }
                 if command == Command::LayerAlphaLock {
                     tooltip.push_str("\n기존 픽셀의 투명도를 유지하며 색만 바꿉니다.\n지우개는 투명하게 지우는 대신 흰색으로 칠합니다.");
