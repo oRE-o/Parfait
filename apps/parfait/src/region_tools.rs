@@ -477,7 +477,7 @@ impl Parfait {
         }
         let prepared = self.region_tools.ready.as_ref().unwrap().clone();
         let old_revision = self.documents.active_session.document.revision;
-        self.edit_named_for(
+        let changed = self.edit_named_for(
             request.gesture.owner,
             if request.gesture.kind.is_geometric_selection() {
                 "선택 범위"
@@ -489,6 +489,13 @@ impl Parfait {
             |doc| *doc = prepared,
         );
         self.region_tools.ready = None;
+        if changed
+            && !request.gesture.kind.is_selection()
+            && !request.erase
+            && !self.editing_selection_layer()
+        {
+            self.tools.recent_colors.record(request.color);
+        }
         if request.gesture.kind.is_selection()
             && self.documents.active_session.document.revision != old_revision
         {

@@ -297,7 +297,8 @@ impl Parfait {
                 brush.spacing = 0.05;
                 brush.operation = BrushOperation::Paint;
                 brush.erase = self.tools.color_slot == 2;
-                self.edit_named("도형 그리기", |doc| {
+                let ink = (!brush.erase).then_some(brush.color);
+                let changed = self.edit_named("도형 그리기", |doc| {
                     let first = points[0];
                     let mut stroke = Stroke::begin(
                         doc,
@@ -311,6 +312,9 @@ impl Parfait {
                         );
                     }
                 });
+                if changed && let Some(color) = ink {
+                    self.tools.recent_colors.record(color);
+                }
             }
         }
     }
@@ -356,10 +360,10 @@ impl Parfait {
             return;
         }
         let color = self.brush.color;
-        let end = Some(self.tools.secondary);
+        let end = gradient.map(|_| self.tools.secondary);
         let opacity = self.tools.opacity;
         let erase = self.tools.color_slot == 2;
-        self.edit_named(
+        let changed = self.edit_named(
             if gradient.is_some() { "그라데이션" } else { "채우기" },
             |doc| {
                 doc.paint_tool(
@@ -372,6 +376,12 @@ impl Parfait {
                 );
             },
         );
+        if changed && !erase {
+            if let Some(end) = end {
+                self.tools.recent_colors.record(end);
+            }
+            self.tools.recent_colors.record(color);
+        }
     }
     pub(crate) fn paint_tool_gesture(
         &self,

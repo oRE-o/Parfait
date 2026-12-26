@@ -1,14 +1,14 @@
 //! Read-only color values beside the existing swatches, without another picker.
 use eframe::egui::{self, Rect};
 
-fn rgb_text([r, g, b]: [u8; 3]) -> String {
+pub(super) fn rgb_text([r, g, b]: [u8; 3]) -> String {
     format!("R {r}  G {g}  B {b}")
 }
-fn hsv_text(color: [u8; 3]) -> String {
+pub(super) fn hsv_text(color: [u8; 3]) -> String {
     let [h, s, v] = crate::widgets::rgb_to_hsv(color);
     format!("H {:.0}  S {:.0}  V {:.0}", h * 360., s * 100., v * 100.)
 }
-fn hex_text([r, g, b]: [u8; 3]) -> String {
+pub(super) fn hex_text([r, g, b]: [u8; 3]) -> String {
     format!("#{r:02X}{g:02X}{b:02X}")
 }
 pub(super) fn show(
