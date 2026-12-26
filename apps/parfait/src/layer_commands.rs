@@ -85,7 +85,10 @@ impl Parfait {
         ) {
             return self.workspace_disabled_reason(command);
         }
-        if command == Command::ColorSettings {
+        if matches!(
+            command,
+            Command::ColorSettings | Command::ColorSet | Command::ColorHistory
+        ) {
             if self.dialog_open() {
                 return Some("현재 편집 창을 마쳐 주세요.");
             }
@@ -96,7 +99,8 @@ impl Parfait {
             {
                 return Some("현재 그리기·팔레트·레이어 이동을 마쳐 주세요.");
             }
-            return (self.tools.color_slot == 2)
+            return (command == Command::ColorSettings
+                && self.tools.color_slot == 2)
                 .then_some("투명색은 색상 값을 변경할 수 없습니다.");
         }
         if matches!(

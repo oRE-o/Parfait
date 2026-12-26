@@ -1,0 +1,348 @@
+//! Edits remain local to this window until Save or Use.
+use super::{Command, Ink, LIMIT, Parfait, Swatches, grid, hex_text, tile};
+use crate::widgets::{self, Icon};
+use eframe::egui::{self, Key, Ui};
+
+pub(crate) struct SwatchDialog {
+    history_first: bool,
+    draft: Swatches,
+    source: Option<Ink>,
+    selected: Option<usize>,
+    use_color: Option<Ink>,
+    error: Option<String>,
+}
+
+impl Parfait {
+    pub(crate) fn open_swatches(
+        &mut self,
+        command: Command,
+        ctx: &egui::Context,
+    ) {
+        let history_first = command == Command::ColorHistory;
+        let current = (self.tools.color_slot < 2).then_some(self.brush.color);
+        let recent = self.tools.recent_colors.0.first().copied();
+        let draft = self.tools.pinned_colors.clone();
+        let selected = (!draft.0.is_empty()).then_some(0);
+        let source =
+            if history_first { recent.or(current) } else { current.or(recent) };
+        self.settings.swatches = Some(SwatchDialog {
+            history_first,
+            selected,
+            source,
+            draft,
+            use_color: None,
+            error: None,
+        });
+        ctx.send_viewport_cmd_to(
+            egui::ViewportId::ROOT,
+            egui::ViewportCommand::Focus,
+        );
+        ctx.request_repaint_of(egui::ViewportId::ROOT);
+    }
+
+    pub(crate) fn swatches_ui(&mut self, ctx: &egui::Context) {
+        let Some(mut dialog) = self.settings.swatches.take() else { return };
+        let mut open = true;
+        let mut cancel = false;
+        // Handle the dialog shortcut before a focused button can treat
+        // Command+Enter as a click (especially Delete or Cancel).
+        let mut save = ctx.input_mut(|i| {
+            let mut save = false;
+            i.events.retain(|event| {
+                if let egui::Event::Key {
+                    key: Key::Enter,
+                    pressed: true,
+                    modifiers,
+                    repeat,
+                    ..
+                } = event
+                    && modifiers.command
+                    && !modifiers.alt
+                    && !modifiers.shift
+                {
+                    save |= !repeat;
+                    return false;
+                }
+                true
+            });
+            save
+        });
+        let mut apply = None;
+        let bounds = ctx.content_rect();
+        let width = (bounds.width() - 48.).clamp(260., 396.);
+        let height = (bounds.height() - 170.).clamp(110., 448.);
+        let title = if dialog.history_first {
+            "컬러 히스토리"
+        } else {
+            "컬러 세트"
+        };
+        egui::Window::new(title)
+            .id(egui::Id::new("swatch_editor"))
+            .collapsible(false)
+            .resizable(false)
+            .open(&mut open)
+            .default_pos(
+                bounds.center() - egui::vec2(width / 2., (height + 70.) / 2.),
+            )
+            .show(ctx, |ui| {
+                ui.set_width(width);
+                let current =
+                    (self.tools.color_slot < 2).then_some(self.brush.color);
+                egui::ScrollArea::vertical().max_height(height).show(
+                    ui,
+                    |ui| {
+                        if dialog.history_first {
+                            dialog.source_ui(
+                                ui,
+                                current,
+                                &self.tools.recent_colors.0,
+                            );
+                            ui.separator();
+                            dialog.pinned_ui(ui);
+                        } else {
+                            dialog.pinned_ui(ui);
+                            ui.separator();
+                            dialog.source_ui(
+                                ui,
+                                current,
+                                &self.tools.recent_colors.0,
+                            );
+                        }
+                        if let Some(error) = &dialog.error {
+                            ui.colored_label(egui::Color32::LIGHT_RED, error);
+                        }
+                    },
+                );
+                ui.separator();
+                let target = dialog.use_color.or_else(|| {
+                    if dialog.history_first {
+                        dialog.source
+                    } else {
+                        dialog
+                            .selected
+                            .map(|i| dialog.draft.0[i])
+                            .or(dialog.source)
+                    }
+                });
+                let name = if self.tools.front_color == 1 {
+                    "서브"
+                } else {
+                    "메인"
+                };
+                ui.horizontal(|ui| {
+                    if let Some([r, g, b]) = target {
+                        let (rct, _) = ui.allocate_exact_size(
+                            egui::vec2(26., 19.),
+                            egui::Sense::hover(),
+                        );
+                        ui.painter().rect_filled(
+                            rct,
+                            2.,
+                            egui::Color32::from_rgb(r, g, b),
+                        );
+                        ui.label(hex_text([r, g, b]));
+                        ui.weak(format!("→ {name} 컬러"));
+                    } else {
+                        ui.weak("사용할 색상을 선택하세요.");
+                    }
+                });
+                widgets::action_row(ui, |ui| {
+                    cancel = widgets::action_button(ui, "취소", 64.).clicked();
+                    save |= widgets::action_button(ui, "저장", 64.)
+                        .on_hover_text("견본만 저장 · Ctrl/Cmd + Enter")
+                        .clicked();
+                    if ui
+                        .add_enabled_ui(target.is_some(), |ui| {
+                            widgets::action_button(ui, "색상 사용", 98.)
+                        })
+                        .inner
+                        .on_hover_text(
+                            "견본을 저장하고 선택한 색상을 사용합니다",
+                        )
+                        .clicked()
+                    {
+                        apply = target;
+                    }
+                });
+            });
+        if !open || cancel || ctx.input(|i| i.key_pressed(Key::Escape)) {
+            return;
+        }
+        if save || apply.is_some() {
+            if self.tools.pinned_colors != dialog.draft {
+                let old = std::mem::replace(
+                    &mut self.tools.pinned_colors,
+                    dialog.draft.clone(),
+                );
+                self.persist_preferences(true);
+                if self.preferences_read_failed
+                    || !self
+                        .preferences_saved
+                        .as_ref()
+                        .is_some_and(|s| s.matches(self))
+                {
+                    self.tools.pinned_colors = old;
+                    dialog.error =
+                        Some(self.error.take().unwrap_or_else(|| {
+                            "기존 설정을 보호하기 위해 저장하지 않았습니다."
+                                .into()
+                        }));
+                    self.settings.swatches = Some(dialog);
+                    return;
+                }
+            }
+            if let Some(ink) = apply {
+                self.use_ink(ink, false);
+            }
+            ctx.request_repaint();
+        } else {
+            self.settings.swatches = Some(dialog);
+        }
+    }
+}
+
+impl SwatchDialog {
+    fn source_ui(&mut self, ui: &mut Ui, current: Option<Ink>, recent: &[Ink]) {
+        ui.horizontal(|ui| {
+            ui.strong("현재 색");
+            if let Some(ink) = current {
+                let (rect, _) = ui.allocate_exact_size(
+                    egui::vec2(32., 26.),
+                    egui::Sense::hover(),
+                );
+                if tile(
+                    ui,
+                    rect,
+                    ink,
+                    self.source,
+                    ("editor_current", false, 0),
+                ) {
+                    self.source = Some(ink);
+                    self.use_color = Some(ink);
+                }
+                ui.label(hex_text(ink));
+            } else {
+                ui.weak("투명색");
+            }
+        });
+        ui.strong("최근 사용 색상");
+        if recent.is_empty() {
+            ui.weak("그림에 사용한 색이 여기에 표시됩니다.");
+        } else if let Some(ink) =
+            grid(ui, recent, self.source, "editor_recent", 12)
+        {
+            self.source = Some(ink);
+            self.use_color = Some(ink);
+        }
+    }
+
+    fn pinned_ui(&mut self, ui: &mut Ui) {
+        let pins = &mut self.draft.0;
+        ui.strong(format!("고정 견본   {} / {LIMIT}", pins.len()));
+        if pins.is_empty() {
+            ui.weak("현재 색이나 최근 색을 선택하고 + 를 누르세요.");
+        } else if let Some(ink) =
+            grid(ui, pins, self.selected.map(|i| pins[i]), "editor_pinned", 12)
+        {
+            self.selected = pins.iter().position(|&c| c == ink);
+            self.use_color = Some(ink);
+        }
+        let addable = self.source.filter(|c| !pins.contains(c));
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.;
+            let icon = |ui: &mut Ui,
+                        kind,
+                        label: &'static str,
+                        enabled: bool,
+                        reason: &str| {
+                let response = ui
+                    .add_enabled_ui(enabled, |ui| {
+                        widgets::icon(ui, kind, false, label)
+                    })
+                    .inner
+                    .on_disabled_hover_text(reason);
+                #[cfg(test)]
+                ui.data_mut(|d| {
+                    d.insert_temp(
+                        egui::Id::new(("pin_action", label)),
+                        (response.rect, response.enabled()),
+                    )
+                });
+                response.clicked()
+            };
+            let reason = if self.source.is_none() {
+                "현재 색 또는 최근 색을 선택하세요."
+            } else if addable.is_none() {
+                "이미 등록된 색입니다."
+            } else if pins.len() == LIMIT {
+                "견본이 가득 찼습니다. 교체하거나 삭제하세요."
+            } else {
+                "교체할 견본을 선택하세요."
+            };
+            if icon(
+                ui,
+                Icon::Plus,
+                "견본 추가",
+                addable.is_some() && pins.len() < LIMIT,
+                reason,
+            ) && let Some(ink) = addable
+            {
+                self.selected = Some(pins.len());
+                pins.push(ink);
+                self.use_color = Some(ink);
+            }
+            let selected = self.selected;
+            if icon(
+                ui,
+                Icon::Transfer,
+                "선택한 견본 교체",
+                selected.is_some() && addable.is_some(),
+                reason,
+            ) && let (Some(i), Some(ink)) = (selected, addable)
+            {
+                pins[i] = ink;
+                self.use_color = Some(ink);
+            }
+            for (kind, label, step) in [
+                (Icon::Up, "앞으로 이동", -1isize),
+                (Icon::Down, "뒤로 이동", 1),
+            ] {
+                let to = selected
+                    .and_then(|i| i.checked_add_signed(step))
+                    .filter(|&i| i < pins.len());
+                if icon(ui, kind, label, to.is_some(), "더 이동할 수 없습니다.")
+                    && let (Some(i), Some(to)) = (selected, to)
+                {
+                    pins.swap(i, to);
+                    self.selected = Some(to);
+                    self.use_color = Some(pins[to]);
+                }
+            }
+            if icon(
+                ui,
+                Icon::Trash,
+                "견본 삭제",
+                selected.is_some(),
+                "등록된 견본이 없습니다.",
+            ) && let Some(i) = selected
+            {
+                pins.remove(i);
+                self.selected =
+                    pins.len().checked_sub(1).map(|last| i.min(last));
+                self.use_color = self.selected.map(|j| pins[j]);
+            }
+            if let Some(ink) = self.source {
+                let (r, _) = ui.allocate_exact_size(
+                    egui::vec2(24., 20.),
+                    egui::Sense::hover(),
+                );
+                ui.painter().rect_filled(
+                    r,
+                    2.,
+                    egui::Color32::from_rgb(ink[0], ink[1], ink[2]),
+                );
+                ui.add(egui::Label::new(hex_text(ink)).truncate());
+            }
+        });
+    }
+}

@@ -153,7 +153,7 @@ fn detached_wheel_picks_active_or_other_color_without_changing_artwork_or_layout
         let rect = |id| ctx.data(|d| d.get_temp::<Rect>(id)).unwrap();
         let click = |app: &mut Parfait, id, modifiers| {
             let r = rect(id);
-            assert!(screen.contains_rect(r), "{width} {r:?}");
+            assert!(screen.contains_rect(r), "{width} {id:?} {r:?}");
             let pos = r.center();
             frame(app, vec![Event::PointerMoved(pos)], modifiers);
             for pressed in [true, false] {
@@ -215,12 +215,224 @@ fn detached_wheel_picks_active_or_other_color_without_changing_artwork_or_layout
         assert_eq!(app.tools.color_slot, 1);
         assert_eq!(app.brush.color, app.tools.recent_colors.inks()[9]);
         assert_eq!(app.tools.recent_colors.inks()[..2], [BLUE, RED]);
+        app.tools.pinned_colors.0 = vec![GOLD];
         click(&mut app, show, Modifiers::NONE);
+        frame(&mut app, vec![], Modifiers::NONE);
+        frame(&mut app, vec![], Modifiers::NONE);
         click(&mut app, clear, Modifiers::NONE);
         assert_eq!(app.tools.recent_colors.inks().len(), LIMIT);
         click(&mut app, clear, Modifiers::NONE);
         assert!(app.tools.recent_colors.inks().is_empty());
+        assert_eq!(app.tools.pinned_colors.0, [GOLD]);
+        click(&mut app, show, Modifiers::NONE);
+        click(
+            &mut app,
+            egui::Id::new(("pinned_ink", true, 0usize)),
+            Modifiers::NONE,
+        );
+        assert_eq!(app.brush.color, GOLD);
+        click(&mut app, show, Modifiers::NONE);
+        click(&mut app, egui::Id::new("manage_inks"), Modifiers::NONE);
+        assert!(app.settings.swatches.is_some());
+        for _ in 0..3 {
+            editor_frame(&mut app, &ctx, vec![]);
+        }
+        click_editor(
+            &mut app,
+            &ctx,
+            egui::Id::new(("pin_action", "견본 삭제")),
+        );
+        click_editor(&mut app, &ctx, egui::Id::new(("action_button", "취소")));
+        assert!(!app.dialog_open());
+        assert_eq!(app.tools.pinned_colors.0, [GOLD]);
+        app.tools.pinned_colors.0.clear();
         assert_eq!(app.documents.active_session.document, doc);
         assert_eq!(app.documents.active_session.history.state_id(), state);
     }
+}
+
+fn editor_frame(app: &mut Parfait, ctx: &egui::Context, events: Vec<Event>) {
+    let mut out = ctx.run_ui(
+        egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(
+                Pos2::ZERO,
+                vec2(960., 640.),
+            )),
+            events,
+            ..Default::default()
+        },
+        |ui| app.draw_ui(ui),
+    );
+    out.textures_delta.clear();
+}
+
+fn click_editor(app: &mut Parfait, ctx: &egui::Context, id: egui::Id) {
+    let r = ctx
+        .data(|d| {
+            d.get_temp::<Rect>(id).or_else(|| {
+                d.get_temp::<(Rect, bool)>(id).map(|(r, on)| {
+                    assert!(on, "disabled {id:?}");
+                    r
+                })
+            })
+        })
+        .unwrap();
+    assert!(ctx.content_rect().contains_rect(r), "{r:?}");
+    let pos = r.center();
+    editor_frame(app, ctx, vec![Event::PointerMoved(pos)]);
+    for pressed in [true, false] {
+        editor_frame(
+            app,
+            ctx,
+            vec![Event::PointerButton {
+                pos,
+                pressed,
+                button: PointerButton::Primary,
+                modifiers: Modifiers::NONE,
+            }],
+        );
+    }
+    editor_frame(app, ctx, vec![]);
+}
+
+fn open_editor(app: &mut Parfait, ctx: &egui::Context, cmd: Command) {
+    app.execute_command(cmd, ctx);
+    assert!(app.settings.swatches.is_some());
+    assert!(app.command_disabled_reason(cmd).is_some());
+    for _ in 0..3 {
+        editor_frame(app, ctx, vec![]);
+    }
+}
+
+#[test]
+fn swatch_editor_add_replace_reorder_delete_cancel_and_reopen() {
+    let (dir, mut app, ctx) = setup();
+    let artwork = app.documents.active_session.document.clone();
+    let state = app.documents.active_session.history.state_id();
+    app.tools.primary = GOLD;
+    app.brush.color = GOLD;
+    app.tools.recent_colors.record(RED);
+    app.tools.recent_colors.record(BLUE);
+    let cmd = Command::ColorSet;
+    assert!(cmd.matches_search("swatches") && cmd.matches_search("색상견본"));
+    assert!(Command::ColorHistory.matches_search("최근사용색상"));
+    app.options.toolbar.push(cmd);
+    app.options.quick.push(Command::ColorHistory);
+    let key = crate::shortcuts::Chord::new(egui::Key::F6, false, false, false);
+    app.keymap.assign(cmd, None, key, true).unwrap();
+    let action = |label: &str| egui::Id::new(("pin_action", label));
+    let button = |label: &str| egui::Id::new(("action_button", label));
+    let recent = |i: usize| egui::Id::new(("editor_recent", true, i));
+    let pin = |i: usize| egui::Id::new(("editor_pinned", true, i));
+    let click = |app: &mut Parfait, id| click_editor(app, &ctx, id);
+    open_editor(&mut app, &ctx, cmd);
+    click(&mut app, action("견본 추가"));
+    let (_, enabled) =
+        ctx.data(|d| d.get_temp::<(Rect, bool)>(action("견본 추가"))).unwrap();
+    assert!(!enabled);
+    click(&mut app, recent(1));
+    click(&mut app, action("견본 추가"));
+    click(&mut app, action("앞으로 이동"));
+    click(&mut app, pin(1));
+    click(&mut app, recent(0));
+    click(&mut app, action("선택한 견본 교체"));
+    assert!(app.tools.pinned_colors.0.is_empty());
+    // egui derives repeat from its key-down set. A held key from a
+    // different chord must not apply a draft until released and pressed again.
+    for (pressed, modifiers, stays_open) in [
+        (true, Modifiers::COMMAND | Modifiers::SHIFT, true),
+        (true, Modifiers::COMMAND, true),
+        (false, Modifiers::COMMAND, true),
+        (true, Modifiers::COMMAND, false),
+        (false, Modifiers::NONE, false),
+    ] {
+        editor_frame(
+            &mut app,
+            &ctx,
+            vec![Event::Key {
+                key: egui::Key::Enter,
+                physical_key: None,
+                pressed,
+                repeat: false,
+                modifiers,
+            }],
+        );
+        assert_eq!(app.dialog_open(), stays_open);
+    }
+    assert!(!app.dialog_open());
+    assert_eq!(app.tools.pinned_colors.0, [RED, BLUE]);
+    assert_eq!(app.brush.color, GOLD);
+    open_editor(&mut app, &ctx, cmd);
+    click(&mut app, action("견본 삭제"));
+    editor_frame(
+        &mut app,
+        &ctx,
+        vec![Event::Key {
+            key: egui::Key::Escape,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        }],
+    );
+    assert!(!app.dialog_open());
+    assert_eq!(app.tools.pinned_colors.0, [RED, BLUE]);
+    open_editor(&mut app, &ctx, Command::ColorHistory);
+    click(&mut app, recent(1));
+    click(&mut app, button("색상 사용"));
+    assert_eq!(app.brush.color, RED);
+    assert_eq!(app.tools.recent_colors.0, [BLUE, RED]);
+    assert_eq!(app.documents.active_session.document, artwork);
+    assert_eq!(app.documents.active_session.history.state_id(), state);
+    app.persist_preferences(true);
+    drop(app);
+    let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+    assert_eq!(app.keymap.resolve(key, None), Some(cmd));
+    assert!(app.options.toolbar.contains(&cmd));
+    assert!(app.options.quick.contains(&Command::ColorHistory));
+    assert_eq!(app.tools.pinned_colors.0, [RED, BLUE]);
+    open_editor(&mut app, &ctx, cmd);
+    click(&mut app, action("견본 삭제"));
+    click(&mut app, button("저장"));
+    assert_eq!(app.tools.pinned_colors.0, [BLUE]);
+    assert_eq!(app.tools.recent_colors.0, [BLUE, RED]);
+}
+
+#[test]
+fn swatch_editor_protects_old_preferences_and_retains_draft_for_retry() {
+    let (dir, mut app, ctx) = setup();
+    let path = dir.path().join("preferences.sqlite");
+    app.tools.recent_colors.record(BLUE);
+    app.persist_preferences(true);
+    let mut file: serde_json::Value =
+        serde_json::from_str(&app.saved_preferences_json()).unwrap();
+    file["version"] = 46.into();
+    file["tools"].as_object_mut().unwrap().remove("pinned_colors");
+    parfait_storage::save_preferences(&path, &file.to_string()).unwrap();
+    app.restore_preferences();
+    assert!(
+        !app.preferences_read_failed && app.tools.pinned_colors.0.is_empty()
+    );
+    assert_eq!(app.tools.recent_colors.0, [BLUE]);
+    let before = app.brush.color;
+    open_editor(&mut app, &ctx, Command::ColorHistory);
+    click_editor(&mut app, &ctx, egui::Id::new(("pin_action", "견본 추가")));
+    app.preferences_read_failed = true;
+    let use_color = egui::Id::new(("action_button", "색상 사용"));
+    click_editor(&mut app, &ctx, use_color);
+    assert_eq!(app.brush.color, before);
+    assert!(
+        app.tools.pinned_colors.0.is_empty() && app.settings.swatches.is_some()
+    );
+    app.preferences_read_failed = false;
+    click_editor(&mut app, &ctx, use_color);
+    assert_eq!(app.brush.color, BLUE);
+    assert_eq!(app.tools.pinned_colors.0, [BLUE]);
+    file["version"] = 47.into();
+    file["tools"]["pinned_colors"] = serde_json::json!([GOLD, GOLD]);
+    parfait_storage::save_preferences(&path, &file.to_string()).unwrap();
+    app.restore_preferences();
+    assert!(app.preferences_read_failed);
+    app.persist_preferences(true);
+    assert_eq!(app.saved_preferences_json(), file.to_string());
 }

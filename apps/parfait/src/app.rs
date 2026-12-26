@@ -201,6 +201,7 @@ impl Parfait {
             || self.settings.dialog.is_some()
             || self.layouts.dialog.is_some()
             || self.settings.color_dialog.is_some()
+            || self.settings.swatches.is_some()
             || self.exports.dialog.is_some()
             || self.new_drawing.is_some()
             || self.settings.quick_open
@@ -681,6 +682,7 @@ impl Parfait {
             self.settings_ui(&ctx);
             self.workspace_dialog_ui(&ctx);
             self.color_settings_ui(&ctx);
+            self.swatches_ui(&ctx);
             self.new_drawing_ui(&ctx);
             self.export_ui(&ctx);
             self.project_revert_ui(&ctx);
