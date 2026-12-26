@@ -5,7 +5,7 @@ use eframe::egui::{self, Color32, Pos2, Rect, Sense};
 use parfait_core::LayerId;
 mod history_selection;
 mod search;
-pub(crate) use search::LayerSearch;
+pub(crate) use search::{LayerSearch, layer_identity};
 
 #[cfg(test)]
 mod tests;

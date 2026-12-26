@@ -11,10 +11,10 @@ pub(crate) struct Dialog {
     hsv: [f32; 3],
     hex: String,
 }
-fn hex(color: [u8; 3]) -> String {
+pub(crate) fn hex(color: [u8; 3]) -> String {
     format!("#{:02X}{:02X}{:02X}", color[0], color[1], color[2])
 }
-fn parse_hex(text: &str) -> Option<[u8; 3]> {
+pub(crate) fn parse_hex(text: &str) -> Option<[u8; 3]> {
     let text = text.trim().strip_prefix('#').unwrap_or(text.trim());
     if text.len() != 6 || !text.bytes().all(|b| b.is_ascii_hexdigit()) {
         return None;

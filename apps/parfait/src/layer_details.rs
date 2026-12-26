@@ -1,7 +1,21 @@
+use crate::color_settings::{hex, parse_hex};
 use crate::{app::Parfait, shortcuts::Command, widgets};
 use eframe::egui;
 use parfait_core::Layer;
 use std::sync::Arc;
+mod editor;
+
+const SNAPSHOT_LIMIT: u64 = 512 * 1024 * 1024;
+fn name_budget(
+    doc: &parfait_core::Document,
+    index: usize,
+    limit: u64,
+) -> usize {
+    parfait_storage::snapshot_size(doc)
+        .and_then(|n| n.checked_sub(doc.layers[index].name.len() as u64))
+        .and_then(|n| limit.checked_sub(n))
+        .unwrap_or(0) as usize
+}
 
 pub(crate) struct LayerDetails {
     owner: crate::document_session::SessionKey,
@@ -11,9 +25,33 @@ pub(crate) struct LayerDetails {
     composing: bool,
     needs_edit: bool,
     max_name_bytes: usize,
+    alternate_budget: usize,
+    original: Layer,
+    original_color: Option<[u8; 3]>,
+    original_truncated: bool,
+    color_text: String,
+    identity: (&'static str, widgets::Icon, String),
+    generation: u64,
 }
 
 impl LayerDetails {
+    fn restore(&mut self) {
+        self.draft = self.original.clone();
+        self.color_text = self.original_color.map(hex).unwrap_or_default();
+        self.needs_edit = self.original_truncated;
+        self.generation += 1;
+        self.focus = true;
+        self.composing = false;
+    }
+
+    fn name_limit(&self) -> usize {
+        if self.color_text.is_empty() == self.original_color.is_none() {
+            self.max_name_bytes
+        } else {
+            self.alternate_budget
+        }
+    }
+
     fn error(&self) -> Option<&'static str> {
         if self.draft.name.trim().is_empty() {
             Some("이름을 입력해 주세요.")
@@ -25,8 +63,12 @@ impl LayerDetails {
             || !(0.0..=1.0).contains(&self.draft.opacity)
         {
             Some("불투명도는 0부터 100% 사이의 숫자로 입력해 주세요.")
-        } else if self.draft.name.len() > self.max_name_bytes {
-            Some("이 이름은 작업 파일의 저장 크기 한도를 넘습니다.")
+        } else if !self.color_text.is_empty()
+            && parse_hex(&self.color_text).is_none()
+        {
+            Some("구분 색상은 6자리 HEX로 입력하거나 비워 주세요.")
+        } else if self.draft.name.len() > self.name_limit() {
+            Some("이름과 구분 색상이 작업 파일의 저장 한도를 넘습니다.")
         } else if self.draft.kind != parfait_core::LayerKind::Folder
             && self.draft.blend_mode == parfait_core::BlendMode::Through
         {
@@ -46,20 +88,31 @@ impl Parfait {
             return;
         }
         self.finish_layer_edit();
-        let mut draft = self.documents.active_session.document.layers
-            [self.documents.active_session.document.active]
-            .clone();
-        let metadata_bytes = parfait_storage::snapshot_size(
-            &self.documents.active_session.document,
-        )
-        .and_then(|bytes| bytes.checked_sub(draft.name.len() as u64))
-        .unwrap_or(u64::MAX);
-        let max_name_bytes =
-            (512 * 1024 * 1024u64).saturating_sub(metadata_bytes) as usize;
+        let doc = &self.documents.active_session.document;
+        let mut draft = doc.layers[doc.active].clone();
+        let original_color = doc.layer_color(draft.id);
+        let identity = crate::layers::layer_identity(doc, doc.active);
+        // The first label can add a section header to the snapshot.
+        // Compare both layouts once. Changing RGB does not change the size.
+        let max_name_bytes = name_budget(doc, doc.active, SNAPSHOT_LIMIT);
+        let mut alternate = doc.clone();
+        alternate.set_layer_color(
+            draft.id,
+            original_color.is_none().then_some([0; 3]),
+        );
+        let alternate_budget =
+            name_budget(&alternate, doc.active, SNAPSHOT_LIMIT);
         let needs_edit = draft.name.chars().nth(128).is_some();
         draft.name = draft.name.chars().take(128).collect();
         self.documents.active_session.layer_ui.details = Some(LayerDetails {
             owner: self.documents.active_session.key,
+            original: draft.clone(),
+            original_color,
+            identity,
+            original_truncated: needs_edit,
+            alternate_budget,
+            color_text: original_color.map(hex).unwrap_or_default(),
+            generation: 0,
             draft,
             revision: self.documents.active_session.document.revision,
             focus: true,
@@ -127,73 +180,21 @@ impl Parfait {
                 }
             }
         });
-        let mut confirm = false;
-        let mut cancel = false;
-        let modal = egui::Modal::new(egui::Id::new(("layer_details_modal", session_key))).show(ctx, |ui| {
-            ui.set_width(380.);
-            ui.horizontal(|ui| {
-                ui.strong("레이어 기본 설정");
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    cancel |= widgets::action_button(ui, "×", 24.).clicked();
-                });
+        let owns_keyboard = ctx.egui_wants_keyboard_input();
+        let shortcut = !first_frame
+            && !ime_event
+            && !was_composing
+            && !egui::Popup::is_any_open(ctx)
+            && ctx.input_mut(|input| {
+                input.consume_key(egui::Modifiers::COMMAND, egui::Key::Enter)
             });
-            ui.separator();
-            egui::ScrollArea::vertical().max_height(350.).show(ui, |ui| {
-                egui::Grid::new("layer_details_fields").num_columns(2).spacing([12., 9.]).show(ui, |ui| {
-                    ui.label("이름");
-                    let field = ui.add(egui::TextEdit::singleline(&mut dialog.draft.name).char_limit(128).desired_width(260.));
-                    #[cfg(test)]
-                    ui.data_mut(|data| data.insert_temp(egui::Id::new("layer_details_name"), field.rect));
-                    if dialog.focus {
-                        field.request_focus();
-                        if let Some(mut state) = egui::TextEdit::load_state(ctx, field.id) {
-                            state.cursor.set_char_range(Some(egui::text::CCursorRange::two(
-                                egui::text::CCursor::new(0), egui::text::CCursor::new(dialog.draft.name.chars().count()),
-                            )));
-                            state.store(ctx, field.id);
-                        }
-                        dialog.focus = false;
-                    }
-                    if field.changed() { dialog.needs_edit = false; }
-                    ui.end_row();
-                    ui.label("합성 모드");
-                    let response = crate::layer_controls::blend_select(ui, &mut dialog.draft.blend_mode, dialog.draft.kind == parfait_core::LayerKind::Folder, dialog.draft.clipped, 260.);
-                    #[cfg(test)]
-                    ui.data_mut(|data| data.insert_temp(egui::Id::new("layer_details_blend"), response.rect));
-                    #[cfg(not(test))]
-                    let _ = response;
-                    ui.end_row();
-                    ui.label("불투명도");
-                    ui.scope_builder(egui::UiBuilder::new().max_rect(egui::Rect::from_min_size(ui.cursor().min, egui::vec2(260., 20.))), |ui| {
-                        crate::layer_controls::opacity(ui, &mut dialog.draft.opacity);
-                    });
-                    ui.end_row();
-                });
-                ui.separator();
-                ui.checkbox(&mut dialog.draft.visible, "레이어 표시");
-                ui.checkbox(&mut dialog.draft.locked, "레이어 잠금");
-                ui.add_enabled(dialog.draft.kind == parfait_core::LayerKind::Raster, egui::Checkbox::new(&mut dialog.draft.alpha_locked, "투명 픽셀 잠금"));
-                ui.add_enabled_ui(clipping_allowed || dialog.draft.clipped, |ui| {
-                    ui.checkbox(&mut dialog.draft.clipped, "아래 레이어에서 클리핑");
-                });
-                ui.checkbox(&mut dialog.draft.reference, "참조 레이어").on_hover_text("참조 대상으로 표시합니다. 참조 채우기와 경계 넘침 방지는 아직 지원하지 않습니다.");
-                ui.checkbox(&mut dialog.draft.draft, "밑그림 레이어").on_hover_text("캔버스와 작업 파일에는 남고 PNG 출력에서는 제외됩니다.");
-                ui.small("활성 레이어 하나에 적용합니다. 픽셀과 마스크는 바꾸지 않습니다.");
-                if let Some(error) = dialog.error() { ui.colored_label(egui::Color32::LIGHT_RED, error); }
-            });
-            ui.separator();
-            widgets::action_row(ui, |ui| {
-                let accept = ui.add_enabled_ui(dialog.error().is_none() && !dialog.composing, |ui| widgets::action_button(ui, "확인", 80.)).inner;
-                let decline = widgets::action_button(ui, "취소", 80.);
-                confirm |= accept.clicked();
-                cancel |= decline.clicked();
-                #[cfg(test)]
-                ui.data_mut(|data| {
-                    data.insert_temp(egui::Id::new("layer_details_accept"), accept.rect);
-                    data.insert_temp(egui::Id::new("layer_details_cancel"), decline.rect);
-                });
-            });
-        });
+        let modal = egui::Modal::new(egui::Id::new((
+            "layer_details_modal",
+            session_key,
+        )))
+        .show(ctx, |ui| dialog.editor(ui, clipping_allowed));
+        let mut confirm = modal.inner.confirm;
+        let mut cancel = modal.inner.cancel;
         #[cfg(test)]
         ctx.data_mut(|data| {
             data.insert_temp(
@@ -203,6 +204,7 @@ impl Parfait {
         });
         if modal.is_top_modal
             && !modal.any_popup_open
+            && !egui::Popup::is_any_open(ctx)
             && !was_composing
             && !dialog.composing
         {
@@ -210,20 +212,41 @@ impl Parfait {
                 input.consume_key(egui::Modifiers::NONE, egui::Key::Escape)
             });
             if !first_frame && !ime_event {
-                confirm |= ctx.input_mut(|input| {
-                    input.consume_key(egui::Modifiers::NONE, egui::Key::Enter)
-                });
+                confirm |= shortcut
+                    || (!owns_keyboard
+                        && !ctx.egui_wants_keyboard_input()
+                        && ctx.input(|i| {
+                            i.events.iter().any(|event| {
+                                matches!(
+                                    event,
+                                    egui::Event::Key {
+                                        key: egui::Key::Enter,
+                                        pressed: true,
+                                        repeat: false,
+                                        modifiers,
+                                        ..
+                                    } if modifiers.is_none()
+                                )
+                            })
+                        }));
             }
         }
         if cancel {
             self.documents.active_session.layer_ui.details = None;
         } else if confirm
+            && !dialog.composing
+            && !ime_event
+            && !was_composing
             && dialog.error().is_none()
             && (!dialog.draft.clipped || clipping_allowed)
         {
             let dialog =
                 self.documents.active_session.layer_ui.details.take().unwrap();
             self.edit_named("Layer details", |document| {
+                document.set_layer_color(
+                    dialog.draft.id,
+                    parse_hex(&dialog.color_text),
+                );
                 let target = &mut document.layers[target];
                 target.name = dialog.draft.name;
                 target.opacity = dialog.draft.opacity;

@@ -40,8 +40,12 @@ fn key(key: egui::Key) -> egui::Event {
 }
 
 fn click(app: &mut Parfait, context: &egui::Context, name: &str) {
-    let target: egui::Rect =
-        context.data(|data| data.get_temp(egui::Id::new(name))).unwrap();
+    click_id(app, context, egui::Id::new(name));
+}
+
+fn click_id(app: &mut Parfait, context: &egui::Context, id: egui::Id) {
+    let target: egui::Rect = context.data(|data| data.get_temp(id)).unwrap();
+    assert!(context.content_rect().contains_rect(target), "{target:?}");
     for pressed in [true, false] {
         frame(
             app,
@@ -74,6 +78,7 @@ fn draft_settings_apply_once_preserve_content_and_reopen() {
     let dialog =
         app.documents.active_session.layer_ui.details.as_mut().unwrap();
     dialog.draft.name = "한글 이름".into();
+    dialog.color_text = "#a01bE7".into();
     dialog.draft.reference = true;
     dialog.draft.draft = true;
     dialog.draft.locked = true;
@@ -85,6 +90,10 @@ fn draft_settings_apply_once_preserve_content_and_reopen() {
     assert!(!app.dialog_open());
     let layer = &app.documents.active_session.document.layers[1];
     assert_eq!(layer.name, "한글 이름");
+    assert_eq!(
+        app.documents.active_session.document.layer_color(layer.id),
+        Some([160, 27, 231])
+    );
     assert!(
         layer.reference && layer.draft && layer.locked && layer.alpha_locked
     );
@@ -103,6 +112,10 @@ fn draft_settings_apply_once_preserve_content_and_reopen() {
         app.documents.active_session.document.layers[1].reference
             && app.documents.active_session.document.layers[1].draft
     );
+    let after = &app.documents.active_session.document;
+    assert_eq!(after.layer_color(after.layers[1].id), Some([160, 27, 231]));
+    assert_eq!(after.layers[1].mask, before.layers[1].mask);
+    assert_eq!(after.layers[1].pixels, before.layers[1].pixels);
     assert!(!app.project_is_modified());
 }
 
@@ -391,4 +404,202 @@ fn previous_keymap_ownership_survives_and_new_layer_keys_reopen() {
     assert_eq!(app.keymap.hint(Command::LayerReference), "F7");
     assert_eq!(app.keymap.hint(Command::LayerDraft), "F8");
     assert_eq!(app.keymap.hint(Command::LayerDetails), "F9");
+}
+
+#[test]
+fn label_hex_restore_cancel_and_shortcut_apply_preserve_pixels_and_redo() {
+    use egui::{Event, Id, Key, Modifiers};
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = fixture(dir.path());
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    for query in [
+        "레이어 속성",
+        "Layer Properties",
+        "레이어 구분 색상",
+        "Blending options",
+    ] {
+        assert!(
+            crate::shortcuts::CommandQuery::new(query)
+                .matches(Command::LayerDetails, &app.keymap),
+            "{query}"
+        );
+    }
+    let doc = &mut app.documents.active_session.document;
+    let id = doc.layers[1].id;
+    doc.set_layer_color(id, Some([2, 3, 4]));
+    doc.group_layers_in_folder(2, "얼굴".into()).unwrap();
+    doc.active = 1;
+    app.edit(|d| d.layers[1].visible = false);
+    app.undo();
+    let before = app.documents.active_session.document.clone();
+    let open = |app: &mut Parfait| {
+        app.open_layer_details();
+        for _ in 0..3 {
+            frame(app, &ctx, vec![]);
+        }
+    };
+    let command = |app: &mut Parfait, k| {
+        let mut event = key(k);
+        if let Event::Key { modifiers, .. } = &mut event {
+            *modifiers = Modifiers::COMMAND;
+        }
+        frame(app, &ctx, vec![event.clone()]);
+        if let Event::Key { pressed, .. } = &mut event {
+            *pressed = false;
+        }
+        frame(app, &ctx, vec![event]);
+    };
+    let replace = |app: &mut Parfait, value: &str| {
+        click(app, &ctx, "details_hex");
+        command(app, Key::A);
+        frame(app, &ctx, vec![Event::Text(value.into())]);
+        frame(app, &ctx, vec![]);
+    };
+    open(&mut app);
+    let state = app.documents.active_session.layer_ui.details.as_ref().unwrap();
+    assert_eq!(state.identity.2, "얼굴");
+    assert_eq!(state.color_text, "#020304");
+    click(&mut app, &ctx, "details_picker");
+    frame(&mut app, &ctx, vec![]);
+    assert!(egui::Popup::is_any_open(&ctx));
+    frame(&mut app, &ctx, vec![key(Key::Escape)]);
+    frame(&mut app, &ctx, vec![]);
+    assert!(!egui::Popup::is_any_open(&ctx));
+    assert!(app.dialog_open());
+    replace(&mut app, "#ABCDEF0");
+    assert!(
+        app.documents
+            .active_session
+            .layer_ui
+            .details
+            .as_ref()
+            .unwrap()
+            .error()
+            .is_some()
+    );
+    replace(&mut app, "#ZZ00");
+    assert!(
+        app.documents
+            .active_session
+            .layer_ui
+            .details
+            .as_ref()
+            .unwrap()
+            .error()
+            .is_some()
+    );
+    command(&mut app, Key::Enter);
+    click(&mut app, &ctx, "layer_details_accept");
+    assert!(app.dialog_open());
+    click_id(&mut app, &ctx, Id::new(("details_swatch", "빨강")));
+    let draft = app.documents.active_session.layer_ui.details.as_mut().unwrap();
+    assert_eq!(draft.color_text, "#D86060");
+    draft.draft.opacity = 0.5;
+    draft.draft.name = "변경".into();
+    draft.draft.locked = true;
+    click(&mut app, &ctx, "layer_details_restore");
+    frame(&mut app, &ctx, vec![]);
+    let draft = app.documents.active_session.layer_ui.details.as_ref().unwrap();
+    assert_eq!(draft.color_text, "#020304");
+    assert_eq!(draft.draft, before.layers[1]);
+    click_id(&mut app, &ctx, Id::new(("details_swatch", "없음")));
+    assert_eq!(
+        app.documents
+            .active_session
+            .layer_ui
+            .details
+            .as_ref()
+            .unwrap()
+            .color_text,
+        ""
+    );
+    click(&mut app, &ctx, "layer_details_cancel");
+    assert_eq!(app.documents.active_session.document, before);
+    assert!(app.documents.active_session.history.can_redo());
+    open(&mut app);
+    replace(&mut app, "#Aa77f1");
+    command(&mut app, Key::Enter);
+    assert!(!app.dialog_open());
+    let doc = &app.documents.active_session.document;
+    assert_eq!(doc.layer_color(id), Some([170, 119, 241]));
+    assert_eq!(doc.layers, before.layers);
+    assert_eq!(doc.composite(), before.composite());
+    app.undo();
+    assert!(app.documents.active_session.document.same_edit_state(&before));
+}
+
+#[test]
+fn adding_or_removing_the_last_color_changes_exact_name_budget() {
+    let mut doc = Document::new(4, 4);
+    let id = doc.layers[1].id;
+    let len = doc.layers[1].name.len();
+    let original = parfait_storage::snapshot_size(&doc).unwrap();
+    doc.set_layer_color(id, Some([0; 3]));
+    let labeled = parfait_storage::snapshot_size(&doc).unwrap();
+    assert_eq!(name_budget(&doc, 1, labeled), len);
+    assert_eq!(name_budget(&doc, 1, labeled - 1), len - 1);
+    assert!(name_budget(&doc, 1, original) < len);
+    doc.set_layer_color(id, None);
+    assert_eq!(name_budget(&doc, 1, original), len);
+    assert!(name_budget(&doc, 1, labeled) > len);
+}
+
+#[test]
+fn large_type_keeps_color_controls_and_footer_in_the_viewport() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = fixture(dir.path());
+    app.options.font_size = 24.;
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    app.apply_font_options(&ctx).unwrap();
+    app.open_layer_details();
+    for size in
+        [egui::vec2(960., 512.), egui::vec2(410., 520.), egui::vec2(960., 640.)]
+    {
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
+        for _ in 0..5 {
+            ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(screen),
+                    ..Default::default()
+                },
+                |ui| app.layer_details_ui(ui.ctx()),
+            )
+            .textures_delta
+            .clear();
+        }
+        let r = |id| ctx.data(|d| d.get_temp::<egui::Rect>(id)).unwrap();
+        let modal = r(egui::Id::new("layer_details_bounds"));
+        assert!(screen.contains_rect(modal), "{screen:?} {modal:?}");
+        let mut right = modal.right();
+        for name in [
+            "layer_details_cancel",
+            "layer_details_accept",
+            "layer_details_restore",
+        ] {
+            let rect = r(egui::Id::new(name));
+            assert!(
+                modal.contains_rect(rect) && rect.right() <= right,
+                "{name} {rect:?}"
+            );
+            right = rect.left();
+        }
+        for name in ["layer_details_name", "layer_details_blend", "details_hex"]
+        {
+            let rect = r(egui::Id::new(name));
+            assert!(modal.contains_rect(rect), "{name} {rect:?} {modal:?}");
+        }
+        let mut x = modal.left();
+        for (name, _) in crate::layer_controls::LAYER_COLORS {
+            let rect = r(egui::Id::new(("details_swatch", name)));
+            assert!(
+                modal.contains_rect(rect)
+                    && rect.left() >= x
+                    && rect.width() >= 20.,
+                "{name} {rect:?}"
+            );
+            x = rect.right();
+        }
+    }
 }
