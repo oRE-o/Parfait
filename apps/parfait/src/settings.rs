@@ -111,6 +111,7 @@ pub(crate) struct SettingsDialog {
     filter: String,
     error: Option<String>,
     page: preferences_ui::Page,
+    page_search: preferences_ui::PageSearch,
     workspace: crate::workspace::Workspace,
     calibration: parfait_core::PressureCalibration,
     pressure_point: Option<usize>,
@@ -177,6 +178,7 @@ impl Parfait {
             filter: String::new(),
             error: None,
             page: preferences_ui::Page::Interface,
+            page_search: Default::default(),
             workspace: self.workspace.clone(),
             calibration: self.calibration.clone(),
             pressure_point: None,
@@ -245,10 +247,13 @@ impl Parfait {
         };
         let response=crate::editor_window::window(ctx,dialog.command,width).open(&mut open).show(ctx,|ui|{
             ui.set_width(width);
-            egui::ScrollArea::vertical().max_height((ui.ctx().content_rect().bottom()-ui.cursor().top()-60.).clamp(120.,620.)).show(ui,|ui|{
+            let height = (ui.ctx().content_rect().bottom()-ui.cursor().top()-60.).clamp(120.,620.);
+            if dialog.command == Command::EditPreferences {
+                self.preferences_contents(ui, &mut dialog, height);
+            } else {
+            egui::ScrollArea::vertical().max_height(height).show(ui,|ui|{
                 use Command::*;
                 match dialog.command {
-                    EditPreferences=>self.preferences_contents(ui,&mut dialog),
                     EditModifierSettings=>{
                         for (value,label) in [(&mut dialog.candidate.space_pan,"Space + 드래그: 이동"),(&mut dialog.candidate.space_rotate,"Shift + Space + 드래그: 보기 회전"),(&mut dialog.candidate.space_zoom,"Ctrl/Cmd + Space + 드래그: 보기 확대"),(&mut dialog.candidate.alt_picker,"Alt + 클릭: 캔버스 색 추출"),(&mut dialog.candidate.layer_picker,"Ctrl/Cmd + Shift + 클릭: 레이어 선택"),(&mut dialog.candidate.middle_pan,"마우스 가운데 버튼: 이동")] {ui.checkbox(value,label);}
                     }
@@ -280,6 +285,7 @@ impl Parfait {
                 }
                 if let Some(error)=&dialog.error{ui.colored_label(egui::Color32::LIGHT_RED,error);}
             });
+            }
             ui.separator();crate::widgets::action_row(ui,|ui|{let no=crate::widgets::action_button(ui,"취소",80.);let ok=crate::widgets::action_button(ui,"확인",80.);
                 #[cfg(test)]ui.data_mut(|d|{d.insert_temp(egui::Id::new("settings_accept"),ok.rect);d.insert_temp(egui::Id::new("settings_cancel"),no.rect);});
                 accept|=ok.clicked();cancel|=no.clicked();});

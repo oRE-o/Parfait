@@ -74,6 +74,72 @@ fn settings_drafts_cancel_without_mutating_preferences_or_artwork() {
     }
 }
 #[test]
+fn preference_search_navigates_without_applying_the_draft() {
+    use preferences_ui::Page;
+    let (_dir, mut app, ctx) = setup();
+    let before = app.options.clone();
+    app.execute_command(Command::EditPreferences, &ctx);
+    let draft = app.settings.dialog.as_mut().unwrap();
+    draft.candidate.show_planned_menu_items = true;
+    draft.filter = "명령 목록 검색".into();
+    let frame = |app: &mut Parfait, events| {
+        let _ = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(960., 640.),
+                )),
+                events,
+                ..Default::default()
+            },
+            |ui| app.settings_ui(ui.ctx()),
+        );
+    };
+    let key = |key, modifiers| egui::Event::Key {
+        key,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers,
+    };
+    frame(&mut app, vec![]);
+    frame(&mut app, vec![key(egui::Key::F, egui::Modifiers::COMMAND)]);
+    for (query, expected) in [
+        ("Pen Pressure", Page::Tablet),
+        ("자동 저장", Page::File),
+        ("zoom", Page::Canvas),
+    ] {
+        frame(&mut app, vec![egui::Event::Text(query.into())]);
+        frame(&mut app, vec![]);
+        let draft = app.settings.dialog.as_ref().unwrap();
+        assert_eq!(draft.page, expected);
+        assert!(draft.candidate.show_planned_menu_items);
+        assert_eq!(draft.filter, "명령 목록 검색");
+        for id in ["preference_search", "settings_accept", "settings_cancel"] {
+            let rect = ctx
+                .data(|d| d.get_temp::<egui::Rect>(egui::Id::new(id)))
+                .unwrap();
+            assert!(ctx.content_rect().contains_rect(rect), "{id}: {rect:?}");
+        }
+        frame(&mut app, vec![key(egui::Key::Escape, egui::Modifiers::NONE)]);
+        assert!(app.settings.dialog.is_some());
+        frame(
+            &mut app,
+            vec![egui::Event::Key {
+                key: egui::Key::Escape,
+                physical_key: None,
+                pressed: false,
+                repeat: false,
+                modifiers: Default::default(),
+            }],
+        );
+    }
+    frame(&mut app, vec![key(egui::Key::Escape, egui::Modifiers::NONE)]);
+    assert!(app.settings.dialog.is_none());
+    assert_eq!(app.options, before);
+}
+
+#[test]
 fn options_roundtrip_without_injecting_new_key_bindings_or_starting_devices() {
     let (dir, mut app, _ctx) = setup();
     app.options.autosave_delay_ms = 1000;

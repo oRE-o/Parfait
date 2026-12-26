@@ -1,7 +1,7 @@
 use super::*;
 use crate::file_dialog::GuardedDialog;
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub(super) enum Page {
     Tools,
     Tablet,
@@ -27,6 +27,222 @@ impl Page {
         (Self::Fonts, "글꼴"),
         (Self::Privacy, "개인정보"),
     ];
+    fn terms(self) -> &'static [&'static str] {
+        match self {
+            Self::Tools => &[
+                "tools",
+                "보조키",
+                "modifier",
+                "space",
+                "손바닥",
+                "이동",
+                "회전",
+                "확대",
+                "스포이드",
+                "색추출",
+                "레이어선택",
+                "가운데버튼",
+            ],
+            Self::Tablet => &[
+                "tablet",
+                "타블렛",
+                "태블렛",
+                "펜",
+                "필압",
+                "압력",
+                "penpressure",
+                "감도",
+                "보정",
+                "곡선",
+            ],
+            Self::Command => &[
+                "commandbar",
+                "툴바",
+                "toolbar",
+                "도구모음",
+                "명령",
+                "커맨드바",
+            ],
+            Self::Interface => &[
+                "interface",
+                "ui",
+                "메뉴",
+                "미구현",
+                "분리",
+                "팔레트",
+                "불투명도",
+                "opacity",
+                "palette",
+                "글꼴크기",
+            ],
+            Self::Performance => {
+                &["performance", "성능", "메모리", "memory", "복구지연"]
+            }
+            Self::Cursor => &["cursor", "brush", "윤곽", "브러시", "브러쉬"],
+            Self::Canvas => &[
+                "canvas",
+                "zoom",
+                "배율",
+                "확대",
+                "축소",
+                "눈금자",
+                "ruler",
+                "격자",
+                "그리드",
+                "grid",
+                "회전",
+                "내비게이터",
+                "네비게이터",
+                "navigator",
+                "배경",
+                "밝기",
+            ],
+            Self::File => &[
+                "file",
+                "저장",
+                "자동저장",
+                "자동복구",
+                "autosave",
+                "recovery",
+                "백업",
+                "저장위치",
+            ],
+            Self::Fonts => &["fonts", "글씨", "폰트", "글꼴크기", "ttf", "otf"],
+            Self::Privacy => &[
+                "privacy",
+                "최근파일",
+                "최근사용파일",
+                "클립보드",
+                "clipboard",
+                "recent",
+                "기록",
+            ],
+        }
+    }
+}
+
+#[derive(Default)]
+pub(super) struct PageSearch {
+    query: String,
+    composing: bool,
+}
+
+impl PageSearch {
+    fn sidebar(
+        &mut self,
+        ui: &mut egui::Ui,
+        page: &mut Page,
+        height: f32,
+    ) -> bool {
+        let id = ui.id().with("preferences_search");
+        let focused =
+            ui.memory(|m| m.has_focus(id) || m.had_focus_last_frame(id));
+        let mut ime = self.composing && focused;
+        if !focused {
+            self.composing = false;
+        } else {
+            ui.input(|input| {
+                for event in &input.events {
+                    match event {
+                        egui::Event::Ime(egui::ImeEvent::Preedit {
+                            text,
+                            ..
+                        }) => {
+                            self.composing = !text.is_empty();
+                            ime = true;
+                        }
+                        egui::Event::Ime(egui::ImeEvent::Commit(_)) => {
+                            self.composing = false;
+                            ime = true;
+                        }
+                        _ => {}
+                    }
+                }
+            });
+        }
+        let find = !ime
+            && ui.input_mut(|i| {
+                i.consume_key(egui::Modifiers::COMMAND, egui::Key::F)
+            });
+        if focused
+            && (ime || !self.query.is_empty())
+            && !egui::Popup::is_any_open(ui.ctx())
+            && ui.input_mut(|i| {
+                i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)
+            })
+        {
+            if !ime {
+                self.query.clear();
+            }
+            ui.memory_mut(|m| m.request_focus(id));
+        }
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 3.;
+            let search = ui
+                .add(
+                    egui::TextEdit::singleline(&mut self.query)
+                        .id(id)
+                        .char_limit(80)
+                        .desired_width(ui.available_width() - 36.)
+                        .hint_text("설정 검색"),
+                )
+                .on_hover_text("필압, 자동 저장, Zoom 등으로 검색합니다.");
+            if find {
+                search.request_focus();
+            }
+            #[cfg(test)]
+            ui.data_mut(|d| {
+                d.insert_temp(egui::Id::new("preference_search"), search.rect)
+            });
+            if ui
+                .add_enabled(
+                    !self.query.is_empty(),
+                    egui::Button::new("×").min_size(egui::vec2(24., 22.)),
+                )
+                .on_hover_text("검색 지우기")
+                .clicked()
+            {
+                self.query.clear();
+                search.request_focus();
+            }
+        });
+        let query = crate::ui_text::search_text(&self.query);
+        let matches = |(p, label): &(Page, &'static str)| {
+            query.is_empty()
+                || crate::ui_text::search_text(label).contains(&query)
+                || p.terms().iter().any(|term| term.contains(&query))
+        };
+        let Some((first, _)) = Page::ALL.iter().find(|entry| matches(entry))
+        else {
+            return false;
+        };
+        if !Page::ALL.iter().any(|entry| entry.0 == *page && matches(entry)) {
+            *page = *first;
+        }
+        egui::ScrollArea::vertical()
+            .id_salt("preferences_pages")
+            .max_height((height - 40.).max(65.))
+            .show(ui, |ui| {
+                ui.spacing_mut().item_spacing.y = 2.;
+                for (entry, label) in Page::ALL.into_iter().filter(matches) {
+                    let response = ui.add_sized(
+                        [ui.available_width(), 27.],
+                        egui::Button::selectable(*page == entry, label),
+                    );
+                    if response.clicked() {
+                        *page = entry;
+                    }
+                    #[cfg(test)]
+                    ui.data_mut(|data| {
+                        data.insert_temp(
+                            egui::Id::new(("preference_page", label)),
+                            response.rect,
+                        )
+                    });
+                }
+            });
+        true
+    }
 }
 fn group(ui: &mut egui::Ui, title: &str, contents: impl FnOnce(&mut egui::Ui)) {
     ui.group(|ui| {
@@ -42,21 +258,26 @@ impl Parfait {
         &self,
         ui: &mut egui::Ui,
         dialog: &mut SettingsDialog,
+        height: f32,
     ) {
+        let body_height =
+            (height - if dialog.error.is_some() { 54. } else { 0. }).max(100.);
         ui.horizontal_top(|ui| {
-            ui.vertical(|ui| {
-                ui.set_width(140.);
-                for (page, label) in Page::ALL {
-                    let response = ui.add_sized([140., 27.], egui::Button::selectable(dialog.page == page, label));
-                    if response.clicked() { dialog.page = page; }
-                    #[cfg(test)]
-                    ui.data_mut(|data|data.insert_temp(egui::Id::new(("preference_page",label)),response.rect));
-                }
-            });
+            let found = ui.vertical(|ui| {
+                ui.set_width(168.);
+                dialog.page_search.sidebar(ui, &mut dialog.page, body_height)
+            }).inner;
             ui.separator();
             ui.vertical(|ui| {
-                ui.set_width(630.);
-                ui.set_min_height(350.);
+                ui.set_width(ui.available_width());
+                ui.set_height(body_height);
+                if !found {
+                    ui.strong("일치하는 설정이 없습니다.");
+                    ui.label("필압, 자동 저장, 캔버스처럼 짧은 단어로 찾아보세요.");
+                    return;
+                }
+                egui::ScrollArea::vertical().id_salt(("preferences_body",dialog.page))
+                .max_height(body_height).auto_shrink([false,false]).show(ui, |ui| {
                 match dialog.page {
                     Page::Tools => group(ui,"일시 전환",|ui| {
                         for (value,label) in [
@@ -144,7 +365,16 @@ impl Parfait {
                         ui.label("계정이나 원격 전송 서비스는 사용하지 않습니다.");
                     }),
                 }
+                });
             });
         });
+        if let Some(error) = &dialog.error {
+            egui::ScrollArea::vertical()
+                .id_salt("preferences_error")
+                .max_height(44.)
+                .show(ui, |ui| {
+                    ui.colored_label(egui::Color32::LIGHT_RED, error);
+                });
+        }
     }
 }
