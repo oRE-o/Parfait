@@ -43,6 +43,7 @@ impl Workspace {
         let mut panels = self.panels.clone();
         for p in &mut panels {
             p.scroll_offset = 0.;
+            p.restore = None;
         }
         Self {
             panels,
@@ -209,6 +210,7 @@ impl Parfait {
             return false;
         }
         if let Some(previous) = previous {
+            self.workspace.prepare_window_restore(&previous);
             if !self.workspace.same_preferences(&previous) {
                 self.layouts.previous = Some(previous.snapshot());
             }

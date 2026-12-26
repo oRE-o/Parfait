@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 #[cfg(any(target_os = "macos", test))]
 mod native_drag;
 mod resize;
+mod restore;
 pub(crate) mod saved;
 
 fn default_width_weight() -> f32 {
@@ -195,6 +196,8 @@ pub struct Placement {
     pub column: Option<Palette>,
     #[serde(default)]
     pub window_rect: Option<[f32; 4]>,
+    #[serde(skip)]
+    restore: Option<restore::Pending>,
     #[serde(default = "default_width_weight")]
     pub inactive_opacity: f32,
     #[serde(skip)]
@@ -274,6 +277,7 @@ impl Default for Workspace {
                     row: None,
                     column: None,
                     window_rect: None,
+                    restore: None,
                     inactive_opacity: 1.,
                     scroll_offset: 0.,
                     height: [250., 265., 115., 190., 190., 400., 200., 300.][i],
@@ -1709,30 +1713,12 @@ impl Workspace {
                     {
                         app.capture_palette_shortcuts(ui.ctx());
                     }
-                    if class != egui::ViewportClass::EmbeddedWindow
-                        && let Some(r) = ui.input(|i| i.viewport().inner_rect)
-                    {
-                        let item = self
-                            .panels
+                    if class != egui::ViewportClass::EmbeddedWindow {
+                        self.panels
                             .iter_mut()
                             .find(|s| s.palette == p.palette)
-                            .unwrap();
-                        let expanded = if !item.collapsed && r.height() >= 89. {
-                            r.height()
-                        } else {
-                            item.window_rect
-                                .filter(|rect| rect[3] >= 89.)
-                                .map_or(item.height + 29., |rect| rect[3])
-                        };
-                        // Native window geometry is independent of the dock's
-                        // preferred height and the in-app floating rectangle.
-                        // Keep its expanded height while collapsed/transient.
-                        item.window_rect = Some([
-                            r.left(),
-                            r.top(),
-                            r.width().max(p.palette.minimum_width()),
-                            expanded,
-                        ]);
+                            .unwrap()
+                            .observe_native_rect(ui.ctx());
                     }
                     ui.multiply_opacity(detached_opacity(
                         ui,
