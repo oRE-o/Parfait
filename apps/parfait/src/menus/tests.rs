@@ -494,7 +494,8 @@ fn edit_menu_conversions_change_only_content_and_share_history() {
 }
 
 #[test]
-fn compact_filter_hides_empty_groups_but_keeps_locked_actions_and_opens_edits() {
+fn compact_filter_hides_empty_groups_but_keeps_locked_actions_and_opens_edits()
+{
     let dir = tempfile::tempdir().unwrap();
     let mut app = Parfait::open_legacy(dir.path().to_owned()).unwrap();
     app.documents.active_session.document = Document::new(8, 8);
@@ -508,7 +509,9 @@ fn compact_filter_hides_empty_groups_but_keeps_locked_actions_and_opens_edits() 
     for (index, item) in catalog::entries(TopMenu::Filter).iter().enumerate() {
         if matches!(item, catalog::MenuItem::Group("선명하게", _)) {
             let id = egui::Id::new(("catalog_group", path.with(index)));
-            assert!(ctx.data(|d| d.get_temp::<(egui::Rect, bool)>(id)).is_none());
+            assert!(
+                ctx.data(|d| d.get_temp::<(egui::Rect, bool)>(id)).is_none()
+            );
         }
     }
     let target = rect(&ctx, ("menu_item", Command::EditPosterize.label()));

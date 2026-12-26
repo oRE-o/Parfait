@@ -78,6 +78,7 @@ fn options_roundtrip_without_injecting_new_key_bindings_or_starting_devices() {
     let (dir, mut app, _ctx) = setup();
     app.options.autosave_delay_ms = 1000;
     app.options.clipboard_write = false;
+    app.options.show_planned_menu_items = true;
     app.options.toolbar = vec![Command::Undo, Command::EditFill];
     app.options.quick = vec![Command::ToolInk, Command::EditInvert];
     let expected = app.options.clone();

@@ -1,0 +1,82 @@
+use super::Command;
+use crate::ui_text::search_text;
+
+impl Command {
+    /// Alternative names are search terms only. Bindings and menu labels stay stable.
+    pub(crate) fn matches_search(self, query: &str) -> bool {
+        query.is_empty()
+            || search_text(crate::menus::menu_label(self)).contains(query)
+            || search_text(self.label()).contains(query)
+            || self.search_terms().iter().any(|term| term.contains(query))
+    }
+
+    // Lowercase without spaces, matching the normalized query.
+    fn search_terms(self) -> &'static [&'static str] {
+        use Command::*;
+        match self {
+            EditPreferences => {
+                &["preferences", "settings", "기본설정", "환경설정"]
+            }
+            EditModifierSettings => {
+                &["modifierkeysettings", "수식키", "보조키"]
+            }
+            EditPressure => &["penpressure", "tablet", "타블렛", "태블릿"],
+            EditCommandBarSettings => {
+                &["commandbar", "toolbar", "툴바", "도구모음"]
+            }
+            EditQuickSettings => &["quickaccess", "quickmenu", "퀵액세스"],
+            ShortcutSettings => &["keyboardshortcuts", "hotkeys", "키설정"],
+            ResetPaletteLayout => {
+                &["resetworkspace", "작업영역초기화", "워크스페이스초기화"]
+            }
+            PaletteTools => &["tools", "toolbox", "도구상자"],
+            PaletteHistory => &["히스토리", "작업기록"],
+            PaletteBrushes => {
+                &["brushes", "brushpresets", "브러쉬", "브러시목록"]
+            }
+            PaletteProperties => &["tooloptions", "도구설정", "도구옵션"],
+            ToolHand => &["pan", "패닝", "손도구"],
+            ToolPicker => &["eyedropper", "색상추출", "스포이트"],
+            ToolPaint => &["brushtool", "브러쉬도구", "브러시도구"],
+            ColorSettings => &[
+                "colorpicker",
+                "컬러피커",
+                "색상피커",
+                "색상선택기",
+                "hex",
+                "rgb",
+                "hsv",
+            ],
+            EditResolution => {
+                &["imagesize", "이미지크기", "리사이즈", "resize"]
+            }
+            EditCanvasSize => &["canvassize", "캔버스사이즈"],
+            EditCrop => &["crop", "크롭"],
+            EditTransformFree => &["freetransform", "자유변형"],
+            EditTransformDistort => &["distort", "왜곡변형"],
+            EditTransformMesh => &["meshtransform", "warp"],
+            EditBrightnessContrast => &["brightness", "contrast"],
+            EditHsl => &["hue/saturation", "huesaturation", "hsl", "색상채도"],
+            EditLevels => &["levels"],
+            EditToneCurve => &["curves", "곡선"],
+            EditPosterize => &["posterize", "포스터화"],
+            EditThreshold => &["threshold", "한계값", "임계값", "이진화"],
+            EditGradientMap => &["gradientmap", "그레이디언트맵"],
+            EditColorBalance => &["colorbalance", "색상균형"],
+            EditInvert => &["invert", "색상반전"],
+            SelectColorGamut => &["colorrange", "색상범위"],
+            FeatherSelection => &["feather", "페더"],
+            LayerAlphaLock => {
+                &["locktransparentpixels", "알파잠금", "투명도잠금"]
+            }
+            LayerClipping => &["clippingmask", "클리핑마스크"],
+            NewLayerFolder => &["newgroup", "새그룹"],
+            GroupLayersInFolder => &["grouplayers", "레이어그룹화"],
+            MergeLayerDown => &["mergedown", "아래레이어와병합"],
+            MergeVisibleLayers => &["mergevisible", "보이는레이어병합"],
+            FlattenImage => &["배경으로이미지병합"],
+            RasterizeNativeLayer => &["rasterize", "래스터라이즈"],
+            _ => &[],
+        }
+    }
+}

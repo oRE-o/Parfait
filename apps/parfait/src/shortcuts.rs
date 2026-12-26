@@ -5,6 +5,7 @@ mod editor;
 mod input;
 mod keymap;
 mod palette;
+mod search;
 pub use commands::{Category, Command};
 pub use editor::ShortcutEditor;
 pub use keymap::{Chord, Keymap};

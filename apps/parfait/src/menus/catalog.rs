@@ -18,7 +18,9 @@ impl MenuItem {
     pub(super) fn visible(&self, show_plans: bool) -> bool {
         match self {
             Planned(_) => show_plans,
-            Group(_, children) => children.iter().any(|child| child.visible(show_plans)),
+            Group(_, children) => {
+                children.iter().any(|child| child.visible(show_plans))
+            }
             Separator => false,
             _ => true,
         }

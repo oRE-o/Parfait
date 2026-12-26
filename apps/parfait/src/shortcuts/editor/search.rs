@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui_text::search_text;
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub(super) enum AssignmentFilter {
@@ -16,14 +17,6 @@ impl AssignmentFilter {
             Self::Unassigned => "미지정 명령",
         }
     }
-}
-
-fn text_query(value: &str) -> String {
-    value
-        .chars()
-        .filter(|ch| !ch.is_whitespace())
-        .flat_map(char::to_lowercase)
-        .collect()
 }
 
 fn key_query(value: &str) -> Vec<String> {
@@ -46,7 +39,7 @@ fn key_query(value: &str) -> Vec<String> {
 
 impl ShortcutEditor {
     pub(super) fn filtered_commands(&self) -> Vec<Command> {
-        let query = text_query(&self.query);
+        let query = search_text(&self.query);
         let keys = key_query(&query);
         Command::ALL
             .iter()
@@ -66,12 +59,9 @@ impl ShortcutEditor {
                 {
                     return false;
                 }
-                query.is_empty()
-                    || text_query(crate::menus::menu_label(*command))
-                        .contains(&query)
-                    || text_query(command.label()).contains(&query)
+                command.matches_search(&query)
                     || self.draft.chords(*command).any(|chord| {
-                        key_query(&text_query(&chord.label())) == keys
+                        key_query(&search_text(&chord.label())) == keys
                     })
             })
             .collect()
