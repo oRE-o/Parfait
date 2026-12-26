@@ -1,6 +1,18 @@
 use parfait_core::{MaskCoverage, PixelRect};
 
-const TINT: [u8; 3] = [112, 96, 255];
+pub(crate) const TINT: [u8; 3] = [112, 96, 255];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Tint {
+    pub rgb: [u8; 3],
+    pub alpha: u8,
+}
+
+impl Default for Tint {
+    fn default() -> Self {
+        Self { rgb: TINT, alpha: 128 }
+    }
+}
 
 fn tint_pixel(pixel: &mut [u8], alpha: u16, color: [u8; 3]) {
     if alpha == 0 {
@@ -19,8 +31,9 @@ pub(crate) fn tint_mask_area(
     dimensions: [u32; 2],
     coverage: &MaskCoverage,
     region: PixelRect,
+    tint: Tint,
 ) -> bool {
-    tint_area(pixels, dimensions, coverage, region, TINT, true)
+    tint_area(pixels, dimensions, coverage, region, tint, true)
 }
 
 pub(crate) fn tint_layer_area(
@@ -28,6 +41,7 @@ pub(crate) fn tint_layer_area(
     document: &parfait_core::Document,
     index: usize,
     region: PixelRect,
+    tint: Tint,
 ) -> bool {
     let Some(layer) = document.layers.get(index) else {
         return false;
@@ -41,6 +55,7 @@ pub(crate) fn tint_layer_area(
             [document.width, document.height],
             &mask.coverage,
             region,
+            tint,
         );
     }
     let color = document.layer_color(layer.id).unwrap_or([80, 190, 110]);
@@ -49,7 +64,7 @@ pub(crate) fn tint_layer_area(
         [document.width, document.height],
         &mask.coverage,
         region,
-        color,
+        Tint { rgb: color, ..Tint::default() },
         false,
     )
 }
@@ -58,7 +73,7 @@ fn tint_area(
     dimensions: [u32; 2],
     coverage: &MaskCoverage,
     region: PixelRect,
-    color: [u8; 3],
+    tint: Tint,
     inverse: bool,
 ) -> bool {
     let [width, height] = dimensions;
@@ -76,10 +91,12 @@ fn tint_area(
     if pixels.len() != region_width * (region.y1 - region.y0) as usize * 4 {
         return false;
     }
+    let color = tint.rgb;
+    let opacity = u16::from(tint.alpha);
     match coverage {
         MaskCoverage::Uniform(value) => {
             let alpha = (u16::from(if inverse { 255 - value } else { *value })
-                * 128
+                * opacity
                 + 127)
                 / 255;
             if alpha != 0 {
@@ -104,7 +121,7 @@ fn tint_area(
                         255 - values[offset + column]
                     } else {
                         values[offset + column]
-                    }) * 128
+                    }) * opacity
                         + 127)
                         / 255;
                     tint_pixel(pixel, alpha, color);
@@ -135,7 +152,8 @@ mod tests {
                 &mut pixels,
                 &doc,
                 doc.active,
-                PixelRect { x0: 0, y0: 0, x1: 3, y1: 2 }
+                PixelRect { x0: 0, y0: 0, x1: 3, y1: 2 },
+                Tint { rgb: [0, 255, 255], alpha: 0 }
             ));
             assert_eq!(&pixels[..4], &art[..4]); // Unselected pixels receive no tint.
             let tint = color.unwrap_or([80, 190, 110]);
@@ -152,7 +170,8 @@ mod tests {
                 &mut partial,
                 &doc,
                 doc.active,
-                PixelRect { x0: 1, y0: 0, x1: 3, y1: 1 }
+                PixelRect { x0: 1, y0: 0, x1: 3, y1: 1 },
+                Tint { rgb: [0, 255, 255], alpha: 0 }
             ));
             assert_eq!(partial, pixels[4..12]);
             assert_eq!(doc.composite(), art);
@@ -171,7 +190,8 @@ mod tests {
                 &mut current,
                 [256, 1],
                 &MaskCoverage::Uniform(coverage),
-                region
+                region,
+                Tint::default()
             ));
             let alpha = ((255 - u32::from(coverage)) * 128 + 127) / 255;
             for (before, after) in original
@@ -194,7 +214,8 @@ mod tests {
                 &mut dense,
                 [256, 1],
                 &MaskCoverage::Dense(Arc::new(vec![coverage; 256])),
-                region
+                region,
+                Tint::default()
             ));
             assert_eq!(current, dense);
         }
@@ -213,7 +234,8 @@ mod tests {
             &mut full,
             [7, 5],
             &coverage,
-            PixelRect { x0: 0, y0: 0, x1: 7, y1: 5 }
+            PixelRect { x0: 0, y0: 0, x1: 7, y1: 5 },
+            Tint::default()
         ));
         let region = PixelRect { x0: 2, y0: 1, x1: 6, y1: 4 };
         let mut partial = Vec::new();
@@ -223,7 +245,13 @@ mod tests {
             partial.extend_from_slice(&original[start..start + 16]);
             expected.extend_from_slice(&full[start..start + 16]);
         }
-        assert!(tint_mask_area(&mut partial, [7, 5], &coverage, region));
+        assert!(tint_mask_area(
+            &mut partial,
+            [7, 5],
+            &coverage,
+            region,
+            Tint::default()
+        ));
         assert_eq!(partial, expected);
     }
 
@@ -242,7 +270,13 @@ mod tests {
                 3 => mask = MaskCoverage::Dense(Arc::new(vec![0; 3])),
                 _ => region.y1 = 1,
             }
-            assert!(!tint_mask_area(&mut pixels, dimensions, &mask, region));
+            assert!(!tint_mask_area(
+                &mut pixels,
+                dimensions,
+                &mask,
+                region,
+                Tint::default()
+            ));
             assert_eq!(pixels, before);
         }
     }

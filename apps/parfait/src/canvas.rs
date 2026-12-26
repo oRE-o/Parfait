@@ -698,14 +698,14 @@ impl Parfait {
                 interval,
             ));
         }
-        let overlay = self.active_mask_overlay();
+        let overlay = self.mask_display_overlay();
         let overlay_changed = self.render_cache.rendered_overlay != overlay;
         if self.render_cache.rendered
             != self.documents.active_session.document.revision
             || self.render_cache.texture.is_none()
             || overlay_changed
         {
-            let asynchronous = full_refresh
+            let asynchronous = (full_refresh || overlay_changed)
                 && damage.is_none()
                 && !stroke_started
                 && self.documents.active_session.editing.stroke.is_none()
@@ -763,13 +763,14 @@ impl Parfait {
                         p[3] = 255;
                     }
                 }
-                if overlay.is_some() {
+                if let Some(overlay) = overlay {
                     let doc = &self.documents.active_session.document;
                     crate::mask_area::tint_layer_area(
                         &mut pixels,
                         doc,
                         doc.active,
                         region,
+                        overlay.tint,
                     );
                 }
                 let image = egui::ColorImage::from_rgba_unmultiplied(
@@ -828,9 +829,10 @@ impl Parfait {
                 });
             }
             mesh.indices = vec![0, 1, 2, 0, 2, 3];
-            // Disable edits behind the modeless transform controls without
-            // fading artwork colors through the disabled Ui's painter.
-            let painter = if self.image_edit.dialog.as_ref().is_some() {
+            // Keep color previews accurate while the editor blocks input.
+            let painter = if self.image_edit.dialog.is_some()
+                || self.settings.previewing_mask()
+            {
                 egui::Painter::new(ctx.clone(), ui.layer_id(), rect)
             } else {
                 ui.painter().with_clip_rect(rect)
