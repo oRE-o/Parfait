@@ -6,11 +6,20 @@ fn frame(
     ctx: &egui::Context,
     events: Vec<Event>,
 ) -> egui::FullOutput {
+    frame_at(app, ctx, events, egui::vec2(960., 640.))
+}
+
+fn frame_at(
+    app: &mut Parfait,
+    ctx: &egui::Context,
+    events: Vec<Event>,
+    size: egui::Vec2,
+) -> egui::FullOutput {
     let mut output = ctx.run_ui(
         egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(
                 egui::Pos2::ZERO,
-                egui::vec2(960., 640.),
+                size,
             )),
             events,
             ..Default::default()
@@ -327,5 +336,6 @@ fn click(app: &mut Parfait, ctx: &egui::Context, id: egui::Id) {
     frame(app, ctx, vec![]);
 }
 
+mod compact;
 mod folder_blend;
 mod mask;

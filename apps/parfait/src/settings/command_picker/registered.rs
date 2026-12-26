@@ -77,7 +77,11 @@ impl Registered {
         let modified = list.items != list.defaults
             || list.dividers.as_deref().is_some_and(|d| d != Options::DIVIDERS);
         ui.horizontal(|ui| {
-            ui.strong("등록한 명령");
+            if ui.available_width()
+                >= ui.text_style_height(&egui::TextStyle::Button) * 16.
+            {
+                ui.strong("등록한 명령");
+            }
             ui.weak(format!("{} / 16", list.items.len()));
             ui.with_layout(
                 egui::Layout::right_to_left(egui::Align::Center),

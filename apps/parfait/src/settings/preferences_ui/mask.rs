@@ -55,10 +55,16 @@ impl Parfait {
     ) {
         let draft = &mut dialog.candidate;
         let before = (draft.tint(), dialog.mask_preview);
+        let compact = ui.available_width()
+            < ui.text_style_height(&egui::TextStyle::Button) * 15.;
         ui.horizontal_wrapped(|ui| {
             ui.label("영역 표시 색");
             ui.color_edit_button_srgb(&mut draft.mask_color)
                 .on_hover_text("색 선택기 열기");
+            if compact {
+                ui.label(hex(draft.mask_color));
+                ui.end_row();
+            }
             for (name, color) in [
                 ("보라", TINT),
                 ("빨강", [255, 0, 0]),
@@ -103,10 +109,17 @@ impl Parfait {
                     draft.mask_color = color;
                 }
             }
-            ui.label(hex(draft.mask_color));
+            if !compact {
+                ui.label(hex(draft.mask_color));
+            }
         });
-        ui.horizontal_wrapped(|ui| {
+        if compact {
             ui.label("영역 표시 불투명도");
+        }
+        ui.horizontal_wrapped(|ui| {
+            if !compact {
+                ui.label("영역 표시 불투명도");
+            }
             ui.spacing_mut().slider_width =
                 (ui.available_width() - 100.).clamp(80., 172.);
             ui.add(
@@ -152,7 +165,11 @@ impl Parfait {
         });
         let create = ui.checkbox(
             &mut draft.show_new_masks,
-            "마스크 작성 시 마스크 영역 표시",
+            if compact {
+                "새 마스크 영역 자동 표시"
+            } else {
+                "마스크 작성 시 마스크 영역 표시"
+            },
         );
         #[cfg(test)]
         ui.data_mut(|d| {
@@ -172,7 +189,11 @@ impl Parfait {
             let undo = ui.add_enabled(
                 draft.tint() != self.options.tint()
                     || draft.show_new_masks != self.options.show_new_masks,
-                egui::Button::new("마스크 설정 되돌리기"),
+                egui::Button::new(if compact {
+                    "되돌리기"
+                } else {
+                    "마스크 설정 되돌리기"
+                }),
             );
             if undo.clicked() {
                 draft.mask_color = self.options.mask_color;

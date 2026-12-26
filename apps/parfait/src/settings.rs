@@ -7,6 +7,7 @@ mod command_bar;
 mod command_picker;
 use command_picker::command_list;
 mod controllers;
+mod dialog_keys;
 mod gestures;
 mod preferences_ui;
 pub(crate) mod search;
@@ -148,6 +149,7 @@ pub(crate) struct SettingsDialog {
     error: Option<String>,
     page: preferences_ui::Page,
     page_search: preferences_ui::PageSearch,
+    composing: Option<egui::Id>,
     mask_preview: bool,
     workspace: crate::workspace::Workspace,
     calibration: parfait_core::PressureCalibration,
@@ -225,6 +227,7 @@ impl Parfait {
             error: None,
             page: preferences_ui::Page::Interface,
             page_search: Default::default(),
+            composing: None,
             mask_preview: !self.documents.is_empty()
                 && self.active_mask_overlay().is_some(),
             workspace: self.workspace.clone(),
@@ -288,21 +291,25 @@ impl Parfait {
             return;
         };
         let popup_open = egui::Popup::is_any_open(ctx);
+        let apply_shortcut = dialog.apply_shortcut(ctx);
         let mut accept = false;
         let mut cancel = false;
         let mut open = true;
-        let width = if dialog.command == Command::EditPreferences {
+        let preferred_width: f32 = if dialog.command == Command::EditPreferences
+        {
             800.
         } else {
             480.
         };
-        let response=crate::editor_window::window(ctx,dialog.command,width).open(&mut open).show(ctx,|ui|{
+        let width =
+            preferred_width.min((ctx.content_rect().width() - 40.).max(200.));
+        crate::editor_window::window(ctx,dialog.command,width).open(&mut open).show(ctx,|ui|{
             ui.set_width(width);
             let height = (ui.ctx().content_rect().bottom()-ui.cursor().top()-60.).clamp(120.,620.);
             if dialog.command == Command::EditPreferences {
                 self.preferences_contents(ui, &mut dialog, height);
             } else {
-            egui::ScrollArea::vertical().max_height(height).show(ui,|ui|{
+            egui::ScrollArea::both().max_height(height).max_width(width).show(ui,|ui|{
                 use Command::*;
                 match dialog.command {
                     EditModifierSettings=>dialog.candidate.gesture_controls(ui),
@@ -333,13 +340,25 @@ impl Parfait {
                 if let Some(error)=&dialog.error{ui.colored_label(egui::Color32::LIGHT_RED,error);}
             });
             }
-            ui.separator();crate::widgets::action_row(ui,|ui|{let no=crate::widgets::action_button(ui,"취소",80.);let ok=crate::widgets::action_button(ui,"확인",80.);
-                #[cfg(test)]ui.data_mut(|d|{d.insert_temp(egui::Id::new("settings_accept"),ok.rect);d.insert_temp(egui::Id::new("settings_cancel"),no.rect);});
-                accept|=ok.clicked();cancel|=no.clicked();});
+            ui.separator();
+            crate::widgets::action_row(ui, |ui| {
+                let no = crate::widgets::action_button(ui, "취소", 80.).on_hover_text("변경 취소 · Esc");
+                let ok = crate::widgets::action_button(ui, "확인", 80.).on_hover_text(format!("설정 적용 · {}", dialog_keys::APPLY));
+                if ui.available_width() > ui.text_style_height(&egui::TextStyle::Button) * 5.8 {
+                    ui.weak(dialog_keys::APPLY);
+                }
+                #[cfg(test)]
+                ui.data_mut(|d| {
+                    d.insert_temp(egui::Id::new("settings_accept"), ok.rect);
+                    d.insert_temp(egui::Id::new("settings_cancel"), no.rect);
+                });
+                accept |= ok.clicked();
+                cancel |= no.clicked();
+            });
         });
-        let _ = response;
         cancel |= !open;
         if !popup_open && !egui::Popup::is_any_open(ctx) {
+            accept |= apply_shortcut;
             cancel |= ctx.input_mut(|i| {
                 i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)
             });

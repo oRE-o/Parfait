@@ -56,28 +56,25 @@ pub(super) fn controls(
             continue;
         };
         ui.push_id(panel.palette, |ui| {
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 4.;
-                let title = panel.palette.title();
-                let state = match (panel.visible, panel.location) {
-                    (false, _) => "숨김",
-                    (_, Location::Window) => "독립 창",
-                    (_, Location::Floating) => "앱 안",
-                    _ => "도킹",
-                };
-                let label_width = (h * 5.1).max(94.);
-                let state_width = (h * 3.3).max(54.);
-                let track = (ui.available_width()
-                    - label_width
-                    - state_width
-                    - (h * 2.9).max(58.)
-                    - 2. * icon
-                    - 34.)
-                    .clamp(42., 200.);
+            ui.spacing_mut().item_spacing.x = 4.;
+            let title = panel.palette.title();
+            let state = match (panel.visible, panel.location) {
+                (false, _) => "숨김",
+                (_, Location::Window) => "독립 창",
+                (_, Location::Floating) => "앱 안",
+                _ => "도킹",
+            };
+            let label_width = (h * 5.1).max(94.);
+            let state_width = (h * 3.3).max(54.);
+            let room =
+                ui.available_width() - (h * 2.9).max(58.) - 2. * icon - 34.;
+            let stacked = room < label_width + state_width + 56.;
+            let labels = |ui: &mut egui::Ui| {
                 ui.add_sized(
                     [label_width, icon],
                     egui::Label::new(title).truncate(),
-                );
+                )
+                .on_hover_text(title);
                 ui.add_sized(
                     [state_width, icon],
                     egui::Label::new(egui::RichText::new(state).weak())
@@ -86,6 +83,18 @@ pub(super) fn controls(
                 .on_hover_text(
                     "도킹 또는 숨김 상태에서는 분리한 뒤 적용됩니다.",
                 );
+            };
+            if stacked {
+                ui.horizontal(labels);
+            }
+            ui.horizontal(|ui| {
+                let track = if stacked {
+                    room
+                } else {
+                    labels(ui);
+                    room - label_width - state_width
+                }
+                .clamp(42., 200.);
                 panel.opacity_controls(ui, track);
                 if widgets::flat_icon(
                     ui,
