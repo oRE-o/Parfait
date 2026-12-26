@@ -116,3 +116,101 @@ fn previous_preferences_keep_existing_keys_and_new_folder_bindings_roundtrip() {
     let app = Parfait::open_legacy(directory.path().to_owned()).unwrap();
     assert!(app.keymap == keys);
 }
+
+#[test]
+fn folder_blend_default_applies_once_to_new_groups_and_roundtrips() {
+    use parfait_core::BlendMode::{Multiply, Normal, Through};
+    use parfait_storage::psd;
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+    let ctx = egui::Context::default();
+    let doc = &mut app.documents.active_session.document;
+    *doc = Document::new(2, 2);
+    doc.layers[0].pixels = [100, 180, 250, 255].repeat(4).into();
+    doc.layers[1].pixels = [245, 180, 30, 255].repeat(4).into();
+    doc.layers[1].blend_mode = Multiply;
+    let original = doc.clone();
+    app.select_layer(1);
+    app.options.folder_through = true;
+    app.execute_command(Command::GroupLayersInFolder, &ctx);
+    let grouped = app.documents.active_session.document.clone();
+    assert_eq!(grouped.layers[2].blend_mode, Through);
+    assert_eq!(grouped.composite(), original.composite());
+    assert_eq!(app.selected_layer_mask(), 4);
+    app.options.folder_through = false;
+    app.undo();
+    assert!(app.documents.active_session.document.same_edit_state(&original));
+    app.redo();
+    assert!(app.documents.active_session.document.same_edit_state(&grouped));
+    let path = dir.path().join("through.parfait");
+    app.save_project_to(path.clone()).unwrap();
+    let loaded = parfait_storage::Store::open(&path)
+        .unwrap()
+        .load()
+        .unwrap()
+        .unwrap()
+        .document;
+    assert_eq!(loaded.layers, grouped.layers);
+    let mut bytes = Vec::new();
+    psd::write(&loaded, &mut bytes, psd::Options::default(), || false).unwrap();
+    let imported = psd::read(&mut std::io::Cursor::new(bytes), || false)
+        .unwrap()
+        .layered
+        .unwrap();
+    assert_eq!(imported.layers[2].blend_mode, Through);
+    assert_eq!(imported.composite(), original.composite());
+    app.execute_command(Command::NewLayerFolder, &ctx);
+    let doc = &app.documents.active_session.document;
+    assert_eq!(doc.layers[doc.active].blend_mode, Normal);
+    assert_eq!(doc.layers[doc.active].parent, Some(grouped.layers[2].id));
+    app.options.folder_through = true;
+    app.execute_command(Command::NewLayerFolder, &ctx);
+    let doc = &app.documents.active_session.document;
+    assert_eq!(doc.layers[doc.active].blend_mode, Through);
+    assert_eq!(doc.layers[doc.active + 1].blend_mode, Normal);
+    app.undo();
+    assert_eq!(app.documents.active_session.document.layers.len(), 4);
+}
+
+#[test]
+fn folder_blend_drop_guards_and_clipping_preserve_output() {
+    use parfait_core::BlendMode::{Normal, Through};
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+    app.options.folder_through = true;
+    let doc = &mut app.documents.active_session.document;
+    *doc = Document::new(2, 2);
+    doc.add_layer();
+    doc.layers[1].pixels = [192, 180, 150, 255].repeat(4).into();
+    doc.layers[2].pixels = [19, 80, 155, 255].repeat(4).into();
+    doc.layers[2].clipped = true;
+    let original = doc.clone();
+    app.select_layer(1);
+    for cmd in [Command::NewLayerFolder, Command::GroupLayersInFolder] {
+        app.execute_folder_command(cmd);
+        let doc = &app.documents.active_session.document;
+        assert_eq!(doc.composite(), original.composite());
+        let empty = cmd == Command::NewLayerFolder;
+        assert_eq!(
+            doc.layers[2].blend_mode,
+            if empty { Through } else { Normal }
+        );
+        assert_eq!(doc.layers[2].clipped, empty);
+        assert!(app.notice.as_deref().unwrap().contains("클리핑"));
+        app.undo();
+        assert!(
+            app.documents.active_session.document.same_edit_state(&original)
+        );
+        app.select_layer(1);
+    }
+    app.group_layer_drop(2, 2);
+    let doc = &mut app.documents.active_session.document;
+    assert_eq!(doc.layers[3].blend_mode, Through);
+    assert_eq!(doc.composite(), original.composite());
+    doc.layers[3].locked = true;
+    let locked = doc.clone();
+    app.select_layer(1);
+    app.group_layer_drop(2, 2);
+    app.execute_folder_command(Command::NewLayerFolder);
+    assert!(app.documents.active_session.document.same_edit_state(&locked));
+}

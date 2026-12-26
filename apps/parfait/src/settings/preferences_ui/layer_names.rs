@@ -8,7 +8,7 @@ impl Parfait {
         self.layer_settings_link(
             ui,
             "레이어 환경설정…",
-            "레이어 복제 이름과 마스크 표시 설정",
+            "레이어 복제 이름, 새 폴더 합성 모드와 마스크 표시 설정",
             false,
         );
     }

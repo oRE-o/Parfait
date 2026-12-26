@@ -61,25 +61,63 @@ impl Parfait {
             self.notice = Some(reason.into());
             return;
         }
-        let name = self.folder_name();
-        let selection = self.selected_layer_mask();
-        self.edit_named(command.label(), |document| match command {
-            Command::NewLayerFolder => {
-                document.create_layer_folder(name);
-            }
-            Command::GroupLayersInFolder => {
-                document.group_layers_in_folder(selection, name);
-            }
+        let selection = match command {
+            Command::NewLayerFolder => None,
+            Command::GroupLayersInFolder => Some(self.selected_layer_mask()),
             Command::UngroupLayerFolder => {
-                document.ungroup_layer_folder(document.active);
+                if self.edit_named(command.label(), |document| {
+                    document.ungroup_layer_folder(document.active);
+                }) {
+                    self.select_folder_result();
+                }
+                return;
             }
             _ => unreachable!(),
-        });
-        self.set_layer_selection(
-            1 << self.documents.active_session.document.active,
-            self.documents.active_session.document.active,
-        );
-        self.reveal_layer(self.documents.active_session.document.active);
+        };
+        self.create_folder(command.label(), selection);
+    }
+
+    fn create_folder(&mut self, label: &str, selection: Option<u64>) {
+        let name = self.folder_name();
+        let through = self.options.folder_through;
+        let mut notice = None;
+        if !self.edit_named(label, |doc| {
+            let created = match selection {
+                Some(mask) => doc.group_layers_in_folder(mask, name),
+                None => doc.create_layer_folder(name),
+            };
+            if through && created.is_some() {
+                // A Through folder cannot be a clipping base. Keep any
+                // immediately following clipped sibling visible.
+                let parent = doc.layers[doc.active].parent;
+                let clipping_base = doc.layers[doc.active + 1..].iter()
+                    .find(|layer| layer.parent == parent && !layer.kind.is_selection())
+                    .is_some_and(|layer| layer.clipped);
+                if clipping_base && selection.is_some() {
+                    notice = Some("위 레이어의 클리핑을 유지하기 위해 이 폴더에 표준 모드를 적용했습니다.");
+                } else {
+                    if clipping_base {
+                        // An empty folder inserted into a clipping stack must
+                        // not become its new (fully transparent) base.
+                        doc.layers[doc.active].clipped = true;
+                        notice = Some("기존 클리핑에 폴더를 추가했습니다. 클리핑을 해제하면 통과 모드가 적용됩니다.");
+                    }
+                    doc.layers[doc.active].blend_mode = parfait_core::BlendMode::Through;
+                }
+            }
+        }) {
+            return;
+        }
+        if let Some(message) = notice {
+            self.notice = Some(message.into());
+        }
+        self.select_folder_result();
+    }
+
+    fn select_folder_result(&mut self) {
+        let active = self.documents.active_session.document.active;
+        self.set_layer_selection(1 << active, active);
+        self.reveal_layer(active);
     }
 
     pub(crate) fn layer_copy_error(
@@ -354,12 +392,9 @@ impl Parfait {
             self.notice = Some(reason.into());
             return;
         }
-        let name = self.folder_name();
-        self.edit_named("레이어를 새 폴더로 묶기", |document| {
-            document.group_layers_in_folder(selection | (1 << target), name);
-        });
-        let active = self.documents.active_session.document.active;
-        self.set_layer_selection(1 << active, active);
-        self.reveal_layer(active);
+        self.create_folder(
+            "레이어를 새 폴더로 묶기",
+            Some(selection | (1 << target)),
+        );
     }
 }

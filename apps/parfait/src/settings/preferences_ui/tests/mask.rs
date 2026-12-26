@@ -2,25 +2,6 @@ use super::*;
 use crate::mask_area::{TINT, Tint};
 use egui::{Id, Rect};
 
-fn click(app: &mut Parfait, ctx: &egui::Context, id: Id) {
-    let r = ctx.data(|d| d.get_temp::<Rect>(id)).unwrap();
-    assert!(ctx.content_rect().contains_rect(r), "{r:?}");
-    let pos = r.center();
-    frame(app, ctx, vec![Event::PointerMoved(pos)]);
-    for pressed in [true, false] {
-        frame(
-            app,
-            ctx,
-            vec![Event::PointerButton {
-                pos,
-                button: egui::PointerButton::Primary,
-                pressed,
-                modifiers: Modifiers::NONE,
-            }],
-        );
-    }
-    frame(app, ctx, vec![]);
-}
 fn open(app: &mut Parfait, ctx: &egui::Context) {
     app.execute_command(Command::EditPreferences, ctx);
     for _ in 0..3 {
