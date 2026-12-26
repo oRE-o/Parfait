@@ -390,7 +390,9 @@ impl Parfait {
     ) {
         match section {
             Section::Modifiers => {
-                dialog.candidate.gesture_controls(ui);
+                dialog
+                    .candidate
+                    .gesture_controls(ui, &mut dialog.reveal_gesture);
             }
             Section::FolderBlend => {
                 folder_blend::controls(ui, &mut dialog.candidate.folder_through)

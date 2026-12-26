@@ -7,12 +7,18 @@ fn frame(
     ctx: &egui::Context,
     events: Vec<Event>,
 ) -> egui::FullOutput {
+    frame_at(app, ctx, events, egui::vec2(960., 640.))
+}
+
+fn frame_at(
+    app: &mut Parfait,
+    ctx: &egui::Context,
+    events: Vec<Event>,
+    size: egui::Vec2,
+) -> egui::FullOutput {
     let mut output = ctx.run_ui(
         egui::RawInput {
-            screen_rect: Some(Rect::from_min_size(
-                Pos2::ZERO,
-                egui::vec2(960., 640.),
-            )),
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
             events,
             ..Default::default()
         },
@@ -259,10 +265,14 @@ fn guide_ime_navigation_and_empty_results_do_not_trigger_commands() {
     );
     assert!(app.show_help && app.guide_search.results.len() > 1);
     assert_eq!(app.guide_search.selected, Some(0));
-    let expected = app.guide_search.results[1];
+    let Hit::Command(expected) = app.guide_search.results[1] else {
+        panic!("broad name search should prefer commands")
+    };
     frame(&mut app, &ctx, vec![press(Key::ArrowDown)]);
     assert_eq!(app.guide_search.selected, Some(1));
     frame(&mut app, &ctx, vec![press(Key::Enter)]);
     assert_eq!(app.shortcut_editor.as_ref().unwrap().selected, expected);
     assert_eq!(before, app.documents.active_session.document);
 }
+
+mod gestures;
