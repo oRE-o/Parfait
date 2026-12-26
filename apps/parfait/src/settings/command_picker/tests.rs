@@ -436,3 +436,62 @@ fn registered_commands_drag_scroll_outside_and_cycle_minimum() {
 }
 
 mod search;
+
+#[test]
+fn toolbar_dividers_follow_commands_undo_reset_cancel_and_reopen() {
+    use Command::*;
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    let before = app.options.clone();
+    let draft =
+        |app: &Parfait| app.settings.dialog.as_ref().unwrap().candidate.clone();
+    app.execute_command(EditCommandBarSettings, &ctx);
+    settle(&mut app, &ctx);
+    let (divider, active, clip) =
+        target(&ctx, ("registered_divider", OpenProject));
+    assert!(!active && clip.contains_rect(divider));
+    let name = target(&ctx, ("registered", OpenProject)).0;
+    let up =
+        target(&ctx, ("command_picker_action", OpenProject, "위로 이동")).0;
+    assert!(name.right() < divider.left() && divider.right() < up.left());
+    click(&mut app, &ctx, divider);
+    assert!(target(&ctx, ("registered_divider", OpenProject)).1);
+    let added = draft(&app);
+    assert_eq!(added.toolbar_dividers, [OpenProject, SaveProject, Redo]);
+    key(&mut app, &ctx, egui::Key::ArrowUp, true);
+    assert_eq!(draft(&app).toolbar[0], OpenProject);
+    assert_eq!(draft(&app).toolbar_dividers, added.toolbar_dividers);
+    key(&mut app, &ctx, egui::Key::Space, false);
+    assert_eq!(draft(&app).toolbar_dividers, before.toolbar_dividers);
+    click(&mut app, &ctx, rect(&ctx, "registered_undo"));
+    let moved = draft(&app);
+    assert_eq!(moved.toolbar_dividers, added.toolbar_dividers);
+    click(&mut app, &ctx, rect(&ctx, "registered_reset"));
+    assert_eq!(draft(&app), before);
+    click(&mut app, &ctx, rect(&ctx, "registered_undo"));
+    assert_eq!(draft(&app), moved);
+    let remove =
+        target(&ctx, ("command_picker_action", OpenProject, "등록 해제"));
+    pick(&mut app, &ctx, remove);
+    assert!(!draft(&app).toolbar_dividers.contains(&OpenProject));
+    click(&mut app, &ctx, rect(&ctx, "registered_undo"));
+    assert_eq!(draft(&app), moved);
+    assert_eq!(app.options, before);
+    click(&mut app, &ctx, rect(&ctx, "settings_accept"));
+    assert_eq!(app.options, moved);
+    drop(app);
+    let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+    assert_eq!(app.options, moved);
+    app.execute_command(EditPreferences, &ctx);
+    app.settings.dialog.as_mut().unwrap().page = Page::Command;
+    settle(&mut app, &ctx);
+    let (divider, active, _) =
+        target(&ctx, ("registered_divider", OpenProject));
+    assert!(active);
+    click(&mut app, &ctx, divider);
+    assert_eq!(draft(&app).toolbar_dividers, before.toolbar_dividers);
+    escape(&mut app, &ctx);
+    assert_eq!(app.options, moved);
+}

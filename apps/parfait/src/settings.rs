@@ -17,6 +17,8 @@ mod tests;
 #[serde(default)]
 pub(crate) struct Options {
     pub toolbar: Vec<Command>,
+    /// A separator follows its command, including after reordering.
+    pub toolbar_dividers: Vec<Command>,
     pub quick: Vec<Command>,
     pub cycle: Vec<Command>,
     pub space_pan: bool,
@@ -36,6 +38,7 @@ pub(crate) struct Options {
     pub new_canvas: crate::new_drawing::Defaults,
 }
 impl Options {
+    const DIVIDERS: &[Command] = &[Command::SaveProject, Command::Redo];
     const TOOLBAR: &[Command] = &[
         Command::NewDrawing,
         Command::OpenProject,
@@ -64,6 +67,7 @@ impl Default for Options {
     fn default() -> Self {
         Self {
             toolbar: Self::TOOLBAR.to_vec(),
+            toolbar_dividers: Self::DIVIDERS.to_vec(),
             quick: Self::QUICK.to_vec(),
             cycle: Self::CYCLE.to_vec(),
             space_pan: true,
@@ -93,6 +97,7 @@ impl Options {
                 })
         };
         valid(&self.toolbar, 16)
+            && valid(&self.toolbar_dividers, 16)
             && valid(&self.quick, 16)
             && valid(&self.cycle, 16)
             && !self.cycle.is_empty()

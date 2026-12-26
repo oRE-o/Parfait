@@ -4,6 +4,14 @@ mod registered;
 pub(super) use registered::Registered;
 
 use crate::shortcuts::Keymap;
+
+struct List<'a> {
+    items: &'a mut Vec<Command>,
+    defaults: &'static [Command],
+    dividers: Option<&'a mut Vec<Command>>,
+    tools: bool,
+}
+
 mod available;
 pub(super) use available::{Available, search_id};
 
@@ -59,6 +67,16 @@ pub(super) fn command_list(
         _ => (&mut dialog.candidate.toolbar, Options::TOOLBAR),
     };
     let tools = dialog.command == Command::EditToolCycleSettings;
+    let mut list = List {
+        items,
+        defaults,
+        tools,
+        dividers: matches!(
+            dialog.command,
+            Command::EditCommandBarSettings | Command::EditPreferences
+        )
+        .then_some(&mut dialog.candidate.toolbar_dividers),
+    };
     let filter = &mut dialog.filter;
     let registered = &mut dialog.registered;
     ui.scope(|ui| {
@@ -70,22 +88,22 @@ pub(super) fn command_list(
         let height =
             (ui.ctx().content_rect().bottom() - ui.cursor().top() - 170.)
                 .clamp(144., 360.);
-        registered.show(ui, items, defaults, tools, row_height, height * 0.48);
+        registered.show(ui, &mut list, row_height, height * 0.48);
         ui.add_space(4.);
         let search =
             dialog.available.search(ui, filter, dialog.command, row_height);
         let add = dialog.available.results(
             ui,
             map,
-            items,
+            list.items,
             tools,
             search,
             row_height,
             height * 0.52,
         );
         if let Some(command) = add {
-            registered.remember(items);
-            items.push(command);
+            registered.remember(&list);
+            list.items.push(command);
             registered.select(command, false);
             ui.ctx().request_repaint();
         }

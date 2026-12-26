@@ -1,5 +1,5 @@
 //! Selection and edits live only as long as the settings draft.
-use super::{Command, action, egui};
+use super::{Command, List, Options, action, egui};
 use egui::{Key, PointerButton, Rect, Ui};
 
 #[derive(Default)]
@@ -8,12 +8,19 @@ pub(in crate::settings) struct Registered {
     focus: bool,
     reveal: bool,
     dragging: Option<Command>,
-    previous: Option<(Vec<Command>, Option<Command>)>,
+    previous: Option<Snapshot>,
+}
+
+struct Snapshot {
+    items: Vec<Command>,
+    selected: Option<Command>,
+    dividers: Option<Vec<Command>>,
 }
 
 enum Edit {
     Move(usize, usize),
     Remove(usize),
+    Divider(Command),
 }
 
 impl Registered {
@@ -23,47 +30,65 @@ impl Registered {
         self.reveal = true;
     }
 
-    pub(super) fn remember(&mut self, items: &[Command]) {
-        self.previous = Some((items.to_vec(), self.selected));
+    pub(super) fn remember(&mut self, list: &List<'_>) {
+        self.previous = Some(Snapshot {
+            items: list.items.clone(),
+            selected: self.selected,
+            dividers: list.dividers.as_deref().cloned(),
+        });
     }
 
-    fn edit(&mut self, items: &mut Vec<Command>, edit: Edit, tools: bool) {
+    fn edit(&mut self, list: &mut List<'_>, edit: Edit) {
         match edit {
             Edit::Move(from, to) if from != to => {
-                self.remember(items);
-                let moved = items.remove(from);
-                items.insert(to, moved);
+                self.remember(list);
+                let moved = list.items.remove(from);
+                list.items.insert(to, moved);
                 self.select(moved, true);
             }
-            Edit::Remove(index) if !tools || items.len() > 1 => {
-                self.remember(items);
-                items.remove(index);
-                self.selected = items.get(index).or(items.last()).copied();
+            Edit::Remove(index) if !list.tools || list.items.len() > 1 => {
+                self.remember(list);
+                let removed = list.items.remove(index);
+                if let Some(dividers) = list.dividers.as_deref_mut() {
+                    dividers.retain(|&c| c != removed);
+                }
+                self.selected =
+                    list.items.get(index).or(list.items.last()).copied();
                 self.reveal = self.selected.is_some();
                 self.focus = self.reveal;
+            }
+            Edit::Divider(command) if list.dividers.is_some() => {
+                self.remember(list);
+                let dividers = list.dividers.as_deref_mut().unwrap();
+                if dividers.contains(&command) {
+                    dividers.retain(|&c| c != command);
+                } else {
+                    dividers.retain(|c| list.items.contains(c));
+                    dividers.push(command);
+                    dividers.sort_by_key(|c| *c as u8);
+                }
+                self.select(command, true);
             }
             _ => {}
         }
     }
 
-    fn header(
-        &mut self,
-        ui: &mut Ui,
-        items: &mut Vec<Command>,
-        defaults: &[Command],
-    ) {
+    fn header(&mut self, ui: &mut Ui, list: &mut List<'_>) {
+        let modified = list.items != list.defaults
+            || list.dividers.as_deref().is_some_and(|d| d != Options::DIVIDERS);
         ui.horizontal(|ui| {
             ui.strong("등록한 명령");
-            ui.weak(format!("{} / 16", items.len()));
+            ui.weak(format!("{} / 16", list.items.len()));
             ui.with_layout(
                 egui::Layout::right_to_left(egui::Align::Center),
                 |ui| {
                     let reset = ui
-                        .add_enabled(
-                            items != defaults,
-                            egui::Button::new("기본값"),
-                        )
-                        .on_hover_text("이 목록만 기본 순서로 복원");
+                        .add_enabled(modified, egui::Button::new("기본값"))
+                        .on_hover_text(if list.dividers.is_some() {
+                            "명령과 구분선을 기본값으로 복원"
+                        } else {
+                            "이 목록만 기본 순서로 복원"
+                        });
                     let undo = ui
                         .add_enabled(
                             self.previous.is_some(),
@@ -82,15 +107,24 @@ impl Registered {
                         );
                     });
                     if reset.clicked() {
-                        self.remember(items);
-                        *items = defaults.to_vec();
-                        self.select(items[0], false);
+                        self.remember(list);
+                        *list.items = list.defaults.to_vec();
+                        if let Some(d) = list.dividers.as_deref_mut() {
+                            *d = Options::DIVIDERS.to_vec();
+                        }
+                        self.select(list.items[0], false);
                     } else if undo.clicked()
-                        && let Some((old, selected)) = self.previous.take()
+                        && let Some(old) = self.previous.take()
                     {
-                        *items = old;
-                        self.selected =
-                            selected.or_else(|| items.first().copied());
+                        *list.items = old.items;
+                        if let Some(d) = list.dividers.as_deref_mut()
+                            && let Some(saved) = old.dividers
+                        {
+                            *d = saved;
+                        }
+                        self.selected = old
+                            .selected
+                            .or_else(|| list.items.first().copied());
                         self.reveal = self.selected.is_some();
                         self.focus = false;
                     }
@@ -102,7 +136,8 @@ impl Registered {
         ).weak()).truncate()).on_hover_text("↑ ↓로 선택 · Home / End로 처음과 끝 선택 · Shift와 함께 누르면 명령 이동");
     }
 
-    fn keyboard(&mut self, ui: &mut Ui, items: &mut Vec<Command>, tools: bool) {
+    fn keyboard(&mut self, ui: &mut Ui, list: &mut List<'_>) {
+        let items = &*list.items;
         let focused = ui.memory(|m| m.focused());
         let Some(from) =
             items.iter().position(|&c| focused == Some(ui.id().with(c)))
@@ -118,6 +153,7 @@ impl Registered {
         }
         self.selected = Some(items[from]);
         let mut nav = None;
+        let mut divider = false;
         ui.input_mut(|i| {
             i.events.retain(|event| {
                 let egui::Event::Key {
@@ -133,6 +169,13 @@ impl Registered {
                 if !modifiers.is_none() && !modifiers.shift_only() {
                     return true;
                 }
+                if *key == Key::Space
+                    && modifiers.is_none()
+                    && list.dividers.is_some()
+                {
+                    divider |= !repeat;
+                    return false;
+                }
                 let target = match key {
                     Key::Home => Some(0),
                     Key::End => Some(items.len() - 1),
@@ -147,14 +190,14 @@ impl Registered {
                 false
             });
         });
-        if let Some((target, shift)) = nav {
+        if divider {
+            self.edit(list, Edit::Divider(list.items[from]));
+        } else if let Some((target, shift)) = nav {
             ui.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
             match target {
-                Some(to) if shift => {
-                    self.edit(items, Edit::Move(from, to), tools)
-                }
+                Some(to) if shift => self.edit(list, Edit::Move(from, to)),
                 Some(to) => self.select(items[to], true),
-                None => self.edit(items, Edit::Remove(from), tools),
+                None => self.edit(list, Edit::Remove(from)),
             }
         }
     }
@@ -162,31 +205,24 @@ impl Registered {
     pub(super) fn show(
         &mut self,
         ui: &mut Ui,
-        items: &mut Vec<Command>,
-        defaults: &[Command],
-        tools: bool,
+        list: &mut List<'_>,
         row: f32,
         height: f32,
     ) {
-        self.header(ui, items, defaults);
+        self.header(ui, list);
         egui::Frame::group(ui.style()).inner_margin(4.).show(ui, |ui| {
             egui::ScrollArea::vertical()
                 .id_salt("registered_commands")
                 .max_height(height)
                 .auto_shrink([false, true])
                 .show(ui, |ui| {
-                    self.rows(ui, items, tools, row);
+                    self.rows(ui, list, row);
                 });
         });
     }
-    fn rows(
-        &mut self,
-        ui: &mut Ui,
-        items: &mut Vec<Command>,
-        tools: bool,
-        row: f32,
-    ) {
-        self.keyboard(ui, items, tools);
+    fn rows(&mut self, ui: &mut Ui, list: &mut List<'_>, row: f32) {
+        self.keyboard(ui, list);
+        let items = &*list.items;
         if items.is_empty() {
             ui.weak("등록된 명령이 없습니다.");
             return;
@@ -199,9 +235,8 @@ impl Registered {
             let id = ui.id().with(command);
             let (rect, action) = ui
                 .push_id(command, |ui| {
-                    let row_ui = ui.horizontal(|ui| {
-                        self.row(ui, id, index, items, tools, row)
-                    });
+                    let row_ui =
+                        ui.horizontal(|ui| self.row(ui, id, index, list, row));
                     (row_ui.response.rect, row_ui.inner)
                 })
                 .inner;
@@ -212,7 +247,7 @@ impl Registered {
             edit = self.drag(ui, items, source, &bounds);
         }
         if let Some(edit) = edit {
-            self.edit(items, edit, tools);
+            self.edit(list, edit);
             ui.ctx().request_repaint();
         }
     }
@@ -221,18 +256,18 @@ impl Registered {
         ui: &mut Ui,
         id: egui::Id,
         index: usize,
-        items: &[Command],
-        tools: bool,
+        list: &List<'_>,
         row: f32,
     ) -> Option<Edit> {
-        let command = items[index];
-        let count = items.len();
+        let command = list.items[index];
+        let count = list.items.len();
         let mut edit = None;
         ui.spacing_mut().item_spacing.x = 3.;
         let button_width =
             (ui.text_style_height(&egui::TextStyle::Button) + 6.).max(25.);
+        let actions = if list.dividers.is_some() { 4. } else { 3. };
         let width = (ui.available_width()
-            - 3. * (button_width + ui.spacing().item_spacing.x))
+            - actions * (button_width + ui.spacing().item_spacing.x))
             .max(1.);
         let (_, rect) = ui.allocate_space(egui::vec2(width, row));
         let name = ui.interact(rect, id, egui::Sense::click_and_drag());
@@ -276,6 +311,44 @@ impl Registered {
             )
         });
         draw_name(ui, name, command, selected);
+        if let Some(dividers) = list.dividers.as_deref() {
+            let active = dividers.contains(&command);
+            let hint = format!(
+                "{} 뒤 구분선 · Space",
+                crate::menus::menu_label(command)
+            );
+            let response = ui
+                .add_sized(
+                    [button_width, row],
+                    egui::Button::new("│").selected(active),
+                )
+                .on_hover_text(&hint);
+            response.widget_info(|| {
+                egui::WidgetInfo::selected(
+                    egui::WidgetType::Button,
+                    ui.is_enabled(),
+                    active,
+                    &hint,
+                )
+            });
+            #[cfg(test)]
+            ui.data_mut(|d| {
+                d.insert_temp(
+                    egui::Id::new(("registered_divider", command)),
+                    (response.rect, active, ui.clip_rect()),
+                )
+            });
+            if response.clicked() {
+                edit = Some(Edit::Divider(command));
+            }
+            if active && index + 1 < count {
+                ui.painter().hline(
+                    rect.x_range(),
+                    rect.bottom() + 1.,
+                    egui::Stroke::new(1., crate::theme::ACCENT),
+                );
+            }
+        }
         if action(ui, command, "↑", "위로 이동", index > 0, row) {
             edit = Some(Edit::Move(index, index - 1));
         }
@@ -283,7 +356,7 @@ impl Registered {
         {
             edit = Some(Edit::Move(index, index + 1));
         }
-        if action(ui, command, "×", "등록 해제", !tools || count > 1, row)
+        if action(ui, command, "×", "등록 해제", !list.tools || count > 1, row)
         {
             edit = Some(Edit::Remove(index));
         }
