@@ -224,6 +224,8 @@ pub enum Command {
     PreviousWorkspace,
     ColorSet,
     ColorHistory,
+    IntermediateColor,
+    ApproximateColor,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -482,6 +484,8 @@ impl Command {
         Self::PreviousWorkspace,
         Self::ColorSet,
         Self::ColorHistory,
+        Self::IntermediateColor,
+        Self::ApproximateColor,
     ];
 
     pub fn label(self) -> &'static str {
@@ -489,6 +493,8 @@ impl Command {
             Self::ColorSettings => "Color settings…",
             Self::ColorSet => "Color set…",
             Self::ColorHistory => "Color history…",
+            Self::IntermediateColor => "Intermediate color…",
+            Self::ApproximateColor => "Approximate color…",
             Self::QuickMask => "퀵 마스크",
             Self::CancelQuickMask => "퀵 마스크 취소",
             Self::FitToNavigator => "피팅 · 창 크기 따라 맞추기",
@@ -795,6 +801,8 @@ impl Command {
             | Self::PreviousWorkspace
             | Self::ColorSet
             | Self::ColorHistory
+            | Self::IntermediateColor
+            | Self::ApproximateColor
             | Self::PaletteTools
             | Self::PaletteBrushes
             | Self::PaletteProperties
@@ -1137,6 +1145,9 @@ impl Parfait {
             }
             Command::ColorSet | Command::ColorHistory => {
                 self.open_swatches(command, ctx)
+            }
+            Command::IntermediateColor | Command::ApproximateColor => {
+                self.open_color_grid(command)
             }
             command if command.is_pixel_selection() => {
                 self.execute_pixel_selection(command)

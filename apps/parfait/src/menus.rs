@@ -389,6 +389,8 @@ pub(crate) fn menu_label(command: Command) -> &'static str {
         Command::ColorSettings => "색상 값 입력…",
         Command::ColorSet => "컬러 세트…",
         Command::ColorHistory => "컬러 히스토리…",
+        Command::IntermediateColor => "중간색…",
+        Command::ApproximateColor => "유사색…",
         Command::NewDrawing => "새 그림…",
         Command::NewFromClipboard => "클립보드에서 새 그림",
         Command::OpenProject => "열기…",

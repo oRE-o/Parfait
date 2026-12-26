@@ -2,9 +2,11 @@
 use super::color_readout::{hex_text, hsv_text, rgb_text};
 use crate::{app::Parfait, shortcuts::Command};
 mod swatches;
+mod variations;
 use eframe::egui::{self, Color32, Rect, Sense, Stroke, Ui, vec2};
 use serde::{Deserialize, Serialize};
 pub(crate) use swatches::SwatchDialog;
+pub(crate) use variations::ColorGrid;
 
 type Ink = [u8; 3];
 const LIMIT: usize = 24;

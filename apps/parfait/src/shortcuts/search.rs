@@ -72,6 +72,22 @@ impl Command {
             ColorHistory => {
                 &["recentcolors", "최근사용색상", "색상기록", "색상히스토리"]
             }
+            IntermediateColor => &[
+                "중간컬러",
+                "색보간",
+                "색상보간",
+                "colorblend",
+                "interpolate",
+                "blendcolors",
+            ],
+            ApproximateColor => &[
+                "비슷한색",
+                "유사컬러",
+                "similarcolors",
+                "colorvariations",
+                "색상변형",
+                "색상변주",
+            ],
             ColorSettings => &[
                 "colorpicker",
                 "컬러피커",
