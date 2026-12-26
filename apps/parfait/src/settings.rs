@@ -339,7 +339,9 @@ impl Parfait {
                     }
                     self.display = dialog.display;
                     if dialog.command == Command::EditPreferences {
-                        self.workspace = dialog.workspace.clone();
+                        // Native viewport geometry can change while preferences
+                        // are open. Only opacity is editable in this draft.
+                        self.workspace.copy_opacities_from(&dialog.workspace);
                         self.calibration = dialog.calibration.clone();
                     }
                     self.persist_preferences(true);

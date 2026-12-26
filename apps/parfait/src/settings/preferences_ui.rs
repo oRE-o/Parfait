@@ -67,6 +67,7 @@ impl Page {
     }
 }
 
+mod opacity;
 mod sections;
 #[cfg(test)]
 mod tests;
@@ -411,17 +412,7 @@ impl Parfait {
                 .on_hover_text("아직 사용할 수 없는 예정 기능을 회색으로 표시합니다. 레이어 잠금 등으로 잠시 사용할 수 없는 명령은 항상 표시됩니다.");
             }
             Section::Floating => {
-                ui.label("마우스 밖 불투명도 · 마우스를 올리면 100%로 복원");
-                for placement in &mut dialog.workspace.panels {
-                    ui.horizontal(|ui| {
-                        let h = ui.text_style_height(&egui::TextStyle::Body);
-                        ui.add_sized(
-                            [(h * 5.5).max(110.), h.max(20.)],
-                            egui::Label::new(placement.palette.title()),
-                        );
-                        ui.add(placement.opacity_slider());
-                    });
-                }
+                opacity::controls(ui, &mut dialog.workspace, &self.workspace);
             }
             Section::Memory => {
                 ui.label("변경된 영역을 갱신하며, 미리보기 작업은 한 번에 하나씩 실행합니다.");
