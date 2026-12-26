@@ -854,7 +854,9 @@ impl Workspace {
                 self.panels[i].visible = false;
             }
         }
-        response.context_menu(|ui| {
+        let menu = egui::Popup::context_menu(&response)
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
+        menu.show(|ui| {
             if palette == Palette::Tools {
                 if ui
                     .button(if compact {
@@ -892,29 +894,19 @@ impl Workspace {
                 self.panels[i].location = Location::Window;
                 ui.close();
             }
-            if compact {
-                ui.label(format!(
-                    "불투명도 {:.0}%",
-                    self.panels[i].inactive_opacity * 100.
-                ));
-                ui.spacing_mut().slider_width = 40.;
-                ui.add(
-                    egui::Slider::new(
-                        &mut self.panels[i].inactive_opacity,
-                        0.2..=1.,
-                    )
-                    .step_by(0.01)
-                    .show_value(false),
-                )
-                .on_hover_text("마우스가 팔레트 밖에 있을 때의 불투명도 · 마우스를 올리면 100%");
+            ui.separator();
+            ui.label(if compact {
+                "불투명도"
             } else {
-                ui.menu_button("마우스 밖 불투명도", |ui| {
-                    self.panels[i].opacity_controls(ui, 106.);
-                    if ui.button("기본값 100%").clicked() {
-                        self.panels[i].inactive_opacity = 1.;
-                    }
-                });
+                "마우스 밖 불투명도"
+            });
+            let track = (ui.ctx().content_rect().width() - 100.).clamp(0., 96.);
+            self.panels[i].opacity_controls(ui, track);
+            if ui.button(if compact { "100%" } else { "기본값 100%" }).clicked()
+            {
+                self.panels[i].inactive_opacity = 1.;
             }
+            ui.separator();
             if ui
                 .button(if compact { "위 도킹" } else { "위에 도킹" })
                 .clicked()
@@ -1611,12 +1603,7 @@ impl Workspace {
                             alpha,
                             self.dragging == Some(p.palette),
                         );
-                        if !enabled {
-                            let base = ui.opacity();
-                            ui.disable();
-                            ui.set_opacity(base);
-                        }
-                        ui.multiply_opacity(opacity);
+                        opacity::set_surface(ui, enabled, opacity);
                         #[cfg(test)]
                         ui.data_mut(|d| {
                             d.insert_temp(
@@ -1734,19 +1721,16 @@ impl Workspace {
                             .unwrap()
                             .observe_native_rect(ui.ctx());
                     }
-                    ui.multiply_opacity(detached_opacity(
+                    let opacity = detached_opacity(
                         ui,
                         ui.ctx().content_rect(),
                         app.settings.preview_opacity(&p),
                         self.native_is_dragging(p.palette),
-                    ));
+                    );
+                    opacity::set_surface(ui, enabled, opacity);
                     egui::CentralPanel::default()
                         .frame(egui::Frame::NONE.fill(Color32::from_gray(57)))
-                        .show(ui, |ui| {
-                            ui.add_enabled_ui(enabled, |ui| {
-                                self.shell(ui, app, p.palette)
-                            })
-                        });
+                        .show(ui, |ui| self.shell(ui, app, p.palette));
                     if class != egui::ViewportClass::EmbeddedWindow {
                         crate::chrome::resize_edges_with_limits(
                             ui, minimum, maximum,

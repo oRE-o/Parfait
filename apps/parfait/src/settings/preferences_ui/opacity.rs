@@ -20,7 +20,7 @@ pub(super) fn controls(
     draft: &mut Workspace,
     applied: &Workspace,
 ) {
-    ui.label("마우스를 올리면 100%로 돌아옵니다.");
+    ui.label("마우스 밖 불투명도 · 올리면 100%로 복원");
     let h = ui.text_style_height(&egui::TextStyle::Button);
     let icon = h.clamp(22., 30.);
     ui.horizontal_wrapped(|ui| {
@@ -29,7 +29,7 @@ pub(super) fn controls(
             .iter()
             .any(|p| p.inactive_opacity != applied.opacity_for(p));
         if ui
-            .add_enabled(modified, egui::Button::new("변경 취소"))
+            .add_enabled(modified, egui::Button::new("불투명도 되돌리기"))
             .on_hover_text("불투명도만 설정 창을 열기 전 값으로 되돌립니다.")
             .clicked()
         {
@@ -48,7 +48,13 @@ pub(super) fn controls(
     });
     ui.separator();
     let mut copy = None;
-    for panel in &mut draft.panels {
+    // Keep reading and tab order stable when panels are rearranged.
+    for palette in crate::workspace::Palette::ALL {
+        let Some(panel) =
+            draft.panels.iter_mut().find(|p| p.palette == palette)
+        else {
+            continue;
+        };
         ui.push_id(panel.palette, |ui| {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 4.;

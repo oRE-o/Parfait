@@ -5,7 +5,10 @@ use egui::{Id, Rect};
 fn click(app: &mut Parfait, ctx: &egui::Context, id: Id) {
     let rect = ctx.data(|d| d.get_temp::<Rect>(id)).unwrap();
     assert!(ctx.content_rect().contains_rect(rect), "{rect:?}");
-    let pos = rect.center();
+    click_at(app, ctx, rect.center());
+}
+
+fn click_at(app: &mut Parfait, ctx: &egui::Context, pos: egui::Pos2) {
     frame(app, ctx, vec![Event::PointerMoved(pos)]);
     for pressed in [true, false] {
         frame(
@@ -66,17 +69,24 @@ fn enter_percentage_preview_apply_and_reopen_preserves_latest_geometry() {
     assert_eq!(draft(&app).panels[0].inactive_opacity, 0.35);
     assert_eq!(app.workspace.panels[0].inactive_opacity, 1.);
     assert_eq!(app.settings.preview_opacity(&app.workspace.panels[0]), 0.35);
+    let out = frame(&mut app, &ctx, vec![]);
+    for text in ["독립 창", "불투명도 되돌리기", "모두 100%", "35%"]
+    {
+        assert!(visible(&out, text), "clipped {text}");
+    }
     let new_bounds = Some([70., 80., 245., 305.]);
     app.workspace.panels[0].window_rect = new_bounds;
+    app.workspace.panels.swap(0, 1);
     click(&mut app, &ctx, Id::new("settings_accept"));
     assert!(app.settings.dialog.is_none());
     assert!(art.same_edit_state(&app.documents.active_session.document));
     drop(app);
     let app = Parfait::open_legacy(dir.path().into()).unwrap();
     assert!(!app.preferences_read_failed);
-    assert_eq!(app.workspace.panels[0].inactive_opacity, 0.35);
-    assert_eq!(app.workspace.panels[0].window_rect, new_bounds);
-    assert_eq!(app.workspace.panels[1].inactive_opacity, 0.557);
+    assert_eq!(app.workspace.panels[1].palette, Palette::Brushes);
+    assert_eq!(app.workspace.panels[1].inactive_opacity, 0.35);
+    assert_eq!(app.workspace.panels[1].window_rect, new_bounds);
+    assert_eq!(app.workspace.panels[0].inactive_opacity, 0.557);
 }
 
 #[test]
@@ -104,7 +114,7 @@ fn copy_and_restore_only_opacities_and_cancel_preserves_workspace() {
     );
     assert_eq!(draft(&app).panels[0].inactive_opacity, 1.);
     assert_eq!(draft(&app).panels[1].inactive_opacity, 0.35);
-    for label in ["모두 100%", "변경 취소"] {
+    for label in ["모두 100%", "불투명도 되돌리기"] {
         let output = frame(&mut app, &ctx, vec![]);
         let pos = output
             .shapes
@@ -119,11 +129,7 @@ fn copy_and_restore_only_opacities_and_cancel_preserves_workspace() {
                 }
             })
             .unwrap();
-        let id = Id::new(label);
-        ctx.data_mut(|d| {
-            d.insert_temp(id, Rect::from_center_size(pos, egui::vec2(2., 2.)))
-        });
-        click(&mut app, &ctx, id);
+        click_at(&mut app, &ctx, pos);
         if label == "모두 100%" {
             assert!(
                 draft(&app).panels.iter().all(|p| p.inactive_opacity == 1.)
