@@ -38,7 +38,7 @@ impl Page {
             Self::Interface => &[Appearance, Floating],
             Self::Performance => &[Memory, Delay],
             Self::Cursor => &[BrushCursor],
-            Self::Layers => &[CopyName, Mask],
+            Self::Layers => &[CopyName, FolderBlend, Mask],
             Self::Canvas => &[Display, Rotation, Zoom, Navigator],
             Self::File => &[Recovery],
             Self::Fonts => &[Typeface],
@@ -71,6 +71,7 @@ impl Page {
     }
 }
 
+mod folder_blend;
 mod layer_names;
 mod mask;
 mod opacity;
@@ -297,6 +298,9 @@ impl Parfait {
         match section {
             Section::Modifiers => {
                 dialog.candidate.gesture_controls(ui);
+            }
+            Section::FolderBlend => {
+                folder_blend::controls(ui, &mut dialog.candidate.folder_through)
             }
             Section::Mask => self.mask_controls(ui, dialog),
             Section::CopyName => {

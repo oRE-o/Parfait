@@ -11,6 +11,7 @@ pub(super) enum Section {
     Delay,
     BrushCursor,
     CopyName,
+    FolderBlend,
     Mask,
     Display,
     Rotation,
@@ -32,6 +33,7 @@ impl Section {
             Self::Delay => "복구 저장",
             Self::BrushCursor => "브러시 커서",
             Self::CopyName => "복제 시 레이어명",
+            Self::FolderBlend => "새 폴더 합성 모드",
             Self::Mask => "레이어 마스크",
             Self::Display => "표시",
             Self::Rotation => "표시 각도",
@@ -45,6 +47,27 @@ impl Section {
 
     pub(super) fn matches(self, query: &str) -> bool {
         let terms: &[&str] = match self {
+            Self::FolderBlend => &[
+                "레이어/컷",
+                "레이어컷",
+                "레이어폴더작성시합성모드를통과로하기",
+                "폴더기본값",
+                "그룹합성모드",
+                "레이어그룹",
+                "표준",
+                "포토샵",
+                "layer/frame",
+                "layerframe",
+                "layergroup",
+                "normal",
+                "photoshop",
+                "groupblendmode",
+                "groupblendingmode",
+                "pass-through",
+                "passthrough",
+                "usethroughblendingmodefornewlayerfolders",
+                "defaultfolderblendmode",
+            ],
             Self::Mask => &[
                 "레이어/컷",
                 "레이어컷",

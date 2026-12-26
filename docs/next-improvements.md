@@ -50,7 +50,9 @@
 
 레이어 마스크 표시 색상·불투명도·작성 직후 자동 표시와 캔버스 미리 보기를 추가했다. 설정 버전 49에서 기존 표시 색과 50%를 유지한다. [취소·저장·스포이트·부분 갱신·비동기 합성과 릴리스 픽셀 비교](validation/mask-display-2026-12-27.md)
 
-1. 사용자 제공 레이어 환경설정 화면의 ‘레이어 폴더 작성 시 합성 모드를 통과로 하기’를 구현한다. [새 폴더와 선택 레이어 그룹화](../apps/parfait/src/folder_ui.rs)에 같은 옵션을 적용하고 기존 기본값인 표준은 그대로 둔다. 통과와 표준의 차이를 시각적으로 안내한다. [통과 합성](../crates/parfait-core/src/layer_folders/through_tests.rs), 잠금·클리핑 제한, 생성과 실행 취소, 저장 후 재열기, PSD 그룹 내보내기를 확인한다.
+새 레이어 폴더의 표준·통과 합성 모드를 견본으로 비교하고 선택할 수 있다. 설정 버전 50에서 기존 기본값 표준을 유지한다. [그룹·드롭·클리핑과 로컬 PSD 왕복 검사](validation/folder-blend-2026-12-27.md)를 마쳤다. 외부 편집기에서의 PSD 왕복은 남아 있다.
+
+1. [환경설정 창](../apps/parfait/src/settings.rs)의 고정 폭 800과 [설정 분류](../apps/parfait/src/settings/preferences_ui.rs)의 최소 폭 168을 좁은 화면에 맞춘다. 410×520과 960×640에서 글꼴 크기 24로 검색·분류 이동·확인·취소에 접근할 수 있는지 확인한다. 단축키 편집기와 같이 Cmd/Ctrl+Enter로 저장하고 한글 조합 중이거나 팝업이 열렸을 때는 저장하지 않는다.
 2. 실제 OS 한글 입력기·단축키 더블클릭과 Cmd/Ctrl+Enter 저장, 좁은 도구 독립 창 메뉴, 내비게이터 펜 조작과 다중 모니터의 창 위치 복원을 확인한다. 작업 공간 교환은 별도 후속 과제다.
 3. 보조키 조합을 도구별로 다르게 지정하는 기능을 검토한다. 기존 6개 토글의 저장값을 유지하고 중복 조합과 시스템 단축키 충돌을 구분한다.
 
@@ -58,7 +60,7 @@
 
 | 순서 | 개선할 부분 | 완료를 판단할 작업 예시 |
 | --- | --- | --- |
-| 1 | 팔레트와 작업 공간 | [이름을 붙인 배치 저장·전환·복원](validation/named-workspaces-2026-12-27.md)을 구현했다. [내비게이터 회전 슬라이더](validation/navigator-rotation-2026-12-27.md)를 추가했다. [등록 목록 정렬](validation/command-list-reorder-2026-12-27.md)을 마쳤다. [상단 커맨드 바 직접 드래그와 구분선](validation/command-bar-drag-2026-12-27.md)을 지원한다. [최근 사용 색상](validation/recent-drawing-colors-2026-12-27.md)을 구현했다. [고정 견본](validation/recent-drawing-colors-2026-12-27.md#고정-견본과-창-메뉴)을 추가했다. [중간색과 유사색](validation/color-variations-2026-12-27.md)을 구현했다. [컬러 슬라이더](validation/color-sliders-2026-12-27.md)를 추가했다. [색 혼합 팔레트](validation/color-mixing-2026-12-27.md)를 구현했다. [레이어 검색](validation/layer-search-2026-12-27.md)을 구현했다. [레이어 기본 설정](validation/layer-properties-2026-12-27.md)을 개선했다. [부모 폴더와 캔버스의 색 표시](validation/layer-color-display-2026-12-27.md)를 추가했다. [복제 이름 설정](validation/layer-copy-naming-2026-12-27.md)을 추가했다. [레이어 마스크 표시 설정](validation/mask-display-2026-12-27.md)을 추가했다. 명령을 묶는 팝업, 색상 창 도킹, 여러 견본 세트와 교환 기능이 남았다. 좁은 열에서도 아이콘, 슬라이더, 숫자 입력과 클릭 영역이 겹치지 않게 한다. |
+| 1 | 팔레트와 작업 공간 | [이름을 붙인 배치 저장·전환·복원](validation/named-workspaces-2026-12-27.md)을 구현했다. [내비게이터 회전 슬라이더](validation/navigator-rotation-2026-12-27.md)를 추가했다. [등록 목록 정렬](validation/command-list-reorder-2026-12-27.md)을 마쳤다. [상단 커맨드 바 직접 드래그와 구분선](validation/command-bar-drag-2026-12-27.md)을 지원한다. [최근 사용 색상](validation/recent-drawing-colors-2026-12-27.md)을 구현했다. [고정 견본](validation/recent-drawing-colors-2026-12-27.md#고정-견본과-창-메뉴)을 추가했다. [중간색과 유사색](validation/color-variations-2026-12-27.md)을 구현했다. [컬러 슬라이더](validation/color-sliders-2026-12-27.md)를 추가했다. [색 혼합 팔레트](validation/color-mixing-2026-12-27.md)를 구현했다. [레이어 검색](validation/layer-search-2026-12-27.md)을 구현했다. [레이어 기본 설정](validation/layer-properties-2026-12-27.md)을 개선했다. [부모 폴더와 캔버스의 색 표시](validation/layer-color-display-2026-12-27.md)를 추가했다. [복제 이름 설정](validation/layer-copy-naming-2026-12-27.md)을 추가했다. [레이어 마스크 표시 설정](validation/mask-display-2026-12-27.md)을 추가했다. [새 폴더 합성 모드](validation/folder-blend-2026-12-27.md)를 추가했다. 명령을 묶는 팝업, 색상 창 도킹, 여러 견본 세트와 교환 기능이 남았다. 좁은 열에서도 아이콘, 슬라이더, 숫자 입력과 클릭 영역이 겹치지 않게 한다. |
 | 2 | 브러시와 보조 도구 | 기존 독립 필압 곡선을 유지하며 질감, 기울기·속도 반응, 혼색, 선의 시작과 끝을 다듬는다. 보조 도구마다 실제 획과 설정 복원을 확인한다. 물리 펜으로 약한 압력과 빠른 강약 전환을 확인한 뒤 추가 평활화 필요성을 판단한다. |
 | 3 | 끊김과 메모리 | 큰 그림에 여러 레이어를 쌓아 전체 선택, 불투명도 연속 조절, 큰 붓, Undo, 자동 저장 중 입력을 재현한다. 동일 조건에서 변경 전후 프레임 시간과 메모리를 비교하고 픽셀 일치와 복구를 확인한다. |
 | 4 | 비파괴 편집 | 밝기·대비 등 기존 픽셀 보정 하나부터 조정 레이어로 확장한다. 원본을 유지하고 저장 후 다시 열어 값 변경·숨김·삭제가 가능해야 한다. 레이어 효과, 스마트 오브젝트·필터, 반복 변형의 정밀도를 차례로 검토한다. |

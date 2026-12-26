@@ -307,4 +307,25 @@ fn copy_naming_layer_menu_opens_the_preferences_page_and_preserves_the_selection
     assert_eq!(app.documents.active_session.document, before);
 }
 
+fn click(app: &mut Parfait, ctx: &egui::Context, id: egui::Id) {
+    let r = ctx.data(|d| d.get_temp::<egui::Rect>(id)).unwrap();
+    assert!(ctx.content_rect().contains_rect(r), "{r:?}");
+    let pos = r.center();
+    frame(app, ctx, vec![Event::PointerMoved(pos)]);
+    for pressed in [true, false] {
+        frame(
+            app,
+            ctx,
+            vec![Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: Modifiers::NONE,
+            }],
+        );
+    }
+    frame(app, ctx, vec![]);
+}
+
+mod folder_blend;
 mod mask;
