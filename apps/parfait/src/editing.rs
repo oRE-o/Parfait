@@ -33,6 +33,11 @@ impl Parfait {
             return true;
         }
         let selection = stroke.edits_selection();
+        let ink = stroke.paint_color().filter(|_| {
+            !session.document.layers[session.document.active]
+                .kind
+                .is_selection()
+        });
         let revision = session.document.revision;
         stroke.finish(&mut session.document);
         let changed = session.commit_edit();
@@ -40,6 +45,9 @@ impl Parfait {
             self.retain_selection_render(revision);
         }
         if changed {
+            if let Some(color) = ink {
+                self.tools.recent_colors.record(color);
+            }
             self.force_save_for(target);
         }
         true

@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 mod color_readout;
 #[cfg(test)]
 mod polyline_tests;
+mod recent_colors;
 mod selection_antialias;
 #[cfg(test)]
 mod selection_brush_tests;
@@ -300,6 +301,7 @@ pub struct ToolSettings {
     pub secondary: [u8; 3],
     pub color_slot: u8,
     pub color_readout_rgb: bool,
+    pub(crate) recent_colors: recent_colors::RecentColors,
     #[serde(default)]
     pub front_color: u8,
     #[serde(skip)]
@@ -382,6 +384,7 @@ impl Default for ToolSettings {
             secondary: [255; 3],
             color_slot: 0,
             color_readout_rgb: false,
+            recent_colors: Default::default(),
             front_color: 0,
             drag: None,
         }
@@ -441,6 +444,7 @@ impl ToolSettings {
                 .active_id
                 .is_none_or(|id| self.subtools.iter().any(|t| t.id == id))
             && self.color_slot <= 2
+            && self.recent_colors.valid()
             && self.front_color <= 1
             && self.selection_mode <= 3
             && self.subtools.iter().enumerate().all(|(i, t)| {
@@ -1004,11 +1008,24 @@ impl Parfait {
                 ui.ctx().request_repaint();
             }
         }
+        let mut readout_left = bounds.right() + 8.;
+        if !vertical {
+            let top = if compact { bounds.top() + 2. } else { bounds.top() };
+            let right = ui.max_rect().right() - if compact { 0. } else { 116. };
+            let area = Rect::from_min_max(
+                egui::pos2(readout_left, top),
+                egui::pos2(right, top + 24.),
+            );
+            self.recent_colors_ui(ui, area);
+            if !compact {
+                readout_left = right + 4.;
+            }
+        }
         if !vertical
             && color_readout::show(
                 ui,
                 Rect::from_min_max(
-                    egui::pos2(bounds.right() + 8., bounds.bottom() - 20.),
+                    egui::pos2(readout_left, bounds.bottom() - 20.),
                     egui::pos2(ui.max_rect().right(), bounds.bottom()),
                 ),
                 self.brush.color,

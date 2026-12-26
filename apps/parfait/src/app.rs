@@ -227,22 +227,22 @@ impl Parfait {
         &mut self,
         label: &str,
         action: impl FnOnce(&mut Document),
-    ) {
+    ) -> bool {
         let Some(target) = self.documents.active_key() else {
-            return;
+            return false;
         };
-        self.edit_named_for(target, label, action);
+        self.edit_named_for(target, label, action)
     }
     pub(crate) fn edit_named_for(
         &mut self,
         target: SessionKey,
         label: &str,
         action: impl FnOnce(&mut Document),
-    ) {
+    ) -> bool {
         self.finish_stroke_for(target);
         self.finish_layer_edit_for(target);
         if !self.begin_history_for(target, label) {
-            return;
+            return false;
         }
         let logical = self.documents.logical_bytes();
         let limit = self.documents.logical_limit;
@@ -259,7 +259,7 @@ impl Parfait {
             self.notice = Some(
                 "Edit exceeds the open-document logical pixel budget.".into(),
             );
-            return;
+            return false;
         }
         let changed = session.commit_edit();
         if changed && session.document.revision == revision {
@@ -269,6 +269,7 @@ impl Parfait {
         if initial_recovery && self.recovery_runtime.is_some() {
             self.force_save_for(target);
         }
+        changed
     }
     #[cfg(test)]
     pub(crate) fn begin_history(&mut self, label: &str) -> bool {

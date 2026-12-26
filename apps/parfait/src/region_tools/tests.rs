@@ -98,7 +98,10 @@ fn async_regions_publish_exact_selection_fill_undo_redo_and_saved_pixels() {
                 false,
             );
         }
+        let ink = app.brush.color;
         click(&mut app, &ctx, kind, 1.);
+        app.brush.color = [88, 95, 101];
+        assert!(app.tools.recent_colors.inks().is_empty());
         assert_eq!(
             app.documents.active_session.document, before,
             "queueing must not edit"
@@ -107,6 +110,11 @@ fn async_regions_publish_exact_selection_fill_undo_redo_and_saved_pixels() {
         app.documents.active_session.document.name = "계산 중 이름 변경".into();
         expected.name = "계산 중 이름 변경".into();
         drain(&mut app, &ctx);
+        if kind.is_selection() {
+            assert!(app.tools.recent_colors.inks().is_empty());
+        } else {
+            assert_eq!(app.tools.recent_colors.inks(), [ink]);
+        }
         assert_document(&app.documents.active_session.document, &expected);
         assert_eq!(history(&app).len(), 2);
         app.undo();
@@ -131,6 +139,7 @@ fn escape_and_latest_click_cancel_without_publishing_the_old_result() {
     click(&mut app, &ctx, ToolKind::FillLayer, 1.);
     app.execute_command(crate::shortcuts::Command::Undo, &ctx);
     drain(&mut app, &ctx);
+    assert!(app.tools.recent_colors.inks().is_empty());
     assert_eq!(app.documents.active_session.document, before);
     assert_eq!(
         history(&app),

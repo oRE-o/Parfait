@@ -925,7 +925,7 @@ impl Parfait {
             }
             let previous_revision =
                 self.documents.active_session.document.revision;
-            if let Some(next) = cached {
+            let changed = if let Some(next) = cached {
                 let current = &self.documents.active_session.document;
                 if !next.validate()
                     || parfait_storage::snapshot_size(next)
@@ -949,14 +949,23 @@ impl Parfait {
                     let name = std::mem::take(&mut doc.name);
                     *doc = next;
                     doc.name = name;
-                });
+                })
             } else {
                 if !self.image_edit_budget(draft) {
                     return false;
                 }
                 self.edit_named(draft.command.label(), |doc| {
                     operation.apply(doc, || false);
-                });
+                })
+            };
+            if changed
+                && let local_preview::Operation::Pixel(
+                    _,
+                    PixelEdit::Fill([r, g, b, 1..=255])
+                    | PixelEdit::Border { color: [r, g, b, 1..=255], .. },
+                ) = &operation
+            {
+                self.tools.recent_colors.record([*r, *g, *b]);
             }
             if matches!(
                 draft.command,

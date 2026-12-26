@@ -394,6 +394,17 @@ impl Stroke {
     pub fn edits_selection(&self) -> bool {
         matches!(self.scratch, crate::raster_brush::Scratch::Selection(_))
     }
+    /// The stroke's original paint color, independent of later tool changes.
+    /// Coverage-only strokes and operations that sample pixels have no ink.
+    pub fn paint_color(&self) -> Option<[u8; 3]> {
+        use crate::raster_brush::Scratch;
+        (self.brush.operation() == BrushOperation::Paint
+            && !matches!(
+                self.scratch,
+                Scratch::Selection(_) | Scratch::Mask(_)
+            ))
+        .then_some(self.brush.color)
+    }
     /// Normalize selection coverage and restore its original shared buffer for
     /// a pixel-identical replacement. Other stroke targets need no finalization.
     pub fn finish(self, doc: &mut Document) {
