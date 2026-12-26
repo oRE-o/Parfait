@@ -250,3 +250,99 @@ fn command_bar_root_drag_across_canvas_does_not_draw_or_change_polyline() {
     assert_eq!(app.documents.active_session.document, original);
     assert!(!app.confirm_new);
 }
+
+#[test]
+fn toolbar_divider_positions_and_text_widths_track_wrapping_and_direct_drag() {
+    let (_dir, mut app, ctx) = setup(960.);
+    app.options.toolbar = vec![
+        NewDrawing,
+        EditResolution,
+        ToolHand,
+        EditCanvasSize,
+        NewLayer,
+        ToolPaint,
+    ];
+    app.options.toolbar_dividers = vec![EditResolution];
+    let check = |ctx: &egui::Context, after: Command| {
+        let x = ctx
+            .data(|d| {
+                d.get_temp::<f32>(egui::Id::new((
+                    "bar_divider",
+                    EditResolution,
+                )))
+            })
+            .unwrap();
+        assert!(
+            x > rect(ctx, EditResolution).right()
+                && x < rect(ctx, after).left()
+        );
+    };
+    frame(&mut app, &ctx, 960., vec![]);
+    check(&ctx, ToolHand);
+    let full = rect(&ctx, EditResolution);
+    let first = rect(&ctx, NewDrawing);
+    let to = first.left_center() + egui::vec2(3., 0.);
+    frame(
+        &mut app,
+        &ctx,
+        960.,
+        vec![
+            PointerMoved(full.center()),
+            button(full.center(), true, true),
+            PointerMoved(to),
+            button(to, false, false),
+        ],
+    );
+    frame(&mut app, &ctx, 960., vec![]);
+    assert_eq!(app.options.toolbar[0], EditResolution);
+    check(&ctx, NewDrawing);
+    assert_eq!(app.options.toolbar_dividers, [EditResolution]);
+    app.options.font_size = 24.;
+    app.apply_font_options(&ctx).unwrap();
+    for _ in 0..3 {
+        frame(&mut app, &ctx, 188., vec![]);
+    }
+    let narrow = rect(&ctx, EditResolution);
+    assert!(narrow.width() < full.width(), "{narrow:?} {full:?}");
+    for (index, &item) in app.options.toolbar.iter().enumerate() {
+        let r = rect(&ctx, item);
+        assert!(
+            r.left() >= 0. && r.right() <= 188. && r.height() >= 24.,
+            "{item:?} {r:?}"
+        );
+        for &other in &app.options.toolbar[..index] {
+            assert!(!r.intersects(rect(&ctx, other)), "{item:?} {other:?}");
+        }
+    }
+}
+
+#[test]
+fn toolbar_version_44_keeps_original_order_and_rejects_duplicate_dividers() {
+    let (dir, mut app, _) = setup(960.);
+    app.options.toolbar = vec![Undo, SaveProject, OpenProject, EditResolution];
+    app.persist_preferences(true);
+    let mut json: serde_json::Value =
+        serde_json::from_str(&app.saved_preferences_json()).unwrap();
+    json["version"] = 44.into();
+    json["options"].as_object_mut().unwrap().remove("toolbar_dividers");
+    let path = dir.path().join("preferences.sqlite");
+    parfait_storage::save_preferences(&path, &json.to_string()).unwrap();
+    app.restore_preferences();
+    assert!(!app.preferences_read_failed);
+    assert_eq!(
+        app.options.toolbar,
+        [Undo, SaveProject, OpenProject, EditResolution]
+    );
+    assert_eq!(app.options.toolbar_dividers, [SaveProject, Redo]);
+    app.persist_preferences(true);
+    let mut next: serde_json::Value =
+        serde_json::from_str(&app.saved_preferences_json()).unwrap();
+    assert_eq!(next["version"], crate::preferences::VERSION);
+    next["options"]["toolbar_dividers"] = serde_json::json!([Undo, Undo]);
+    let invalid = next.to_string();
+    parfait_storage::save_preferences(&path, &invalid).unwrap();
+    app.restore_preferences();
+    assert!(app.preferences_read_failed);
+    app.persist_preferences(true);
+    assert_eq!(app.saved_preferences_json(), invalid);
+}

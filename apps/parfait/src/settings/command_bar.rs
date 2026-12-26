@@ -39,6 +39,49 @@ const MOVE_HINT: &str = if cfg!(target_os = "macos") {
     "Ctrl을 누른 채 드래그하여 순서 변경"
 };
 
+fn command_icon(command: Command) -> Option<Icon> {
+    use Command::*;
+    Some(match command {
+        ColorSettings | ToolPicker => Icon::Picker,
+        NewDrawing => Icon::Plus,
+        NewFromClipboard | EditPaste => Icon::Clipboard,
+        OpenProject => Icon::Folder,
+        SaveProject => Icon::Save,
+        Undo => Icon::Undo,
+        Redo => Icon::Redo,
+        FitCanvas => Icon::Fit,
+        ZoomIn => Icon::ZoomIn,
+        ZoomOut => Icon::ZoomOut,
+        ActualSize => Icon::ActualSize,
+        FlipHorizontal => Icon::FlipHorizontal,
+        FlipVertical => Icon::FlipVertical,
+        ResetRotation => Icon::Rotate,
+        ToolInk => Icon::Pen,
+        ToolSketch => Icon::Pencil,
+        ToolPaint => Icon::Brush,
+        ToolAirbrush => Icon::Airbrush,
+        ToolBlend => Icon::Blend,
+        ToolEraser => Icon::Eraser,
+        ToolHand => Icon::Hand,
+        NewLayer => Icon::NewLayer,
+        NewTextLayer => Icon::Text,
+        NewVectorLayer => Icon::Vector,
+        DeleteLayer => Icon::Trash,
+        LayerVisibility => Icon::Eye,
+        LayerLock => Icon::Lock,
+        LayerClipping => Icon::Clipping,
+        LayerAlphaLock => Icon::AlphaLock,
+        LayerReference => Icon::Reference,
+        MergeLayerDown => Icon::Merge,
+        TransferLayerDown => Icon::Transfer,
+        EditCut => Icon::Cut,
+        EditCopy => Icon::Copy,
+        EditCrop => Icon::Crop,
+        EditFill => Icon::Fill,
+        _ => return None,
+    })
+}
+
 impl Parfait {
     pub fn top_panel(&mut self, ui: &mut Ui) {
         egui::Panel::top("command_bar").show(ui, |ui| {
@@ -94,20 +137,15 @@ impl Parfait {
         &self,
         ui: &mut Ui,
     ) -> (Vec<(Command, Rect)>, Option<Command>) {
-        let mut buttons = Vec::with_capacity(self.options.toolbar.len());
+        let mut buttons: Vec<(Command, Rect)> =
+            Vec::with_capacity(self.options.toolbar.len());
         let mut click = None;
+        ui.spacing_mut().item_spacing.x = 6.;
+        let max_label_width = (ui.max_rect().width() * 0.38)
+            .clamp(75., 170.)
+            .min(ui.max_rect().width().max(1.));
         for &command in &self.options.toolbar {
-            let icon = match command {
-                Command::ColorSettings => Some(Icon::Picker),
-                Command::NewDrawing => Some(Icon::Plus),
-                Command::NewFromClipboard => Some(Icon::Clipboard),
-                Command::OpenProject => Some(Icon::Folder),
-                Command::SaveProject | Command::SaveAs => Some(Icon::Save),
-                Command::Undo => Some(Icon::Undo),
-                Command::Redo => Some(Icon::Redo),
-                Command::FitCanvas => Some(Icon::Fit),
-                _ => None,
-            };
+            let icon = command_icon(command);
             let reason = self.command_disabled_reason(command);
             let response = if let Some(icon) = icon {
                 ui.add_enabled_ui(reason.is_none(), |ui| {
@@ -120,11 +158,55 @@ impl Parfait {
                 })
                 .inner
             } else {
-                let label: String =
-                    crate::menus::menu_label(command).chars().take(6).collect();
-                ui.add_enabled(reason.is_none(), egui::Button::new(label))
-                    .on_hover_text(self.command_tooltip(command).as_ref())
+                let label = crate::menus::menu_label(command);
+                let font = egui::TextStyle::Button.resolve(ui.style());
+                let size = ui
+                    .painter()
+                    .layout_no_wrap(
+                        label.into(),
+                        font,
+                        ui.visuals().text_color(),
+                    )
+                    .size()
+                    + ui.spacing().button_padding * 2.;
+                let size = egui::vec2(
+                    size.x.ceil().min(max_label_width),
+                    size.y.ceil().max(25.),
+                );
+                ui.allocate_ui_with_layout(
+                    size,
+                    egui::Layout::centered_and_justified(
+                        egui::Direction::LeftToRight,
+                    ),
+                    |ui| {
+                        ui.add_enabled(
+                            reason.is_none(),
+                            egui::Button::new(label).truncate(),
+                        )
+                    },
+                )
+                .inner
+                .on_hover_text(self.command_tooltip(command).as_ref())
             };
+            // A row break already separates commands. Paint in the gap only
+            // when both neighbors are on the same row, never as a wrap item.
+            if let Some(&(previous, rect)) = buttons.last()
+                && self.options.toolbar_dividers.contains(&previous)
+                && rect.right() < response.rect.left()
+                && rect.y_range().intersects(response.rect.y_range())
+            {
+                let x = (rect.right() + response.rect.left()) * 0.5;
+                let range = rect.shrink(3.).y_range();
+                ui.painter().vline(
+                    x,
+                    range,
+                    egui::Stroke::new(1., ui.visuals().weak_text_color()),
+                );
+                #[cfg(test)]
+                ui.data_mut(|d| {
+                    d.insert_temp(egui::Id::new(("bar_divider", previous)), x)
+                });
+            }
             #[cfg(test)]
             ui.data_mut(|d| {
                 d.insert_temp(
@@ -138,14 +220,12 @@ impl Parfait {
             }
             if let Some(reason) = reason {
                 response.on_disabled_hover_ui(|ui| {
+                    ui.strong(self.command_tooltip(command).as_ref());
                     ui.label(reason);
                     ui.weak(MOVE_HINT);
                 });
             } else {
                 response.on_hover_text(MOVE_HINT);
-            }
-            if matches!(command, Command::SaveProject | Command::Redo) {
-                ui.separator();
             }
         }
         ui.separator();
