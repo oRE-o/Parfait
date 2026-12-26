@@ -1,5 +1,5 @@
 use super::*;
-use crate::shortcuts::Keymap;
+use crate::{settings::gesture_search, shortcuts::Keymap};
 
 #[derive(Default)]
 pub(crate) struct GuideSearch {
@@ -134,13 +134,14 @@ impl GuideSearch {
             let query = Query::new(&self.active);
             let browsing = query.is_empty();
             self.results.clear();
-            let term = gestures::normalized(&self.active);
+            let term = gesture_search::normalized(&self.active);
             let mut partial = Vec::new();
             for gesture in Gesture::ALL {
                 if browsing {
                     self.results.push(Hit::Gesture(gesture));
-                } else if let Some(rank) = gestures::rank(gesture, &term) {
-                    if rank == gestures::Match::Exact {
+                } else if let Some(rank) = gesture_search::rank(gesture, &term)
+                {
+                    if rank == gesture_search::Match::Exact {
                         self.results.push(Hit::Gesture(gesture));
                     } else {
                         partial.push(Hit::Gesture(gesture));

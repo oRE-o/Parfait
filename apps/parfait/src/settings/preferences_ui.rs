@@ -86,6 +86,7 @@ pub(super) struct PageSearch {
     query: String,
     input: search::SearchInput,
     committed: String,
+    matched_gestures: Vec<Gesture>,
 }
 
 struct SectionList {
@@ -151,10 +152,29 @@ impl PageSearch {
             changed
         };
         let query = self.committed.as_str();
-        let results: Vec<_> = Page::ALL
+        if changed {
+            self.matched_gestures.clear();
+            if !query.is_empty() {
+                let term = gesture_search::normalized(query);
+                self.matched_gestures.extend(Gesture::ALL.into_iter().filter(
+                    |&gesture| gesture_search::rank(gesture, &term).is_some(),
+                ));
+            }
+        }
+        let gesture_results = !self.matched_gestures.is_empty();
+        let mut results: Vec<_> = Page::ALL
             .into_iter()
             .filter(|(p, label)| p.matches(label, query))
             .collect();
+        // Preserve category matches first. In particular "zoom" should still
+        // lead to canvas zoom settings, with temporary zoom also available.
+        if gesture_results
+            && !results.iter().any(|(page, _)| *page == Page::Tools)
+        {
+            results.extend(
+                Page::ALL.into_iter().filter(|(p, _)| *p == Page::Tools),
+            );
+        }
         if results.is_empty() {
             return None;
         }
@@ -211,7 +231,11 @@ impl PageSearch {
             .sections()
             .iter()
             .copied()
-            .filter(|s| !filtered || s.matches(query))
+            .filter(|s| {
+                !filtered
+                    || s.matches(query)
+                    || (*s == Section::Modifiers && gesture_results)
+            })
             .collect();
         Some(SectionList {
             sections,
@@ -390,9 +414,16 @@ impl Parfait {
     ) {
         match section {
             Section::Modifiers => {
-                dialog
-                    .candidate
-                    .gesture_controls(ui, &mut dialog.reveal_gesture);
+                let shown = match dialog.page_search.matched_gestures.as_slice()
+                {
+                    [] => &Gesture::ALL[..],
+                    matches => matches,
+                };
+                dialog.candidate.gesture_controls(
+                    ui,
+                    &mut dialog.reveal_gesture,
+                    shown,
+                );
             }
             Section::FolderBlend => {
                 folder_blend::controls(ui, &mut dialog.candidate.folder_through)
