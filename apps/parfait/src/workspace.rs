@@ -203,6 +203,27 @@ pub struct Placement {
     width_weight: f32,
     pub rect: [f32; 4],
 }
+
+impl Placement {
+    pub(crate) fn opacity_slider(&mut self) -> egui::Slider<'_> {
+        egui::Slider::new(&mut self.inactive_opacity, 0.2..=1.)
+            .step_by(0.01)
+            .custom_formatter(|v, _| format!("{:.0}%", v * 100.))
+            .custom_parser(parse_opacity_percent)
+    }
+}
+
+fn parse_opacity_percent(text: &str) -> Option<f64> {
+    text.trim()
+        .strip_suffix('%')
+        .unwrap_or(text)
+        .trim()
+        .parse::<f64>()
+        .ok()
+        .filter(|v| v.is_finite())
+        .map(|v| v / 100.)
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Workspace {
     pub panels: Vec<Placement>,
@@ -892,23 +913,7 @@ impl Workspace {
                 .on_hover_text("마우스가 팔레트 밖에 있을 때의 불투명도 · 마우스를 올리면 100%");
             } else {
                 ui.menu_button("마우스 밖 불투명도", |ui| {
-                    ui.add(
-                        egui::Slider::new(
-                            &mut self.panels[i].inactive_opacity,
-                            0.2..=1.,
-                        )
-                        .step_by(0.01)
-                        .text("불투명도")
-                        .custom_formatter(|v, _| format!("{:.0}%", v * 100.))
-                        .custom_parser(|v| {
-                            v.trim()
-                                .trim_end_matches('%')
-                                .trim()
-                                .parse::<f64>()
-                                .ok()
-                                .map(|value| value / 100.)
-                        }),
-                    );
+                    ui.add(self.panels[i].opacity_slider().text("불투명도"));
                 });
             }
             if ui
@@ -2054,6 +2059,14 @@ mod tests {
                 .visible
         );
     }
+    #[test]
+    fn palette_opacity_accepts_numbers_in_displayed_percent_units() {
+        assert_eq!(parse_opacity_percent("35"), Some(0.35));
+        assert_eq!(parse_opacity_percent(" 35 % "), Some(0.35));
+        assert_eq!(parse_opacity_percent("100%"), Some(1.0));
+        assert_eq!(parse_opacity_percent("NaN"), None);
+    }
+
     #[test]
     fn palette_opacity_transitions_continue_when_hover_reverses() {
         let ctx = egui::Context::default();
