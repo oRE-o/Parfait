@@ -26,13 +26,27 @@ impl Options {
     }
 
     pub(super) fn gesture_controls(&mut self, ui: &mut egui::Ui) {
-        egui::Grid::new("canvas_modifiers").spacing([20., 6.]).show(ui, |ui| {
+        if ui.available_width()
+            < ui.text_style_height(&egui::TextStyle::Body) * 16.
+        {
             for (label, keys, enabled) in self.gesture_rows() {
                 ui.checkbox(enabled, label);
-                ui.add_enabled(*enabled, egui::Label::new(keys));
-                ui.end_row();
+                ui.indent(label, |ui| {
+                    ui.add_enabled(*enabled, egui::Label::new(keys));
+                });
             }
-        });
+        } else {
+            egui::Grid::new("canvas_modifiers").spacing([20., 6.]).show(
+                ui,
+                |ui| {
+                    for (label, keys, enabled) in self.gesture_rows() {
+                        ui.checkbox(enabled, label);
+                        ui.add_enabled(*enabled, egui::Label::new(keys));
+                        ui.end_row();
+                    }
+                },
+            );
+        }
         if cfg!(target_os = "macos") {
             ui.weak("확대·축소와 레이어 선택에는 Cmd 대신 Ctrl도 사용할 수 있습니다.");
         }

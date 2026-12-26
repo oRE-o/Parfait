@@ -1,0 +1,193 @@
+use super::*;
+use egui::{Context, Id, Rect, vec2};
+
+fn narrow(
+    app: &mut Parfait,
+    ctx: &Context,
+    events: Vec<Event>,
+) -> egui::FullOutput {
+    frame_at(app, ctx, events, vec2(410., 520.))
+}
+
+fn target(ctx: &Context, id: Id) -> Rect {
+    let rect = ctx.data(|d| d.get_temp::<Rect>(id)).unwrap();
+    assert!(ctx.content_rect().contains_rect(rect), "{id:?} {rect:?}");
+    rect
+}
+
+fn tap(app: &mut Parfait, ctx: &Context, id: Id) {
+    let pos = target(ctx, id).center();
+    narrow(app, ctx, vec![Event::PointerMoved(pos)]);
+    for pressed in [true, false] {
+        narrow(
+            app,
+            ctx,
+            vec![Event::PointerButton {
+                pos,
+                pressed,
+                button: egui::PointerButton::Primary,
+                modifiers: Modifiers::NONE,
+            }],
+        );
+    }
+    narrow(app, ctx, vec![]);
+}
+
+fn apply() -> Event {
+    let mut event = key(Key::Enter);
+    if let Event::Key { modifiers, .. } = &mut event {
+        *modifiers = Modifiers::COMMAND;
+    }
+    event
+}
+
+fn release() -> Event {
+    let mut event = apply();
+    if let Event::Key { pressed, .. } = &mut event {
+        *pressed = false;
+    }
+    event
+}
+
+fn setup() -> (tempfile::TempDir, Parfait, Context) {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+    let ctx = Context::default();
+    crate::theme::apply(&ctx);
+    app.options.font_size = 24.;
+    app.apply_font_options(&ctx).unwrap();
+    app.execute_command(Command::EditPreferences, &ctx);
+    for _ in 0..4 {
+        narrow(&mut app, &ctx, vec![]);
+    }
+    (dir, app, ctx)
+}
+
+#[test]
+fn compact_preferences_all_categories_filter_popup_and_cancel() {
+    let (_dir, mut app, ctx) = setup();
+    let before = app.options.clone();
+    let page = |app: &Parfait| app.settings.dialog.as_ref().unwrap().page;
+    assert_eq!(page(&app), Page::Interface);
+    let mut overflow = vec![];
+    for i in 0..Page::ALL.len() {
+        let (expected, name) = Page::ALL[(i + 3) % Page::ALL.len()];
+        assert_eq!(page(&app), expected);
+        // Wait for solid scrollbars to finish changing the available width.
+        for _ in 0..9 {
+            narrow(&mut app, &ctx, vec![]);
+        }
+        let out = narrow(&mut app, &ctx, vec![]);
+        for text in ["취소", "확인", expected.sections()[0].title()] {
+            assert!(visible(&out, text), "{name} {text}");
+        }
+        let (used, available) = ctx
+            .data(|d| d.get_temp::<(f32, f32)>(Id::new("settings_body_width")))
+            .unwrap();
+        if used > available + 2. {
+            overflow.push((name, used, available));
+            for section in expected.sections() {
+                app.settings.dialog.as_mut().unwrap().page_search.query =
+                    section.title().to_owned();
+                for _ in 0..10 {
+                    narrow(&mut app, &ctx, vec![]);
+                }
+                let widths = ctx.data(|d| {
+                    d.get_temp::<(f32, f32)>(Id::new("settings_body_width"))
+                });
+                eprintln!("{section:?} {widths:?}");
+            }
+            app.settings.dialog.as_mut().unwrap().page_search.query.clear();
+            narrow(&mut app, &ctx, vec![]);
+        }
+        let search = target(&ctx, Id::new("preference_search"));
+        let combo = target(&ctx, Id::new("preference_combo"));
+        assert!(search.bottom() < combo.top());
+        assert!(target(&ctx, Id::new("이전 분류")).right() < combo.left());
+        assert!(target(&ctx, Id::new("다음 분류")).left() > combo.right());
+        for id in ["settings_cancel", "settings_accept"] {
+            target(&ctx, Id::new(id));
+        }
+        tap(&mut app, &ctx, Id::new("다음 분류"));
+    }
+    tap(&mut app, &ctx, Id::new("이전 분류"));
+    assert_eq!(page(&app), Page::Command);
+    tap(&mut app, &ctx, Id::new("preference_combo"));
+    assert!(egui::Popup::is_any_open(&ctx));
+    narrow(&mut app, &ctx, vec![apply(), release()]);
+    assert!(app.settings.dialog.is_some());
+    if egui::Popup::is_any_open(&ctx) {
+        narrow(&mut app, &ctx, vec![key(Key::Escape)]);
+    }
+    narrow(&mut app, &ctx, vec![key(Key::F)]);
+    narrow(&mut app, &ctx, vec![Event::Text("Font Size".into())]);
+    assert_eq!(page(&app), Page::Interface);
+    narrow(&mut app, &ctx, vec![key(Key::ArrowDown)]);
+    assert_eq!(page(&app), Page::Fonts);
+    let out = narrow(&mut app, &ctx, vec![]);
+    assert!(visible(&out, "UI 글꼴 크기"));
+    narrow(&mut app, &ctx, vec![key(Key::F)]);
+    narrow(&mut app, &ctx, vec![Event::Text("Pass Through".into())]);
+    narrow(&mut app, &ctx, vec![]);
+    tap(&mut app, &ctx, Id::new(("folder_sample", true)));
+    assert!(app.settings.dialog.as_ref().unwrap().candidate.folder_through);
+    tap(&mut app, &ctx, Id::new("settings_cancel"));
+    assert!(app.settings.dialog.is_none());
+    assert_eq!(app.options, before);
+    assert!(overflow.is_empty(), "{overflow:?}");
+}
+
+#[test]
+fn compact_preferences_preserve_ime_and_apply_only_on_command_enter() {
+    let (dir, mut app, ctx) = setup();
+    app.settings.dialog.as_mut().unwrap().candidate.autosave_delay_ms = 920;
+    narrow(&mut app, &ctx, vec![key(Key::F)]);
+    let preedit = Event::Ime(ImeEvent::Preedit {
+        text: "필".into(),
+        active_range_chars: None,
+    });
+    narrow(&mut app, &ctx, vec![preedit, apply(), release()]);
+    narrow(&mut app, &ctx, vec![apply(), release()]);
+    narrow(
+        &mut app,
+        &ctx,
+        vec![Event::Ime(ImeEvent::Commit("필압".into())), apply(), release()],
+    );
+    narrow(&mut app, &ctx, vec![key(Key::Enter), release()]);
+    let draft = app.settings.dialog.as_ref().unwrap();
+    assert_eq!(draft.page_search.committed, "필압");
+    assert_eq!(draft.page, Page::Tablet);
+    narrow(&mut app, &ctx, vec![apply(), release()]);
+    assert!(app.settings.dialog.is_none());
+    drop(app);
+    let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+    assert_eq!(app.options.autosave_delay_ms, 920);
+    app.execute_command(Command::EditPreferences, &ctx);
+    for _ in 0..3 {
+        frame(&mut app, &ctx, vec![]);
+    }
+    app.settings.dialog.as_mut().unwrap().candidate.autosave_delay_ms = 895;
+    frame(&mut app, &ctx, vec![apply(), release()]);
+    assert!(app.settings.dialog.is_none());
+    assert_eq!(app.options.autosave_delay_ms, 895);
+}
+
+#[test]
+fn compact_preferences_numeric_input_and_no_results_keep_footer() {
+    use crate::workspace::Palette;
+    let (_dir, mut app, ctx) = setup();
+    let footer = target(&ctx, Id::new("settings_accept"));
+    for query in ["없는 설정입니다", "Floating Panel"] {
+        narrow(&mut app, &ctx, vec![key(Key::F)]);
+        narrow(&mut app, &ctx, vec![Event::Text(query.into())]);
+        narrow(&mut app, &ctx, vec![]);
+        let next = target(&ctx, Id::new("settings_accept"));
+        assert!((next.top() - footer.top()).abs() < 2., "{footer:?} {next:?}");
+    }
+    tap(&mut app, &ctx, Id::new(("opacity_number", Palette::Brushes)));
+    assert!(ctx.text_edit_focused());
+    narrow(&mut app, &ctx, vec![Event::Text("48".into())]);
+    narrow(&mut app, &ctx, vec![apply(), release()]);
+    assert!(app.settings.dialog.is_none());
+    assert_eq!(app.workspace.panels[0].inactive_opacity, 0.48);
+}

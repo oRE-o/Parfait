@@ -20,8 +20,14 @@ static OVERLAP: LazyLock<[Color32; 2]> = LazyLock::new(|| {
 });
 
 pub(super) fn controls(ui: &mut egui::Ui, through: &mut bool) {
-    let check =
-        ui.checkbox(through, "레이어 폴더 작성 시 합성 모드를 통과로 하기");
+    let label = if ui.available_width()
+        < ui.text_style_height(&egui::TextStyle::Button) * 15.
+    {
+        "새 폴더에 통과 모드 적용"
+    } else {
+        "레이어 폴더 작성 시 합성 모드를 통과로 하기"
+    };
+    let check = ui.checkbox(through, label);
     #[cfg(test)]
     ui.data_mut(|d| d.insert_temp(egui::Id::new("folder_check"), check.rect));
     check.on_hover_text("새 폴더와 새로 묶는 그룹에 적용합니다. 기존 폴더와 복제본은 원래 모드를 유지합니다.");

@@ -275,7 +275,13 @@ pub(crate) fn numeric_slider<N: egui::emath::Numeric>(
             ui.spacing_mut().item_spacing.y = 2.;
             ui.add(egui::Label::new(label).truncate());
             ui.horizontal(|ui| {
-                let number_width = 64.;
+                // Leave room for four-digit millisecond values at larger UI sizes.
+                let number_width = if suffix == " ms" {
+                    (ui.text_style_height(&egui::TextStyle::Button) * 4.2)
+                        .max(64.)
+                } else {
+                    64.
+                };
                 ui.spacing_mut().slider_width = (ui.available_width()
                     - number_width
                     - ui.spacing().item_spacing.x)

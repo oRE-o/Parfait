@@ -95,13 +95,13 @@ struct SectionList {
 }
 
 impl PageSearch {
-    fn sidebar(
+    fn navigation(
         &mut self,
         ui: &mut egui::Ui,
         page: &mut Page,
-        height: f32,
+        height: Option<f32>,
     ) -> Option<SectionList> {
-        let id = ui.id().with("preferences_search");
+        let id = egui::Id::new("preferences_search");
         // Cmd/Ctrl+F targets the category search unless the nested
         // command search is already being edited.
         let find_here = !ui.memory(|m| {
@@ -164,40 +164,47 @@ impl PageSearch {
         let index = (current as isize + direction)
             .rem_euclid(results.len() as isize) as usize;
         *page = results[index].0;
-        let row =
-            (ui.text_style_height(&egui::TextStyle::Button) + 6.).max(27.);
-        egui::ScrollArea::vertical()
-            .id_salt("preferences_pages")
-            .max_height(
-                (height - search_row.response.rect.height() - 8.).max(45.),
-            )
-            .show(ui, |ui| {
-                ui.spacing_mut().item_spacing.y = 2.;
-                for &(entry, label) in &results {
-                    let response = ui
-                        .push_id(entry, |ui| {
-                            ui.add_sized(
-                                [ui.available_width(), row],
-                                egui::Button::selectable(*page == entry, label)
+        if let Some(height) = height {
+            let row =
+                (ui.text_style_height(&egui::TextStyle::Button) + 6.).max(27.);
+            egui::ScrollArea::vertical()
+                .id_salt("preferences_pages")
+                .max_height(
+                    (height - search_row.response.rect.height() - 8.).max(45.),
+                )
+                .show(ui, |ui| {
+                    ui.spacing_mut().item_spacing.y = 2.;
+                    for &(entry, label) in &results {
+                        let response = ui
+                            .push_id(entry, |ui| {
+                                ui.add_sized(
+                                    [ui.available_width(), row],
+                                    egui::Button::selectable(
+                                        *page == entry,
+                                        label,
+                                    )
                                     .truncate(),
+                                )
+                            })
+                            .inner;
+                        if response.clicked() {
+                            *page = entry;
+                        }
+                        if entry == *page && (changed || direction != 0) {
+                            response.scroll_to_me(None);
+                        }
+                        #[cfg(test)]
+                        ui.data_mut(|data| {
+                            data.insert_temp(
+                                egui::Id::new(("preference_page", label)),
+                                response.rect,
                             )
-                        })
-                        .inner;
-                    if response.clicked() {
-                        *page = entry;
+                        });
                     }
-                    if entry == *page && (changed || direction != 0) {
-                        response.scroll_to_me(None);
-                    }
-                    #[cfg(test)]
-                    ui.data_mut(|data| {
-                        data.insert_temp(
-                            egui::Id::new(("preference_page", label)),
-                            response.rect,
-                        )
-                    });
-                }
-            });
+                });
+        } else {
+            compact_navigation(ui, page, &results, index);
+        }
         let label = results.iter().find(|(p, _)| *p == *page)?.1;
         let filtered = !page.matches_page(label, query);
         let sections = page
@@ -213,6 +220,67 @@ impl PageSearch {
         })
     }
 }
+fn compact_navigation(
+    ui: &mut egui::Ui,
+    page: &mut Page,
+    results: &[(Page, &str)],
+    index: usize,
+) {
+    ui.horizontal(|ui| {
+        let size =
+            (ui.text_style_height(&egui::TextStyle::Button) + 6.).max(28.);
+        let choice_width = (ui.available_width()
+            - 2. * (size + ui.spacing().item_spacing.x))
+            .max(80.);
+        let step = |ui: &mut egui::Ui, symbol: &str, hint: &str| {
+            let button = ui
+                .add_enabled(
+                    results.len() > 1,
+                    egui::Button::new(symbol).min_size(egui::Vec2::splat(size)),
+                )
+                .on_hover_text(hint);
+            #[cfg(test)]
+            ui.data_mut(|d| d.insert_temp(egui::Id::new(hint), button.rect));
+            button.clicked()
+        };
+        let previous = step(ui, "‹", "이전 분류");
+        let combo = egui::ComboBox::from_id_salt("preferences_category")
+            .width(choice_width)
+            .height((ui.ctx().content_rect().height() * 0.45).min(340.))
+            .truncate()
+            .selected_text(format!(
+                "{}   {}/{}",
+                results[index].1,
+                index + 1,
+                results.len()
+            ))
+            .show_ui(ui, |ui| {
+                for &(entry, label) in results {
+                    let response = ui.selectable_value(page, entry, label);
+                    #[cfg(test)]
+                    ui.data_mut(|d| {
+                        d.insert_temp(
+                            egui::Id::new(("preference_page", label)),
+                            response.rect,
+                        )
+                    });
+                    let _ = response;
+                }
+            })
+            .response;
+        #[cfg(test)]
+        ui.data_mut(|d| {
+            d.insert_temp(egui::Id::new("preference_combo"), combo.rect)
+        });
+        combo.on_hover_text("검색 결과에서 분류 선택");
+        let next = step(ui, "›", "다음 분류");
+        if previous || next {
+            let offset = if previous { results.len() - 1 } else { 1 };
+            *page = results[(index + offset) % results.len()].0;
+        }
+    });
+}
+
 impl Parfait {
     pub(super) fn preferences_contents(
         &self,
@@ -222,63 +290,36 @@ impl Parfait {
     ) {
         let body_height =
             (height - if dialog.error.is_some() { 54. } else { 0. }).max(100.);
-        ui.horizontal_top(|ui| {
-            // A vertical separator otherwise inherits last frame's whole window height,
-            // pushing the footer down by one row on every pass.
-            ui.set_height(body_height);
-            let search = ui
-                .vertical(|ui| {
-                    ui.set_width(
-                        (ui.text_style_height(&egui::TextStyle::Button) * 7.)
-                            .clamp(168., 226.),
-                    );
-                    dialog.page_search.sidebar(
-                        ui,
-                        &mut dialog.page,
-                        body_height,
-                    )
-                })
-                .inner;
-            ui.separator();
-            ui.vertical(|ui| {
-                ui.set_width(ui.available_width());
+        let sidebar = (ui.text_style_height(&egui::TextStyle::Button) * 7.)
+            .clamp(168., 226.);
+        if ui.available_width() < sidebar + 464. {
+            let start = ui.cursor().top();
+            let search =
+                dialog.page_search.navigation(ui, &mut dialog.page, None);
+            let remaining =
+                (body_height - (ui.cursor().top() - start)).max(36.);
+            self.preference_body(ui, dialog, search, remaining);
+        } else {
+            ui.horizontal_top(|ui| {
                 ui.set_height(body_height);
-                let Some(list) = search else {
-                    ui.strong("일치하는 설정이 없습니다.");
-                    ui.label(
-                        "필압, 자동 저장, 캔버스처럼 짧은 단어로 찾아보세요.",
-                    );
-                    return;
-                };
-                let mut scroll = egui::ScrollArea::vertical()
-                    .id_salt(("preferences_body", dialog.page))
-                    .max_height(body_height)
-                    .auto_shrink([false, false]);
-                if list.reset_scroll {
-                    scroll = scroll.vertical_scroll_offset(0.);
-                }
-                scroll.show(ui, |ui| {
-                    for section in list.sections {
-                        ui.push_id(section, |ui| {
-                            ui.group(|ui| {
-                                ui.set_min_width(ui.available_width());
-                                let heading =
-                                    egui::RichText::new(section.title())
-                                        .strong();
-                                ui.label(if list.filtered {
-                                    heading.color(crate::theme::ACCENT)
-                                } else {
-                                    heading
-                                });
-                                ui.add_space(4.);
-                                self.preference_section(ui, section, dialog);
-                            });
-                        });
-                        ui.add_space(6.);
-                    }
+                let search = ui
+                    .vertical(|ui| {
+                        ui.set_width(sidebar);
+                        dialog.page_search.navigation(
+                            ui,
+                            &mut dialog.page,
+                            Some(body_height),
+                        )
+                    })
+                    .inner;
+                ui.separator();
+                ui.vertical(|ui| {
+                    ui.set_width(ui.available_width());
+                    ui.set_height(body_height);
+                    self.preference_body(ui, dialog, search, body_height);
                 });
             });
-        });
+        }
         if let Some(error) = &dialog.error {
             egui::ScrollArea::vertical()
                 .id_salt("preferences_error")
@@ -287,6 +328,58 @@ impl Parfait {
                     ui.colored_label(egui::Color32::LIGHT_RED, error);
                 });
         }
+    }
+
+    fn preference_body(
+        &self,
+        ui: &mut egui::Ui,
+        dialog: &mut SettingsDialog,
+        search: Option<SectionList>,
+        body_height: f32,
+    ) {
+        let Some(list) = search else {
+            ui.vertical(|ui| {
+                ui.set_height(body_height);
+                ui.strong("일치하는 설정이 없습니다.");
+                ui.label("필압, 자동 저장, 캔버스처럼 짧은 단어로 찾아보세요.");
+            });
+            return;
+        };
+        let mut scroll = egui::ScrollArea::both()
+            .max_width(ui.available_width())
+            .id_salt(("preferences_body", dialog.page))
+            .max_height(body_height)
+            .auto_shrink([false, false]);
+        if list.reset_scroll {
+            scroll = scroll.scroll_offset(egui::Vec2::ZERO);
+        }
+        let result = scroll.show(ui, |ui| {
+            for section in list.sections {
+                ui.push_id(section, |ui| {
+                    ui.group(|ui| {
+                        ui.set_min_width(ui.available_width());
+                        let heading =
+                            egui::RichText::new(section.title()).strong();
+                        ui.label(if list.filtered {
+                            heading.color(crate::theme::ACCENT)
+                        } else {
+                            heading
+                        });
+                        ui.add_space(4.);
+                        self.preference_section(ui, section, dialog);
+                    });
+                });
+                ui.add_space(6.);
+            }
+        });
+        #[cfg(test)]
+        ui.data_mut(|d| {
+            d.insert_temp(
+                egui::Id::new("settings_body_width"),
+                (result.content_size.x, result.inner_rect.width()),
+            )
+        });
+        let _ = result;
     }
 
     fn preference_section(
