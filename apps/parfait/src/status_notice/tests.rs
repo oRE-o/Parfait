@@ -210,3 +210,36 @@ fn idle_status_opens_guide_without_changing_canvas() {
         assert_eq!(canvas, rect(&ctx, "canvas_rect"));
     }
 }
+
+#[test]
+fn canvas_label_status_clears_all_marks_after_switching_layers_without_reflow()
+{
+    use crate::shortcuts::Command;
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_document_tabs(dir.path().into()).unwrap();
+    let d = &mut app.documents.active_session.document;
+    *d = Document::new(8, 8);
+    d.set_layer_color(d.layers[0].id, Some([20, 40, 60]));
+    d.set_layer_color(d.layers[1].id, Some([200, 220, 240]));
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    let size = egui::vec2(960., 640.);
+    settle(&mut app, &ctx, size);
+    let canvas = rect(&ctx, "canvas_rect");
+    app.set_layer_selection(3, 1);
+    app.execute_command(Command::CanvasPaletteColor, &ctx);
+    app.select_layer(0);
+    settle(&mut app, &ctx, size);
+    assert!(app.palette_display_checked(Command::CanvasPaletteColor));
+    let before = app.documents.active_session.document.clone();
+    let button = rect(&ctx, "status_canvas_label");
+    assert!(!button.intersects(rect(&ctx, "status_notice_slot")));
+    assert_eq!(canvas, rect(&ctx, "canvas_rect"));
+    click(&mut app, &ctx, size, button.center());
+    settle(&mut app, &ctx, size);
+    assert_eq!(canvas, rect(&ctx, "canvas_rect"));
+    assert_eq!(app.documents.active_session.document, before);
+    assert!(!app.palette_display_checked(Command::CanvasPaletteColor));
+    app.select_layer(1);
+    assert!(!app.palette_display_checked(Command::CanvasPaletteColor));
+}

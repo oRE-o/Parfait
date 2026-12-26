@@ -229,6 +229,8 @@ pub enum Command {
     ColorSlider,
     ColorMixing,
     SearchLayers,
+    ParentPaletteColor,
+    CanvasPaletteColor,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -492,6 +494,8 @@ impl Command {
         Self::ColorSlider,
         Self::ColorMixing,
         Self::SearchLayers,
+        Self::ParentPaletteColor,
+        Self::CanvasPaletteColor,
     ];
 
     pub fn label(self) -> &'static str {
@@ -501,6 +505,10 @@ impl Command {
             Self::ColorHistory => "Color history…",
             Self::IntermediateColor => "Intermediate color…",
             Self::ApproximateColor => "Approximate color…",
+            Self::ParentPaletteColor => {
+                "Display palette color in parent folder"
+            }
+            Self::CanvasPaletteColor => "Display palette color on canvas",
             Self::SearchLayers => "Search layers…",
             Self::ColorMixing => "Color mixing palette…",
             Self::ColorSlider => "Color sliders…",
@@ -799,6 +807,8 @@ impl Command {
             | Self::ShowMaskArea => Category::Layer,
             Self::LayerReference
             | Self::LayerDraft
+            | Self::ParentPaletteColor
+            | Self::CanvasPaletteColor
             | Self::LayerDetails
             | Self::NewLayerFolder
             | Self::GroupLayersInFolder
@@ -1154,6 +1164,9 @@ impl Parfait {
             }
             Command::ColorSettings => {
                 self.open_color_settings(self.tools.color_slot, ctx)
+            }
+            Command::ParentPaletteColor | Command::CanvasPaletteColor => {
+                self.toggle_palette_display(command, ctx)
             }
             Command::SearchLayers => self.open_layer_search(),
             Command::ColorMixing => self.open_mixing_palette(),

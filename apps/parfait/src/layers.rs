@@ -4,6 +4,8 @@ use crate::{
 use eframe::egui::{self, Color32, Pos2, Rect, Sense};
 use parfait_core::LayerId;
 mod history_selection;
+mod parent_colors;
+pub(crate) use parent_colors::PaletteDisplay;
 mod search;
 pub(crate) use search::{LayerSearch, layer_identity};
 
@@ -1065,18 +1067,7 @@ impl Parfait {
                     let doc = &self.documents.active_session.document;
                     let row_label =
                         crate::ui_text::display_name(&doc.layers[layer].name);
-                    if let Some([r, g, b]) =
-                        doc.layer_color(doc.layers[layer].id)
-                    {
-                        ui.painter().rect_filled(
-                            Rect::from_min_size(
-                                rect.min,
-                                egui::vec2(3., rect.height()),
-                            ),
-                            0.,
-                            Color32::from_rgb(r, g, b),
-                        );
-                    }
+                    self.paint_layer_color(ui, layer, rect);
                     if selection_layer {
                         let badge = Rect::from_min_size(
                             thumbnail.right_bottom() - egui::vec2(14., 14.),

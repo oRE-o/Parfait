@@ -78,6 +78,12 @@ impl Parfait {
         }
         if matches!(
             command,
+            Command::ParentPaletteColor | Command::CanvasPaletteColor
+        ) {
+            return self.palette_display_reason(command);
+        }
+        if matches!(
+            command,
             Command::RegisterWorkspace
                 | Command::ManageWorkspaces
                 | Command::PreviousWorkspace

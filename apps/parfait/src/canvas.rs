@@ -836,6 +836,9 @@ impl Parfait {
                 ui.painter().with_clip_rect(rect)
             };
             painter.add(egui::Shape::mesh(mesh));
+            if self.image_edit.dialog.is_none() {
+                self.paint_canvas_label(&painter, corners);
+            }
         }
         self.paint_selection_overlay(
             ui,

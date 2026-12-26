@@ -346,6 +346,9 @@ impl Parfait {
                     .as_ref()
                     .is_some_and(|mask| mask.enabled)
             }
+            Command::ParentPaletteColor | Command::CanvasPaletteColor => {
+                self.palette_display_checked(command)
+            }
             Command::ShowMaskArea => self.active_mask_overlay().is_some(),
             Command::RulerBar => self.display.rulers,
             Command::PixelGrid => self.display.pixel_grid,
@@ -387,6 +390,8 @@ impl Parfait {
 pub(crate) fn menu_label(command: Command) -> &'static str {
     match command {
         Command::ColorSettings => "색상 값 입력…",
+        Command::ParentPaletteColor => "팔레트 색을 부모 폴더에 표시",
+        Command::CanvasPaletteColor => "팔레트 색을 캔버스에 표시",
         Command::SearchLayers => "레이어 검색…",
         Command::ColorMixing => "색 혼합 팔레트…",
         Command::ColorSlider => "컬러 슬라이더…",
