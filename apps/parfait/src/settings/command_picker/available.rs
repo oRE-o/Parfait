@@ -16,6 +16,7 @@ pub(in crate::settings) struct Available {
     // Each dialog has one list type and a fixed keymap until it closes.
     registered: Option<Vec<Command>>,
     candidates: Vec<Command>,
+    existing: Option<Command>,
     selected: Option<usize>,
     offset: f32,
 }
@@ -113,6 +114,15 @@ impl Available {
                         && query.matches(command, map)
                 },
             ));
+            self.existing = None;
+            if self.candidates.is_empty() && !self.committed.trim().is_empty() {
+                let mut existing = items
+                    .iter()
+                    .copied()
+                    .filter(|&command| query.matches(command, map));
+                self.existing =
+                    existing.next().filter(|_| existing.next().is_none());
+            }
             self.registered = Some(items.to_vec());
         }
         let count = self.candidates.len();
@@ -144,14 +154,21 @@ impl Available {
             );
         });
         ui.horizontal(|ui| {
-            ui.strong("추가할 명령");
+            if self.existing.is_some() {
+                ui.strong("이미 등록한 명령");
+                return;
+            }
+            let narrow = ui.available_width() < row * 13.;
+            ui.strong(if narrow { "추가" } else { "추가할 명령" });
             ui.weak(format!("{count}개"));
             if !enabled {
                 ui.add(
                     egui::Label::new(
-                        egui::RichText::new(
-                            "16개 등록됨 · 하나를 해제해 주세요.",
-                        )
+                        egui::RichText::new(if narrow {
+                            "16개 등록됨 · 해제 필요"
+                        } else {
+                            "16개 등록됨 · 하나를 해제해 주세요."
+                        })
                         .weak(),
                     )
                     .truncate(),
@@ -162,7 +179,12 @@ impl Available {
             } else {
                 ui.add(
                     egui::Label::new(
-                        egui::RichText::new("↑ ↓ 이동 · Enter 등록").weak(),
+                        egui::RichText::new(if narrow {
+                            "↑ ↓ · Enter 등록"
+                        } else {
+                            "↑ ↓ 이동 · Enter 등록"
+                        })
+                        .weak(),
                     )
                     .truncate(),
                 );
@@ -171,15 +193,42 @@ impl Available {
         let mut add = None;
         egui::Frame::group(ui.style()).inner_margin(4.).show(ui, |ui| {
             if count == 0 {
-                ui.weak("일치하는 미등록 명령이 없습니다.");
+                ui.set_height(height);
+                if let Some(command) = self.existing {
+                    let label = crate::menus::menu_label(command);
+                    let button = ui
+                        .add(
+                            egui::Button::new(format!(
+                                "등록 위치 보기 · {label}"
+                            ))
+                            .truncate()
+                            .min_size(egui::vec2(ui.available_width(), row)),
+                        )
+                        .on_hover_text(format!(
+                            "{label} 선택 · Shift + ↑ ↓로 순서 변경"
+                        ));
+                    #[cfg(test)]
+                    ui.data_mut(|d| {
+                        d.insert_temp(
+                            egui::Id::new("command_picker_existing"),
+                            button.rect,
+                        )
+                    });
+                    if button.clicked() {
+                        add = Some(command);
+                    }
+                } else {
+                    ui.weak("추가할 명령이 없습니다.");
+                }
                 self.offset = 0.;
                 return;
             }
             // Keep the selected row visible without building offscreen buttons.
             let mut list = egui::ScrollArea::vertical()
                 .id_salt("available_commands")
+                .min_scrolled_height(row)
                 .max_height(height)
-                .auto_shrink([false, true]);
+                .auto_shrink([false, false]);
             if refresh || nav.direction != 0 || nav.find {
                 let top = self.selected.unwrap_or(0) as f32
                     * (row + ui.spacing().item_spacing.y);
@@ -191,14 +240,29 @@ impl Available {
                 for index in range {
                     let command = self.candidates[index];
                     let selected = self.selected == Some(index);
-                    let button = egui::Button::new(format!(
-                        "＋ {}",
-                        crate::menus::menu_label(command)
-                    ))
-                    .selected(selected)
-                    .shortcut_text(map.summary(command))
-                    .truncate()
-                    .min_size(egui::vec2(ui.available_width(), row));
+                    let label =
+                        format!("＋ {}", crate::menus::menu_label(command));
+                    let shortcut = map.summary(command);
+                    let width = ui.available_width();
+                    let fits = !shortcut.is_empty()
+                        && ui
+                            .painter()
+                            .layout_no_wrap(
+                                format!("{label}   {shortcut}"),
+                                egui::TextStyle::Button.resolve(ui.style()),
+                                ui.visuals().text_color(),
+                            )
+                            .size()
+                            .x
+                            + 24.
+                            <= width;
+                    let mut button = egui::Button::new(label)
+                        .selected(selected)
+                        .truncate()
+                        .min_size(egui::vec2(width, row));
+                    if fits {
+                        button = button.shortcut_text(shortcut);
+                    }
                     let response = ui
                         .push_id(command, |ui| ui.add_enabled(enabled, button))
                         .inner

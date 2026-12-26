@@ -56,6 +56,7 @@ pub(super) fn command_list(
     ui: &mut egui::Ui,
     dialog: &mut SettingsDialog,
     map: &Keymap,
+    height: f32,
 ) {
     let (items, defaults) = match dialog.command {
         Command::EditQuickSettings => {
@@ -79,35 +80,68 @@ pub(super) fn command_list(
     };
     let filter = &mut dialog.filter;
     let registered = &mut dialog.registered;
-    ui.scope(|ui| {
+    let trigger = match dialog.command {
+        Command::EditQuickSettings => Some(("열기", Command::ShowQuickMenu)),
+        Command::EditToolCycleSettings => Some(("순환", Command::CycleTools)),
+        _ => None,
+    };
+    let area = ui.scope(|ui| {
         ui.spacing_mut().item_spacing.y = 2.;
-        let row_height =
-            (ui.text_style_height(&egui::TextStyle::Body) + 4.).max(25.);
-        // The outer settings viewport still owns its fixed Apply/Cancel row.
-        // Reserve headers/search/margins here, then scroll each list independently.
-        let height =
-            (ui.ctx().content_rect().bottom() - ui.cursor().top() - 170.)
-                .clamp(144., 360.);
-        registered.show(ui, &mut list, row_height, height * 0.48);
+        let row = (ui
+            .text_style_height(&egui::TextStyle::Body)
+            .max(ui.text_style_height(&egui::TextStyle::Button))
+            + 6.)
+            .max(25.);
+        // The list editor is embedded in two different scrolling windows.
+        // Keep its viewport independent of the parent's scroll position.
+        let compact =
+            height < row * 10. + 48. || ui.available_width() < row * 12.;
+        let labels = if compact { 3. } else { 4. }
+            + if trigger.is_some() { 1. } else { 0. };
+        let space = (height - labels * row - 44.).clamp(2. * row + 4., 360.);
+        let registered_height = (space * 0.5).floor();
+        registered.show(ui, &mut list, row, registered_height, compact);
         ui.add_space(4.);
-        let search =
-            dialog.available.search(ui, filter, dialog.command, row_height);
-        let add = dialog.available.results(
+        let search = dialog.available.search(ui, filter, dialog.command, row);
+        let result = dialog.available.results(
             ui,
             map,
             list.items,
             tools,
             search,
-            row_height,
-            height * 0.52,
+            row,
+            space - registered_height,
         );
-        if let Some(command) = add {
-            registered.remember(&list);
-            list.items.push(command);
-            registered.select(command, false);
+        if let Some(command) = result {
+            let exists = list.items.contains(&command);
+            if !exists {
+                registered.remember(&list);
+                list.items.push(command);
+            }
+            registered.select(command, exists);
             ui.ctx().request_repaint();
         }
+        if let Some((label, command)) = trigger {
+            let hint = map.hint(command);
+            let keys = if hint.is_empty() { "미지정" } else { hint };
+            ui.add(
+                egui::Label::new(
+                    egui::RichText::new(format!("{label} 단축키 · {keys}"))
+                        .weak(),
+                )
+                .truncate(),
+            )
+            .on_hover_text(map.tooltip(command));
+        }
     });
+    #[cfg(test)]
+    ui.data_mut(|d| {
+        d.insert_temp(
+            egui::Id::new("command_picker_view"),
+            (area.response.rect, ui.clip_rect()),
+        )
+    });
+    let _ = area;
 }
 
 #[cfg(test)]

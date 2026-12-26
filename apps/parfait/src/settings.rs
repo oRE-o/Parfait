@@ -318,8 +318,7 @@ impl Parfait {
                 match dialog.command {
                     EditModifierSettings=>dialog.candidate.gesture_controls(ui, &mut dialog.reveal_gesture, &Gesture::ALL),
                     EditCommandBarSettings|EditQuickSettings|EditToolCycleSettings=>{
-                        command_list(ui, &mut dialog, &self.keymap);
-                        ui.label(if dialog.command==EditQuickSettings{format!("열기 단축키: {}",self.keymap.hint(ShowQuickMenu))}else if dialog.command==EditToolCycleSettings{format!("순환 단축키: {}",self.keymap.hint(CycleTools))}else{String::new()});
+                        command_list(ui, &mut dialog, &self.keymap, height);
                     }
                     EditFontSettings=>{
                         ui.label("기본 UI 글꼴은 Pretendard입니다. 다른 TTF/OTF 파일을 선택하면 기본 글꼴 앞에 추가합니다.");

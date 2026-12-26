@@ -2,11 +2,14 @@ use super::*;
 use crate::{app::Parfait, settings::preferences_ui::Page};
 
 fn frame(app: &mut Parfait, ctx: &egui::Context, events: Vec<egui::Event>) {
+    let size = ctx
+        .data(|d| d.get_temp::<egui::Vec2>(egui::Id::new("picker_test_screen")))
+        .unwrap_or(egui::vec2(960., 640.));
     let mut out = ctx.run_ui(
         egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(
                 egui::Pos2::ZERO,
-                egui::vec2(960., 640.),
+                size,
             )),
             events,
             ..Default::default()
@@ -435,6 +438,7 @@ fn registered_commands_drag_scroll_outside_and_cycle_minimum() {
     assert_eq!(app.options, original);
 }
 
+mod compact;
 mod search;
 
 #[test]
