@@ -654,3 +654,5 @@ fn selected_reset_preserves_other_commands_and_undo_restores_displaced_keys() {
     action(&mut app, &ctx, "취소");
     assert!(app.keymap == before);
 }
+
+mod compact;

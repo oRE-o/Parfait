@@ -1,5 +1,6 @@
 use super::navigation::{Navigation, search_id};
 use super::*;
+mod compact;
 
 fn consume_key(ctx: &egui::Context, key: Key, modifiers: egui::Modifiers) {
     ctx.input_mut(|input| input.consume_key(modifiers, key));
@@ -131,6 +132,7 @@ impl ShortcutEditor {
             [&egui::TextStyle::Button]
             .size;
         let scale = (font / 12.).clamp(1., 2.);
+        let narrow = ctx.content_rect().width() < 608. + (scale - 1.) * 200.;
         let pane = (font * 13.5).max(150.);
         let initial = (650. + (scale - 1.) * 210.)
             .min((ctx.content_rect().width() - 48.).max(560.));
@@ -141,71 +143,85 @@ impl ShortcutEditor {
         let list_height =
             (ctx.content_rect().height() - 172. - info - 3. * row)
                 .clamp(78., 260.);
-        egui::Window::new("단축키 설정")
-            .id(egui::Id::new("parfait_shortcut_settings"))
-            .open(&mut open).collapsible(false).default_width(initial).min_width(minimum)
-            .default_pos(ctx.content_rect().center() - egui::vec2(initial * 0.5, 260.))
-            .show(ctx, |ui| {
-                ui.spacing_mut().item_spacing.y = 2.;
-                ui.add_enabled_ui(enabled, |ui| {
-                    let mut has_results = false;
-                    ui.add_enabled_ui(self.capture.is_none(), |ui| {
-                        let filters = (self.category, self.assignment);
-                        let mut changed = std::mem::take(&mut self.reset_scroll);
-                        ui.horizontal(|ui| {
-                            egui::ComboBox::from_id_salt("shortcut_category").width(90. * scale)
-                                .selected_text(self.category.map_or("모든 분류", Category::label))
-                                .show_ui(ui, |ui| {
-                                    ui.selectable_value(&mut self.category, None, "모든 분류");
-                                    for &category in Category::ALL {
-                                        ui.selectable_value(&mut self.category, Some(category), category.label());
-                                    }
-                                });
-                            let search_width = (ui.available_width() - 135. * scale - 46.).max(120.);
-                            let search = ui.add(egui::TextEdit::singleline(&mut self.query)
-                                .id(search_id()).hint_text("명령·단축키 검색 · 곡선, Image Size")
-                                .char_limit(128).desired_width(search_width))
-                                .on_hover_text(if cfg!(target_os = "macos") { "메뉴 이름·기존 영문 이름 또는 Cmd+S / Ctrl+Tab로 검색합니다. Control과 Cmd는 구분합니다. Cmd+F로 검색창에 이동합니다." } else { "메뉴 이름·기존 영문 이름 또는 Ctrl+S로 검색합니다. Ctrl+F로 검색창에 이동합니다." });
-                            changed |= search.changed();
-                            if self.focus_search && !ime_owned && ui.is_enabled() {
-                                self.select_query(&search);
-                            }
-                            if widgets::icon(ui, widgets::Icon::Close, false, "검색 지우기").clicked() {
-                                self.query.clear(); changed = true; self.focus_search = true;
-                            }
-                            egui::ComboBox::from_id_salt("shortcut_assignment").width(92. * scale)
-                                .selected_text(self.assignment.label()).show_ui(ui, |ui| {
-                                    for filter in [AssignmentFilter::All, AssignmentFilter::Assigned, AssignmentFilter::Unassigned] {
-                                        ui.selectable_value(&mut self.assignment, filter, filter.label());
-                                    }
-                                });
-                            ui.label(egui::RichText::new(if self.draft == *active { "저장됨" } else { "변경됨" })
-                                .color(if self.draft == *active { ui.visuals().weak_text_color() } else { ACCENT }));
-                        });
-                        changed |= filters != (self.category, self.assignment);
-                        let commands = self.filtered_commands();
-                        has_results = !commands.is_empty();
-                        let reveal = self.navigate(&commands, nav, changed);
-                        ui.separator();
-                        let width = (ui.available_width() - pane - 12.).max(240.);
-                        ui.horizontal_top(|ui| {
-                            ui.vertical(|ui| {
-                                ui.set_width(width);
-                                self.command_list(ui, &commands, row, list_height, reveal);
-                            });
-                            ui.vertical(|ui| {
-                                ui.set_width(pane);
-                                if commands.is_empty() { ui.weak("선택할 명령 없음"); return; }
-                                self.assignment_ui(ui, pane, list_height, row, reveal);
-                            });
-                        });
+        if narrow {
+            let screen = ctx.content_rect();
+            let width = (screen.width() - 40.).max(240.);
+            let height = (screen.height() - 84.).clamp(310., 590.);
+            egui::Window::new("단축키 설정")
+                .id(egui::Id::new("parfait_shortcut_settings_narrow"))
+                .open(&mut open)
+                .collapsible(false)
+                .resizable(false)
+                .default_pos(
+                    screen.center() - egui::vec2(width, height + 42.) * 0.5,
+                )
+                .constrain_to(screen.shrink(6.))
+                .show(ctx, |ui| {
+                    ui.set_width(width);
+                    ui.spacing_mut().item_spacing.y = 3.;
+                    ui.add_enabled_ui(enabled, |ui| {
+                        outcome =
+                            self.compact(ui, active, nav, ime_owned, height);
                     });
-                    ui.separator();
-                    self.information_ui(ui, action, info);
-                    ui.separator();
-                    outcome = self.footer(ui, action, has_results);
                 });
-            });
+        } else {
+            egui::Window::new("단축키 설정")
+                .id(egui::Id::new("parfait_shortcut_settings"))
+                .open(&mut open)
+                .collapsible(false)
+                .default_width(initial)
+                .min_width(minimum)
+                .default_pos(
+                    ctx.content_rect().center()
+                        - egui::vec2(initial * 0.5, 260.),
+                )
+                .show(ctx, |ui| {
+                    ui.spacing_mut().item_spacing.y = 2.;
+                    ui.add_enabled_ui(enabled, |ui| {
+                        let mut has_results = false;
+                        ui.add_enabled_ui(self.capture.is_none(), |ui| {
+                            let changed = self
+                                .filters(ui, active, scale, ime_owned, false);
+                            let commands = self.filtered_commands();
+                            has_results = !commands.is_empty();
+                            let reveal = self.navigate(&commands, nav, changed);
+                            ui.separator();
+                            let width =
+                                (ui.available_width() - pane - 12.).max(240.);
+                            ui.horizontal_top(|ui| {
+                                ui.vertical(|ui| {
+                                    ui.set_width(width);
+                                    self.command_list(
+                                        ui,
+                                        &commands,
+                                        row,
+                                        list_height,
+                                        reveal,
+                                    );
+                                });
+                                ui.vertical(|ui| {
+                                    ui.set_width(pane);
+                                    if commands.is_empty() {
+                                        ui.weak("선택할 명령 없음");
+                                        return;
+                                    }
+                                    self.assignment_ui(
+                                        ui,
+                                        pane,
+                                        list_height,
+                                        row,
+                                        reveal,
+                                    );
+                                });
+                            });
+                        });
+                        ui.separator();
+                        self.information_ui(ui, action, info);
+                        ui.separator();
+                        outcome = self.footer(ui, action, has_results);
+                    });
+                });
+        }
         if self.capture.is_some() {
             ctx.memory_mut(|memory| {
                 if let Some(focused) = memory.focused() {
@@ -255,13 +271,18 @@ impl ShortcutEditor {
                     } else {
                         egui::Sense::CLICK
                     };
-                    let button = egui::Button::selectable(
-                        active,
-                        crate::menus::menu_label(command),
-                    )
-                    .shortcut_text(self.draft.summary(command))
-                    .sense(sense)
-                    .truncate();
+                    let label = crate::menus::menu_label(command);
+                    let mut button = egui::Button::selectable(active, label);
+                    // In the stacked layout the full key is shown below the
+                    // list. Keep long chords from squeezing out the command.
+                    let summary = self.draft.summary(command);
+                    if ui.available_width()
+                        >= (summary.len() as f32 * 0.6 + 5.)
+                            * ui.text_style_height(&egui::TextStyle::Button)
+                    {
+                        button = button.shortcut_text(summary);
+                    }
+                    let button = button.sense(sense).truncate();
                     let response = ui
                         .push_id(command, |ui| {
                             ui.add_sized([ui.available_width(), row], button)
@@ -285,7 +306,7 @@ impl ShortcutEditor {
                         }
                         if reveal {
                             response.scroll_to_me_animation(
-                                None,
+                                Some(egui::Align::Center),
                                 egui::style::ScrollAnimation::none(),
                             );
                         }
@@ -354,6 +375,13 @@ impl ShortcutEditor {
                             .wrap(),
                         )
                         .on_hover_text(label);
+                    #[cfg(test)]
+                    ui.data_mut(|d| {
+                        d.insert_temp(
+                            egui::Id::new(("shortcut_slot", index)),
+                            response.rect,
+                        )
+                    });
                     if reveal && index == self.slot {
                         response.scroll_to_me_animation(
                             None,
@@ -436,6 +464,7 @@ impl ShortcutEditor {
 
             });
         if self.capture.is_some() {
+            let action = action.min((ui.available_width() - 6.) / 2.5);
             widgets::action_row(ui, |ui| {
                 if widgets::action_button(ui, "키 입력 취소", action).clicked()
                 {

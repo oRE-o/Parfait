@@ -1,0 +1,227 @@
+use super::*;
+use egui::{Context, Event, Id, Modifiers, Rect, vec2};
+
+fn narrow(
+    app: &mut Parfait,
+    ctx: &Context,
+    events: Vec<Event>,
+) -> egui::FullOutput {
+    let mut out = ctx.run_ui(
+        egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(
+                egui::Pos2::ZERO,
+                vec2(410., 520.),
+            )),
+            events,
+            ..Default::default()
+        },
+        |ui| app.shortcut_settings_ui(ui.ctx()),
+    );
+    out.textures_delta.clear();
+    out
+}
+
+fn setup() -> (tempfile::TempDir, Parfait, Context) {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+    let ctx = Context::default();
+    crate::theme::apply(&ctx);
+    app.options.font_size = 24.;
+    app.apply_font_options(&ctx).unwrap();
+    app.open_shortcut_settings();
+    for _ in 0..4 {
+        narrow(&mut app, &ctx, vec![]);
+    }
+    (dir, app, ctx)
+}
+
+fn target(ctx: &Context, id: Id) -> Rect {
+    let rect = ctx
+        .data(|d| d.get_temp::<Rect>(id))
+        .unwrap_or_else(|| panic!("missing {id:?}"));
+    assert!(ctx.content_rect().contains_rect(rect), "{id:?} {rect:?}");
+    rect
+}
+
+fn tap(app: &mut Parfait, ctx: &Context, id: Id) {
+    let pos = target(ctx, id).center();
+    narrow(app, ctx, vec![Event::PointerMoved(pos)]);
+    for pressed in [true, false] {
+        narrow(
+            app,
+            ctx,
+            vec![Event::PointerButton {
+                pos,
+                pressed,
+                button: egui::PointerButton::Primary,
+                modifiers: Modifiers::NONE,
+            }],
+        );
+    }
+    for _ in 0..2 {
+        narrow(app, ctx, vec![]);
+    }
+}
+fn button(app: &mut Parfait, ctx: &Context, label: &str) {
+    tap(app, ctx, Id::new(("action_button", label)));
+}
+
+fn press(app: &mut Parfait, ctx: &Context, k: Key, m: Modifiers) {
+    let mut released = key(k, m);
+    if let Event::Key { pressed, .. } = &mut released {
+        *pressed = false;
+    }
+    narrow(app, ctx, vec![key(k, m), released]);
+    narrow(app, ctx, vec![]);
+}
+
+fn visible(ctx: &Context, out: &egui::FullOutput, labels: &[&str]) {
+    for &needle in labels {
+        let found = out.shapes.iter().any(|shape| {
+            let egui::Shape::Text(s) = &shape.shape else { return false };
+            let rect = Rect::from_min_size(s.pos, s.galley.size());
+            s.galley.text().contains(needle)
+                && shape.clip_rect.contains_rect(rect)
+                && ctx.content_rect().contains_rect(rect)
+        });
+        assert!(found, "clipped or missing {needle}");
+    }
+}
+
+#[test]
+fn compact_shortcuts_keep_conflict_explicit_and_preserve_draft_on_capture_cancel()
+ {
+    let (_dir, mut app, ctx) = setup();
+    let before = app.keymap.clone();
+    let out = narrow(&mut app, &ctx, vec![]);
+    visible(
+        &ctx,
+        &out,
+        &[
+            "모든 분류",
+            "키 지정 전체",
+            "저장됨",
+            "키 변경",
+            "키 추가",
+            "키 삭제",
+            "전체 기본값",
+            "선택 기본값",
+            "되돌리기",
+            "취소",
+            "적용 후 닫기",
+        ],
+    );
+    let filter = target(&ctx, Id::new("shortcut_assignment_filter"));
+    assert!(
+        filter.left()
+            > target(&ctx, Id::new("shortcut_category_filter")).right()
+    );
+    let list = target(&ctx, Id::new("shortcut_list_rect"));
+    let row = target(&ctx, Id::new(("shortcut_command", Command::Undo)));
+    assert!(list.expand(1.).contains_rect(row), "{list:?} {row:?}");
+    button(&mut app, &ctx, "키 변경");
+    press(&mut app, &ctx, Key::Y, Modifiers::COMMAND);
+    let out = narrow(&mut app, &ctx, vec![]);
+    visible(&ctx, &out, &["사용 중", "기존 지정 바꾸기", "키 입력 취소"]);
+    press(&mut app, &ctx, Key::Enter, Modifiers::NONE);
+    assert!(app.shortcut_editor.as_ref().unwrap().draft == before);
+    button(&mut app, &ctx, "키 입력 취소");
+    assert!(!app.shortcut_editor.as_ref().unwrap().is_capturing());
+    button(&mut app, &ctx, "키 변경");
+    press(&mut app, &ctx, Key::Y, Modifiers::COMMAND);
+    button(&mut app, &ctx, "기존 지정 바꾸기");
+    let chord = Chord::new(Key::Y, true, false, false);
+    assert_eq!(
+        app.shortcut_editor.as_ref().unwrap().draft.resolve(chord, None),
+        Some(Command::Undo)
+    );
+    assert!(app.keymap == before);
+    button(&mut app, &ctx, "되돌리기");
+    assert!(app.shortcut_editor.as_ref().unwrap().draft == before);
+    button(&mut app, &ctx, "키 삭제");
+    button(&mut app, &ctx, "선택 기본값");
+    assert!(app.shortcut_editor.as_ref().unwrap().draft == before);
+    button(&mut app, &ctx, "되돌리기");
+    assert!(app.shortcut_editor.as_ref().unwrap().draft != before);
+    button(&mut app, &ctx, "취소");
+    assert!(app.shortcut_editor.is_none());
+    assert!(app.keymap == before);
+}
+
+#[test]
+fn compact_shortcuts_filter_add_search_and_reopen() {
+    let (dir, mut app, ctx) = setup();
+    tap(&mut app, &ctx, Id::new("shortcut_assignment_filter"));
+    tap(&mut app, &ctx, Id::new(("assignment_filter", "미지정 명령")));
+    assert!(
+        app.shortcut_editor.as_ref().unwrap().assignment
+            == AssignmentFilter::Unassigned
+    );
+    press(&mut app, &ctx, Key::F, Modifiers::COMMAND);
+    narrow(&mut app, &ctx, vec![Event::Text("Image Size".into())]);
+    narrow(&mut app, &ctx, vec![]);
+    assert_eq!(
+        app.shortcut_editor.as_ref().unwrap().selected,
+        Command::EditResolution
+    );
+    button(&mut app, &ctx, "키 추가");
+    press(&mut app, &ctx, Key::F8, Modifiers::NONE);
+    button(&mut app, &ctx, "지정");
+    let out = narrow(&mut app, &ctx, vec![]);
+    visible(
+        &ctx,
+        &out,
+        &["조건에 맞는 명령이 없습니다.", "변경됨", "적용 후 닫기"],
+    );
+    tap(&mut app, &ctx, Id::new("shortcut_assignment_filter"));
+    tap(&mut app, &ctx, Id::new(("assignment_filter", "키 지정 전체")));
+    let out = narrow(&mut app, &ctx, vec![]);
+    visible(&ctx, &out, &["F8", "키 추가"]);
+    button(&mut app, &ctx, "전체 기본값");
+    assert!(app.shortcut_editor.as_ref().unwrap().draft == app.keymap);
+    button(&mut app, &ctx, "되돌리기");
+    button(&mut app, &ctx, "적용 후 닫기");
+    assert!(app.shortcut_editor.is_none());
+    drop(app);
+    let app = Parfait::open_legacy(dir.path().into()).unwrap();
+    assert_eq!(app.keymap.hint(Command::EditResolution), "F8");
+}
+
+#[test]
+fn compact_shortcuts_keep_long_key_and_selection_across_layouts() {
+    let (_dir, mut app, ctx) = setup();
+    let command = Command::EditResolution;
+    let editor = app.shortcut_editor.as_mut().unwrap();
+    for k in [Key::F6, Key::F7, Key::F8, Key::F9] {
+        editor
+            .draft
+            .assign(command, None, Chord::new(k, true, true, true), false)
+            .unwrap();
+    }
+    let chord = Chord::new(Key::F9, true, true, true);
+    editor.query = chord.label();
+    editor.reset_scroll = true;
+    for _ in 0..4 {
+        narrow(&mut app, &ctx, vec![]);
+    }
+    let out = narrow(&mut app, &ctx, vec![]);
+    let editor = app.shortcut_editor.as_ref().unwrap();
+    assert_eq!((editor.selected, editor.slot), (command, 3));
+    visible(&ctx, &out, &[&chord.label(), "키 변경", "적용 후 닫기"]);
+    tap(&mut app, &ctx, Id::new(("shortcut_slot", 3usize)));
+    button(&mut app, &ctx, "키 변경");
+    assert_eq!(
+        app.shortcut_editor.as_ref().unwrap().capture.as_ref().unwrap().old,
+        Some(chord)
+    );
+    for _ in 0..3 {
+        app_frame(&mut app, &ctx, vec![]);
+    }
+    press(&mut app, &ctx, Key::Escape, Modifiers::NONE);
+    let editor = app.shortcut_editor.as_ref().unwrap();
+    assert_eq!((editor.selected, editor.slot), (command, 3));
+    assert!(!editor.is_capturing());
+    press(&mut app, &ctx, Key::Enter, Modifiers::COMMAND);
+    assert!(app.shortcut_editor.is_none());
+    assert_eq!(app.keymap.resolve(chord, None), Some(command));
+}
