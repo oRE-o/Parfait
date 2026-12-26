@@ -1,5 +1,6 @@
 use super::{Category, Chord, Command, Keymap};
 use crate::{app::Parfait, theme::ACCENT, widgets};
+mod changes;
 mod navigation;
 mod search;
 mod ui;
@@ -13,6 +14,8 @@ pub struct ShortcutEditor {
     pub selected: Command,
     pub slot: usize,
     assignment: AssignmentFilter,
+    defaults: Keymap,
+    previous: Option<changes::Snapshot>,
     focus_search: bool,
     reset_scroll: bool,
     row_id: Option<egui::Id>,
@@ -40,6 +43,8 @@ impl ShortcutEditor {
             selected: Command::Undo,
             slot: 0,
             assignment: AssignmentFilter::All,
+            defaults: Keymap::default(),
+            previous: None,
             focus_search: true,
             reset_scroll: true,
             row_id: None,
@@ -62,8 +67,10 @@ impl ShortcutEditor {
         else {
             return;
         };
+        let previous = self.snapshot();
         match self.draft.assign(self.selected, old, candidate, replace) {
             Ok(()) => {
+                self.remember(previous);
                 self.slot = self
                     .draft
                     .chords(self.selected)

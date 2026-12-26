@@ -566,6 +566,9 @@ fn large_type_conflict_and_footer_fit_short_screen() {
             "키 입력 취소",
             "취소",
             "적용 후 닫기",
+            "선택 기본값",
+            "되돌리기",
+            "전체 기본값",
         ] {
             let (bounds, clip) = output
                 .shapes
@@ -595,4 +598,59 @@ fn large_type_conflict_and_footer_fit_short_screen() {
             );
         }
     }
+}
+
+#[test]
+fn selected_reset_preserves_other_commands_and_undo_restores_displaced_keys() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    let before = app.keymap.clone();
+    app.open_shortcut_settings();
+    let editor = app.shortcut_editor.as_mut().unwrap();
+    let undo = Chord::new(Key::Z, true, false, false);
+    let custom = Chord::new(Key::F6, false, false, false);
+    let other = Chord::new(Key::F7, false, false, false);
+    editor.draft.assign(Command::Undo, Some(undo), custom, false).unwrap();
+    editor.draft.assign(Command::EditResolution, None, other, false).unwrap();
+    let changed = editor.draft.clone();
+    action(&mut app, &ctx, "선택 기본값");
+    let editor = app.shortcut_editor.as_ref().unwrap();
+    assert_eq!(editor.draft.resolve(undo, None), Some(Command::Undo));
+    assert_eq!(
+        editor.draft.resolve(other, None),
+        Some(Command::EditResolution)
+    );
+    assert_eq!(editor.draft.resolve(custom, None), None);
+    action(&mut app, &ctx, "되돌리기");
+    assert!(app.shortcut_editor.as_ref().unwrap().draft == changed);
+    action(&mut app, &ctx, "전체 기본값");
+    assert!(app.shortcut_editor.as_ref().unwrap().draft == before);
+    action(&mut app, &ctx, "되돌리기");
+    let editor = app.shortcut_editor.as_mut().unwrap();
+    assert!(editor.draft == changed);
+    editor.draft.assign(Command::EditCanvasSize, None, undo, false).unwrap();
+    let conflict = editor.draft.clone();
+    action(&mut app, &ctx, "선택 기본값");
+    let editor = app.shortcut_editor.as_mut().unwrap();
+    assert!(
+        editor
+            .message
+            .as_deref()
+            .unwrap()
+            .contains(crate::menus::menu_label(Command::EditCanvasSize))
+    );
+    assert!(editor.draft == conflict);
+    editor.begin_capture(Some(custom));
+    editor.capture.as_mut().unwrap().candidate = Some(undo);
+    action(&mut app, &ctx, "기존 지정 바꾸기");
+    assert_eq!(
+        app.shortcut_editor.as_ref().unwrap().draft.resolve(undo, None),
+        Some(Command::Undo)
+    );
+    action(&mut app, &ctx, "되돌리기");
+    assert!(app.shortcut_editor.as_ref().unwrap().draft == conflict);
+    action(&mut app, &ctx, "취소");
+    assert!(app.keymap == before);
 }

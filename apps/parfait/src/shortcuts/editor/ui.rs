@@ -109,6 +109,12 @@ impl ShortcutEditor {
                     }
                 }
             } else if !egui::Popup::is_any_open(ctx) {
+                if ctx.input_mut(|i| {
+                    i.consume_key(egui::Modifiers::COMMAND, Key::Enter)
+                }) && self.draft.validate()
+                {
+                    return Outcome::Apply;
+                }
                 if ctx.input_mut(|input| {
                     input.consume_key(egui::Modifiers::COMMAND, Key::F)
                 }) {
@@ -142,6 +148,7 @@ impl ShortcutEditor {
             .show(ctx, |ui| {
                 ui.spacing_mut().item_spacing.y = 2.;
                 ui.add_enabled_ui(enabled, |ui| {
+                    let mut has_results = false;
                     ui.add_enabled_ui(self.capture.is_none(), |ui| {
                         let filters = (self.category, self.assignment);
                         let mut changed = std::mem::take(&mut self.reset_scroll);
@@ -177,6 +184,7 @@ impl ShortcutEditor {
                         });
                         changed |= filters != (self.category, self.assignment);
                         let commands = self.filtered_commands();
+                        has_results = !commands.is_empty();
                         let reveal = self.navigate(&commands, nav, changed);
                         ui.separator();
                         let width = (ui.available_width() - pane - 12.).max(240.);
@@ -195,17 +203,7 @@ impl ShortcutEditor {
                     ui.separator();
                     self.information_ui(ui, action, info);
                     ui.separator();
-                    widgets::action_row(ui, |ui| {
-                        ui.add_enabled_ui(self.capture.is_none() && self.draft.validate(), |ui| {
-                            if widgets::action_button(ui, "적용 후 닫기", action).clicked() { outcome = Outcome::Apply; }
-                        });
-                        if widgets::action_button(ui, "취소", 64.).clicked() { outcome = Outcome::Cancel; }
-                        ui.add_enabled_ui(self.capture.is_none(), |ui| {
-                            if widgets::action_button(ui, "전체 기본값", action)
-                                .on_hover_text("모든 단축키를 기본값으로 되돌립니다. 적용 후 닫기를 눌러야 저장됩니다.")
-                                .clicked() { self.draft = Default::default(); self.slot = 0; self.message = None; }
-                        });
-                    });
+                    outcome = self.footer(ui, action, has_results);
                 });
             });
         if self.capture.is_some() {
@@ -469,9 +467,9 @@ impl ShortcutEditor {
                 egui::Layout::left_to_right(egui::Align::Center),
                 |ui| {
                     ui.weak(if cfg!(target_os = "macos") {
-                        "Cmd+F 검색 · Esc 취소 · ‘적용 후 닫기’로 저장"
+                        "Cmd+F 검색 · Esc 취소 · Cmd+Enter 적용 후 닫기"
                     } else {
-                        "Ctrl+F 검색 · Esc 취소 · ‘적용 후 닫기’로 저장"
+                        "Ctrl+F 검색 · Esc 취소 · Ctrl+Enter 적용 후 닫기"
                     });
                 },
             );

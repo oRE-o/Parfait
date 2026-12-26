@@ -122,7 +122,9 @@ impl ShortcutEditor {
     }
 
     pub(super) fn remove_slot(&mut self, chord: Chord) {
+        let previous = self.snapshot();
         self.draft.remove(self.selected, chord);
+        self.remember(previous);
         self.slot = self
             .slot
             .min(self.draft.chords(self.selected).count().saturating_sub(1));
@@ -156,12 +158,11 @@ impl ShortcutEditor {
             self.slot = 0;
             self.message = None;
         }
-        if changed || previous != Some(index) {
-            if let Some(slot) =
+        if (changed || previous != Some(index))
+            && let Some(slot) =
                 Query::new(&self.query).slot(self.selected, &self.draft)
-            {
-                self.slot = slot;
-            }
+        {
+            self.slot = slot;
         }
         let count = self.draft.chords(self.selected).count();
         self.slot = self
