@@ -690,56 +690,7 @@ impl Parfait {
                 self.layer_rename_ui(&ctx);
                 self.layer_details_ui(&ctx);
             }
-            if self.show_help {
-                let mut help_open = true;
-                egui::Window::new("Keyboard shortcuts")
-                    .open(&mut help_open)
-                    .resizable(false)
-                    .show(&ctx, |ui| {
-                        egui::ScrollArea::vertical()
-                            .max_height(
-                                (ctx.content_rect().height() - 130.).max(100.),
-                            )
-                            .show(ui, |ui| {
-                                for line in crate::shortcuts::HELP {
-                                    ui.label(*line);
-                                }
-                                ui.separator();
-                                for &command in crate::shortcuts::Command::ALL {
-                                    let keys = self.keymap.hint(command);
-                                    if !keys.is_empty() {
-                                        ui.horizontal(|ui| {
-                                            ui.add_sized(
-                                                [210., 20.],
-                                                egui::Label::new(
-                                                    command.label(),
-                                                ),
-                                            );
-                                            ui.label(keys);
-                                        });
-                                    }
-                                }
-                            });
-                        ui.separator();
-                        crate::widgets::action_row(ui, |ui| {
-                            if crate::widgets::action_button(ui, "Close", 64.)
-                                .clicked()
-                            {
-                                self.show_help = false;
-                            }
-                            if crate::widgets::action_button(
-                                ui,
-                                "Shortcut settings…",
-                                140.,
-                            )
-                            .clicked()
-                            {
-                                self.open_shortcut_settings();
-                            }
-                        });
-                    });
-                self.show_help &= help_open;
-            }
+            self.shortcut_guide_ui(&ctx);
             if self.confirm_new {
                 egui::Window::new("New drawing")
                 .collapsible(false)
