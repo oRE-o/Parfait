@@ -90,6 +90,7 @@ impl Parfait {
             Command::ColorSettings
                 | Command::ColorSlider
                 | Command::ColorMixing
+                | Command::SearchLayers
                 | Command::ColorSet
                 | Command::ColorHistory
                 | Command::IntermediateColor
@@ -632,6 +633,8 @@ impl Parfait {
         }
     }
     pub(crate) fn layer_operations_menu(&mut self, ui: &mut egui::Ui) {
+        self.command_menu_item(ui, Command::SearchLayers);
+        ui.separator();
         for command in [
             Command::TransferLayerDown,
             Command::MergeLayerDown,

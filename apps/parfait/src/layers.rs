@@ -4,6 +4,8 @@ use crate::{
 use eframe::egui::{self, Color32, Pos2, Rect, Sense};
 use parfait_core::LayerId;
 mod history_selection;
+mod search;
+pub(crate) use search::LayerSearch;
 
 #[cfg(test)]
 mod tests;
@@ -20,6 +22,7 @@ pub(crate) struct LayerList {
     rename_focus: bool,
     solo: Option<Vec<(LayerId, bool)>>,
     collapsed: Vec<LayerId>,
+    scroll_to: Option<LayerId>,
 }
 struct LayerDrag {
     mask: u64,
@@ -700,6 +703,8 @@ impl Parfait {
         let mut targets = Vec::with_capacity(
             self.documents.active_session.document.layers.len(),
         );
+        let scroll_to =
+            self.documents.active_session.layer_ui.list.scroll_to.take();
         let scroll = egui::ScrollArea::vertical()
             .id_salt("layer_list")
             .max_height(available_height.max(42.))
@@ -718,6 +723,26 @@ impl Parfait {
                         egui::vec2(ui.available_width(), 42.),
                         Sense::hover(),
                     );
+                    if scroll_to
+                        == Some(
+                            self.documents.active_session.document.layers
+                                [layer]
+                                .id,
+                        )
+                    {
+                        ui.scroll_to_rect_animation(
+                            rect,
+                            Some(egui::Align::Center),
+                            egui::style::ScrollAnimation::none(),
+                        );
+                    }
+                    #[cfg(test)]
+                    ui.data_mut(|d| {
+                        d.insert_temp(
+                            egui::Id::new(("layer_row_area", layer)),
+                            (rect, ui.clip_rect()),
+                        )
+                    });
                     let clip = rect.intersect(ui.clip_rect());
                     let chosen = self.selected_layer_mask() & (1 << layer) != 0;
                     ui.painter().rect_filled(

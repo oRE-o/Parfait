@@ -1,5 +1,6 @@
 mod palette_color;
 use eframe::egui::{self, Color32, Rect, Response, Sense, Stroke};
+pub(crate) use palette_color::COLORS as LAYER_COLORS;
 use parfait_core::BlendMode;
 pub(crate) const SUPPRESSED_BLEND: Color32 = Color32::from_rgb(232, 102, 102);
 

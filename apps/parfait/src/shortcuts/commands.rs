@@ -228,6 +228,7 @@ pub enum Command {
     ApproximateColor,
     ColorSlider,
     ColorMixing,
+    SearchLayers,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -490,6 +491,7 @@ impl Command {
         Self::ApproximateColor,
         Self::ColorSlider,
         Self::ColorMixing,
+        Self::SearchLayers,
     ];
 
     pub fn label(self) -> &'static str {
@@ -499,6 +501,7 @@ impl Command {
             Self::ColorHistory => "Color history…",
             Self::IntermediateColor => "Intermediate color…",
             Self::ApproximateColor => "Approximate color…",
+            Self::SearchLayers => "Search layers…",
             Self::ColorMixing => "Color mixing palette…",
             Self::ColorSlider => "Color sliders…",
             Self::QuickMask => "퀵 마스크",
@@ -811,6 +814,7 @@ impl Command {
             | Self::ApproximateColor
             | Self::ColorSlider
             | Self::ColorMixing
+            | Self::SearchLayers
             | Self::PaletteTools
             | Self::PaletteBrushes
             | Self::PaletteProperties
@@ -1151,6 +1155,7 @@ impl Parfait {
             Command::ColorSettings => {
                 self.open_color_settings(self.tools.color_slot, ctx)
             }
+            Command::SearchLayers => self.open_layer_search(),
             Command::ColorMixing => self.open_mixing_palette(),
             Command::ColorSlider => self.open_color_sliders(),
             Command::ColorSet | Command::ColorHistory => {
