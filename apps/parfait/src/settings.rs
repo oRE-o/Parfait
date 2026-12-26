@@ -35,20 +35,37 @@ pub(crate) struct Options {
     pub controllers: ControllerOptions,
     pub new_canvas: crate::new_drawing::Defaults,
 }
+impl Options {
+    const TOOLBAR: &[Command] = &[
+        Command::NewDrawing,
+        Command::OpenProject,
+        Command::SaveProject,
+        Command::Undo,
+        Command::Redo,
+        Command::FitCanvas,
+    ];
+    const QUICK: &[Command] = &[
+        Command::ToolInk,
+        Command::ToolEraser,
+        Command::ToolPicker,
+        Command::Undo,
+        Command::Redo,
+        Command::FitCanvas,
+    ];
+    const CYCLE: &[Command] = &[
+        Command::ToolInk,
+        Command::ToolSketch,
+        Command::ToolPaint,
+        Command::ToolEraser,
+        Command::ToolBlend,
+    ];
+}
 impl Default for Options {
     fn default() -> Self {
-        use Command::*;
         Self {
-            toolbar: vec![
-                NewDrawing,
-                OpenProject,
-                SaveProject,
-                Undo,
-                Redo,
-                FitCanvas,
-            ],
-            quick: vec![ToolInk, ToolEraser, ToolPicker, Undo, Redo, FitCanvas],
-            cycle: vec![ToolInk, ToolSketch, ToolPaint, ToolEraser, ToolBlend],
+            toolbar: Self::TOOLBAR.to_vec(),
+            quick: Self::QUICK.to_vec(),
+            cycle: Self::CYCLE.to_vec(),
             space_pan: true,
             space_rotate: true,
             space_zoom: true,
@@ -110,6 +127,7 @@ pub(crate) struct SettingsDialog {
     candidate: Options,
     display: DisplaySettings,
     filter: String,
+    registered: command_picker::Registered,
     error: Option<String>,
     page: preferences_ui::Page,
     page_search: preferences_ui::PageSearch,
@@ -177,6 +195,7 @@ impl Parfait {
             candidate: self.options.clone(),
             display: self.display,
             filter: String::new(),
+            registered: Default::default(),
             error: None,
             page: preferences_ui::Page::Interface,
             page_search: Default::default(),
@@ -259,9 +278,7 @@ impl Parfait {
                 match dialog.command {
                     EditModifierSettings=>dialog.candidate.gesture_controls(ui),
                     EditCommandBarSettings|EditQuickSettings|EditToolCycleSettings=>{
-                        ui.label("등록된 순서대로 표시하거나 순환합니다. 행의 화살표로 순서를 바꿀 수 있습니다.");
-                        let items=if dialog.command==EditCommandBarSettings{&mut dialog.candidate.toolbar}else if dialog.command==EditQuickSettings{&mut dialog.candidate.quick}else{&mut dialog.candidate.cycle};
-                        command_list(ui,items,&mut dialog.filter,dialog.command==EditToolCycleSettings);
+                        command_list(ui, &mut dialog);
                         ui.label(if dialog.command==EditQuickSettings{format!("열기 단축키: {}",self.keymap.hint(ShowQuickMenu))}else if dialog.command==EditToolCycleSettings{format!("순환 단축키: {}",self.keymap.hint(CycleTools))}else{String::new()});
                     }
                     EditFontSettings=>{

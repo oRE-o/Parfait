@@ -1408,6 +1408,13 @@ impl Parfait {
                 widgets::icon(ui, icon, false, &self.command_tooltip(command))
             })
             .inner;
+        #[cfg(test)]
+        ui.data_mut(|d| {
+            d.insert_temp(
+                egui::Id::new(("command_icon", command)),
+                response.rect,
+            )
+        });
         if response.clicked() {
             self.execute_command(command, ui.ctx());
         }

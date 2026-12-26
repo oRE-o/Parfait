@@ -388,13 +388,7 @@ impl Parfait {
                 }
             }
             Section::Toolbar => {
-                ui.label("상단에 표시할 명령과 순서");
-                command_list(
-                    ui,
-                    &mut dialog.candidate.toolbar,
-                    &mut dialog.filter,
-                    false,
-                );
+                command_list(ui, dialog);
             }
             Section::Appearance => {
                 crate::widgets::numeric_slider(

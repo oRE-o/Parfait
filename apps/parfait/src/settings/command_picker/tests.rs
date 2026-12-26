@@ -112,8 +112,7 @@ fn localized_picker_search_order_limits_apply_cancel_and_restart_use_real_widget
             ("IMAGE size".into(), Command::EditResolution),
             ("클립 보드".nfd().collect(), Command::NewFromClipboard),
             ("NEW FROM CLIPBOARD".into(), Command::NewFromClipboard),
-        ]
-        {
+        ] {
             app.settings.dialog.as_mut().unwrap().filter = query;
             settle(&mut app, &ctx);
             let candidates = ctx
@@ -257,4 +256,181 @@ fn localized_picker_search_order_limits_apply_cancel_and_restart_use_real_widget
         assert_eq!(app.options, expected);
         assert!(app.keymap == keys);
     }
+}
+
+fn pointer(pos: egui::Pos2, pressed: bool) -> egui::Event {
+    egui::Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: Default::default(),
+    }
+}
+
+fn key(app: &mut Parfait, ctx: &egui::Context, key: egui::Key, shift: bool) {
+    let modifiers = egui::Modifiers { shift, ..Default::default() };
+    for pressed in [true, false] {
+        frame(
+            app,
+            ctx,
+            vec![egui::Event::Key {
+                key,
+                pressed,
+                modifiers,
+                physical_key: None,
+                repeat: false,
+            }],
+        );
+    }
+    settle(app, ctx);
+}
+
+fn rect(ctx: &egui::Context, id: &str) -> egui::Rect {
+    ctx.data(|d| d.get_temp(egui::Id::new(id))).unwrap()
+}
+
+#[test]
+fn registered_commands_drag_preview_cancel_move_keyboard_restore_and_save() {
+    use Command::*;
+    use egui::{Event::PointerMoved, Key};
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().to_owned()).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    let original = app.options.clone();
+    let artwork = app.documents.active_session.document.clone();
+    app.execute_command(EditCommandBarSettings, &ctx);
+    settle(&mut app, &ctx);
+    let draft = |app: &Parfait| {
+        app.settings.dialog.as_ref().unwrap().candidate.toolbar.clone()
+    };
+    let first = target(&ctx, ("registered", NewDrawing)).0.center();
+    let third = target(&ctx, ("registered", SaveProject)).0;
+    let dest = third.center() + egui::vec2(0., 6.);
+    let drag = |app: &mut Parfait| {
+        frame(app, &ctx, vec![PointerMoved(first), pointer(first, true)]);
+        frame(app, &ctx, vec![PointerMoved(dest)]);
+        let (source, to, line) = ctx
+            .data(|d| {
+                d.get_temp::<(usize, usize, f32)>(egui::Id::new(
+                    "registered_drop",
+                ))
+            })
+            .unwrap();
+        assert_eq!((source, to), (0, 2));
+        assert!((line - third.bottom()).abs() <= 2.);
+        assert_eq!(draft(app), original.toolbar);
+    };
+    drag(&mut app);
+    escape(&mut app, &ctx);
+    frame(&mut app, &ctx, vec![pointer(dest, false)]);
+    assert_eq!(draft(&app), original.toolbar);
+    drag(&mut app);
+    frame(&mut app, &ctx, vec![pointer(dest, false)]);
+    settle(&mut app, &ctx);
+    assert_eq!(draft(&app)[..3], [OpenProject, SaveProject, NewDrawing]);
+    assert_eq!(app.options, original);
+    key(&mut app, &ctx, Key::ArrowUp, true);
+    assert_eq!(draft(&app)[..3], [OpenProject, NewDrawing, SaveProject]);
+    key(&mut app, &ctx, Key::ArrowDown, false);
+    key(&mut app, &ctx, Key::End, true);
+    assert_eq!(draft(&app).last(), Some(&SaveProject));
+    key(&mut app, &ctx, Key::Delete, false);
+    assert!(!draft(&app).contains(&SaveProject));
+    let changed = draft(&app);
+    click(&mut app, &ctx, rect(&ctx, "registered_reset"));
+    assert_eq!(draft(&app), original.toolbar);
+    click(&mut app, &ctx, rect(&ctx, "registered_undo"));
+    assert_eq!(draft(&app), changed);
+    assert_eq!(app.options, original);
+    click(&mut app, &ctx, rect(&ctx, "settings_accept"));
+    assert!(app.settings.dialog.is_none());
+    assert_eq!(app.options.toolbar, changed);
+    assert_eq!(app.documents.active_session.document, artwork);
+    drop(app);
+    let mut app = Parfait::open_legacy(dir.path().to_owned()).unwrap();
+    assert_eq!(app.options.toolbar, changed);
+    assert_eq!(app.options.cycle, original.cycle);
+    assert_eq!(app.options.quick, original.quick);
+    // Only a real command bar click after applying the draft runs the command.
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    let bar = |app: &mut Parfait, events| {
+        let mut out = ctx
+            .run_ui(egui::RawInput { events, ..Default::default() }, |ui| {
+                app.top_panel(ui)
+            });
+        out.textures_delta.clear();
+    };
+    bar(&mut app, vec![]);
+    bar(&mut app, vec![]);
+    let pos = |command| {
+        ctx.data(|d| {
+            d.get_temp::<egui::Rect>(egui::Id::new(("command_icon", command)))
+        })
+        .unwrap()
+        .center()
+    };
+    let new = pos(NewDrawing);
+    assert!(pos(OpenProject).x < new.x);
+    assert!(!app.confirm_new);
+    bar(&mut app, vec![PointerMoved(new), pointer(new, true)]);
+    bar(&mut app, vec![pointer(new, false)]);
+    assert!(app.confirm_new);
+}
+
+#[test]
+fn registered_commands_drag_scroll_outside_and_cycle_minimum() {
+    use Command::*;
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().to_owned()).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    let original = app.options.clone();
+    app.execute_command(EditQuickSettings, &ctx);
+    let long = Command::ALL[..16].to_vec();
+    app.settings.dialog.as_mut().unwrap().candidate.quick = long.clone();
+    settle(&mut app, &ctx);
+    let (r, _, clip) = target(&ctx, ("registered", long[0]));
+    let pos = r.center();
+    let edge = egui::pos2(pos.x, clip.bottom() - 6.);
+    frame(
+        &mut app,
+        &ctx,
+        vec![egui::Event::PointerMoved(pos), pointer(pos, true)],
+    );
+    frame(&mut app, &ctx, vec![egui::Event::PointerMoved(edge)]);
+    for _ in 0..10 {
+        frame(&mut app, &ctx, vec![]);
+    }
+    assert!(target(&ctx, ("registered", long[0])).0.top() < r.top() - 5.);
+    let outside = rect(&ctx, "command_picker_search").center();
+    frame(
+        &mut app,
+        &ctx,
+        vec![egui::Event::PointerMoved(outside), pointer(outside, false)],
+    );
+    assert_eq!(app.settings.dialog.as_ref().unwrap().candidate.quick, long);
+    click(&mut app, &ctx, rect(&ctx, "registered_reset"));
+    assert_eq!(
+        app.settings.dialog.as_ref().unwrap().candidate.quick,
+        original.quick
+    );
+    escape(&mut app, &ctx);
+    app.execute_command(EditToolCycleSettings, &ctx);
+    app.settings.dialog.as_mut().unwrap().candidate.cycle = vec![ToolInk];
+    settle(&mut app, &ctx);
+    pick(&mut app, &ctx, target(&ctx, ("registered", ToolInk)));
+    key(&mut app, &ctx, egui::Key::Delete, false);
+    assert_eq!(
+        app.settings.dialog.as_ref().unwrap().candidate.cycle,
+        [ToolInk]
+    );
+    click(&mut app, &ctx, rect(&ctx, "registered_reset"));
+    assert_eq!(
+        app.settings.dialog.as_ref().unwrap().candidate.cycle,
+        original.cycle
+    );
+    escape(&mut app, &ctx);
+    assert_eq!(app.options, original);
 }
