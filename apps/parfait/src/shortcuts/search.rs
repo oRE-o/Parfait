@@ -118,13 +118,13 @@ fn key_query(value: &str) -> Vec<&str> {
     parts
 }
 
-pub(super) struct Query {
+pub(crate) struct Query {
     text: String,
     keys: Vec<String>,
 }
 
 impl Query {
-    pub(super) fn new(input: &str) -> Self {
+    pub(crate) fn new(input: &str) -> Self {
         let text = search_text(input);
         let keys = key_query(&text).into_iter().map(str::to_owned).collect();
         Self { text, keys }
@@ -132,7 +132,7 @@ impl Query {
     pub(super) fn is_empty(&self) -> bool {
         self.text.is_empty()
     }
-    pub(super) fn matches(
+    pub(crate) fn matches(
         &self,
         command: Command,
         map: &super::Keymap,

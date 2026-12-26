@@ -10,6 +10,7 @@ use command_picker::command_list;
 mod controllers;
 mod gestures;
 mod preferences_ui;
+mod search;
 #[cfg(test)]
 mod tests;
 
@@ -128,6 +129,7 @@ pub(crate) struct SettingsDialog {
     display: DisplaySettings,
     filter: String,
     registered: command_picker::Registered,
+    available: command_picker::Available,
     error: Option<String>,
     page: preferences_ui::Page,
     page_search: preferences_ui::PageSearch,
@@ -196,6 +198,7 @@ impl Parfait {
             display: self.display,
             filter: String::new(),
             registered: Default::default(),
+            available: Default::default(),
             error: None,
             page: preferences_ui::Page::Interface,
             page_search: Default::default(),
@@ -278,7 +281,7 @@ impl Parfait {
                 match dialog.command {
                     EditModifierSettings=>dialog.candidate.gesture_controls(ui),
                     EditCommandBarSettings|EditQuickSettings|EditToolCycleSettings=>{
-                        command_list(ui, &mut dialog);
+                        command_list(ui, &mut dialog, &self.keymap);
                         ui.label(if dialog.command==EditQuickSettings{format!("열기 단축키: {}",self.keymap.hint(ShowQuickMenu))}else if dialog.command==EditToolCycleSettings{format!("순환 단축키: {}",self.keymap.hint(CycleTools))}else{String::new()});
                     }
                     EditFontSettings=>{

@@ -434,3 +434,5 @@ fn registered_commands_drag_scroll_outside_and_cycle_minimum() {
     escape(&mut app, &ctx);
     assert_eq!(app.options, original);
 }
+
+mod search;

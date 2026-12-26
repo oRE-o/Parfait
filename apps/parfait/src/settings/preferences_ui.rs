@@ -77,7 +77,7 @@ use sections::Section;
 #[derive(Default)]
 pub(super) struct PageSearch {
     query: String,
-    composing: bool,
+    input: search::SearchInput,
     committed: String,
 }
 
@@ -95,82 +95,13 @@ impl PageSearch {
         height: f32,
     ) -> Option<SectionList> {
         let id = ui.id().with("preferences_search");
-        let focused =
-            ui.memory(|m| m.has_focus(id) || m.had_focus_last_frame(id));
-        let mut ime = self.composing && focused;
-        if !focused {
-            self.composing = false;
-        } else {
-            ui.input(|input| {
-                for event in &input.events {
-                    match event {
-                        egui::Event::Ime(egui::ImeEvent::Preedit {
-                            text,
-                            ..
-                        }) => {
-                            self.composing = !text.is_empty();
-                            ime = true;
-                        }
-                        egui::Event::Ime(egui::ImeEvent::Commit(_)) => {
-                            self.composing = false;
-                            ime = true;
-                        }
-                        _ => {}
-                    }
-                }
-            });
-        }
-        let find = !ime
-            && ui.input_mut(|i| {
-                i.consume_key(egui::Modifiers::COMMAND, egui::Key::F)
-            });
-        if focused
-            && (ime || !self.query.is_empty())
-            && !egui::Popup::is_any_open(ui.ctx())
-            && ui.input_mut(|i| {
-                i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)
-            })
-        {
-            if !ime {
-                self.query.clear();
-            }
-            ui.memory_mut(|m| m.request_focus(id));
-        }
-        // The OS may forward candidate keys alongside preedit events. Do
-        // not let TextEdit collapse its preedit selection or lose focus.
-        let direction = if ui.memory(|m| m.has_focus(id))
-            && !egui::Popup::is_any_open(ui.ctx())
-        {
-            ui.input_mut(|i| {
-                if ime {
-                    for key in [
-                        egui::Key::ArrowUp,
-                        egui::Key::ArrowDown,
-                        egui::Key::ArrowLeft,
-                        egui::Key::ArrowRight,
-                        egui::Key::Enter,
-                    ] {
-                        i.consume_key(egui::Modifiers::NONE, key);
-                    }
-                    0
-                } else if i
-                    .consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown)
-                {
-                    1
-                } else if i
-                    .consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp)
-                {
-                    -1
-                } else {
-                    0
-                }
-            })
-        } else {
-            0
-        };
-        if direction != 0 {
-            ui.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
-        }
+        // Cmd/Ctrl+F targets the category search unless the nested
+        // command search is already being edited.
+        let find_here = !ui.memory(|m| {
+            m.has_focus(command_picker::search_id(Command::EditPreferences))
+        });
+        let nav = self.input.read(ui, id, &mut self.query, find_here);
+        let direction = nav.direction;
         let search_row = ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 3.;
             let search = ui
@@ -182,14 +113,8 @@ impl PageSearch {
                         .hint_text("설정 검색"),
                 )
                 .on_hover_text("설정 이름과 한영 별칭으로 검색합니다. ↑ ↓ 분류 이동 · Esc 검색 지우기");
-            if find {
-                search.request_focus();
-                if let Some(mut state) = egui::TextEdit::load_state(ui.ctx(), id) {
-                    state.cursor.set_char_range(Some(egui::text::CCursorRange::two(
-                        egui::text::CCursor::new(0), egui::text::CCursor::new(self.query.chars().count()),
-                    )));
-                    state.store(ui.ctx(), id);
-                }
+            if nav.find {
+                search::select_all(&search, &self.query);
             }
             #[cfg(test)]
             ui.data_mut(|d| {
@@ -204,13 +129,13 @@ impl PageSearch {
                 .clicked()
             {
                 self.query.clear();
-                self.composing = false;
+                self.input.composing = false;
                 search.request_focus();
             }
         });
         // Preedit text belongs to the input method. Keep the previous results
         // until the IME commits or dismisses it.
-        let changed = if self.composing {
+        let changed = if self.input.composing {
             false
         } else {
             let next = search_text(&self.query);
@@ -388,7 +313,7 @@ impl Parfait {
                 }
             }
             Section::Toolbar => {
-                command_list(ui, dialog);
+                command_list(ui, dialog, &self.keymap);
             }
             Section::Appearance => {
                 crate::widgets::numeric_slider(
