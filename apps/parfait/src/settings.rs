@@ -8,6 +8,7 @@ use std::path::PathBuf;
 mod command_picker;
 use command_picker::command_list;
 mod controllers;
+mod gestures;
 mod preferences_ui;
 #[cfg(test)]
 mod tests;
@@ -213,7 +214,9 @@ impl Parfait {
                         // The quick menu itself owns the modal; inspect command state after it closes.
                         if ui
                             .button(crate::menus::menu_label(*command))
-                            .on_hover_text(self.keymap.tooltip(*command))
+                            .on_hover_text(
+                                self.command_tooltip(*command).as_ref(),
+                            )
                             .clicked()
                         {
                             chosen = Some(*command);
@@ -254,9 +257,7 @@ impl Parfait {
             egui::ScrollArea::vertical().max_height(height).show(ui,|ui|{
                 use Command::*;
                 match dialog.command {
-                    EditModifierSettings=>{
-                        for (value,label) in [(&mut dialog.candidate.space_pan,"Space + 드래그: 이동"),(&mut dialog.candidate.space_rotate,"Shift + Space + 드래그: 보기 회전"),(&mut dialog.candidate.space_zoom,"Ctrl/Cmd + Space + 드래그: 보기 확대"),(&mut dialog.candidate.alt_picker,"Alt + 클릭: 캔버스 색 추출"),(&mut dialog.candidate.layer_picker,"Ctrl/Cmd + Shift + 클릭: 레이어 선택"),(&mut dialog.candidate.middle_pan,"마우스 가운데 버튼: 이동")] {ui.checkbox(value,label);}
-                    }
+                    EditModifierSettings=>dialog.candidate.gesture_controls(ui),
                     EditCommandBarSettings|EditQuickSettings|EditToolCycleSettings=>{
                         ui.label("등록된 순서대로 표시하거나 순환합니다. 행의 화살표로 순서를 바꿀 수 있습니다.");
                         let items=if dialog.command==EditCommandBarSettings{&mut dialog.candidate.toolbar}else if dialog.command==EditQuickSettings{&mut dialog.candidate.quick}else{&mut dialog.candidate.cycle};
@@ -388,7 +389,7 @@ impl Parfait {
                         self.command_disabled_reason(command).is_none(),
                         egui::Button::new(label),
                     )
-                    .on_hover_text(self.keymap.tooltip(command));
+                    .on_hover_text(self.command_tooltip(command).as_ref());
                 if response.clicked() {
                     self.execute_command(command, ui.ctx());
                 }

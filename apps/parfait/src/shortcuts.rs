@@ -2,6 +2,7 @@ use crate::app::Parfait;
 use eframe::egui::{self, Key};
 mod commands;
 mod editor;
+mod guide;
 mod input;
 mod keymap;
 mod palette;
@@ -10,15 +11,6 @@ pub use commands::{Category, Command};
 pub use editor::ShortcutEditor;
 pub use keymap::{Chord, Keymap};
 pub(crate) use palette::PaletteShortcuts;
-pub const HELP: &[&str] = &[
-    "Fixed pointer gestures (not key bindings):",
-    "Space + drag    Pan canvas",
-    "Shift + Space + drag    Rotate view",
-    "Ctrl + Space + drag    Zoom view",
-    "Mouse wheel / Ctrl + wheel    Zoom at cursor",
-    "Alt + click    Pick color",
-    "Escape    Close guide / settings (cancel shortcut draft)",
-];
 impl Parfait {
     pub fn shortcuts(&mut self, ctx: &egui::Context) {
         self.handle_shortcuts(ctx, false);

@@ -1332,7 +1332,7 @@ impl Parfait {
         if let Some(reason) = reason {
             response.on_disabled_hover_text(reason);
         } else {
-            response.on_hover_text(self.keymap.tooltip(command));
+            response.on_hover_text(self.command_tooltip(command).as_ref());
         }
     }
 
@@ -1381,7 +1381,7 @@ impl Parfait {
         if let Some(reason) = reason {
             response.on_disabled_hover_text(reason);
         } else {
-            response.on_hover_text(self.keymap.tooltip(command));
+            response.on_hover_text(self.command_tooltip(command).as_ref());
         }
     }
 
@@ -1394,7 +1394,7 @@ impl Parfait {
         let reason = self.command_disabled_reason(command);
         let response = ui
             .add_enabled_ui(reason.is_none(), |ui| {
-                widgets::icon(ui, icon, false, self.keymap.tooltip(command))
+                widgets::icon(ui, icon, false, &self.command_tooltip(command))
             })
             .inner;
         if response.clicked() {

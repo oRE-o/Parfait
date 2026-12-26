@@ -33,6 +33,15 @@ impl Page {
                 "tools",
                 "보조키",
                 "modifier",
+                "option",
+                "alt",
+                "shift",
+                "ctrl",
+                "cmd",
+                "pan",
+                "rotate",
+                "eyedropper",
+                "middlemouse",
                 "space",
                 "손바닥",
                 "이동",
@@ -282,15 +291,8 @@ impl Parfait {
                 egui::ScrollArea::vertical().id_salt(("preferences_body",dialog.page))
                 .max_height(body_height).auto_shrink([false,false]).show(ui, |ui| {
                 match dialog.page {
-                    Page::Tools => group(ui,"일시 전환",|ui| {
-                        for (value,label) in [
-                            (&mut dialog.candidate.space_pan,"Space + 드래그: 이동"),
-                            (&mut dialog.candidate.space_rotate,"Shift + Space + 드래그: 보기 회전"),
-                            (&mut dialog.candidate.space_zoom,"Ctrl/Cmd + Space + 드래그: 보기 확대"),
-                            (&mut dialog.candidate.alt_picker,"Alt + 클릭: 색 추출"),
-                            (&mut dialog.candidate.layer_picker,"Ctrl/Cmd + Shift + 클릭: 레이어 선택"),
-                            (&mut dialog.candidate.middle_pan,"가운데 버튼: 이동"),
-                        ] {ui.checkbox(value,label);}
+                    Page::Tools => group(ui,"보조키로 일시 전환",|ui| {
+                        dialog.candidate.gesture_controls(ui);
                     }),
                     Page::Tablet => group(ui,"장치 필압 응답",|ui| {
                         ui.label("모든 브러시의 개별 필압 곡선보다 먼저 적용합니다.");

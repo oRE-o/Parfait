@@ -22,11 +22,23 @@ impl Parfait {
                         )
                         .on_hover_text(guide);
                     } else if ui.available_width() > 260. {
-                        ui.weak(if cfg!(target_os = "macos") {
-                            "Space 이동 · Shift+Space 회전 · Option 색 취득"
-                        } else {
-                            "Space 이동 · Shift+Space 회전 · Alt 색 취득"
-                        });
+                        let hint = self.options.gesture_hint();
+                        let response = ui
+                            .add_sized(
+                                [ui.available_width(), 20.],
+                                egui::Label::new(
+                                    egui::RichText::new(hint).size(11.).weak(),
+                                )
+                                .truncate()
+                                .sense(egui::Sense::click()),
+                            )
+                            .on_hover_text("키보드 단축키와 보조키 안내 열기");
+                        if response.clicked() {
+                            self.execute_command(
+                                crate::shortcuts::Command::ShortcutGuide,
+                                ui.ctx(),
+                            );
+                        }
                     }
                     return;
                 };
