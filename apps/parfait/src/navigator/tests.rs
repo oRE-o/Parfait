@@ -258,8 +258,9 @@ fn navigator_footer_commands_and_slider_preserve_center_draft_artwork_and_redo()
     let size = egui::vec2(128., 96.);
     let center = egui::vec2(80., 60.);
     app.documents.active_session.view.center_on(center, size);
+    // Manual 1200% falls between the default 800% and 1600% steps.
     for (label, zoom) in
-        [("내비게이터 축소", 10.), ("내비게이터 확대", 12.), ("100% 표시", 1.)]
+        [("내비게이터 축소", 8.), ("내비게이터 확대", 16.), ("100% 표시", 1.)]
     {
         footer_click(&mut app, &ctx, label);
         near(
@@ -315,6 +316,42 @@ fn navigator_footer_commands_and_slider_preserve_center_draft_artwork_and_redo()
         .id;
     app.choose_subtool(tool);
     app.tool_pointer_down(egui::vec2(20., 20.), Default::default());
+    let rotation = rect(&ctx, "navigator_rotation_slider");
+    let draft = app.tools.drag.clone();
+    let point = rotation.right_center() - egui::vec2(0.5, 0.);
+    frame(&mut app, &ctx, vec![egui::Event::PointerMoved(point)])
+        .textures_delta
+        .clear();
+    frame(&mut app, &ctx, vec![button(point, true)]).textures_delta.clear();
+    assert_eq!(app.documents.active_session.view.angle_degrees(), 180.);
+    let check_center = |app: &Parfait| {
+        let view = &app.documents.active_session.view;
+        near(view.document(canvas.center(), canvas, size), center);
+        assert!(view.flip_horizontal && view.flip_vertical);
+        assert!(app.tools.drag == draft);
+    };
+    check_center(&app);
+    frame(&mut app, &ctx, vec![egui::Event::PointerMoved(rotation.center())])
+        .textures_delta
+        .clear();
+    assert_eq!(app.documents.active_session.view.angle_degrees(), 0.);
+    frame(
+        &mut app,
+        &ctx,
+        vec![
+            egui::Event::PointerMoved(canvas.center()),
+            button(canvas.center(), false),
+        ],
+    )
+    .textures_delta
+    .clear();
+    check_center(&app);
+    footer_click(&mut app, &ctx, "오른쪽으로 회전");
+    check_center(&app);
+    footer_click(&mut app, &ctx, "표시 회전 초기화");
+    assert_eq!(app.documents.active_session.view.angle, 0.);
+    check_center(&app);
+
     let slider = rect(&ctx, "navigator_zoom_slider");
     frame(&mut app, &ctx, vec![egui::Event::PointerMoved(slider.center())])
         .textures_delta
@@ -406,6 +443,20 @@ fn navigator_compact_controls_fit_short_narrow_hosts() {
             assert!(
                 measured.height() <= height + 0.1,
                 "{width}x{height}: {measured:?}"
+            );
+            let track = rect(&ctx, "navigator_rotation_slider");
+            let number = rect(&ctx, "navigator_rotation_number");
+            assert!(track.width() >= 10. && track.right() < number.left());
+            assert!(track.top() > rect(&ctx, "navigator_zoom_slider").bottom());
+            assert!(
+                number.right()
+                    < ctx
+                        .data(|d| d.get_temp::<egui::Rect>(egui::Id::new((
+                            "flat_icon",
+                            "왼쪽으로 회전"
+                        ))))
+                        .unwrap()
+                        .left()
             );
             for label in ["100% 표시", "전체 그림에 맞추기", "표시 상하 반전"]
             {
@@ -681,4 +732,99 @@ fn navigator_keeps_polyline_draft_and_cancels_drag_when_switching_documents() {
     assert!(app.documents.active_session.view.navigator_drag.is_none());
     assert!(app.activate_document(original, true));
     assert!(app.documents.active_session.view.navigator_drag.is_none());
+}
+
+#[test]
+fn navigator_detached_rotation_accepts_signed_input_snap_and_reset() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    app.display.rotation_step = 17.;
+    let size = egui::vec2(128., 96.);
+    let center = egui::vec2(90., 30.);
+    let view = &mut app.documents.active_session.view;
+    view.flip_horizontal = true;
+    view.zoom = 4.;
+    view.center_on(center, size);
+    let viewport = crate::workspace::Palette::Navigator.viewport_id();
+    let draw = |app: &mut Parfait, mut events: Vec<egui::Event>, modifiers| {
+        events.insert(0, egui::Event::ModifiersChanged(modifiers));
+        let screen =
+            egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(196., 280.));
+        let mut input = egui::RawInput {
+            viewport_id: viewport,
+            screen_rect: Some(screen),
+            events,
+            ..Default::default()
+        };
+        input.viewports.insert(
+            viewport,
+            egui::ViewportInfo {
+                parent: Some(egui::ViewportId::ROOT),
+                inner_rect: Some(screen),
+                ..Default::default()
+            },
+        );
+        let mut out = ctx.run_ui(input, |ui| {
+            app.navigator = Default::default();
+            egui::CentralPanel::default().show(ui, |ui| {
+                app.navigator_ui(ui, ui.available_height());
+            });
+        });
+        out.textures_delta.clear();
+        let view = &app.documents.active_session.view;
+        near(view.document(screen.center(), screen, size), center);
+        assert!(view.flip_horizontal);
+    };
+    let click = |app: &mut Parfait, point| {
+        draw(app, vec![egui::Event::PointerMoved(point)], Default::default());
+        draw(app, vec![button(point, true)], Default::default());
+        draw(app, vec![button(point, false)], Default::default());
+    };
+    draw(&mut app, vec![], Default::default());
+    click(&mut app, rect(&ctx, "navigator_rotation_number").center());
+    draw(
+        &mut app,
+        vec![
+            egui::Event::Paste("−32.5°".into()),
+            egui::Event::Key {
+                key: egui::Key::Enter,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: Default::default(),
+            },
+        ],
+        Default::default(),
+    );
+    draw(&mut app, vec![], Default::default());
+    assert!(
+        (app.documents.active_session.view.angle_degrees() + 32.5).abs()
+            < 0.001
+    );
+    let track = rect(&ctx, "navigator_rotation_slider");
+    let point = track.center() + egui::vec2(track.width() * 0.2, 0.);
+    draw(
+        &mut app,
+        vec![egui::Event::PointerMoved(point)],
+        egui::Modifiers::SHIFT,
+    );
+    draw(&mut app, vec![button(point, true)], egui::Modifiers::SHIFT);
+    let angle = app.documents.active_session.view.angle_degrees();
+    assert!(
+        angle > 0. && (angle - (angle / 17.).round() * 17.).abs() < 0.001,
+        "{angle}"
+    );
+    draw(&mut app, vec![button(point, false)], egui::Modifiers::SHIFT);
+    let reset = ctx
+        .data(|d| {
+            d.get_temp::<egui::Rect>(egui::Id::new((
+                "flat_icon",
+                "표시 회전 초기화",
+            )))
+        })
+        .unwrap();
+    click(&mut app, reset.center());
+    assert_eq!(app.documents.active_session.view.angle, 0.);
 }

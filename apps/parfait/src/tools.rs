@@ -668,12 +668,22 @@ impl Parfait {
                 });
             }
             K::Rotate => {
-                let mut degrees =
-                    self.documents.active_session.view.angle.to_degrees();
-                tool_parameter(ui, "회전각", &mut degrees, -180. ..=180.);
-                self.documents.active_session.view.angle = degrees.to_radians();
+                let view = &mut self.documents.active_session.view;
+                let original = view.angle_degrees();
+                let mut degrees = original;
+                tool_parameter_row(
+                    ui,
+                    "회전각",
+                    &mut degrees,
+                    -180. ..=180.,
+                    1,
+                    "°",
+                );
+                if degrees != original {
+                    view.rotate_to(degrees.to_radians());
+                }
                 if ui.small_button("회전 초기화").clicked() {
-                    self.documents.active_session.view.angle = 0.;
+                    view.rotate_to(0.);
                 }
             }
             K::ZoomIn | K::ZoomOut => {
