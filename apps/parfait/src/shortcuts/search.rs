@@ -88,6 +88,18 @@ impl Command {
                 "색상변형",
                 "색상변주",
             ],
+            ColorSlider => &[
+                "colorslider",
+                "색상슬라이더",
+                "색상패널",
+                "rgb슬라이더",
+                "hsv슬라이더",
+                "hsb",
+                "hls",
+                "hsl슬라이더",
+                "colorpanel",
+                "색상조절",
+            ],
             ColorSettings => &[
                 "colorpicker",
                 "컬러피커",

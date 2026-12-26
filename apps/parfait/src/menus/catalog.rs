@@ -610,7 +610,7 @@ const WINDOW: &[MenuItem] = &[
     Action(Command::SubToolDetail),
     Separator,
     Toggle(Command::PaletteColor),
-    Planned("컬러 슬라이더"),
+    Action(Command::ColorSlider),
     Action(Command::ColorSet),
     Action(Command::IntermediateColor),
     Action(Command::ApproximateColor),
