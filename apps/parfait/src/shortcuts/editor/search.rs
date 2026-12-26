@@ -1,5 +1,5 @@
 use super::*;
-use crate::ui_text::search_text;
+use crate::shortcuts::search::Query;
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub(super) enum AssignmentFilter {
@@ -19,28 +19,9 @@ impl AssignmentFilter {
     }
 }
 
-fn key_query(value: &str) -> Vec<String> {
-    let mut parts: Vec<_> = value
-        .split('+')
-        .map(|part| {
-            match part {
-                "cmd" | "command" => "primary",
-                "ctrl" | "control" if cfg!(target_os = "macos") => "control",
-                "ctrl" | "control" => "primary",
-                "option" => "alt",
-                _ => part,
-            }
-            .to_owned()
-        })
-        .collect();
-    parts.sort_unstable();
-    parts
-}
-
 impl ShortcutEditor {
     pub(super) fn filtered_commands(&self) -> Vec<Command> {
-        let query = search_text(&self.query);
-        let keys = key_query(&query);
+        let query = Query::new(&self.query);
         Command::ALL
             .iter()
             .copied()
@@ -59,10 +40,7 @@ impl ShortcutEditor {
                 {
                     return false;
                 }
-                command.matches_search(&query)
-                    || self.draft.chords(*command).any(|chord| {
-                        key_query(&search_text(&chord.label())) == keys
-                    })
+                query.matches(*command, &self.draft)
             })
             .collect()
     }

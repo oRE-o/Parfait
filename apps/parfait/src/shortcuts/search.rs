@@ -102,3 +102,53 @@ impl Command {
         }
     }
 }
+
+fn key_query(value: &str) -> Vec<&str> {
+    let mut parts: Vec<_> = value
+        .split('+')
+        .map(|part| match part {
+            "cmd" | "command" => "primary",
+            "ctrl" | "control" if cfg!(target_os = "macos") => "control",
+            "ctrl" | "control" => "primary",
+            "option" => "alt",
+            _ => part,
+        })
+        .collect();
+    parts.sort_unstable();
+    parts
+}
+
+pub(super) struct Query {
+    text: String,
+    keys: Vec<String>,
+}
+
+impl Query {
+    pub(super) fn new(input: &str) -> Self {
+        let text = search_text(input);
+        let keys = key_query(&text).into_iter().map(str::to_owned).collect();
+        Self { text, keys }
+    }
+    pub(super) fn is_empty(&self) -> bool {
+        self.text.is_empty()
+    }
+    pub(super) fn matches(
+        &self,
+        command: Command,
+        map: &super::Keymap,
+    ) -> bool {
+        command.matches_search(&self.text) || self.slot(command, map).is_some()
+    }
+    pub(super) fn slot(
+        &self,
+        command: Command,
+        map: &super::Keymap,
+    ) -> Option<usize> {
+        if self.is_empty() || map.hint(command).is_empty() {
+            return None;
+        }
+        map.chords(command).position(|chord| {
+            key_query(&search_text(&chord.label())) == self.keys
+        })
+    }
+}

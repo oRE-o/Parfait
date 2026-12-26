@@ -9,6 +9,7 @@ mod palette;
 mod search;
 pub use commands::{Category, Command};
 pub use editor::ShortcutEditor;
+pub(crate) use guide::GuideSearch;
 pub use keymap::{Chord, Keymap};
 pub(crate) use palette::PaletteShortcuts;
 impl Parfait {
@@ -47,6 +48,10 @@ impl Parfait {
             return;
         }
         if self.show_help || self.show_licenses || self.show_display_settings {
+            if self.show_help && self.guide_search.handle_input(ctx) {
+                return;
+            }
+            let typing = ctx.text_edit_focused();
             if ctx.input(|input| input.key_pressed(Key::Escape)) {
                 self.show_help = false;
                 self.show_licenses = false;
@@ -62,10 +67,11 @@ impl Parfait {
                             ..
                         } = event
                         {
-                            self.keymap.resolve(
-                                Chord::from_event(*key, *modifiers),
-                                None,
-                            ) == Some(Command::ShortcutGuide)
+                            (!typing || *key == Key::F1)
+                                && self.keymap.resolve(
+                                    Chord::from_event(*key, *modifiers),
+                                    None,
+                                ) == Some(Command::ShortcutGuide)
                         } else {
                             false
                         }
