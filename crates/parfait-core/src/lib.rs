@@ -59,7 +59,7 @@ pub use brush::{
 };
 pub use document::{Document, Layer, LayerId, PixelRect, composite_over};
 pub use history::{History, HistoryRow, PreparedHistoryRestore};
-pub use layer_folders::LayerKind;
+pub use layer_folders::{CopyNaming, LayerKind};
 pub use layer_mask::{LayerMask, MaskCoverage};
 pub use layer_ops::LayerCombine;
 pub use raster_conversion::RasterConversion;

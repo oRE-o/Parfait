@@ -328,52 +328,49 @@ impl Parfait {
             _ => {}
         }
     }
+    pub(crate) fn duplicate_layer(&mut self) {
+        self.duplicate_roots(
+            1 << self.documents.active_session.document.active,
+        );
+    }
     pub(crate) fn duplicate_selected_layers(&mut self) {
-        if self.documents.active_session.document.has_non_raster_layers() {
-            self.execute_tree_collection(
-                Command::DuplicateLayer,
-                self.selected_layer_mask(),
-            );
-            return;
-        }
         let mask = self.selected_layer_mask();
         if mask.count_ones() == 1 {
             self.duplicate_layer();
+        } else {
+            self.duplicate_roots(mask);
+        }
+    }
+    fn duplicate_roots(&mut self, mask: u64) {
+        if self.documents.active_session.document.has_non_raster_layers() {
+            self.execute_tree_collection(Command::DuplicateLayer, mask);
             return;
         }
-        if self.command_disabled_reason(Command::DuplicateLayer).is_some() {
+        if let Some(reason) = self.layer_copy_error(mask) {
+            self.notice = Some(reason.into());
             return;
         }
+        let naming = self.options.copy_naming;
+        let label = if mask.count_ones() == 1 {
+            "Duplicate layer"
+        } else {
+            "Duplicate layers"
+        };
         let mut selected = 0;
-        self.edit_named("Duplicate layers", |document| {
-            let active = document.active;
-            let mut layers = Vec::with_capacity(
-                document.layers.len() + mask.count_ones() as usize,
-            );
-            for (index, layer) in
-                std::mem::take(&mut document.layers).into_iter().enumerate()
+        if !self.edit_named(label, |doc| {
+            // Unlike tree selection, multi-raster selection keeps the copy
+            // of the previously active layer active, even in the middle.
+            let old = doc.active;
+            let below = (mask & ((1u64 << old) - 1)).count_ones() as usize;
+            if let Some(copies) =
+                doc.duplicate_layer_subtrees_named(mask, naming)
             {
-                let copy = (mask & (1 << index) != 0).then(|| {
-                    let mut copy = layer.clone();
-                    copy.id = document.allocate_layer_id().unwrap();
-                    if let Some(color) = document.layer_color(layer.id) {
-                        document.layer_colors.push((copy.id, color));
-                    }
-                    copy.name.push_str(" copy");
-                    copy
-                });
-                layers.push(layer);
-                if let Some(copy) = copy {
-                    if index == active {
-                        document.active = layers.len();
-                    }
-                    selected |= 1 << layers.len();
-                    layers.push(copy);
-                }
+                selected = copies;
+                doc.active = old + below + 1;
             }
-            document.layers = layers;
-            document.layer_colors.sort_by_key(|(id, _)| id.0);
-        });
+        }) {
+            return;
+        }
         self.set_layer_selection(
             selected,
             self.documents.active_session.document.active,

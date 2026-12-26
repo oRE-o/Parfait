@@ -250,6 +250,14 @@ impl Document {
     }
 
     pub fn duplicate_layer_subtrees(&mut self, selection: u64) -> Option<u64> {
+        self.duplicate_layer_subtrees_named(selection, Default::default())
+    }
+
+    pub fn duplicate_layer_subtrees_named(
+        &mut self,
+        selection: u64,
+        naming: crate::CopyNaming,
+    ) -> Option<u64> {
         if self.layer_tree_duplication_reason(selection).is_some() {
             return None;
         }
@@ -267,6 +275,7 @@ impl Document {
         let mut output = Vec::with_capacity(
             self.layers.len() + expanded.count_ones() as usize,
         );
+        let mut names = self.layer_copy_names(roots, naming).into_iter();
         let mut copied = 0u64;
         for (index, layer) in self.layers.iter().enumerate() {
             output.push(layer.clone());
@@ -275,7 +284,12 @@ impl Document {
                     let mut copy = self.layers[child].clone();
                     copy.id = identities[child];
                     if roots & (1 << child) != 0 {
-                        copy.name.push_str(" copy");
+                        let (root, name) =
+                            names.next().expect("one name per selected root");
+                        debug_assert_eq!(root, child);
+                        if let std::borrow::Cow::Owned(name) = name {
+                            copy.name = name;
+                        }
                     }
                     if let Some(parent) =
                         copy.parent.and_then(|id| self.layer_index(id))
@@ -295,6 +309,7 @@ impl Document {
             .filter(|(_, id)| id.0 != 0)
             .map(|(l, id)| (l.id, id))
             .collect();
+        drop(names);
         self.duplicate_contents(&mapping);
         self.layers = output;
         self.active = 63 - copied.leading_zeros() as usize;

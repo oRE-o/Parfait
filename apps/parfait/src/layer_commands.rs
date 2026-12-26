@@ -272,10 +272,7 @@ impl Parfait {
                     return Some("Keep at least one layer in the drawing.");
                 }
                 Command::DuplicateLayer => {
-                    return parfait_storage::layer_duplication_error(
-                        &self.documents.active_session.document,
-                        mask,
-                    );
+                    return self.layer_copy_error(mask);
                 }
                 _ => {}
             }
@@ -453,12 +450,7 @@ impl Parfait {
                         + 1,
                 )
             }
-            Command::DuplicateLayer => {
-                parfait_storage::layer_duplication_error(
-                    &self.documents.active_session.document,
-                    1 << layer,
-                )
-            }
+            Command::DuplicateLayer => self.layer_copy_error(1 << layer),
             Command::DeleteLayer
                 if self.documents.active_session.document.layers.len() == 1 =>
             {
@@ -640,6 +632,7 @@ impl Parfait {
     }
     pub(crate) fn layer_operations_menu(&mut self, ui: &mut egui::Ui) {
         self.command_menu_item(ui, Command::SearchLayers);
+        self.layer_preferences_menu_item(ui);
         ui.separator();
         for command in [
             Command::TransferLayerDown,

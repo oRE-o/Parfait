@@ -141,3 +141,168 @@ fn preference_ime_candidate_navigation_and_escape_leave_results_until_commit() {
 }
 
 mod palette_opacity;
+
+#[test]
+fn copy_naming_search_preview_cancel_reset_accept_and_reload() {
+    use parfait_core::CopyNaming::*;
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+    let doc = &mut app.documents.active_session.document;
+    *doc = parfait_core::Document::new(4, 4);
+    doc.layers[0].name = "선화 2".into();
+    doc.layers[1].name = "선화".into();
+    let before = doc.clone();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    app.options.font_size = 24.;
+    app.apply_font_options(&ctx).unwrap();
+    let click = |app: &mut Parfait, id: egui::Id| {
+        let r = ctx.data(|d| d.get_temp::<egui::Rect>(id)).unwrap();
+        assert!(ctx.content_rect().contains_rect(r), "{r:?}");
+        let pos = r.center();
+        frame(app, &ctx, vec![Event::PointerMoved(pos)]);
+        for pressed in [true, false] {
+            frame(
+                app,
+                &ctx,
+                vec![Event::PointerButton {
+                    pos,
+                    pressed,
+                    button: egui::PointerButton::Primary,
+                    modifiers: Default::default(),
+                }],
+            );
+        }
+        frame(app, &ctx, vec![])
+    };
+    for commit in [false, true] {
+        app.execute_command(Command::EditPreferences, &ctx);
+        for _ in 0..3 {
+            frame(&mut app, &ctx, vec![]);
+        }
+        for query in [
+            "Name of Copies",
+            "레이어 복제",
+            "Add Copy to Copied Layers and Groups",
+            "복제 시 레이어명",
+        ] {
+            frame(&mut app, &ctx, vec![key(Key::F)]);
+            frame(&mut app, &ctx, vec![Event::Text(query.into())]);
+            let out = frame(&mut app, &ctx, vec![]);
+            assert_eq!(
+                app.settings.dialog.as_ref().unwrap().page,
+                Page::Layers,
+                "{query}"
+            );
+            assert!(visible(&out, "선화  →  선화 copy"), "{query}");
+        }
+        for (mode, expected) in [
+            (Korean, "선화  →  선화 복사"),
+            (Keep, "선화  →  선화"),
+            (Number, "선화  →  선화 3"),
+        ] {
+            let out = click(&mut app, egui::Id::new(("copy_name", mode)));
+            assert!(visible(&out, expected), "{mode:?}");
+            assert_eq!(app.options.copy_naming, Copy);
+        }
+        let out = click(&mut app, egui::Id::new("copy_name_reset"));
+        assert!(visible(&out, "선화  →  선화 copy"));
+        click(&mut app, egui::Id::new(("copy_name", Number)));
+        click(
+            &mut app,
+            egui::Id::new(if commit {
+                "settings_accept"
+            } else {
+                "settings_cancel"
+            }),
+        );
+        assert!(app.settings.dialog.is_none());
+        assert_eq!(app.options.copy_naming, if commit { Number } else { Copy });
+        assert_eq!(app.documents.active_session.document, before);
+    }
+    drop(app);
+    let app = Parfait::open_legacy(dir.path().into()).unwrap();
+    assert_eq!(app.options.copy_naming, Number);
+}
+
+#[test]
+fn copy_naming_upgrades_legacy_defaults_and_protects_unknown_values() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+    app.options.autosave_delay_ms = 875;
+    app.persist_preferences(true);
+    let mut saved: serde_json::Value =
+        serde_json::from_str(&app.saved_preferences_json()).unwrap();
+    drop(app);
+    saved["version"] = 47.into();
+    saved["options"].as_object_mut().unwrap().remove("copy_naming");
+    let path = dir.path().join("preferences.sqlite");
+    parfait_storage::save_preferences(&path, &saved.to_string()).unwrap();
+    let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+    assert_eq!(app.options.copy_naming, parfait_core::CopyNaming::Copy);
+    assert_eq!(app.options.autosave_delay_ms, 875);
+    app.persist_preferences(true);
+    let mut saved: serde_json::Value =
+        serde_json::from_str(&app.saved_preferences_json()).unwrap();
+    assert_eq!(saved["version"], crate::preferences::VERSION);
+    drop(app);
+    saved["options"]["copy_naming"] = "unknown".into();
+    parfait_storage::save_preferences(&path, &saved.to_string()).unwrap();
+    let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+    assert!(app.preferences_read_failed);
+    app.persist_preferences(true);
+    assert_eq!(app.saved_preferences_json(), saved.to_string());
+}
+
+#[test]
+fn copy_naming_layer_menu_opens_the_preferences_page_and_preserves_the_selection()
+ {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+    app.documents.active_session.document = parfait_core::Document::new(4, 4);
+    app.set_layer_selection(3, 1);
+    let before = app.documents.active_session.document.clone();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    let mut render = |events| {
+        ctx.run_ui(
+            egui::RawInput {
+                events,
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(260., 512.),
+                )),
+                ..Default::default()
+            },
+            |ui| app.layer_operations_menu(ui),
+        )
+        .textures_delta
+        .clear();
+    };
+    render(vec![]);
+    render(vec![]);
+    let rect = ctx
+        .data(|d| {
+            d.get_temp::<egui::Rect>(egui::Id::new((
+                "menu_item",
+                "레이어 환경설정…",
+            )))
+        })
+        .unwrap();
+    assert!(ctx.content_rect().contains_rect(rect));
+    let pos = rect.center();
+    for pressed in [true, false] {
+        render(vec![
+            Event::PointerMoved(pos),
+            Event::PointerButton {
+                pos,
+                pressed,
+                button: egui::PointerButton::Primary,
+                modifiers: Modifiers::NONE,
+            },
+        ]);
+    }
+    assert_eq!(app.settings.dialog.as_ref().unwrap().page, Page::Layers);
+    assert_eq!(app.selected_layer_mask(), 3);
+    assert_eq!(app.documents.active_session.document, before);
+}

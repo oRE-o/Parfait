@@ -9,19 +9,21 @@ pub(super) enum Page {
     Interface,
     Performance,
     Cursor,
+    Layers,
     Canvas,
     File,
     Fonts,
     Privacy,
 }
 impl Page {
-    const ALL: [(Self, &'static str); 10] = [
+    const ALL: [(Self, &'static str); 11] = [
         (Self::Tools, "도구 / 수식 키"),
         (Self::Tablet, "태블릿"),
         (Self::Command, "커맨드"),
         (Self::Interface, "인터페이스"),
         (Self::Performance, "퍼포먼스"),
         (Self::Cursor, "커서"),
+        (Self::Layers, "레이어"),
         (Self::Canvas, "캔버스"),
         (Self::File, "파일 / 복구"),
         (Self::Fonts, "글꼴"),
@@ -36,6 +38,7 @@ impl Page {
             Self::Interface => &[Appearance, Floating],
             Self::Performance => &[Memory, Delay],
             Self::Cursor => &[BrushCursor],
+            Self::Layers => &[CopyName],
             Self::Canvas => &[Display, Rotation, Zoom, Navigator],
             Self::File => &[Recovery],
             Self::Fonts => &[Typeface],
@@ -56,6 +59,7 @@ impl Page {
             Self::Interface => "interface",
             Self::Performance => "performance",
             Self::Cursor => "cursor",
+            Self::Layers => "layers",
             Self::Canvas => "canvas",
             Self::File => "file",
             Self::Fonts => "fonts",
@@ -67,6 +71,7 @@ impl Page {
     }
 }
 
+mod layer_names;
 mod opacity;
 mod sections;
 #[cfg(test)]
@@ -291,6 +296,9 @@ impl Parfait {
         match section {
             Section::Modifiers => {
                 dialog.candidate.gesture_controls(ui);
+            }
+            Section::CopyName => {
+                self.copy_name_controls(ui, &mut dialog.candidate.copy_naming)
             }
             Section::Pressure => {
                 ui.label("모든 브러시의 개별 필압 곡선보다 먼저 적용합니다.");
