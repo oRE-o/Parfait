@@ -387,6 +387,7 @@ impl Parfait {
 pub(crate) fn menu_label(command: Command) -> &'static str {
     match command {
         Command::ColorSettings => "색상 값 입력…",
+        Command::ColorSlider => "컬러 슬라이더…",
         Command::ColorSet => "컬러 세트…",
         Command::ColorHistory => "컬러 히스토리…",
         Command::IntermediateColor => "중간색…",

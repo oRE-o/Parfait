@@ -1,6 +1,8 @@
 //! A local color draft: no live ink or artwork mutation before confirmation.
 use crate::{app::Parfait, widgets};
 use eframe::egui::{self, Color32};
+mod sliders;
+pub(crate) use sliders::Sliders;
 
 pub(crate) struct Dialog {
     slot: u8,
@@ -23,6 +25,35 @@ fn parse_hex(text: &str) -> Option<[u8; 3]> {
         u8::from_str_radix(&text[4..6], 16).ok()?,
     ])
 }
+fn preview(
+    ui: &mut egui::Ui,
+    name: &str,
+    color: [u8; 3],
+    size: [f32; 2],
+    restore: bool,
+) -> egui::Response {
+    let fill = Color32::from_rgb(color[0], color[1], color[2]);
+    let linear = egui::Rgba::from(fill);
+    let brightness =
+        0.2126 * linear.r() + 0.7152 * linear.g() + 0.0722 * linear.b();
+    let text = if brightness > 0.179 { Color32::BLACK } else { Color32::WHITE };
+    ui.add_sized(
+        size,
+        egui::Button::new(egui::RichText::new(name).color(text))
+            .fill(fill)
+            .sense(if restore {
+                egui::Sense::click()
+            } else {
+                egui::Sense::hover()
+            }),
+    )
+    .on_hover_text(if restore {
+        format!("{} · 클릭하여 원래 색으로 복원", hex(color))
+    } else {
+        hex(color)
+    })
+}
+
 impl Dialog {
     fn new(slot: u8, color: [u8; 3]) -> Self {
         Self {
@@ -54,6 +85,30 @@ impl Dialog {
     fn valid(&self) -> bool {
         parse_hex(&self.hex) == Some(self.color)
     }
+    fn hex_field(&mut self, ui: &mut egui::Ui) -> bool {
+        let response = ui.add(
+            egui::TextEdit::singleline(&mut self.hex)
+                .desired_width(150.)
+                .char_limit(7)
+                .hint_text("#RRGGBB"),
+        );
+        #[cfg(test)]
+        ui.data_mut(|d| {
+            d.insert_temp(
+                egui::Id::new(("color_settings", "hex")),
+                response.rect,
+            )
+        });
+
+        if response.changed()
+            && let Some(color) = parse_hex(&self.hex)
+        {
+            let typed = self.hex.clone();
+            self.set_rgb(color);
+            self.hex = typed;
+        }
+        response.has_focus() || response.lost_focus()
+    }
     fn contents(&mut self, ui: &mut egui::Ui) -> bool {
         let mut input_owned = false;
         ui.horizontal_top(|ui| {
@@ -63,37 +118,13 @@ impl Dialog {
                     ("새 색", self.color, false),
                     ("원래 색", self.original, true),
                 ] {
-                    let fill = Color32::from_rgb(color[0], color[1], color[2]);
-                    let linear = egui::Rgba::from(fill);
-                    let brightness = 0.2126 * linear.r()
-                        + 0.7152 * linear.g()
-                        + 0.0722 * linear.b();
-                    let text = if brightness > 0.179 {
-                        Color32::BLACK
-                    } else {
-                        Color32::WHITE
-                    };
-                    let response = ui
-                        .add_sized(
-                            [180., if restore { 28. } else { 168. }],
-                            egui::Button::new(
-                                egui::RichText::new(name).color(text),
-                            )
-                            .fill(fill)
-                            .sense(if restore {
-                                egui::Sense::click()
-                            } else {
-                                egui::Sense::hover()
-                            }),
-                        )
-                        .on_hover_text(if restore {
-                            format!(
-                                "{} · 클릭하여 원래 색으로 복원",
-                                hex(color)
-                            )
-                        } else {
-                            hex(color)
-                        });
+                    let response = preview(
+                        ui,
+                        name,
+                        color,
+                        [180., if restore { 28. } else { 168. }],
+                        restore,
+                    );
                     #[cfg(test)]
                     ui.data_mut(|d| {
                         d.insert_temp(
@@ -174,27 +205,7 @@ impl Dialog {
                 }
                 ui.add_space(6.);
                 ui.label("HEX 색상 코드");
-                let response = ui.add(
-                    egui::TextEdit::singleline(&mut self.hex)
-                        .desired_width(150.)
-                        .char_limit(7)
-                        .hint_text("#RRGGBB"),
-                );
-                #[cfg(test)]
-                ui.data_mut(|d| {
-                    d.insert_temp(
-                        egui::Id::new(("color_settings", "hex")),
-                        response.rect,
-                    )
-                });
-                input_owned |= response.has_focus() || response.lost_focus();
-                if response.changed()
-                    && let Some(color) = parse_hex(&self.hex)
-                {
-                    let typed = self.hex.clone();
-                    self.set_rgb(color);
-                    self.hex = typed;
-                }
+                input_owned |= self.hex_field(ui);
                 if !self.valid() {
                     ui.colored_label(
                         Color32::LIGHT_RED,
@@ -208,6 +219,25 @@ impl Dialog {
         input_owned
     }
 }
+fn enter_state(ctx: &egui::Context) -> (bool, bool) {
+    ctx.input(|i| {
+        i.events.iter().fold((false, false), |(seen, fresh), event| {
+            if let egui::Event::Key {
+                key: egui::Key::Enter,
+                pressed: true,
+                repeat,
+                modifiers,
+                ..
+            } = event
+            {
+                (true, fresh || (!repeat && modifiers.is_none()))
+            } else {
+                (seen, fresh)
+            }
+        })
+    })
+}
+
 impl Parfait {
     pub(crate) fn open_color_settings(
         &mut self,
@@ -236,22 +266,7 @@ impl Parfait {
             return;
         };
         let keyboard_owned = ctx.egui_wants_keyboard_input();
-        let (enter_pressed, fresh_enter) = ctx.input(|i| {
-            i.events.iter().fold((false, false), |(seen, fresh), event| {
-                if let egui::Event::Key {
-                    key: egui::Key::Enter,
-                    pressed: true,
-                    repeat,
-                    modifiers,
-                    ..
-                } = event
-                {
-                    (true, fresh || (!repeat && modifiers.is_none()))
-                } else {
-                    (seen, fresh)
-                }
-            })
-        });
+        let (enter_pressed, fresh_enter) = enter_state(ctx);
         let mut open = true;
         let mut accept = false;
         let mut cancel = false;

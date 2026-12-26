@@ -88,6 +88,7 @@ impl Parfait {
         if matches!(
             command,
             Command::ColorSettings
+                | Command::ColorSlider
                 | Command::ColorSet
                 | Command::ColorHistory
                 | Command::IntermediateColor
