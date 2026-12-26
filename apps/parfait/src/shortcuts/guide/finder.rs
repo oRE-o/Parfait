@@ -12,6 +12,9 @@ pub(crate) struct GuideSearch {
     composing: bool,
     direction: i8,
     enter: bool,
+    pub(super) quick_key: bool,
+    pub(super) pending: Option<Command>,
+    pub(super) resume: bool,
     focus: bool,
 }
 
@@ -26,6 +29,10 @@ impl GuideSearch {
         &mut self,
         ctx: &egui::Context,
     ) -> bool {
+        if self.pending.is_some() {
+            // Esc, Enter and the text cursor belong to the confirmation.
+            return true;
+        }
         let mut ime = self.composing;
         ctx.input(|input| {
             for event in &input.events {
@@ -62,7 +69,27 @@ impl GuideSearch {
                 let up = i.consume_key(Modifiers::NONE, Key::ArrowUp);
                 let down = i.consume_key(Modifiers::NONE, Key::ArrowDown);
                 navigated = up || down;
-                let enter = i.consume_key(Modifiers::NONE, Key::Enter);
+                let mut enter = false;
+                i.events.retain(|event| {
+                    if let egui::Event::Key {
+                        key: Key::Enter,
+                        pressed: true,
+                        modifiers,
+                        repeat,
+                        ..
+                    } = event
+                    {
+                        if modifiers.shift_only() {
+                            self.quick_key |= !ime && !repeat;
+                            return false;
+                        }
+                        if modifiers.is_none() {
+                            enter |= !repeat;
+                            return false;
+                        }
+                    }
+                    true
+                });
                 if !ime {
                     self.direction = i8::from(down) - i8::from(up);
                     self.enter = enter;
@@ -83,7 +110,7 @@ impl GuideSearch {
         ui: &mut egui::Ui,
         map: &Keymap,
     ) -> (bool, bool) {
-        const HINT: &str = "한글·영어 이름이나 키 조합으로 검색합니다. ↑ ↓ 이동 · Enter 편집 · Esc 지우기";
+        const HINT: &str = "한글·영어 이름이나 키 조합으로 검색합니다. ↑ ↓ 이동 · Enter 편집 · Shift+Enter 퀵 메뉴 · Esc 지우기";
         let id = Self::id();
         ui.horizontal(|ui| {
             let field = ui
@@ -95,6 +122,9 @@ impl GuideSearch {
                         .hint_text("명령·단축키·보조키 검색"),
                 )
                 .on_hover_text(HINT);
+            if std::mem::take(&mut self.resume) {
+                field.request_focus();
+            }
             if !self.initialized || self.focus {
                 field.request_focus();
                 if let Some(mut state) =

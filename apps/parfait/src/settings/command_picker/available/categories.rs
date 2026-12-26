@@ -119,11 +119,13 @@ impl Available {
                 && query.matches(command, map)
         };
         self.candidates.clear();
-        self.candidates.extend(
-            Command::ALL.iter().copied().filter(|&command| {
-                !items.contains(&command) && matches(command)
-            }),
-        );
+        self.candidates.extend(Command::ALL.iter().copied().filter(
+            |&command| {
+                (!self.quick || command != Command::ShowQuickMenu)
+                    && !items.contains(&command)
+                    && matches(command)
+            },
+        ));
         self.existing = None;
         if self.candidates.is_empty() && !self.committed.trim().is_empty() {
             let mut existing =

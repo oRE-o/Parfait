@@ -268,11 +268,20 @@ fn guide_ime_navigation_and_empty_results_do_not_trigger_commands() {
     let Hit::Command(expected) = app.guide_search.results[1] else {
         panic!("broad name search should prefer commands")
     };
+    // A distinct Enter after IME commit must be a new press, not auto-repeat.
+    let mut release = press(Key::Enter);
+    if let Event::Key { pressed, .. } = &mut release {
+        *pressed = false;
+    }
     frame(&mut app, &ctx, vec![press(Key::ArrowDown)]);
     assert_eq!(app.guide_search.selected, Some(1));
+    frame(&mut app, &ctx, vec![press(Key::Enter)]);
+    assert!(app.show_help && app.shortcut_editor.is_none());
+    frame(&mut app, &ctx, vec![release]);
     frame(&mut app, &ctx, vec![press(Key::Enter)]);
     assert_eq!(app.shortcut_editor.as_ref().unwrap().selected, expected);
     assert_eq!(before, app.documents.active_session.document);
 }
 
 mod gestures;
+mod quick;

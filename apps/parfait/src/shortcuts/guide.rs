@@ -4,6 +4,7 @@ use crate::{app::Parfait, menus::menu_label, settings::Gesture, widgets};
 use eframe::egui::{self, Key, Modifiers};
 mod finder;
 mod gestures;
+mod quick;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Hit {
@@ -17,16 +18,19 @@ impl Parfait {
         if !self.show_help {
             return;
         }
+        let pending = self.guide_search.pending;
         let screen = ctx.content_rect();
         let width = (screen.width() - 50.).clamp(320., 624.);
         let height = (screen.height() - 60.).clamp(180., 610.);
         let search = &mut self.guide_search;
         let mut open = true;
         let mut selected = None;
+        let mut quick = None;
         let mut edit_keys = false;
         let mut edit_modifiers = false;
         egui::Window::new(menu_label(Command::ShortcutGuide))
             .open(&mut open)
+            .enabled(pending.is_none())
             .default_pos(screen.center() - egui::vec2(width, height) * 0.5)
             .resizable(false)
             .collapsible(false)
@@ -39,7 +43,13 @@ impl Parfait {
                 let stacked = width < row * 10. + 94.;
                 let (reveal, enter) = search.field(ui, &self.keymap);
                 let results = &search.results;
-                if enter {
+                if std::mem::take(&mut search.quick_key) {
+                    if let Some(Hit::Command(command)) =
+                        search.selected.map(|index| results[index])
+                    {
+                        quick = Some(command);
+                    }
+                } else if enter {
                     selected = search.selected.map(|index| results[index]);
                 }
                 let body = (height
@@ -84,16 +94,20 @@ impl Parfait {
                                         gesture.enabled(&self.options),
                                         focused,
                                     ),
-                                    Hit::Command(command) => command_row(
-                                        ui,
-                                        command,
-                                        self.keymap.hint(command),
-                                        focused,
-                                        row,
-                                    )
-                                    .on_hover_text(
-                                        self.keymap.tooltip(command),
-                                    ),
+                                    Hit::Command(command) => {
+                                        let (response, requested) = quick::row(
+                                            ui,
+                                            command,
+                                            &self.keymap,
+                                            focused,
+                                            row,
+                                            &self.options.quick,
+                                        );
+                                        if requested {
+                                            quick = Some(command);
+                                        }
+                                        response
+                                    }
                                 })
                                 .inner;
                             if focused && reveal {
@@ -159,8 +173,16 @@ impl Parfait {
                     }
                 });
             });
+        if let Some(command) = pending {
+            self.quick_registration(ctx, command);
+            return;
+        }
         self.show_help &= open;
-        if edit_modifiers || matches!(selected, Some(Hit::Gesture(_))) {
+        if let Some(command) = quick {
+            self.guide_search.pending = Some(command);
+            ctx.memory_mut(|m| m.stop_text_input());
+            ctx.request_repaint();
+        } else if edit_modifiers || matches!(selected, Some(Hit::Gesture(_))) {
             self.show_help = false;
             self.execute_command(Command::EditModifierSettings, ctx);
             if let (Some(Hit::Gesture(gesture)), Some(dialog)) =
@@ -189,10 +211,10 @@ fn command_row(
     keys: &str,
     selected: bool,
     height: f32,
+    width: f32,
 ) -> egui::Response {
     let label = menu_label(command);
     let keys = if keys.is_empty() { "미지정" } else { keys };
-    let width = ui.available_width();
     let font = egui::TextStyle::Button.resolve(ui.style());
     let measure = |s: &str| {
         ui.painter()
