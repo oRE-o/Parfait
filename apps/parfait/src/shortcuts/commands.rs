@@ -1395,31 +1395,4 @@ impl Parfait {
             response.on_hover_text(self.command_tooltip(command).as_ref());
         }
     }
-
-    pub fn command_icon(
-        &mut self,
-        ui: &mut egui::Ui,
-        icon: widgets::Icon,
-        command: Command,
-    ) {
-        let reason = self.command_disabled_reason(command);
-        let response = ui
-            .add_enabled_ui(reason.is_none(), |ui| {
-                widgets::icon(ui, icon, false, &self.command_tooltip(command))
-            })
-            .inner;
-        #[cfg(test)]
-        ui.data_mut(|d| {
-            d.insert_temp(
-                egui::Id::new(("command_icon", command)),
-                response.rect,
-            )
-        });
-        if response.clicked() {
-            self.execute_command(command, ui.ctx());
-        }
-        if let Some(reason) = reason {
-            response.on_disabled_hover_text(reason);
-        }
-    }
 }

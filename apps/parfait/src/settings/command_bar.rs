@@ -1,0 +1,393 @@
+//! Direct command bar reordering. Only a completed drop changes preferences.
+use super::{Command, Parfait, SettingsState, egui};
+use crate::widgets::{self, Icon};
+use egui::{Event, Key, PointerButton, Pos2, Rect, Ui};
+
+#[cfg(test)]
+mod tests;
+
+#[derive(Default)]
+pub(super) struct BarState {
+    drag: Option<Drag>,
+    owns_pointer: bool,
+    cancelled: bool,
+}
+
+struct Drag {
+    command: Command,
+    start: Pos2,
+    moved: bool,
+}
+
+impl SettingsState {
+    pub(crate) fn reordering_bar(&self) -> bool {
+        self.bar.drag.is_some() || self.bar.cancelled
+    }
+
+    pub(crate) fn bar_owns_pointer(&self) -> bool {
+        self.bar.owns_pointer
+    }
+
+    pub(crate) fn cancel_bar_drag(&mut self) {
+        self.bar = BarState::default();
+    }
+}
+
+const MOVE_HINT: &str = if cfg!(target_os = "macos") {
+    "⌘를 누른 채 드래그하여 순서 변경"
+} else {
+    "Ctrl을 누른 채 드래그하여 순서 변경"
+};
+
+impl Parfait {
+    pub fn top_panel(&mut self, ui: &mut Ui) {
+        egui::Panel::top("command_bar").show(ui, |ui| {
+            // Register the background first so even an empty bar has a menu.
+            let bar = ui.scope_builder(
+                egui::UiBuilder::new().sense(egui::Sense::click()),
+                |ui| {
+                    ui.set_min_width(ui.available_width());
+                    ui.horizontal_wrapped(|ui| self.bar_contents(ui)).inner
+                },
+            );
+            let (buttons, click) = bar.inner;
+            let bounds = bar.response.rect.intersect(ui.clip_rect());
+            #[cfg(test)]
+            ui.data_mut(|data| {
+                data.insert_temp(
+                    egui::Id::new("command_bar_background"),
+                    bounds,
+                )
+            });
+            let enabled = ui.is_enabled()
+                && !self.tab_switch_blocked()
+                && !self.workspace.has_drag()
+                && !self.workspace.resizing
+                && self.documents.active_session.editing.stroke.is_none()
+                && self.documents.active_session.editing.layer_edit.is_none()
+                && !self.documents.active_session.view.canvas_gesture_active()
+                && !self.documents.active_session.layer_ui.list.owns_pointer()
+                && (self.tools.drag.is_none() || self.has_polyline_selection())
+                && !egui::Popup::is_any_open(ui.ctx());
+            if let Some((from, to)) =
+                self.settings.bar.update(ui, bounds, &buttons, enabled)
+            {
+                self.reorder_bar(from, to);
+                ui.ctx().request_repaint();
+            } else if !self.settings.bar_owns_pointer()
+                && let Some(command) = click
+            {
+                self.execute_command(command, ui.ctx());
+            }
+            bar.response.context_menu(|ui| {
+                self.command_menu_item_named(
+                    ui,
+                    Command::EditCommandBarSettings,
+                    "커맨드 바 설정…",
+                );
+                ui.weak(MOVE_HINT);
+            });
+        });
+    }
+
+    fn bar_contents(
+        &self,
+        ui: &mut Ui,
+    ) -> (Vec<(Command, Rect)>, Option<Command>) {
+        let mut buttons = Vec::with_capacity(self.options.toolbar.len());
+        let mut click = None;
+        for &command in &self.options.toolbar {
+            let icon = match command {
+                Command::ColorSettings => Some(Icon::Picker),
+                Command::NewDrawing => Some(Icon::Plus),
+                Command::NewFromClipboard => Some(Icon::Clipboard),
+                Command::OpenProject => Some(Icon::Folder),
+                Command::SaveProject | Command::SaveAs => Some(Icon::Save),
+                Command::Undo => Some(Icon::Undo),
+                Command::Redo => Some(Icon::Redo),
+                Command::FitCanvas => Some(Icon::Fit),
+                _ => None,
+            };
+            let reason = self.command_disabled_reason(command);
+            let response = if let Some(icon) = icon {
+                ui.add_enabled_ui(reason.is_none(), |ui| {
+                    widgets::icon(
+                        ui,
+                        icon,
+                        false,
+                        &self.command_tooltip(command),
+                    )
+                })
+                .inner
+            } else {
+                let label: String =
+                    crate::menus::menu_label(command).chars().take(6).collect();
+                ui.add_enabled(reason.is_none(), egui::Button::new(label))
+                    .on_hover_text(self.command_tooltip(command).as_ref())
+            };
+            #[cfg(test)]
+            ui.data_mut(|d| {
+                d.insert_temp(
+                    egui::Id::new(("command_icon", command)),
+                    response.rect,
+                )
+            });
+            buttons.push((command, response.rect));
+            if response.clicked() {
+                click = Some(command);
+            }
+            if let Some(reason) = reason {
+                response.on_disabled_hover_ui(|ui| {
+                    ui.label(reason);
+                    ui.weak(MOVE_HINT);
+                });
+            } else {
+                response.on_hover_text(MOVE_HINT);
+            }
+            if matches!(command, Command::SaveProject | Command::Redo) {
+                ui.separator();
+            }
+        }
+        ui.separator();
+        let settings = Command::EditCommandBarSettings;
+        let response = ui
+            .add_enabled_ui(
+                self.command_disabled_reason(settings).is_none(),
+                |ui| {
+                    widgets::icon(
+                        ui,
+                        Icon::Settings,
+                        false,
+                        &self.command_tooltip(settings),
+                    )
+                },
+            )
+            .inner;
+        #[cfg(test)]
+        ui.data_mut(|d| {
+            d.insert_temp(egui::Id::new("command_bar_settings"), response.rect)
+        });
+        if response.clicked() {
+            click = Some(settings);
+        }
+        ui.separator();
+        let doc = &self.documents.active_session.document;
+        ui.weak(format!("{} × {} px", doc.width, doc.height));
+        (buttons, click)
+    }
+
+    fn reorder_bar(&mut self, from: usize, to: usize) {
+        if from == to {
+            return;
+        }
+        if self.preferences_read_failed {
+            self.error = Some(
+                "기존 설정 파일을 읽지 못해 커맨드 바 순서를 유지했습니다."
+                    .into(),
+            );
+            return;
+        }
+        let items = &mut self.options.toolbar;
+        let moved = items.remove(from);
+        items.insert(to, moved);
+        self.persist_preferences(true);
+        if !self
+            .preferences_saved
+            .as_ref()
+            .is_some_and(|saved| saved.matches(self))
+        {
+            self.options.toolbar.remove(to);
+            self.options.toolbar.insert(from, moved);
+            self.error.get_or_insert_with(|| {
+                "커맨드 바 순서를 저장하지 못해 원래 순서로 복원했습니다."
+                    .into()
+            });
+        }
+    }
+}
+
+impl BarState {
+    fn update(
+        &mut self,
+        ui: &Ui,
+        bounds: Rect,
+        buttons: &[(Command, Rect)],
+        enabled: bool,
+    ) -> Option<(usize, usize)> {
+        self.owns_pointer = self.drag.is_some() || self.cancelled;
+        self.cancelled &= ui.input(|i| i.pointer.primary_down());
+        if self.cancelled {
+            return None;
+        }
+        if !enabled || !ui.input(|i| i.focused) {
+            self.cancelled = self.drag.take().is_some()
+                && ui.input(|i| i.pointer.primary_down());
+            return None;
+        }
+        // The ordinary drawing path never scans tablet motion packets here.
+        if self.drag.is_none() && !ui.input(|i| i.pointer.primary_pressed()) {
+            if ui.input(|i| i.modifiers.command || i.modifiers.ctrl)
+                && let Some(pos) = ui.input(|i| i.pointer.hover_pos())
+                && buttons.iter().any(|(_, rect)| rect.contains(pos))
+                && ui
+                    .ctx()
+                    .layer_id_at(pos)
+                    .is_none_or(|id| id == ui.layer_id())
+            {
+                ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
+            }
+            return None;
+        }
+        let origin = ui.input(|i| {
+            i.events.iter().find_map(|e| match e {
+                Event::PointerButton {
+                    pos,
+                    button: PointerButton::Primary,
+                    pressed: true,
+                    ..
+                } => Some(*pos),
+                _ => None,
+            })
+        });
+        let hit_layer = origin
+            .and_then(|p| ui.ctx().layer_id_at(p))
+            .is_none_or(|id| id == ui.layer_id());
+        let mut released = None;
+        // Read the press modifiers, not the release modifiers. A short pen
+        // gesture can send press, motion and release in one frame.
+        ui.input(|input| {
+            for event in &input.events {
+                match *event {
+                    Event::PointerButton {
+                        pos,
+                        button: PointerButton::Primary,
+                        pressed: true,
+                        modifiers,
+                    } if (modifiers.command || modifiers.ctrl)
+                        && bounds.contains(pos) =>
+                    {
+                        if let Some(&(command, _)) =
+                            buttons.iter().find(|(_, rect)| rect.contains(pos))
+                            && hit_layer
+                        {
+                            self.drag = Some(Drag {
+                                command,
+                                start: pos,
+                                moved: false,
+                            });
+                            self.owns_pointer = true;
+                        }
+                    }
+                    Event::PointerMoved(pos) => {
+                        if let Some(drag) = &mut self.drag {
+                            drag.moved |= drag.start.distance(pos) >= 5.;
+                        }
+                    }
+                    Event::PointerButton {
+                        pos,
+                        button: PointerButton::Primary,
+                        pressed: false,
+                        ..
+                    } => {
+                        if let Some(drag) = self.drag.take()
+                            && (drag.moved || drag.start.distance(pos) >= 5.)
+                        {
+                            released = Some((drag.command, pos));
+                        }
+                    }
+                    Event::PointerGone
+                    | Event::WindowFocused(false)
+                    | Event::Key { key: Key::Escape, pressed: true, .. } => {
+                        self.cancelled |=
+                            self.drag.is_some() && input.pointer.primary_down();
+                        self.drag = None;
+                        released = None;
+                    }
+                    _ => {}
+                }
+            }
+        });
+        if self.owns_pointer {
+            ui.input_mut(|i| {
+                i.events.retain(|e| {
+                    !matches!(e, Event::Key { key: Key::Escape, .. })
+                })
+            });
+        }
+        if let Some((command, pos)) = released {
+            let from = buttons.iter().position(|&(c, _)| c == command)?;
+            if ui.ctx().layer_id_at(pos).is_some_and(|id| id != ui.layer_id()) {
+                return None;
+            }
+            let (slot, _, _) = drop_slot(bounds, buttons, pos)?;
+            return Some((from, slot - usize::from(slot > from)));
+        }
+        if !ui.input(|i| i.pointer.primary_down()) {
+            self.drag = None;
+        }
+        let pos = ui.input(|i| i.pointer.interact_pos())?;
+        if let Some(drag) = &self.drag {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+            if drag.moved
+                && ui
+                    .ctx()
+                    .layer_id_at(pos)
+                    .is_none_or(|id| id == ui.layer_id())
+                && let Some((_slot, x, rect)) = drop_slot(bounds, buttons, pos)
+            {
+                let painter = ui.painter();
+                let accent = crate::theme::ACCENT;
+                painter.vline(x, rect.y_range(), egui::Stroke::new(3., accent));
+                painter.circle_filled(
+                    egui::pos2(x, rect.top() + 2.),
+                    3.,
+                    accent,
+                );
+                if let Some((_, source)) =
+                    buttons.iter().find(|(c, _)| *c == drag.command)
+                {
+                    painter.rect_stroke(
+                        *source,
+                        2.,
+                        egui::Stroke::new(1.5, accent),
+                        egui::StrokeKind::Inside,
+                    );
+                }
+                #[cfg(test)]
+                ui.data_mut(|d| {
+                    d.insert_temp(egui::Id::new("bar_slot"), (_slot, x, rect))
+                });
+            }
+        }
+        None
+    }
+}
+
+// Pick the nearest visual row before using x. A wrapped row can be much
+// shorter than the preceding row, especially with mixed icon/text buttons.
+fn drop_slot(
+    bounds: Rect,
+    buttons: &[(Command, Rect)],
+    pos: Pos2,
+) -> Option<(usize, f32, Rect)> {
+    if bounds.width() < 2. || !bounds.contains(pos) {
+        return None;
+    }
+    let (index, (_, rect)) =
+        buttons.iter().enumerate().min_by(|(_, (_, a)), (_, (_, b))| {
+            let distance = |r: &Rect| {
+                let nearest = r.clamp(pos);
+                ((nearest.y - pos.y).abs(), (nearest.x - pos.x).abs())
+            };
+            distance(a)
+                .partial_cmp(&distance(b))
+                .unwrap_or(std::cmp::Ordering::Equal)
+        })?;
+    let right = pos.x >= rect.center().x;
+    let x = if right { rect.right() + 1. } else { rect.left() - 1. };
+    Some((
+        index + usize::from(right),
+        x.clamp(bounds.left() + 1., bounds.right() - 1.),
+        *rect,
+    ))
+}
