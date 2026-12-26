@@ -204,6 +204,7 @@ impl Parfait {
             || self.settings.color_sliders.is_some()
             || self.settings.swatches.is_some()
             || self.settings.color_grid.is_some()
+            || self.settings.mixing.is_some()
             || self.exports.dialog.is_some()
             || self.new_drawing.is_some()
             || self.settings.quick_open
@@ -687,6 +688,7 @@ impl Parfait {
             self.color_sliders_ui(&ctx);
             self.swatches_ui(&ctx);
             self.color_grid_ui(&ctx);
+            self.mixing_ui(&ctx);
             self.new_drawing_ui(&ctx);
             self.export_ui(&ctx);
             self.project_revert_ui(&ctx);

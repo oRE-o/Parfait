@@ -371,15 +371,7 @@ impl ColorGrid {
 
 impl Parfait {
     pub(crate) fn open_color_grid(&mut self, command: Command) {
-        let front = usize::from(if self.tools.color_slot < 2 {
-            self.tools.color_slot
-        } else {
-            self.tools.front_color
-        });
-        let mut inks = [self.tools.primary, self.tools.secondary];
-        if self.tools.color_slot < 2 {
-            inks[front] = self.brush.color;
-        }
+        let (inks, front) = self.drawing_inks();
         self.settings.color_grid = Some(ColorGrid::new(
             command == Command::ApproximateColor,
             inks,

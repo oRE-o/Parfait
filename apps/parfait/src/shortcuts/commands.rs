@@ -227,6 +227,7 @@ pub enum Command {
     IntermediateColor,
     ApproximateColor,
     ColorSlider,
+    ColorMixing,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -488,6 +489,7 @@ impl Command {
         Self::IntermediateColor,
         Self::ApproximateColor,
         Self::ColorSlider,
+        Self::ColorMixing,
     ];
 
     pub fn label(self) -> &'static str {
@@ -497,6 +499,7 @@ impl Command {
             Self::ColorHistory => "Color history…",
             Self::IntermediateColor => "Intermediate color…",
             Self::ApproximateColor => "Approximate color…",
+            Self::ColorMixing => "Color mixing palette…",
             Self::ColorSlider => "Color sliders…",
             Self::QuickMask => "퀵 마스크",
             Self::CancelQuickMask => "퀵 마스크 취소",
@@ -807,6 +810,7 @@ impl Command {
             | Self::IntermediateColor
             | Self::ApproximateColor
             | Self::ColorSlider
+            | Self::ColorMixing
             | Self::PaletteTools
             | Self::PaletteBrushes
             | Self::PaletteProperties
@@ -1147,6 +1151,7 @@ impl Parfait {
             Command::ColorSettings => {
                 self.open_color_settings(self.tools.color_slot, ctx)
             }
+            Command::ColorMixing => self.open_mixing_palette(),
             Command::ColorSlider => self.open_color_sliders(),
             Command::ColorSet | Command::ColorHistory => {
                 self.open_swatches(command, ctx)

@@ -12,7 +12,7 @@ mod color_readout;
 #[cfg(test)]
 mod polyline_tests;
 mod recent_colors;
-pub(crate) use recent_colors::{ColorGrid, SwatchDialog};
+pub(crate) use recent_colors::{ColorGrid, MixedSheet, Mixing, SwatchDialog};
 mod selection_antialias;
 #[cfg(test)]
 mod selection_brush_tests;
