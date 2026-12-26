@@ -436,3 +436,196 @@ fn swatch_editor_protects_old_preferences_and_retains_draft_for_retry() {
     app.persist_preferences(true);
     assert_eq!(app.saved_preferences_json(), file.to_string());
 }
+
+fn variation(ctx: &egui::Context) -> (Rect, [usize; 2], Ink) {
+    ctx.data(|d| d.get_temp(egui::Id::new("variation_grid"))).unwrap()
+}
+fn press(app: &mut Parfait, ctx: &egui::Context, key: egui::Key) {
+    for pressed in [true, false] {
+        editor_frame(
+            app,
+            ctx,
+            vec![Event::Key {
+                key,
+                pressed,
+                repeat: false,
+                physical_key: None,
+                modifiers: Modifiers::NONE,
+            }],
+        );
+    }
+}
+fn open_variation(app: &mut Parfait, ctx: &egui::Context, cmd: Command) {
+    app.execute_command(cmd, ctx);
+    assert!(app.settings.color_grid.is_some());
+    assert!(app.command_disabled_reason(Command::ColorSet).is_some());
+    for _ in 0..3 {
+        editor_frame(app, ctx, vec![]);
+    }
+}
+
+#[test]
+fn intermediate_corners_size_keyboard_target_reset_and_cancel() {
+    use egui::Key;
+    let (_dir, mut app, ctx) = setup();
+    app.tools.primary = GOLD;
+    app.tools.secondary = BLUE;
+    app.brush.color = GOLD;
+    app.tools.pinned_colors.0 = vec![RED];
+    app.tools.recent_colors.record(BLUE);
+    let before = app.documents.active_session.document.clone();
+    let state = app.documents.active_session.history.state_id();
+    assert!(Command::IntermediateColor.matches_search("색상보간"));
+    assert!(Command::ApproximateColor.matches_search("colorvariations"));
+    let cmd = Command::IntermediateColor;
+    open_variation(&mut app, &ctx, cmd);
+    assert_eq!(variation(&ctx).2, GOLD);
+    press(&mut app, &ctx, Key::End);
+    assert_eq!(variation(&ctx).2, BLUE);
+    click_editor(
+        &mut app,
+        &ctx,
+        egui::Id::new(("editor_corner", false, 3usize)),
+    );
+    assert_eq!(variation(&ctx).2, [0; 3]);
+    click_editor(
+        &mut app,
+        &ctx,
+        egui::Id::new(("editor_grid_pins", true, 0usize)),
+    );
+    assert_eq!(variation(&ctx).2, RED);
+    click_editor(&mut app, &ctx, egui::Id::new(("variation_size", 5usize)));
+    assert_eq!(variation(&ctx).1, [4, 4]);
+    for _ in 0..2 {
+        press(&mut app, &ctx, Key::ArrowLeft);
+        press(&mut app, &ctx, Key::ArrowUp);
+    }
+    assert_eq!(variation(&ctx).1, [2, 2]);
+    let mixed = [177, 146, 134];
+    assert_eq!(variation(&ctx).2, mixed);
+    click_editor(&mut app, &ctx, egui::Id::new(("variation_mode", true)));
+    assert_eq!(variation(&ctx).2, mixed);
+    assert_eq!(app.brush.color, GOLD);
+    click_editor(&mut app, &ctx, egui::Id::new(("action_button", "초기화")));
+    assert_eq!(variation(&ctx).1, [4, 4]);
+    assert_eq!(variation(&ctx).2, GOLD);
+    press(&mut app, &ctx, Key::Escape);
+    assert!(!app.dialog_open());
+    assert_eq!(app.brush.color, GOLD);
+    app.tools.color_slot = 2;
+    app.tools.front_color = 1;
+    open_variation(&mut app, &ctx, cmd);
+    assert_eq!(variation(&ctx).2, BLUE);
+    click_editor(&mut app, &ctx, egui::Id::new(("variation_target", 0usize)));
+    assert_eq!(app.tools.color_slot, 2);
+    press(&mut app, &ctx, Key::Enter);
+    assert!(!app.dialog_open());
+    assert_eq!(app.tools.color_slot, 0);
+    assert_eq!(
+        (app.brush.color, app.tools.primary, app.tools.secondary),
+        (BLUE, BLUE, BLUE)
+    );
+    assert_eq!(app.tools.pinned_colors.0, [RED]);
+    assert_eq!(app.tools.recent_colors.0, [BLUE]);
+    assert_eq!(app.documents.active_session.document, before);
+    assert_eq!(app.documents.active_session.history.state_id(), state);
+}
+
+#[test]
+fn approximate_channel_range_drag_and_explicit_apply() {
+    let (_dir, mut app, ctx) = setup();
+    app.brush.color = BLUE;
+    app.tools.secondary = GOLD;
+    app.tools.recent_colors.record(RED);
+    open_variation(&mut app, &ctx, Command::ApproximateColor);
+    assert_eq!(variation(&ctx).2, BLUE);
+    let click = |app: &mut Parfait, id| click_editor(app, &ctx, id);
+    let bounds = |id| ctx.data(|d| d.get_temp::<Rect>(id)).unwrap();
+    let clip = bounds(egui::Id::new("variation_controls_clip"));
+    let source = bounds(egui::Id::new(("editor_grid_recent", true, 0usize)));
+    assert!(clip.contains(source.center()), "{clip:?} {source:?}");
+    click(&mut app, egui::Id::new(("editor_grid_recent", true, 0usize)));
+    assert_eq!(variation(&ctx).2, RED);
+    click(&mut app, egui::Id::new(("axis", 0usize)));
+    click(&mut app, egui::Id::new(("channel", 0usize, "초록 G")));
+    let range = ctx
+        .data(|d| d.get_temp::<Rect>(egui::Id::new(("axis_range", 0usize))))
+        .unwrap();
+    let r = variation(&ctx).0;
+    let drag = |app: &mut Parfait, from: Pos2, to: Pos2| {
+        editor_frame(app, &ctx, vec![Event::PointerMoved(from)]);
+        for (pressed, pos) in [(true, from), (false, to)] {
+            if !pressed {
+                editor_frame(app, &ctx, vec![Event::PointerMoved(to)]);
+            }
+            editor_frame(
+                app,
+                &ctx,
+                vec![Event::PointerButton {
+                    pos,
+                    button: PointerButton::Primary,
+                    pressed,
+                    modifiers: Modifiers::NONE,
+                }],
+            );
+        }
+        editor_frame(app, &ctx, vec![]);
+    };
+    drag(&mut app, range.center(), range.right_center() - vec2(1., 0.));
+    drag(&mut app, r.center(), r.right_center() - vec2(4., 0.));
+    assert_eq!(variation(&ctx).1, [8, 4]);
+    assert_eq!(variation(&ctx).2, [208, 255, 50]);
+    click(&mut app, egui::Id::new(("variation_target", 1usize)));
+    assert_eq!(app.tools.secondary, GOLD);
+    click(&mut app, egui::Id::new(("action_button", "색상 적용")));
+    assert!(!app.dialog_open());
+    assert_eq!(app.brush.color, [208, 255, 50]);
+    assert_eq!(
+        (app.tools.color_slot, app.tools.primary, app.tools.secondary),
+        (1, BLUE, [208, 255, 50])
+    );
+    assert_eq!(app.tools.recent_colors.0, [RED]);
+}
+
+#[test]
+fn color_grid_short_and_narrow_viewports_keep_actions_inside() {
+    let (_dir, mut app, ctx) = setup();
+    app.options.font_size = 24.;
+    app.apply_font_options(&ctx).unwrap();
+    for i in 0..24 {
+        app.tools.pinned_colors.0.push([i, 1, 3]);
+        app.tools.recent_colors.record([0, i, 3]);
+    }
+    for (cmd, size) in [
+        (Command::IntermediateColor, vec2(410., 520.)),
+        (Command::ApproximateColor, vec2(960., 512.)),
+    ] {
+        app.execute_command(cmd, &ctx);
+        let screen = Rect::from_min_size(Pos2::ZERO, size);
+        for _ in 0..4 {
+            let mut out = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(screen),
+                    ..Default::default()
+                },
+                |ui| app.color_grid_ui(ui.ctx()),
+            );
+            out.textures_delta.clear();
+        }
+        assert!(screen.contains_rect(variation(&ctx).0));
+        let mut left = screen.right();
+        for label in ["취소", "색상 적용", "초기화"] {
+            let r = ctx
+                .data(|d| {
+                    d.get_temp::<Rect>(egui::Id::new(("action_button", label)))
+                })
+                .unwrap();
+            assert!(
+                screen.contains_rect(r) && r.right() <= left,
+                "{cmd:?} {label} {r:?}"
+            );
+            left = r.left();
+        }
+        press(&mut app, &ctx, egui::Key::Escape);
+    }
+}

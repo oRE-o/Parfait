@@ -87,7 +87,11 @@ impl Parfait {
         }
         if matches!(
             command,
-            Command::ColorSettings | Command::ColorSet | Command::ColorHistory
+            Command::ColorSettings
+                | Command::ColorSet
+                | Command::ColorHistory
+                | Command::IntermediateColor
+                | Command::ApproximateColor
         ) {
             if self.dialog_open() {
                 return Some("현재 편집 창을 마쳐 주세요.");
