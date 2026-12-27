@@ -598,6 +598,10 @@ fn static_menu_catalog_is_bounded_unique_and_separates_actions_from_plans() {
                     counts.2 += children.2 + 1;
                     label
                 }
+                MenuItem::StartGuide => {
+                    counts.0 += 1;
+                    "시작 안내…"
+                }
                 MenuItem::RecentFiles => {
                     counts.2 += 1;
                     "최근 사용 파일"
@@ -1074,4 +1078,33 @@ fn application_mark_opens_settings_menu_and_escape_preserves_work() {
     escape(&mut app, &ctx);
     assert!(!egui::Popup::is_any_open(&ctx));
     assert!(app.documents.active_session.document.same_edit_state(&original));
+}
+
+#[test]
+fn start_guide_first_session_and_help_keep_art_and_saved_options() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open(dir.path().into()).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    assert!(app.settings.offer_start && !app.dialog_open());
+    let initial = app.documents.active_session.document.clone();
+    app.persist_preferences(true);
+    let prefs = app.saved_preferences_json();
+    for _ in 0..3 {
+        frame(&mut app, &ctx, vec![], 960.);
+    }
+    let first = rect(&ctx, ("start_guide", true));
+    assert!(first.left() >= rect(&ctx, ("top_menu", TopMenu::Help)).right());
+    click(&mut app, &ctx, first);
+    assert!(app.settings.start_open && !app.settings.offer_start);
+    app.settings.start_open = false;
+    open(&mut app, &ctx, TopMenu::Help);
+    click(&mut app, &ctx, rect(&ctx, ("start_guide", false)));
+    assert!(app.settings.start_open);
+    assert!(!egui::Popup::is_any_open(&ctx));
+    assert_eq!(app.documents.active_session.document, initial);
+    assert_eq!(app.saved_preferences_json(), prefs);
+    drop(app);
+    let restored = Parfait::open(dir.path().into()).unwrap();
+    assert!(!restored.settings.offer_start && !restored.settings.start_open);
 }

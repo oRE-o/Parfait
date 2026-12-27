@@ -659,3 +659,69 @@ fn dock_locks_can_be_found_changed_cancelled_and_saved_at_large_type() {
         !app.options.dock_locks.height && !app.options.dock_locks.placement
     );
 }
+
+#[test]
+fn start_guide_routes_open_drafts_without_changing_preferences_or_art() {
+    use Command::*;
+    for command in [
+        ManageWorkspaces,
+        ShortcutSettings,
+        EditPreferences,
+        EditPressure,
+        ShortcutGuide,
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+        let ctx = Context::default();
+        crate::theme::apply(&ctx);
+        let before = app.documents.active_session.document.clone();
+        app.persist_preferences(true);
+        let prefs = app.saved_preferences_json();
+        app.settings.start_open = true;
+        for _ in 0..4 {
+            narrow(&mut app, &ctx, vec![]);
+        }
+        tap(&mut app, &ctx, Id::new(("start_route", command)));
+        assert!(
+            !app.settings.start_open && app.dialog_open(),
+            "{command:?} start={} {:?}",
+            app.settings.start_open,
+            app.notice
+        );
+        match command {
+            ManageWorkspaces => assert!(app.layouts.dialog.is_some()),
+            ShortcutSettings => {
+                assert!(app.shortcut_editor.is_some());
+                let mut out = ctx.run_ui(Default::default(), |ui| {
+                    app.shortcut_settings_ui(ui.ctx())
+                });
+                out.textures_delta.clear();
+                assert!(
+                    ctx.data(|d| d.get_temp::<Rect>(Id::new((
+                        "preset_tab",
+                        "Photoshop"
+                    ))))
+                    .is_some()
+                );
+            }
+            EditPreferences => assert_eq!(
+                app.settings.dialog.as_ref().unwrap().page,
+                Page::Interface
+            ),
+            EditPressure => assert!(app.calibration_dialog.is_some()),
+            ShortcutGuide => assert!(app.show_help),
+            _ => unreachable!(),
+        }
+        assert_eq!(app.saved_preferences_json(), prefs);
+        assert_eq!(app.documents.active_session.document, before);
+    }
+    let (_dir, mut app, ctx) = setup();
+    app.settings.dialog = None;
+    app.settings.start_open = true;
+    for _ in 0..4 {
+        narrow(&mut app, &ctx, vec![]);
+    }
+    target(&ctx, Id::new(("action_button", "닫기")));
+    narrow(&mut app, &ctx, vec![key(Key::Escape)]);
+    assert!(!app.dialog_open());
+}
