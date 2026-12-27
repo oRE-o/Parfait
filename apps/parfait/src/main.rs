@@ -260,6 +260,8 @@ fn run() -> anyhow::Result<()> {
             .with_min_inner_size(chrome::MAIN_MIN_SIZE),
         ..Default::default()
     };
+    let preview_layouts =
+        once.is_some() && args.iter().any(|s| s == "--workspace-files");
     if once.is_some() && args.iter().any(|s| s == "--shortcut-files") {
         app.open_shortcut_settings();
         if let Some(editor) = app.shortcut_editor.as_mut() {
@@ -283,6 +285,15 @@ fn run() -> anyhow::Result<()> {
                         true,
                     )
                 });
+            }
+            if preview_layouts {
+                app.execute_command(
+                    shortcuts::Command::ManageWorkspaces,
+                    &cc.egui_ctx,
+                );
+                if let Some(dialog) = app.layouts.dialog.as_mut() {
+                    dialog.show_exchange();
+                }
             }
             if let Some(command) = transform_command.or(edit_command) {
                 app.execute_command(command, &cc.egui_ctx);

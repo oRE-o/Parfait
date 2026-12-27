@@ -7,6 +7,7 @@ pub(crate) struct Dialog {
     draft: Library,
     templates: bool,
     picker: presets::Picker,
+    exchange: Option<exchange::Exchange>,
     selected: usize,
     name: String,
     focus: bool,
@@ -32,6 +33,10 @@ enum Action {
 }
 
 impl Dialog {
+    pub(crate) fn show_exchange(&mut self) {
+        self.exchange = Some(exchange::Exchange::default());
+    }
+
     pub(crate) fn show_templates(&mut self) {
         self.templates = true;
     }
@@ -52,6 +57,7 @@ impl Dialog {
             draft: library.clone(),
             templates: !register && library.0.is_empty(),
             picker: presets::Picker::new(current),
+            exchange: None,
             selected,
             name: if register {
                 String::new()
@@ -359,6 +365,19 @@ impl Dialog {
         current: &Workspace,
         saved: &Library,
     ) -> Action {
+        if let Some(mut exchange) = self.exchange.take() {
+            match exchange.show(ctx, current, &self.draft, self.selected) {
+                exchange::Action::Keep => self.exchange = Some(exchange),
+                exchange::Action::Back => self.focus_row = true,
+                exchange::Action::Add(entry) => {
+                    self.draft.0.push(*entry);
+                    self.templates = false;
+                    self.select(self.draft.0.len() - 1);
+                    self.focus_row = true;
+                }
+            }
+            return Action::Keep;
+        }
         let register = self.command == Command::RegisterWorkspace;
         let mut action = Action::Keep;
         let mut open = true;
@@ -445,6 +464,12 @@ impl Dialog {
                         if tab.clicked() && !self.templates {
                             self.templates = true;
                             self.focus_row = true;
+                        }
+                        let files=ui.add_enabled(!ime && self.confirm.is_none() && !self.editing_name(), egui::Button::new("파일…"))
+                            .on_hover_text("배치 하나를 가져오거나 내보냅니다 (.playout).");
+                        if files.clicked() {
+                            ctx.memory_mut(|m|m.stop_text_input());
+                            self.show_exchange();
                         }
                     });
                     ui.separator();
