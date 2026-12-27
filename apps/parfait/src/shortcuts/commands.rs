@@ -279,6 +279,7 @@ pub enum Command {
     ExportWebP,
     /// Index in the user's local preset library. Never serialized in a brush file.
     BrushPreset(u8),
+    PaletteSwatches,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -366,6 +367,7 @@ impl Command {
         Self::PaletteProperties,
         Self::PaletteSizes,
         Self::PaletteColor,
+        Self::PaletteSwatches,
         Self::PaletteNavigator,
         Self::PaletteLayers,
         Self::PaletteHistory,
@@ -768,6 +770,7 @@ impl Command {
             Self::PaletteProperties => "Tool property palette",
             Self::PaletteSizes => "Brush size palette",
             Self::PaletteColor => "Color wheel palette",
+            Self::PaletteSwatches => "Swatches panel",
             Self::PaletteNavigator => "Navigator palette",
             Self::PaletteLayers => "Layers palette",
             Self::PaletteHistory => "History palette",
@@ -973,6 +976,7 @@ impl Command {
             | Self::PaletteProperties
             | Self::PaletteSizes
             | Self::PaletteColor
+            | Self::PaletteSwatches
             | Self::PaletteNavigator
             | Self::PaletteLayers
             | Self::PaletteHistory => Category::Window,
@@ -1275,6 +1279,7 @@ impl Command {
             Self::PaletteProperties => Palette::Properties,
             Self::PaletteSizes => Palette::Sizes,
             Self::PaletteColor => Palette::Color,
+            Self::PaletteSwatches => Palette::Swatches,
             Self::PaletteNavigator => Palette::Navigator,
             Self::PaletteLayers => Palette::Layers,
             Self::PaletteHistory => Palette::History,

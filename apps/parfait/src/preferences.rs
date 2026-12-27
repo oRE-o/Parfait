@@ -1,6 +1,6 @@
 use crate::{app::Parfait, brushes::Preset, workspace::Workspace};
 use serde::{Deserialize, Serialize};
-pub(crate) const VERSION: u32 = 62;
+pub(crate) const VERSION: u32 = 63;
 
 #[derive(Serialize, Deserialize)]
 pub struct Preferences {
@@ -119,6 +119,10 @@ impl Parfait {
                 }
                 if pref.version < 25 {
                     pref.workspace.upgrade_columns();
+                }
+                if pref.version < 63 {
+                    pref.workspace.upgrade_swatches();
+                    pref.workspaces.upgrade_swatches();
                 }
                 // Keep the previous neutral palette on existing installations.
                 if pref.version < 59 {
@@ -265,7 +269,7 @@ mod history_migration_tests {
         legacy["workspace"]["panels"]
             .as_array_mut()
             .unwrap()
-            .retain(|p| p["palette"] != "Tools");
+            .retain(|p| p["palette"] != "Tools" && p["palette"] != "Swatches");
         let expected = legacy["workspace"]["panels"].clone();
         drop(app);
         parfait_storage::save_preferences(
@@ -321,6 +325,7 @@ mod history_migration_tests {
             |placement| {
                 placement["palette"] != "History"
                     && placement["palette"] != "Tools"
+                    && placement["palette"] != "Swatches"
             },
         );
         let expected = legacy["workspace"]["panels"].clone();
@@ -335,7 +340,7 @@ mod history_migration_tests {
                 Parfait::open_legacy(dir.path().to_owned()).unwrap();
             assert!(!restored.preferences_read_failed);
             assert!(restored.keymap == keys);
-            assert_eq!(restored.workspace.panels.len(), 8);
+            assert_eq!(restored.workspace.panels.len(), Palette::ALL.len());
             let history = restored
                 .workspace
                 .panels

@@ -81,6 +81,12 @@ impl Library {
         Ok(name)
     }
 
+    pub(crate) fn upgrade_swatches(&mut self) {
+        for entry in &mut self.0 {
+            entry.layout.upgrade_swatches();
+        }
+    }
+
     pub(crate) fn valid(&self) -> bool {
         self.0.len() <= LIMIT
             && self.0.iter().enumerate().all(|(i, e)| {

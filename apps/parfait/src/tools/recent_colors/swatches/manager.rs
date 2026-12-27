@@ -174,59 +174,8 @@ impl SwatchDialog {
                 self.name_ui(ui);
                 return;
             }
-            let mut index = self.draft.index();
             let width = (ui.available_width() - 118.).max(64.);
-            // ComboBox::width sets a minimum. Reserve the four buttons even
-            // when a long set name would otherwise stretch the whole window.
-            let combo = ui
-                .allocate_ui(egui::vec2(width, 25.), |ui| {
-                    ui.set_width(width);
-                    egui::ComboBox::from_id_salt("swatch_set")
-                        .width(width)
-                        .truncate()
-                        .selected_text(self.draft.name())
-                        .show_ui(ui, |ui| {
-                            ui.set_width((width - 14.).max(64.));
-                            for (i, (name, count)) in
-                                self.draft.labels().enumerate()
-                            {
-                                let option = ui
-                                    .add(
-                                        egui::Button::selectable(
-                                            index == i,
-                                            format!("{name}  ·  {count}"),
-                                        )
-                                        .truncate(),
-                                    )
-                                    .on_hover_text(name);
-                                #[cfg(test)]
-                                ui.data_mut(|d| {
-                                    d.insert_temp(
-                                        egui::Id::new(("set_choice", i)),
-                                        option.rect,
-                                    )
-                                });
-                                if option.clicked() {
-                                    index = i;
-                                    ui.close();
-                                }
-                            }
-                        })
-                        .response
-                })
-                .inner
-                .on_hover_text(format!(
-                    "{} · {} / {MAX_SETS} 세트",
-                    self.draft.name(),
-                    self.draft.len()
-                ));
-            #[cfg(test)]
-            ui.data_mut(|d| {
-                d.insert_temp(egui::Id::new("set_combo"), combo.rect)
-            });
-            let _ = combo;
-            if index != self.draft.index() {
-                self.draft.select(index);
+            if self.draft.selector(ui, width, "set_combo") {
                 self.reset_selection();
             }
             let room = self.draft.len() < MAX_SETS;

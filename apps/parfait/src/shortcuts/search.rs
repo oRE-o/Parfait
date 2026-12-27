@@ -235,6 +235,14 @@ impl Command {
                 &["resetworkspace", "작업영역초기화", "워크스페이스초기화"]
             }
             PaletteTools => &["tools", "toolbox", "도구상자"],
+            PaletteSwatches => &[
+                "swatchpalette",
+                "colorsetpanel",
+                "dockableswatches",
+                "견본팔레트",
+                "컬러세트팔레트",
+                "스와치패널",
+            ],
             PaletteHistory => &["히스토리", "작업기록"],
             PaletteBrushes => {
                 &["brushes", "brushpresets", "브러쉬", "브러시목록"]

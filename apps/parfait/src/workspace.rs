@@ -94,9 +94,10 @@ pub enum Palette {
     Layers,
     History,
     Tools,
+    Swatches,
 }
 impl Palette {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Brushes,
         Self::Properties,
         Self::Sizes,
@@ -105,6 +106,7 @@ impl Palette {
         Self::Layers,
         Self::History,
         Self::Tools,
+        Self::Swatches,
     ];
     pub fn title(self) -> &'static str {
         match self {
@@ -112,6 +114,7 @@ impl Palette {
             Self::Properties => "도구 속성",
             Self::Sizes => "브러시 크기",
             Self::Color => "컬러 휠",
+            Self::Swatches => "색상 견본",
             Self::Navigator => "내비게이터",
             Self::Layers => "레이어",
             Self::History => "작업 내역",
@@ -264,7 +267,7 @@ impl Default for Workspace {
                     } else {
                         Location::Right
                     },
-                    visible: p != Palette::History,
+                    visible: !matches!(p, Palette::History | Palette::Swatches),
                     collapsed: p == Palette::Sizes,
                     row: None,
                     column: None,
@@ -272,7 +275,9 @@ impl Default for Workspace {
                     restore: None,
                     inactive_opacity: 1.,
                     scroll_offset: 0.,
-                    height: [250., 265., 115., 190., 190., 400., 200., 300.][i],
+                    height: [
+                        250., 265., 115., 190., 190., 400., 200., 300., 190.,
+                    ][i],
                     width_weight: 1.,
                     rect: [
                         300. + i as f32 * 24.,
@@ -320,6 +325,14 @@ impl Workspace {
                     placement.row = None;
                 }
             }
+        }
+    }
+    pub(crate) fn upgrade_swatches(&mut self) {
+        if self.panels.len() == 8
+            && !self.panels.iter().any(|p| p.palette == Palette::Swatches)
+        {
+            // Append a hidden panel. The old row/column order and window bounds stay intact.
+            self.panels.push(Self::default().panels.remove(8));
         }
     }
     pub(crate) fn upgrade_tools(&mut self) {
@@ -1085,7 +1098,10 @@ impl Workspace {
         // Parfait temporarily lends the workspace to this renderer. Inspect
         // the real owner here instead of its empty placeholder in app callbacks.
         let editable = !self.has_drag() && !self.resizing;
-        if matches!(palette, Palette::Brushes | Palette::Properties) {
+        if matches!(
+            palette,
+            Palette::Brushes | Palette::Properties | Palette::Swatches
+        ) {
             ui.add_enabled_ui(editable, |ui| {
                 app.palette(ui, palette, body_height)
             });
@@ -2407,12 +2423,18 @@ mod tests {
 
     #[test]
     fn header_context_menu_opens_a_separate_window() {
-        for palette in [Palette::Brushes, Palette::Tools] {
+        for palette in [Palette::Brushes, Palette::Tools, Palette::Swatches] {
             let dir = tempfile::tempdir().unwrap();
             let mut app =
                 Parfait::open_legacy(dir.path().to_path_buf()).unwrap();
             let ctx = egui::Context::default();
             crate::theme::apply(&ctx);
+            app.workspace
+                .panels
+                .iter_mut()
+                .find(|p| p.palette == palette)
+                .unwrap()
+                .visible = true;
             let frame = |app: &mut Parfait, events| {
                 let mut out = ctx.run_ui(
                     egui::RawInput {

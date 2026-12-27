@@ -280,3 +280,99 @@ fn keyboard_and_double_click_switch_to_the_visible_choice() {
     assert!(app.layouts.dialog.is_none());
     assert_eq!(app.workspace.left_width, 335.);
 }
+
+#[test]
+fn swatch_panel_upgrades_current_and_named_layouts_without_moving_other_windows()
+ {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("preferences.sqlite");
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+    app.workspace.left_width = 311.;
+    let mut custom = app.workspace.clone();
+    custom.relocate(
+        Palette::Color,
+        Location::Window,
+        None,
+        egui::pos2(42., 32.),
+    );
+    // The v62 layout ended with Color. Migration appends the new hidden panel.
+    custom.relocate(Palette::Swatches, Location::Right, None, egui::Pos2::ZERO);
+    custom.right_width = 315.;
+    app.layouts.library = Library(vec![Entry {
+        name: "팔레트".into(),
+        layout: custom.clone(),
+    }]);
+    app.persist_preferences(true);
+    let mut old: serde_json::Value =
+        serde_json::from_str(&app.saved_preferences_json()).unwrap();
+    let original = app.workspace.clone();
+    drop(app);
+    old["version"] = 62.into();
+    let strip = |v: &mut serde_json::Value| {
+        v["panels"]
+            .as_array_mut()
+            .unwrap()
+            .retain(|p| p["palette"] != "Swatches")
+    };
+    strip(&mut old["workspace"]);
+    strip(&mut old["workspaces"][0]["layout"]);
+    parfait_storage::save_preferences(&path, &old.to_string()).unwrap();
+    let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+    assert!(!app.preferences_read_failed);
+    assert!(app.workspace.same_preferences(&original));
+    assert!(app.layouts.library.0[0].layout.same_preferences(&custom));
+    assert!(!app.command_selected(Command::PaletteSwatches));
+    app.execute_command(Command::PaletteSwatches, &ctx);
+    assert!(app.command_selected(Command::PaletteSwatches));
+    app.workspace.dock_to(
+        Palette::Swatches,
+        Palette::Color,
+        super::super::DockDirection::Bottom,
+    );
+    let docked = app.workspace.clone();
+    assert!(
+        app.workspace.dock_columns(Location::Left).iter().any(
+            |column| column.ends_with(&[Palette::Color, Palette::Swatches])
+        )
+    );
+    app.workspace.relocate(
+        Palette::Swatches,
+        Location::Window,
+        None,
+        egui::pos2(30., 85.),
+    );
+    let placement = app
+        .workspace
+        .panels
+        .iter_mut()
+        .find(|p| p.palette == Palette::Swatches)
+        .unwrap();
+    placement.window_rect = Some([30., 85., 214., 300.]);
+    placement.inactive_opacity = 0.55;
+    let windowed = app.workspace.clone();
+    app.execute_command(Command::PaletteSwatches, &ctx);
+    app.execute_command(Command::PaletteSwatches, &ctx);
+    assert!(app.workspace.same_preferences(&windowed));
+    let mut library = app.layouts.library.clone();
+    library.0.push(Entry { name: "견본".into(), layout: windowed.clone() });
+    assert!(app.commit_layouts(&ctx, library, Some(docked.clone())));
+    app.execute_command(Command::PreviousWorkspace, &ctx);
+    assert!(app.workspace.same_preferences(&windowed));
+    drop(app);
+    let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+    assert!(!app.preferences_read_failed);
+    assert!(app.workspace.same_preferences(&windowed));
+    assert!(app.layouts.library.0[1].layout.same_preferences(&windowed));
+    app.execute_command(Command::ResetPaletteLayout, &ctx);
+    assert!(!app.command_selected(Command::PaletteSwatches));
+    drop(app);
+    old["version"] = crate::preferences::VERSION.into();
+    let bytes = old.to_string();
+    parfait_storage::save_preferences(&path, &bytes).unwrap();
+    let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+    assert!(app.preferences_read_failed);
+    app.persist_preferences(true);
+    assert_eq!(app.saved_preferences_json(), bytes);
+}
