@@ -580,6 +580,7 @@ fn static_menu_catalog_is_bounded_unique_and_separates_actions_from_plans() {
                                     | Command::LockDockWidth
                                     | Command::LockDockHeight
                                     | Command::LockPalettePlacement
+                                    | Command::ShowCommandBar
                                     | Command::HidePalettes
                                     | Command::EditTextInkBounds
                                     | Command::EditVectorCenters

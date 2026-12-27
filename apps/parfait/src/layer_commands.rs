@@ -87,7 +87,8 @@ impl Parfait {
         }
         if matches!(
             command,
-            Command::RegisterWorkspace
+            Command::ShowCommandBar
+                | Command::RegisterWorkspace
                 | Command::ManageWorkspaces
                 | Command::PreviousWorkspace
                 | Command::LockDockWidth
@@ -95,6 +96,16 @@ impl Parfait {
                 | Command::LockPalettePlacement
                 | Command::ResetPaletteLayout
         ) {
+            if command == Command::ShowCommandBar
+                && (self.settings.reordering_bar()
+                    || self
+                        .documents
+                        .active_session
+                        .view
+                        .canvas_gesture_active())
+            {
+                return Some("커맨드 바 또는 캔버스 이동을 마쳐 주세요.");
+            }
             return self.workspace_disabled_reason(command);
         }
         if matches!(

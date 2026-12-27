@@ -20,7 +20,8 @@ impl Section {
             }
             Self::Pressure => app.calibration != dialog.calibration,
             Self::Toolbar => {
-                a.toolbar != b.toolbar
+                a.show_command_bar != b.show_command_bar
+                    || a.toolbar != b.toolbar
                     || a.toolbar_groups != b.toolbar_groups
                     || a.toolbar_dividers != b.toolbar_dividers
             }

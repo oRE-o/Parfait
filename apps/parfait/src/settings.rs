@@ -37,6 +37,7 @@ pub(crate) struct Options {
     pub layer_density: Density,
     pub subtool_density: Density,
     pub dock_locks: DockLocks,
+    pub show_command_bar: bool,
     pub toolbar: Vec<Command>,
     /// A separator follows its command, including after reordering.
     pub toolbar_dividers: Vec<Command>,
@@ -106,6 +107,7 @@ impl Default for Options {
     fn default() -> Self {
         Self {
             dock_locks: DockLocks::default(),
+            show_command_bar: true,
             toolbar: Self::TOOLBAR.to_vec(),
             toolbar_groups: Vec::new(),
             toolbar_dividers: Self::DIVIDERS.to_vec(),

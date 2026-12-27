@@ -516,3 +516,66 @@ fn grouped_commands_require_disjoint_ordered_runs_and_default_to_empty() {
         assert!(!options.validate());
     }
 }
+
+#[test]
+fn command_bar_visibility_preserves_center_and_order_and_ignores_drag() {
+    let (dir, mut app, ctx) = setup(960.);
+    let view = &mut app.documents.active_session.view;
+    view.pan_by(egui::vec2(32., 15.));
+    view.rotate_to(0.5);
+    view.request_zoom(crate::canvas::ViewZoom::Scale(1.25));
+    app.options.toolbar_groups = vec![app.options.toolbar[..2].to_vec()];
+    let options = app.options.clone();
+    let art = app.documents.active_session.document.clone();
+    let draw = |app: &mut Parfait| {
+        for _ in 0..3 {
+            let mut out = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(
+                        Pos2::ZERO,
+                        egui::vec2(1180., 760.),
+                    )),
+                    ..Default::default()
+                },
+                |ui| app.draw_ui(ui),
+            );
+            out.textures_delta.clear();
+        }
+        let rect = ctx
+            .data(|d| d.get_temp::<Rect>(egui::Id::new("canvas_rect")))
+            .unwrap();
+        let view = &app.documents.active_session.view;
+        let center =
+            view.document(rect.center(), rect, egui::vec2(1024., 768.));
+        (rect, center, view.zoom, view.angle)
+    };
+    let before = draw(&mut app);
+    app.settings.bar.drag =
+        Some(Drag { command: NewDrawing, start: Pos2::ZERO, moved: true });
+    assert!(app.command_disabled_reason(ShowCommandBar).is_some());
+    app.settings.cancel_bar_drag();
+    app.execute_command(ShowCommandBar, &ctx);
+    assert!(!app.command_selected(ShowCommandBar), "{:?}", app.error);
+    let hidden = draw(&mut app);
+    assert!(hidden.0.height() > before.0.height());
+    assert_eq!((hidden.1, hidden.2, hidden.3), (before.1, before.2, before.3));
+    app.execute_command(ShowCommandBar, &ctx);
+    assert_eq!(draw(&mut app), before);
+    assert_eq!(app.options, options);
+    assert_eq!(app.documents.active_session.document, art);
+    let mut prefs: serde_json::Value =
+        serde_json::from_str(&app.saved_preferences_json()).unwrap();
+    prefs["version"] = 70.into();
+    prefs["options"].as_object_mut().unwrap().remove("show_command_bar");
+    drop(app);
+    parfait_storage::save_preferences(
+        &dir.path().join("preferences.sqlite"),
+        &prefs.to_string(),
+    )
+    .unwrap();
+    let restored = Parfait::open_legacy(dir.path().into()).unwrap();
+    assert!(
+        restored.options.show_command_bar && !restored.preferences_read_failed
+    );
+    assert_eq!(restored.options.toolbar_groups, options.toolbar_groups);
+}

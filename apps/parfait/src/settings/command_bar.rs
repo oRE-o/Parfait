@@ -101,6 +101,10 @@ fn blocks(options: &super::Options) -> impl Iterator<Item = &[Command]> {
 
 impl Parfait {
     pub fn top_panel(&mut self, ui: &mut Ui) {
+        if !self.options.show_command_bar {
+            self.settings.cancel_bar_drag();
+            return;
+        }
         egui::Panel::top("command_bar").show(ui, |ui| {
             // Register the background first so even an empty bar has a menu.
             let bar = ui.scope_builder(
@@ -144,6 +148,11 @@ impl Parfait {
                     ui,
                     Command::EditCommandBarSettings,
                     "커맨드 바 설정…",
+                );
+                self.command_menu_item_named(
+                    ui,
+                    Command::ShowCommandBar,
+                    "커맨드 바 숨기기",
                 );
                 ui.weak(MOVE_HINT);
             });

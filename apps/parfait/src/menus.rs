@@ -381,6 +381,7 @@ impl Parfait {
             Command::LockDockHeight => self.options.dock_locks.height,
             Command::LockPalettePlacement => self.options.dock_locks.placement,
             Command::HidePalettes => self.hide_panels,
+            Command::ShowCommandBar => self.options.show_command_bar,
             _ => command.palette().is_some_and(|palette| {
                 self.workspace.panels.iter().any(|placement| {
                     placement.palette == palette && placement.visible
@@ -512,6 +513,7 @@ pub(crate) fn menu_label(command: Command) -> &'static str {
         Command::LockDockHeight => "도크 높이 고정",
         Command::LockPalettePlacement => "팔레트 배치 고정",
         Command::HidePalettes => "모든 팔레트 숨기기",
+        Command::ShowCommandBar => "커맨드 바",
         Command::ResetPaletteLayout => "팔레트 배치 초기화",
         Command::SubToolDetail => "보조 도구 상세…",
         Command::ToolInk => "펜",
