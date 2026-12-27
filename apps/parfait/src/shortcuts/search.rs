@@ -14,6 +14,15 @@ impl Command {
     fn search_terms(self) -> &'static [&'static str] {
         use Command::*;
         match self {
+            SelectionEdges => &[
+                "marchingants",
+                "selectionboundary",
+                "hideselectionedges",
+                "선택경계",
+                "선택윤곽",
+                "점선숨기기",
+                "선택테두리",
+            ],
             OpenProject => &[
                 "openfile",
                 "openimage",

@@ -288,6 +288,7 @@ pub enum Command {
     DrawingGrid,
     GridSettings,
     SnapGrid,
+    SelectionEdges,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -609,6 +610,7 @@ impl Command {
         Self::DrawingGrid,
         Self::GridSettings,
         Self::SnapGrid,
+        Self::SelectionEdges,
     ];
 
     pub fn label(self) -> &'static str {
@@ -776,6 +778,7 @@ impl Command {
             Self::DrawingGrid => "Show drawing grid",
             Self::GridSettings => "Grid and ruler settings…",
             Self::SnapGrid => "Snap to grid",
+            Self::SelectionEdges => "Show selection edges",
             Self::RulerBar => "Ruler bar",
             Self::PixelGrid => "Pixel grid (8×+)",
             Self::DisplaySettings => "Display settings…",
@@ -1542,6 +1545,9 @@ impl Parfait {
             }
             Command::DrawingGrid => self.display.grid.toggle_visible(),
             Command::SnapGrid => self.display.grid.toggle_snap(),
+            Command::SelectionEdges => {
+                self.documents.active_session.view.hide_selection_edges ^= true
+            }
             Command::GridSettings => self.open_grid_settings(ctx),
             Command::RulerBar => self.display.rulers = !self.display.rulers,
             Command::PixelGrid => {
