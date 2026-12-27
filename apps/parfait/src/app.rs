@@ -225,6 +225,7 @@ impl Parfait {
             || !self.source_saves.prompts.is_empty()
             || self.calibration_dialog.is_some()
             || self.brush_details.dialog_open()
+            || self.brush_name_open()
             || self.shortcut_editor.is_some()
             || self.show_display_settings
             || self.show_help
@@ -712,6 +713,7 @@ impl Parfait {
             self.source_save_dialogs(&ctx);
             self.tab_close_prompt_ui(&ctx);
             self.brush_details_ui(&ctx);
+            self.brush_name_ui(&ctx);
             self.calibration_ui(&ctx);
             self.display_settings_ui(&ctx);
             self.selection_launcher_settings_ui(&ctx);
