@@ -74,7 +74,7 @@
 - [x] **저장 상태로 되돌리기** — 고정 폭 확인 창을 반응형으로 바꾸고, 원본 위치와 현재 그림, 읽는 중과 대기 중, 실행 취소 가능 여부를 구분한다. 원본 다시 읽기와 취소를 공통 아이콘으로 표시하고 복구와 Undo를 검증한다.
 - [x] **PSD 열기 선택** — 레이어를 유지한 결과와 통합 그림의 차이와 손실 안내를 확인하고 선택지와 확대 보기, 열기·취소 동작을 다듬는다. 실제 Photoshop 및 CSP 왕복 검증은 별도 과제로 남긴다.
 - [x] **PSD 출력 선택** — 가져오기와 내보내기에서 같은 레이어·통합 아이콘을 사용한다. 다시 메뉴로 가지 않고 PSD 출력 방식을 바꾸고, 밑그림과 저장 선택, 픽셀로 변환되는 요소와 숨겨진 내용의 처리 차이를 확인할 수 있게 한다.
-- [ ] **PSD 저장 선택 제외** — 외부 전달용 PSD에서 숨겨진 저장 선택 영역까지 제외할 수 있게 한다. 기존 기본값을 유지하고 옵션 해제 시 레이어·통합 두 방식의 채널과 원본 보존을 확인한다.
+- [x] **PSD 저장 선택 제외** — 외부 전달용 PSD에서 숨겨진 저장 선택 영역까지 제외할 수 있게 한다. 기존 기본값을 유지하고 옵션 해제 시 레이어·통합 두 방식의 채널과 원본 보존을 확인한다.
 - [ ] **마감** — 남은 구현과 타블렛, 다중 모니터, PSD 왕복 등 별도 장비·앱 검증을 구분한다. 최종 코드와 원격 커밋을 확인하고 인계를 갱신한다.
 
 ## 검증 기록
@@ -766,3 +766,8 @@ macOS에서 `cargo test --offline --locked -j 1 -p parfait --bin parfait -- new_
 
 - [PSD 출력 창](../apps/parfait/src/file_exports/options.rs)에서 [열기와 같은 아이콘](../apps/parfait/src/widgets.rs)으로 레이어 유지와 통합 이미지를 바꾼다. 두 기존 명령은 각 방식으로 시작하며 초기화는 처음 선택으로 돌아간다. 실제 문서의 밑그림과 저장 선택, 픽셀로 바뀌는 항목을 표시한다. **레이어 유지에서 밑그림 포함을 꺼도 밑그림 픽셀은 숨김 레이어로 남는다.** [교환 형식 설명](psd-interoperability.md)을 바로잡았다.
 - macOS에서 `cargo test --offline --locked -j 1 -p parfait --bin parfait -- psd_import::tests file_exports::copy_tests file_exports::tests --test-threads=1` **13건 통과**. [410×520pt·24pt 모의 조작](../apps/parfait/src/file_exports/copy_tests.rs)에서 전환과 초기화, 두 방식의 실제 저장 파일을 다시 읽어 밑그림의 숨김과 제외, 문서 보존을 확인했다. [별도 프로필 실행 화면](images/psd-output-2026-12-27.png)은 28일 0시경 `--edit psd-output --screenshot-once`로 확인했다. 정상 종료 표시 1.
+
+### PSD 저장 선택 제외
+
+- [PSD 저장 방식](../apps/parfait/src/file_exports/options.rs)에서 저장 선택이 있으면 포함할 개수가 표시된다. 처음에는 켜져 있다. 체크를 해제하면 레이어 유지·통합 이미지 양쪽에서 숨겨진 저장 선택의 이름과 알파 채널을 제외한다. 작업 중인 문서나 PSD의 그림 투명도는 바뀌지 않는다. [용량 검사와 쓰기](../crates/parfait-storage/src/psd.rs)에 같은 옵션을 넘기며 기존 API는 기본값을 유지한다.
+- macOS에서 `cargo test --offline --locked -j 1 -p parfait-storage --lib -- psd::tests --test-threads=1` **4건 통과**, `cargo test --offline --locked -j 1 -p parfait --bin parfait -- psd_import::tests file_exports::copy_tests file_exports::tests --test-threads=1` **13건 통과**. 선택 레이어만 있는 문서, 52개 초과, 투명도 유지와 출력 상한을 확인했다. [출력 검증](../apps/parfait/src/file_exports/copy_tests.rs)은 410×520pt, 글꼴 24pt에서 모의 버튼과 파일 선택기로 옵션 해제·초기화·두 방식의 실제 파일 저장 및 다시 읽기와 원본 불변을 확인했다. 개발용 실행 파일도 빌드했다. 앞의 화면은 저장 선택이 없는 문서다.
