@@ -70,7 +70,9 @@
 - [x] **복구 대기 항목** — 복구할 그림의 식별과 재시도·원본 찾기·이번만 건너뛰기 동작을 작고 읽기 쉬운 한영 UI로 정돈한다. 저장·복구 경로의 기존 보호 규칙을 확인한다.
 - [x] **그림 닫기와 저장 충돌** — 저장·다른 이름으로 저장·변경 버리기·취소를 아이콘과 한영 설명으로 구분한다. 긴 파일 경로와 작은 창에서도 선택이 잘리지 않고, 저장 중 닫기만 취소하는 동작과 외부 변경 보호가 유지되는지 확인한다.
 - [x] **저장 진행 목록** — 원본 저장 중인 문서 이름과 경과 시간, 위치와 탭 이동을 좁은 창에서 쉽게 구분한다. 오래 걸리는 저장 안내와 비활성 문서의 전환 동작을 확인한다.
-- [ ] **새 그림 저장 상태** — 초기 빈 탭에 수정 표시와 저장 필요 문구가 붙는지 확인한다. 빈 상태에서 저장·닫기·복구 동작을 바꾸지 않고 실제 변경 표시가 일관되게 보이도록 한다.
+- [x] **새 그림 저장 상태** — 초기 빈 탭에 수정 표시와 저장 필요 문구가 붙는지 확인한다. 빈 상태에서 저장·닫기·복구 동작을 바꾸지 않고 실제 변경 표시가 일관되게 보이도록 한다.
+- [ ] **저장 상태로 되돌리기** — 고정 폭 확인 창을 반응형으로 바꾸고, 원본 위치와 현재 그림, 읽는 중과 대기 중, 실행 취소 가능 여부를 구분한다. 원본 다시 읽기와 취소를 공통 아이콘으로 표시하고 복구와 Undo를 검증한다.
+- [ ] **PSD 열기 선택** — 레이어를 유지한 결과와 통합 그림의 차이와 손실 안내를 확인하고 선택지와 확대 보기, 열기·취소 동작을 다듬는다. 실제 Photoshop 및 CSP 왕복 검증은 별도 과제로 남긴다.
 - [ ] **마감** — 남은 구현과 타블렛, 다중 모니터, PSD 왕복 등 별도 장비·앱 검증을 구분한다. 최종 코드와 원격 커밋을 확인하고 인계를 갱신한다.
 
 ## 검증 기록
@@ -742,3 +744,8 @@ macOS에서 `cargo test --offline --locked -j 1 -p parfait --bin parfait -- new_
 
 - [저장 진행 메뉴](../apps/parfait/src/source_saves/ui.rs)는 눈 아이콘으로 해당 그림에 이동한다. 파일명과 문서명·폴더를 나누고 파일 경로를 툴팁에 표시한다. 10초 이상이면 시간을 강조하고 권한 및 저장 장치 확인을 안내한다. 저장 소유자가 바뀌었거나 현재 문서이면 전환하지 않는다.
 - macOS에서 `cargo test --offline --locked -j 1 -p parfait --bin parfait -- document_tabs::close::tests source_saves::ui::tests stage4_async_save stage4_external_change chrome::tests --test-threads=1` **10건 통과**. 960pt 창에서 [15초 지연 모의 저장과 비활성 탭 이동](../apps/parfait/src/source_saves/ui/tests.rs), [저장 중 Esc로 닫기만 취소](../apps/parfait/src/document_tabs/close.rs) 후 탭 유지와 실제 저장 파일을 확인했다. OS 권한 창의 실제 지연은 재현하지 않았다.
+
+### 새 그림 저장 상태
+
+- [제목과 상태](../apps/parfait/src/project_state.rs), [문서 탭과 열린 그림 목록](../apps/parfait/src/document_tabs/ui.rs)에서 자동 생성된 빈 그림은 별표 없이 ‘새 그림’으로 표시한다. 첫 편집, 복구된 미저장 그림, 크기와 용지를 지정해 만든 그림은 파일 저장 전까지 변경 표시를 유지한다. 닫기와 복구 판단은 그대로 둔다.
+- macOS에서 `cargo test --offline --locked -j 1 -p parfait --bin parfait -- project_state::tests document_tabs::close::tests stage3_normal_shutdown canvas_commands_follow_visual_order new_drawing::tests chrome::tests --test-threads=1` **19건 통과**. [표시 검사](../apps/parfait/src/project_state/tests.rs)로 시작·편집·복구·저장·사용자 지정 그림을 확인했다. [별도 프로필 실행 화면](images/startup-status-2026-12-27.png)은 `--demo-tabs --screenshot-once`로 미편집 탭과 저장이 필요한 두 탭을 함께 확인했다. 정상 종료 표시 1.
