@@ -589,3 +589,65 @@ fn command_bar_visibility_draft_cancel_apply_and_reopen_from_hidden() {
     click(&mut app, &ctx, rect(&ctx, "settings_accept"));
     assert_eq!(app.options, before);
 }
+
+#[test]
+fn command_rows_keep_icons_and_separate_shortcuts_when_registered() {
+    use crate::settings::command_row::{Purpose, command_icon};
+    use Command::*;
+    use egui::{Id, Rect};
+    for dialog in [EditQuickSettings, EditCommandBarSettings] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx);
+        app.execute_command(dialog, &ctx);
+        app.settings.dialog.as_mut().unwrap().filter = "Save As".into();
+        settle(&mut app, &ctx);
+        let verify = |purpose, rect: Rect| {
+            let (icon, slot) = ctx
+                .data(|d| {
+                    d.get_temp::<(crate::widgets::Icon, Rect)>(Id::new((
+                        "command_row_icon",
+                        purpose,
+                        SaveAs,
+                    )))
+                })
+                .unwrap();
+            assert_eq!(Some(icon), command_icon(SaveAs));
+            assert!(rect.contains_rect(slot));
+            let (end, start) = ctx
+                .data(|d| {
+                    d.get_temp::<(f32, f32)>(Id::new((
+                        "command_row_key",
+                        purpose,
+                        SaveAs,
+                    )))
+                })
+                .unwrap();
+            assert!(
+                slot.right() < end
+                    && end + 10. <= start
+                    && start < rect.right()
+            );
+        };
+        let add = target(&ctx, ("command_picker_add", SaveAs)).0;
+        verify(Purpose::Add, add);
+        click(&mut app, &ctx, add);
+        settle(&mut app, &ctx);
+        verify(Purpose::Registered, target(&ctx, ("registered", SaveAs)).0);
+        assert!(!app.options.quick.contains(&SaveAs));
+        assert!(!app.options.toolbar.contains(&SaveAs));
+    }
+    for (panel, action) in [
+        (PaletteColor, ColorSettings),
+        (PaletteBrushes, ToolInk),
+        (PaletteQuickAccess, ShowQuickMenu),
+        (PaletteWorkInfo, About),
+        (PaletteSliders, PaletteAlignment),
+    ] {
+        assert_ne!(
+            command_icon(panel).unwrap().glyph(),
+            command_icon(action).unwrap().glyph()
+        );
+    }
+}

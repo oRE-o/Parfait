@@ -1,11 +1,8 @@
 //! A dockable view of the quick menu. Its order and preset references belong
 //! to the existing editor. Actions wait until the workspace is back on the app.
-use super::{Command, Parfait, command_bar::command_icon, egui};
-use crate::{
-    widgets::{self, Icon},
-    workspace::Workspace,
-};
-use egui::{Rect, Ui, vec2};
+use super::{Command, Parfait, command_row::CommandRow, egui};
+use crate::workspace::Workspace;
+use egui::{Ui, vec2};
 
 impl Parfait {
     pub(crate) fn quick_access_ui(
@@ -80,12 +77,11 @@ impl Parfait {
         size: egui::Vec2,
     ) -> bool {
         let disabled = self.command_disabled_reason(cmd);
-        let label = self.keymap.button_label(cmd);
-        let shortcut = self.keymap.hint(cmd);
         let response = ui
             .push_id(cmd, |ui| {
                 ui.add_enabled_ui(disabled.is_none(), |ui| {
-                    command_button(ui, size, cmd, selected, label, shortcut)
+                    CommandRow::new(&self.keymap, cmd, selected)
+                        .button(ui, size)
                 })
                 .inner
             })
@@ -106,91 +102,6 @@ impl Parfait {
         } else {
             response.on_hover_text(self.command_tooltip(cmd).as_ref()).clicked()
         }
-    }
-}
-
-pub(super) fn command_button(
-    ui: &mut Ui,
-    size: egui::Vec2,
-    cmd: Command,
-    selected: bool,
-    label: &str,
-    shortcut: &str,
-) -> egui::Response {
-    let r = ui.add_sized(size, egui::Button::new("").selected(selected));
-    r.widget_info(|| {
-        egui::WidgetInfo::selected(
-            egui::WidgetType::Button,
-            ui.is_enabled(),
-            selected,
-            label,
-        )
-    });
-    if ui.is_rect_visible(r.rect) {
-        paint_button(ui, r.rect, cmd, selected, label, shortcut);
-    }
-    r
-}
-
-fn paint_button(
-    ui: &Ui,
-    rect: Rect,
-    cmd: Command,
-    selected: bool,
-    label: &str,
-    shortcut: &str,
-) {
-    let p = ui.painter_at(rect);
-    let v = ui.visuals();
-    let color =
-        if selected { v.selection.stroke.color } else { v.text_color() };
-    let icon = match cmd {
-        Command::BrushPreset(_) => Some(Icon::Brush),
-        _ => command_icon(cmd),
-    };
-    let mut left = rect.left() + 8.;
-    if let Some(icon) = icon {
-        let r = Rect::from_center_size(
-            rect.left_center() + vec2(15., 0.),
-            vec2(22., 22.),
-        );
-        widgets::paint_flat_icon(ui, r, icon, selected, 22.);
-        left += 21.;
-    }
-    let mut right = rect.right() - 7.;
-    let font = egui::TextStyle::Button.resolve(ui.style());
-    if !shortcut.is_empty() {
-        let key = p.layout_no_wrap(
-            shortcut.to_owned(),
-            egui::TextStyle::Small.resolve(ui.style()),
-            v.weak_text_color(),
-        );
-        if right - left - key.size().x > font.size * 6. {
-            right -= key.size().x;
-            p.galley(
-                egui::pos2(right, rect.center().y - key.size().y * 0.5),
-                key,
-                color,
-            );
-            right -= 8.;
-        }
-    }
-    let mut job =
-        egui::text::LayoutJob::simple_singleline(label.into(), font, color);
-    job.wrap =
-        egui::text::TextWrapping::truncate_at_width((right - left).max(1.));
-    let text = p.layout_job(job);
-    p.galley(
-        egui::pos2(left, rect.center().y - text.size().y * 0.5),
-        text,
-        color,
-    );
-    if selected {
-        p.vline(
-            rect.left() + 2.,
-            rect.shrink(4.).y_range(),
-            egui::Stroke::new(2., color),
-        );
     }
 }
 

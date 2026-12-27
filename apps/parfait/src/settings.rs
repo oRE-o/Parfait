@@ -6,6 +6,7 @@ use std::path::PathBuf;
 mod about;
 mod command_bar;
 mod command_picker;
+mod command_row;
 use command_picker::command_list;
 mod controllers;
 mod density;
