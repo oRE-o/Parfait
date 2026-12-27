@@ -1,3 +1,4 @@
+mod grid;
 use crate::{app::Parfait, canvas::ViewZoom, widgets};
 use eframe::egui;
 use serde::{Deserialize, Serialize};
@@ -8,6 +9,7 @@ pub struct DisplaySettings {
     pub selection_launcher: crate::selection_launcher::Options,
     pub rulers: bool,
     pub pixel_grid: bool,
+    pub(crate) grid: grid::Grid,
     pub brush_cursor: bool,
     pub background: u8,
     pub rotation_step: f32,
@@ -151,6 +153,7 @@ impl Default for DisplaySettings {
             selection_launcher: Default::default(),
             rulers: true,
             pixel_grid: false,
+            grid: Default::default(),
             brush_cursor: true,
             background: 44,
             rotation_step: 5.,
@@ -163,7 +166,8 @@ impl Default for DisplaySettings {
 
 impl DisplaySettings {
     pub fn validate(self) -> bool {
-        self.selection_launcher.validate()
+        self.grid.validate()
+            && self.selection_launcher.validate()
             && self.zoom_levels.validate()
             && (20..=96).contains(&self.background)
             && self.rotation_step.is_finite()
@@ -264,6 +268,7 @@ impl Parfait {
                         ui.checkbox(&mut self.display.rulers, "눈금자 표시 (문서 픽셀)");
                         ui.checkbox(&mut self.display.pixel_grid, "픽셀 격자 표시 (800% 이상)")
                             .on_hover_text("확대했을 때 픽셀 경계를 표시합니다. 스냅에는 영향을 주지 않습니다.");
+                        ui.collapsing("그리드 설정",|ui|self.display.grid.controls(ui));
                         ui.checkbox(&mut self.display.brush_cursor, "브러시 커서 윤곽 표시");
                         ui.checkbox(&mut self.display.navigator_frame, "내비게이터 캔버스 표시 테두리");
                         ui.checkbox(&mut self.display.navigator_controls, "내비게이터 하단 조작 바");

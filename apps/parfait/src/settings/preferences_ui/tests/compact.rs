@@ -926,3 +926,49 @@ fn list_density_independent_preview_cancel_save_and_legacy_defaults() {
     assert!(!app.preferences_read_failed);
     assert_eq!(app.options, old);
 }
+
+#[test]
+fn grid_draft_preview_cancel_apply_restart_and_toggle_leave_artwork_untouched()
+{
+    let (dir, mut app, ctx) = setup();
+    tap(&mut app, &ctx, Id::new("settings_cancel"));
+    let before = app.display;
+    let artwork = app.documents.active_session.document.clone();
+    let open = |app: &mut Parfait| {
+        app.execute_command(Command::GridSettings, &ctx);
+        for _ in 0..6 {
+            narrow(app, &ctx, vec![]);
+        }
+        assert_eq!(app.settings.dialog.as_ref().unwrap().page, Page::Canvas);
+        tap(app, &ctx, Id::new("drawing_grid_visible"));
+        let dialog = app.settings.dialog.as_mut().unwrap();
+        dialog.display.grid.spacing = 144;
+        dialog.display.grid.origin = 4;
+        dialog.display.grid.divisions = 3;
+        dialog.display.rulers = false;
+        narrow(app, &ctx, vec![]);
+        assert!(app.canvas_display().grid.visible);
+        assert!(!app.canvas_display().rulers);
+        assert_eq!(app.display, before);
+        let (used, width) = ctx
+            .data(|d| d.get_temp::<(f32, f32)>(Id::new("settings_body_width")))
+            .unwrap();
+        assert!(used <= width + 2., "{used} / {width}");
+    };
+    open(&mut app);
+    tap(&mut app, &ctx, Id::new("settings_cancel"));
+    assert_eq!(app.canvas_display(), before);
+    open(&mut app);
+    let draft = app.canvas_display();
+    tap(&mut app, &ctx, Id::new("settings_accept"));
+    assert_eq!(app.display, draft);
+    assert_eq!(app.documents.active_session.document, artwork);
+    drop(app);
+    let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+    assert_eq!(app.display, draft);
+    assert!(app.command_selected(Command::DrawingGrid));
+    app.execute_command(Command::DrawingGrid, &ctx);
+    assert!(!app.display.grid.visible);
+    assert_eq!(app.display.grid.spacing, 144);
+    assert_eq!(app.display.pixel_grid, before.pixel_grid);
+}

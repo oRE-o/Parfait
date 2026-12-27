@@ -302,7 +302,7 @@ pub(crate) fn numeric_slider<N: egui::emath::Numeric>(
             ui.add(egui::Label::new(label).truncate());
             ui.horizontal(|ui| {
                 // Leave room for four-digit millisecond values at larger UI sizes.
-                let number_width = if suffix == " ms" {
+                let number_width = if matches!(suffix, " ms" | " px") {
                     (ui.text_style_height(&egui::TextStyle::Button) * 4.2)
                         .max(64.)
                 } else {

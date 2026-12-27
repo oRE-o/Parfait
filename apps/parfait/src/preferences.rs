@@ -1,6 +1,6 @@
 use crate::{app::Parfait, brushes::Preset, workspace::Workspace};
 use serde::{Deserialize, Serialize};
-pub(crate) const VERSION: u32 = 68;
+pub(crate) const VERSION: u32 = 69;
 
 #[derive(Serialize, Deserialize)]
 pub struct Preferences {
@@ -620,11 +620,14 @@ mod tests {
             selection_launcher: Default::default(),
             rulers: false,
             pixel_grid: true,
+            grid: Default::default(),
             brush_cursor: false,
             background: 72,
             rotation_step: 17.,
             zoom_levels: serde_json::from_str("[25,100,125,400]").unwrap(),
         };
+        app.display.grid.visible = true;
+        app.display.grid.spacing = 136;
         app.documents.active_session.view.flip_horizontal = true;
         app.persist_preferences(true);
         let expected = app.display;
@@ -637,10 +640,12 @@ mod tests {
         let mut older: serde_json::Value = serde_json::from_str(&json).unwrap();
         older["version"] = 42.into();
         older["display"].as_object_mut().unwrap().remove("zoom_levels");
+        older["display"].as_object_mut().unwrap().remove("grid");
         parfait_storage::save_preferences(&path, &older.to_string()).unwrap();
         app.restore_preferences();
         assert!(!app.preferences_read_failed);
         assert_eq!(app.display.zoom_levels, Default::default());
+        assert_eq!(app.display.grid, Default::default());
         assert_eq!(app.display.background, 72);
         assert_eq!(app.display.rotation_step, 17.);
         app.persist_preferences(true);

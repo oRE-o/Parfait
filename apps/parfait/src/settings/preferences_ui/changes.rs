@@ -50,9 +50,9 @@ impl Section {
                     || a.mask_opacity != b.mask_opacity
                     || a.show_new_masks != b.show_new_masks
             }
+            Self::Grid => old.grid != new.grid || old.rulers != new.rulers,
             Self::Display => {
-                old.rulers != new.rulers
-                    || old.pixel_grid != new.pixel_grid
+                old.pixel_grid != new.pixel_grid
                     || old.background != new.background
             }
             Self::Rotation => old.rotation_step != new.rotation_step,

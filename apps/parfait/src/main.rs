@@ -199,6 +199,7 @@ fn run() -> anyhow::Result<()> {
                 "shade" => shortcuts::Command::EditAutoShade,
                 "resize" => shortcuts::Command::EditResolution,
                 "canvas" => shortcuts::Command::EditCanvasSize,
+                "grid" if once.is_some() => shortcuts::Command::GridSettings,
                 "preferences" => shortcuts::Command::EditPreferences,
                 "swatches" => shortcuts::Command::ColorSet,
                 "slider-panel" if once.is_some() => {

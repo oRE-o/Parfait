@@ -39,7 +39,7 @@ impl Page {
             Self::Performance => &[Memory, Delay],
             Self::Cursor => &[BrushCursor],
             Self::Layers => &[LayerDensity, CopyName, FolderBlend, Mask],
-            Self::Canvas => &[Display, Rotation, Zoom, Navigator],
+            Self::Canvas => &[Display, Grid, Rotation, Zoom, Navigator],
             Self::File => &[Recovery],
             Self::Fonts => &[Typeface],
             Self::Privacy => &[History],
@@ -532,6 +532,23 @@ impl Parfait {
         let _ = result;
     }
 
+    pub(crate) fn open_grid_settings(&mut self, ctx: &egui::Context) {
+        self.execute_command(Command::EditPreferences, ctx);
+        if let Some(dialog) = &mut self.settings.dialog {
+            dialog.page = Page::Canvas;
+            dialog.page_search.query = Section::Grid.title().into();
+        }
+        ctx.request_repaint_of(egui::ViewportId::ROOT);
+    }
+
+    pub(crate) fn canvas_display(&self) -> DisplaySettings {
+        self.settings
+            .dialog
+            .as_ref()
+            .filter(|d| d.command == Command::EditPreferences)
+            .map_or(self.display, |d| d.display)
+    }
+
     pub(crate) fn open_subtool_density(&mut self, ctx: &egui::Context) {
         self.execute_command(Command::EditPreferences, ctx);
         if let Some(dialog) = &mut self.settings.dialog {
@@ -714,8 +731,11 @@ impl Parfait {
                     "브러시 크기 윤곽 표시",
                 );
             }
-            Section::Display => {
+            Section::Grid => {
                 ui.checkbox(&mut dialog.display.rulers, "눈금자 표시");
+                dialog.display.grid.controls(ui);
+            }
+            Section::Display => {
                 ui.checkbox(
                     &mut dialog.display.pixel_grid,
                     "확대할 때 픽셀 격자 표시",

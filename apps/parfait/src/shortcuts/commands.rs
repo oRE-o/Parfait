@@ -285,6 +285,8 @@ pub enum Command {
     LockDockHeight,
     LockPalettePlacement,
     PlaceImageLayer,
+    DrawingGrid,
+    GridSettings,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -603,6 +605,8 @@ impl Command {
         Self::LockDockHeight,
         Self::LockPalettePlacement,
         Self::PlaceImageLayer,
+        Self::DrawingGrid,
+        Self::GridSettings,
     ];
 
     pub fn label(self) -> &'static str {
@@ -767,6 +771,8 @@ impl Command {
             Self::ResetOrientation => "Reset rotation / flip",
             Self::FlipHorizontal => "Flip horizontal",
             Self::FlipVertical => "Flip vertical",
+            Self::DrawingGrid => "Show drawing grid",
+            Self::GridSettings => "Grid and ruler settings…",
             Self::RulerBar => "Ruler bar",
             Self::PixelGrid => "Pixel grid (8×+)",
             Self::DisplaySettings => "Display settings…",
@@ -1531,6 +1537,8 @@ impl Parfait {
             Command::FlipVertical => {
                 self.view_command(ViewCommand::FlipVertical)
             }
+            Command::DrawingGrid => self.display.grid.visible ^= true,
+            Command::GridSettings => self.open_grid_settings(ctx),
             Command::RulerBar => self.display.rulers = !self.display.rulers,
             Command::PixelGrid => {
                 self.display.pixel_grid = !self.display.pixel_grid
