@@ -180,6 +180,7 @@ fn escape_cancellation_wins_over_a_ready_result_in_the_same_frame() {
     let before = app.documents.active_session.document.clone();
     read(&mut app);
     let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
     frame(&mut app, &ctx, egui::RawInput::default());
     // First draw consumes a ready result, so read again and send Escape on its
     // modal's established layer rather than allowing it to reach the canvas.
@@ -209,4 +210,73 @@ fn escape_cancellation_wins_over_a_ready_result_in_the_same_frame() {
     assert!(app.documents.active_session.document.same_edit_state(&before));
     assert!(app.documents.active_session.history.can_redo());
     assert!(Store::open_read_only(&path).unwrap().load().unwrap().is_some());
+}
+
+#[test]
+fn compact_prompt_can_revert_or_cancel_without_changing_the_original() {
+    let (_dir, mut app, path) = fixture();
+    app.edit_named("Opacity", |doc| doc.layers[1].opacity = 0.32);
+    let bytes = std::fs::read(&path).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    app.options.font_size = 24.;
+    app.apply_font_options(&ctx).unwrap();
+    let screen =
+        egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(410., 520.));
+    let draw = |app: &mut Parfait, events| {
+        frame(
+            app,
+            &ctx,
+            egui::RawInput {
+                screen_rect: Some(screen),
+                events,
+                ..Default::default()
+            },
+        )
+    };
+    for choice in ["취소", "되돌리기"] {
+        app.request_project_revert();
+        for _ in 0..3 {
+            draw(&mut app, vec![]);
+        }
+        let r = ctx
+            .data(|d| {
+                d.get_temp::<egui::Rect>(egui::Id::new((
+                    "action_button",
+                    choice,
+                )))
+            })
+            .unwrap();
+        assert!(screen.contains_rect(r), "{choice}: {r:?}");
+        let pos = r.center();
+        for pressed in [true, false] {
+            draw(
+                &mut app,
+                vec![
+                    egui::Event::PointerMoved(pos),
+                    egui::Event::PointerButton {
+                        pos,
+                        button: egui::PointerButton::Primary,
+                        pressed,
+                        modifiers: Default::default(),
+                    },
+                ],
+            );
+        }
+        assert!(app.project_revert.prompt.is_none());
+        if choice == "취소" {
+            assert!(app.project_revert.reading.is_none());
+        }
+        assert_eq!(
+            app.documents.active_session.document.layers[1].opacity,
+            0.32
+        );
+    }
+    assert!(app.project_revert.reading.is_some());
+    app.project_revert.ready = Some(app.tabs.loader.as_ref().unwrap().wait());
+    draw(&mut app, vec![]);
+    assert!(!app.project_is_modified());
+    app.undo();
+    assert_eq!(app.documents.active_session.document.layers[1].opacity, 0.32);
+    assert_eq!(std::fs::read(path).unwrap(), bytes);
 }
