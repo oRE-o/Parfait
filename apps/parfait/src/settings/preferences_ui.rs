@@ -35,7 +35,7 @@ impl Page {
             Self::Tools => &[Modifiers, ToolShift],
             Self::Tablet => &[Pressure],
             Self::Command => &[Toolbar],
-            Self::Interface => &[Skin, Accent, Appearance, Floating],
+            Self::Interface => &[Skin, Accent, Appearance, DockLocks, Floating],
             Self::Performance => &[Memory, Delay],
             Self::Cursor => &[BrushCursor],
             Self::Layers => &[CopyName, FolderBlend, Mask],
@@ -629,6 +629,22 @@ impl Parfait {
                     )
                     .on_hover_text("아직 사용할 수 없는 예정 기능을 회색으로 표시합니다. 레이어 잠금 등으로 잠시 사용할 수 없는 명령은 항상 표시됩니다.");
                 });
+            }
+            Section::DockLocks => {
+                let locks = &mut dialog.candidate.dock_locks;
+                ui.horizontal_wrapped(|ui| {
+                    for (command, value, hint) in [
+                        (Command::LockDockWidth, &mut locks.width, "도크 바깥 경계와 열 사이의 폭 조절을 막습니다."),
+                        (Command::LockDockHeight, &mut locks.height, "팔레트 사이의 높이 조절을 막습니다."),
+                        (Command::LockPalettePlacement, &mut locks.placement, "도구 막대와 팔레트가 빠지거나 도크에 붙지 않게 합니다."),
+                    ] {
+                        let response = ui.checkbox(value, crate::menus::menu_label(command)).on_hover_text(hint);
+                        #[cfg(test)]
+                        ui.data_mut(|d| d.insert_temp(egui::Id::new(("dock_lock", command)),response.rect));
+                        let _ = response;
+                    }
+                });
+                ui.weak("모든 작업 공간에 적용합니다. 분리 창 이동과 팔레트 접기는 그대로 쓸 수 있습니다.");
             }
             Section::Floating => {
                 opacity::controls(ui, &mut dialog.workspace, &self.workspace);

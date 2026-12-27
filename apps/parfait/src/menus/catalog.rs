@@ -651,9 +651,9 @@ const WINDOW: &[MenuItem] = &[
     Group(
         "팔레트 도크",
         &[
-            Planned("도크 폭 고정"),
-            Planned("도크 높이 고정"),
-            Planned("팔레트 배치 고정"),
+            Toggle(Command::LockDockWidth),
+            Toggle(Command::LockDockHeight),
+            Toggle(Command::LockPalettePlacement),
             Separator,
             Planned("도구 / 슬라이더 팝업"),
             Planned("보조 도구 팝업"),

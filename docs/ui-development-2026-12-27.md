@@ -24,7 +24,7 @@
 - [x] **색상 조절** — 컬러 슬라이더를 작업 화면에 고정하고 메인·서브 전환, 컬러 휠과 수치 동기화, 좁은 창의 가독성을 확인한다.
 - [x] **커맨드 바** — 자주 쓰는 명령을 한 버튼에 묶어 팝업으로 열 수 있게 한다. 설정 취소, 단축키와 기존 등록 순서를 지킨다.
 - [x] **작업 화면 미리 설정** — 도구·색상·레이어 배치를 처음부터 일일이 옮기지 않고 고르게 한다. 현재 배치로 돌아오는 경로와 저장된 배치 보존을 확인한다.
-- [ ] **팔레트 도크 고정** — 폭과 높이 고정, 헤더를 끌어 이동하는 동작의 잠금을 각각 전환한다. 잠금 후에도 일반 버튼, 스크롤과 접기를 쓸 수 있게 한다.
+- [x] **팔레트 도크 고정** — 폭과 높이 고정, 헤더를 끌어 이동하는 동작의 잠금을 각각 전환한다. 잠금 후에도 일반 버튼, 스크롤과 접기를 쓸 수 있게 한다.
 - [ ] **작은 이미지 배치** — 가운데에 바로 넣는 기존 동작을 유지하며 작은 그림도 배치 창에서 위치를 고를 수 있게 한다. 확대와 잘라내기 범위도 검토한다.
 - [ ] **합성 미리보기** — 이미지 배치 창에서 투명한 영역 아래로 기존 그림을 볼 수 있게 한다. 실제 레이어 순서, 마스크, 확대 배율과 메모리 상한을 확인한다.
 - [ ] **설정 안내** — 첫 실행과 도움말에서 추천 배치, 다른 앱의 도구 키, 스킨과 필압 조절 화면으로 바로 갈 수 있는 경로를 살핀다.
@@ -291,4 +291,20 @@ cargo test --offline --locked -j 1 -p parfait --bin parfait -- \
   full_workspace_places_tabs --test-threads=1
 ```
 
-다음은 창 → [팔레트 도크](../apps/parfait/src/menus/catalog.rs)의 폭·높이·배치 고정이다. [열과 행 조절](../apps/parfait/src/workspace/resize.rs), [헤더](../apps/parfait/src/workspace/header.rs)와 도구 아이콘 열을 확인한다. 기존 사용자 배치에서는 자유롭게 조절하는 기본 동작을 유지한다.
+### 팔레트 도크 고정
+
+창 → 팔레트 도크 또는 [환경설정 → 인터페이스](images/dock-locks-2026-12-27.png)에서 세 가지 고정을 따로 켠다. ‘도크 폭 고정’은 양쪽 도크의 바깥 경계와 내부 열 너비를, ‘도크 높이 고정’은 같은 열의 팔레트 높이를 실수로 바꾸지 않게 한다. 창 크기에 맞춰 도크가 일시적으로 줄어들어도 고정한 폭을 기억한다.
+
+‘팔레트 배치 고정’을 켜면 팔레트 제목과 도구 막대의 손잡이가 자물쇠로 바뀐다. 분리와 도킹을 막고 접기, 숨기기, 불투명도 설정은 유지한다. 이미 분리된 팔레트는 계속 옮길 수 있다. 직접 저장한 배치를 불러오거나 추천 배치로 바꾸는 명령은 사용 가능하다. 세 설정은 작업 공간 전체에 적용하며 단축키와 커맨드 바에도 등록할 수 있다. 설정 버전 66에서 저장하고 이전 설정에서는 모두 꺼진다.
+
+macOS에서 [외부 경계와 내부 열, 행 조절, 도구 막대, 잠금 해제 후 이동](../apps/parfait/src/workspace/resize.rs), [큰 글꼴 검색·취소·저장과 복원](../apps/parfait/src/settings/preferences_ui/tests/compact.rs), 메뉴와 독립 팔레트 입력 등 27건이 통과했다. 넓은 창에서 마지막 불투명도 행이 가려지는 문제를 찾아 설정 창의 가용 높이와 행 간격을 조정했다. 입력 검사는 egui 모의 입력이다. 라군 스킨과 민트 강조색의 2880×1840 별도 프로필 캡처에서 정상 종료 값은 1이다. 물리 펜과 다중 모니터에서 독립 창을 끌어 잠긴 도크 위에 놓는 동작은 수동 확인이 남았다.
+
+```sh
+cargo test --offline --locked -j 1 -p parfait --bin parfait -- \
+  dock_lock workspace::resize:: shared_header native_palette_drop batched_tool_rail \
+  header_context_menu static_menu_catalog localized_menu_commands_reuse \
+  preference_changes_ wide_preferences_fit compact_preferences palette_opacity:: \
+  preference_results_show empty_workspace_keeps palette_opacity_native --test-threads=1
+```
+
+다음은 [작은 이미지 배치](../apps/parfait/src/image_import/placement.rs)다. 기존 가운데 삽입과 새 그림 열기를 유지하며 파일 메뉴에서 별도로 위치를 선택할 수 있게 한다.

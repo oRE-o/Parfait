@@ -803,7 +803,19 @@ impl Workspace {
         };
         self.panels.insert(index, item);
     }
-    fn header(&mut self, ui: &mut egui::Ui, palette: Palette) {
+    fn header(
+        &mut self,
+        ui: &mut egui::Ui,
+        palette: Palette,
+        placement_locked: bool,
+    ) {
+        let i = self.panels.iter().position(|p| p.palette == palette).unwrap();
+        // Detached palettes still move freely, but cannot join a locked dock.
+        let fixed = placement_locked
+            && !matches!(
+                self.panels[i].location,
+                Location::Floating | Location::Window
+            );
         let (rect, _) = ui.allocate_exact_size(
             egui::vec2(ui.available_width(), 23.),
             egui::Sense::hover(),
@@ -817,18 +829,25 @@ impl Workspace {
         let response = ui.interact(
             drag_rect,
             ui.id().with("move"),
-            egui::Sense::click_and_drag(),
+            if fixed {
+                egui::Sense::click()
+            } else {
+                egui::Sense::click_and_drag()
+            },
         );
         response.widget_info(|| {
             egui::WidgetInfo::labeled(
                 egui::WidgetType::Button,
                 true,
-                format!("{} 팔레트 이동", palette.title()),
+                if fixed {
+                    format!("{} 팔레트 · 배치 고정", palette.title())
+                } else {
+                    format!("{} 팔레트 이동", palette.title())
+                },
             )
         });
         #[cfg(test)]
         self.headers.push((palette, drag_rect));
-        let i = self.panels.iter().position(|p| p.palette == palette).unwrap();
         header::paint(
             ui,
             rect,
@@ -836,6 +855,7 @@ impl Workspace {
             palette,
             compact,
             self.panels[i].collapsed,
+            fixed,
         );
         #[cfg(target_os = "macos")]
         let native_original = (self.panels[i].location == Location::Window
@@ -884,14 +904,24 @@ impl Workspace {
         let menu = egui::Popup::context_menu(&response)
             .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
         menu.show(|ui| {
+            if placement_locked {
+                ui.weak(if compact {
+                    "배치 고정"
+                } else {
+                    "팔레트 배치 고정 중"
+                })
+                .on_hover_text("창 → 팔레트 도크에서 고정을 해제하세요.");
+                ui.separator();
+            }
             if palette == Palette::Tools {
-                if ui
-                    .button(if compact {
-                        "막대 도킹"
-                    } else {
-                        "왼쪽 도구 막대로 도킹"
-                    })
-                    .clicked()
+                if !placement_locked
+                    && ui
+                        .button(if compact {
+                            "막대 도킹"
+                        } else {
+                            "왼쪽 도구 막대로 도킹"
+                        })
+                        .clicked()
                 {
                     self.reserve_row_identity(palette);
                     self.panels[i].location = Location::Rail;
@@ -905,11 +935,14 @@ impl Workspace {
                     ui.close();
                 }
             }
-            let spawn = ui.button(if compact {
-                "독립 창"
-            } else {
-                "독립 창으로 열기"
-            });
+            let spawn = ui.add_enabled(
+                !placement_locked,
+                egui::Button::new(if compact {
+                    "독립 창"
+                } else {
+                    "독립 창으로 열기"
+                }),
+            );
             #[cfg(test)]
             ui.ctx().data_mut(|d| {
                 d.insert_temp(
@@ -932,6 +965,9 @@ impl Workspace {
             if ui.button(if compact { "100%" } else { "기본값 100%" }).clicked()
             {
                 self.panels[i].inactive_opacity = 1.;
+            }
+            if placement_locked {
+                return;
             }
             ui.separator();
             if ui
@@ -984,6 +1020,15 @@ impl Workspace {
                 ui.close();
             }
         });
+        if fixed {
+            response.on_hover_text(if compact {
+                "도구 막대 고정 · 창 → 팔레트 도크에서 해제"
+            } else {
+                "배치 고정 · 창 → 팔레트 도크에서 해제
+더블클릭 또는 Enter로 접기 / 펼치기"
+            });
+            return;
+        }
         let tool_drag = if palette == Palette::Tools {
             resize::track(
                 ui,
@@ -1074,7 +1119,9 @@ impl Workspace {
         } else {
             egui::CursorIcon::Grab
         };
-        response.on_hover_cursor(cursor).on_hover_text(if compact {
+        response.on_hover_cursor(cursor).on_hover_text(if placement_locked {
+            "드래그하여 이동 · 도킹은 창 → 팔레트 도크에서 고정을 해제하세요."
+        } else if compact {
             "도구 · 드래그하여 이동 / 도킹 · 우클릭하여 배치 선택"
         } else {
             "드래그하여 이동 / 도킹 · 더블클릭 또는 Enter로 접기 / 펼치기
@@ -1092,7 +1139,7 @@ impl Workspace {
         if palette == Palette::Tools {
             ui.spacing_mut().scroll = egui::style::ScrollStyle::floating();
         }
-        self.header(ui, palette);
+        self.header(ui, palette, app.options.dock_locks.placement);
         let p =
             self.panels.iter().find(|p| p.palette == palette).unwrap().clone();
         if p.collapsed || !p.visible {
@@ -1267,7 +1314,12 @@ impl Workspace {
                         }
                     }
                     if location != Location::Top {
-                        self.dock_resize(ui, location, &layout);
+                        self.dock_resize(
+                            ui,
+                            location,
+                            &layout,
+                            app.options.dock_locks,
+                        );
                     }
                     if let Some(total) =
                         layout.iter().map(|(_, r)| *r).reduce(|a, b| a.union(b))
@@ -1298,7 +1350,9 @@ impl Workspace {
                 )
             });
         });
-        if location == Location::Top {
+        // Window constraints can temporarily narrow a locked column.
+        // Keep the saved width so it returns when the window grows.
+        if location == Location::Top || app.options.dock_locks.width {
             return;
         }
         let boundary = if left {
@@ -1492,10 +1546,22 @@ impl Workspace {
         }
     }
     #[cfg(any(target_os = "macos", test))]
-    fn finish_native_drag(&mut self, ctx: &egui::Context, dock_area: Rect) {
+    fn finish_native_drag(
+        &mut self,
+        ctx: &egui::Context,
+        dock_area: Rect,
+        placement_locked: bool,
+    ) {
         let Some((palette, pointer)) = self.native_pointer else {
             return;
         };
+        if placement_locked {
+            if pointer.released {
+                self.native_pointer = None;
+                ctx.request_repaint_of(egui::ViewportId::ROOT);
+            }
+            return;
+        }
         let origin = ctx
             .input(|i| {
                 i.raw
@@ -1790,7 +1856,11 @@ impl Workspace {
         }
         if let Some(palette) = self.dragging {
             if let Some(pos) = ctx.input(|i| i.pointer.interact_pos()) {
-                let target = self.dock_feedback(&ctx, pos, dock_area);
+                let target = if app.options.dock_locks.placement {
+                    None
+                } else {
+                    self.dock_feedback(&ctx, pos, dock_area)
+                };
                 if ctx.input(|i| i.pointer.any_released()) {
                     self.commit_dock(palette, target, pos);
                     self.dragging = None;
@@ -1803,7 +1873,11 @@ impl Workspace {
             }
         }
         #[cfg(any(target_os = "macos", test))]
-        self.finish_native_drag(&ctx, dock_area);
+        self.finish_native_drag(
+            &ctx,
+            dock_area,
+            app.options.dock_locks.placement,
+        );
     }
 }
 
@@ -1859,7 +1933,7 @@ mod tests {
                     released: false,
                 },
             ));
-            workspace.finish_native_drag(ui.ctx(), dock);
+            workspace.finish_native_drag(ui.ctx(), dock, false);
             let marker = ui
                 .data(|d| d.get_temp::<Rect>(egui::Id::new("dock_insert_line")))
                 .unwrap();
@@ -1875,7 +1949,7 @@ mod tests {
                 Location::Window
             );
             workspace.native_pointer.as_mut().unwrap().1.released = true;
-            workspace.finish_native_drag(ui.ctx(), dock);
+            workspace.finish_native_drag(ui.ctx(), dock, false);
         });
         output.textures_delta.clear();
         assert_eq!(
@@ -1923,7 +1997,7 @@ mod tests {
                         released: true,
                     },
                 ));
-                workspace.finish_native_drag(ui.ctx(), dock);
+                workspace.finish_native_drag(ui.ctx(), dock, false);
             },
         );
         output.textures_delta.clear();
@@ -1968,8 +2042,8 @@ mod tests {
                     ..Default::default()
                 },
             );
-            let mut output =
-                ctx.run_ui(raw, |ui| workspace.header(ui, Palette::Color));
+            let mut output = ctx
+                .run_ui(raw, |ui| workspace.header(ui, Palette::Color, false));
             output.textures_delta.clear();
         }
         let ctx = egui::Context::default();
@@ -2024,7 +2098,7 @@ mod tests {
         raw.viewports.get_mut(&egui::ViewportId::ROOT).unwrap().inner_rect =
             Some(Rect::from_min_size(egui::pos2(-400., 160.), screen.size()));
         let mut output = ctx.run_ui(raw, |ui| {
-            workspace.finish_native_drag(ui.ctx(), dock);
+            workspace.finish_native_drag(ui.ctx(), dock, false);
             workspace.apply_native_changes(ui.ctx());
             assert_eq!(
                 workspace

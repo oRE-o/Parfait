@@ -30,6 +30,7 @@ impl Section {
                 a.font_size != b.font_size
                     || a.show_planned_menu_items != b.show_planned_menu_items
             }
+            Self::DockLocks => a.dock_locks != b.dock_locks,
             Self::Floating => dialog
                 .workspace
                 .panels

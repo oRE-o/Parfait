@@ -87,6 +87,9 @@ impl Parfait {
             Command::RegisterWorkspace
                 | Command::ManageWorkspaces
                 | Command::PreviousWorkspace
+                | Command::LockDockWidth
+                | Command::LockDockHeight
+                | Command::LockPalettePlacement
                 | Command::ResetPaletteLayout
         ) {
             return self.workspace_disabled_reason(command);

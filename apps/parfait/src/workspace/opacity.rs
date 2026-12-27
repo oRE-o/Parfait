@@ -107,7 +107,8 @@ mod tests {
                     ..Default::default()
                 },
             );
-            let mut out = ctx.run_ui(input, |ui| workspace.header(ui, palette));
+            let mut out =
+                ctx.run_ui(input, |ui| workspace.header(ui, palette, false));
             out.textures_delta.clear();
         };
         let click = |ws: &mut Workspace, pos: Pos2, button| {

@@ -9,7 +9,7 @@ pub(crate) fn window(
 ) -> egui::Window<'static> {
     let screen = ctx.content_rect();
     let height = match command {
-        Command::EditPreferences => (screen.height() - 160.).clamp(350., 580.),
+        Command::EditPreferences => (screen.height() - 100.).clamp(350., 810.),
         Command::RegisterWorkspace => 200.,
         Command::ManageWorkspaces => 460.,
         Command::EditModifierSettings => 260.,

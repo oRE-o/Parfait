@@ -281,6 +281,9 @@ pub enum Command {
     BrushPreset(u8),
     PaletteSwatches,
     PaletteSliders,
+    LockDockWidth,
+    LockDockHeight,
+    LockPalettePlacement,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -595,6 +598,9 @@ impl Command {
         Self::ExportWebP,
         Self::PaletteSwatches,
         Self::PaletteSliders,
+        Self::LockDockWidth,
+        Self::LockDockHeight,
+        Self::LockPalettePlacement,
     ];
 
     pub fn label(self) -> &'static str {
@@ -762,6 +768,9 @@ impl Command {
             Self::PixelGrid => "Pixel grid (8×+)",
             Self::DisplaySettings => "Display settings…",
             Self::ShortcutSettings => "Shortcut settings…",
+            Self::LockDockWidth => "Lock dock width",
+            Self::LockDockHeight => "Lock dock height",
+            Self::LockPalettePlacement => "Lock palette placement",
             Self::HidePalettes => "Hide palettes",
             Self::ResetPaletteLayout => "Reset palette layout",
             Self::RegisterWorkspace => "워크스페이스 등록…",
@@ -962,7 +971,10 @@ impl Command {
             | Self::NewLayerFolder
             | Self::GroupLayersInFolder
             | Self::UngroupLayerFolder => Category::Layer,
-            Self::HidePalettes
+            Self::LockDockWidth
+            | Self::LockDockHeight
+            | Self::LockPalettePlacement
+            | Self::HidePalettes
             | Self::ResetPaletteLayout
             | Self::RegisterWorkspace
             | Self::ManageWorkspaces
@@ -1520,6 +1532,24 @@ impl Parfait {
             }
             Command::ShortcutSettings => self.open_shortcut_settings(),
             Command::HidePalettes => self.hide_panels = !self.hide_panels,
+            Command::LockDockWidth
+            | Command::LockDockHeight
+            | Command::LockPalettePlacement => {
+                let old = self.options.dock_locks;
+                let locks = &mut self.options.dock_locks;
+                match command {
+                    Command::LockDockWidth => locks.width ^= true,
+                    Command::LockDockHeight => locks.height ^= true,
+                    _ => locks.placement ^= true,
+                }
+                self.persist_preferences(true);
+                if !self.preferences_saved.as_ref().is_some_and(|s| {
+                    s.options.dock_locks == self.options.dock_locks
+                }) {
+                    self.options.dock_locks = old;
+                }
+                ctx.request_repaint();
+            }
             Command::ResetPaletteLayout
             | Command::RegisterWorkspace
             | Command::ManageWorkspaces
