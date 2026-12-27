@@ -13,6 +13,7 @@ pub(crate) struct Dialog {
     reveal: bool,
     focus_row: bool,
     composing: bool,
+    keys: crate::widgets::dialog_keys::DialogKeys,
     confirm: Option<Change>,
     message: Option<&'static str>,
 }
@@ -65,6 +66,7 @@ impl Dialog {
             reveal: !register,
             focus_row: !register,
             composing: false,
+            keys: Default::default(),
             confirm: None,
             message: None,
         }
@@ -255,22 +257,7 @@ impl Dialog {
             self.reveal = false;
         }
         let entry = &self.draft.0[self.selected];
-        let detached = entry
-            .layout
-            .panels
-            .iter()
-            .filter(|p| {
-                p.visible
-                    && matches!(
-                        p.location,
-                        Location::Window | Location::Floating
-                    )
-            })
-            .count();
-        ui.weak(format!(
-            "왼쪽 {:.0} · 오른쪽 {:.0} · 분리 팔레트 {detached}개",
-            entry.layout.left_width, entry.layout.right_width
-        ));
+        entry.layout.layout_preview(ui);
         if let Some(change) = self.confirm {
             let (prompt, button) = match change {
                 Change::Delete => {
@@ -284,7 +271,7 @@ impl Dialog {
             ui.add(
                 egui::Label::new(format!("‘{}’ · {prompt}", entry.name)).wrap(),
             );
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 if ui.button(button).clicked() {
                     match change {
                         Change::Delete => {
@@ -335,6 +322,28 @@ impl Dialog {
                 self.confirm = Some(Change::Delete);
             }
         });
+        if self.draft.0.len() > 1 && !renamed && self.confirm.is_none() {
+            ui.horizontal_wrapped(|ui| {
+                ui.weak("순서");
+                let last = self.draft.0.len() - 1;
+                for (label, target) in [
+                    ("위로", self.selected.saturating_sub(1)),
+                    ("아래로", (self.selected + 1).min(last)),
+                ] {
+                    if ui
+                        .add_enabled(
+                            !ime && target != self.selected,
+                            egui::Button::new(label),
+                        )
+                        .clicked()
+                    {
+                        self.draft.0.swap(target, self.selected);
+                        self.select(target);
+                        ui.ctx().request_repaint();
+                    }
+                }
+            });
+        }
         if self.message.is_none() {
             ui.weak(if renamed {
                 "Enter로 이름 변경 · Esc로 이름 되돌리기"
@@ -371,6 +380,10 @@ impl Dialog {
                 }
             }
         });
+        let submit = self.keys.apply_shortcut(ctx)
+            && !ime
+            && self.confirm.is_none()
+            && !ctx.input(|i| i.key_pressed(Key::Escape));
         if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape))
             && !ime
         {
@@ -386,8 +399,11 @@ impl Dialog {
         } else if !register && !ime {
             self.navigate(ctx);
             if self.editing_name()
-                && ctx.text_edit_focused()
-                && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter))
+                && (submit
+                    || (ctx.text_edit_focused()
+                        && ctx.input_mut(|i| {
+                            i.consume_key(Modifiers::NONE, Key::Enter)
+                        })))
             {
                 self.rename();
                 if !self.editing_name() {
@@ -408,7 +424,7 @@ impl Dialog {
             && !ime
             && ctx.text_edit_focused()
             && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter));
-        let width = (ctx.content_rect().width() - 60.).clamp(340., 540.);
+        let width = (ctx.content_rect().width() - 44.).clamp(260., 540.);
         crate::editor_window::window(ctx, self.command, width)
             .open(&mut open)
             .show(ctx, |ui| {
@@ -435,13 +451,14 @@ impl Dialog {
                 }
                 let available = (ctx.content_rect().bottom()
                     - ui.cursor().top() - 70.).max(120.);
-                egui::ScrollArea::vertical()
+                let _body = egui::ScrollArea::vertical()
                     .id_salt(("workspace_details",self.templates))
                     .max_height(available)
                     .auto_shrink([false, true])
                     .show(ui, |ui| {
                         if register {
-                            ui.label("현재 팔레트의 위치, 크기, 표시 상태와 불투명도를 저장합니다.");
+                            current.layout_preview(ui);
+                            ui.label("팔레트의 위치, 크기, 표시 상태와 불투명도를 저장합니다.");
                             self.name_field(ui);
                             let count = self.draft.0.len();
                             ui.weak(format!(
@@ -460,28 +477,41 @@ impl Dialog {
                             ui.colored_label(egui::Color32::LIGHT_RED, reason);
                         }
                     });
+                #[cfg(test)]
+                ui.data_mut(|d|d.insert_temp(egui::Id::new("workspace_width"),(_body.content_size.x,_body.inner_rect.width())));
                 ui.separator();
                 let ready = self.confirm.is_none() && !ime
                     && (register || !self.editing_name());
                 action_row(ui, |ui| {
-                    let button = |ui: &mut egui::Ui, label, enabled| {
-                        ui.add_enabled_ui(enabled, |ui| {
-                            action_button(ui, label, 76.)
-                        }).inner.clicked()
-                    };
-                    let cancel = action_button(ui, "취소", 76.).clicked();
+                    let key=crate::widgets::dialog_keys::APPLY;
+                    let dirty=&self.draft!=saved;
+                    let cancel = action_button(ui, "취소", 76.).on_hover_text("변경 취소 · Esc").clicked();
                     let switch = !register && ui.add_enabled_ui(
                         ready && (self.templates || !self.draft.0.is_empty()),
                         |ui| crate::widgets::primary_button(ui, "전환", 76.)
+                            .on_hover_text("목록 변경을 저장하고 선택한 배치로 전환합니다.")
                     ).inner.clicked();
-                    let save = !self.templates && button(
-                        ui, if register { "등록" } else { "저장" }, ready,
-                    );
+                    let save = !self.templates && ui.add_enabled_ui(ready,|ui|{
+                        if register {
+                            crate::widgets::primary_button(ui,"등록",76.).on_hover_text(format!("현재 배치 등록 · {key}"))
+                        } else {
+                            action_button(ui,"저장",76.).on_hover_text(format!("작업 화면을 유지하고 목록만 저장 · {key}"))
+                        }
+                    }).inner.clicked();
+                    if ui.available_width()>120. {
+                        if dirty && !register {
+                            ui.colored_label(ui.visuals().selection.stroke.color,"변경됨");
+                        } else if self.templates {
+                            ui.weak(format!("{key} 전환"));
+                        } else {
+                            ui.weak(key);
+                        }
+                    }
                     if cancel {
                         action = Action::Cancel;
-                    } else if switch {
+                    } else if switch || (ready && submit && self.templates) {
                         action = Action::Switch;
-                    } else if save || (ready && enter) {
+                    } else if save || (ready && (enter || submit)) {
                         action = Action::Save;
                     }
                 });

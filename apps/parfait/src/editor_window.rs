@@ -10,7 +10,7 @@ pub(crate) fn window(
     let screen = ctx.content_rect();
     let height = match command {
         Command::EditPreferences => (screen.height() - 100.).clamp(350., 810.),
-        Command::RegisterWorkspace => 200.,
+        Command::RegisterWorkspace => 286.,
         Command::ManageWorkspaces => 460.,
         Command::EditModifierSettings => 260.,
         Command::EditFontSettings => 250.,
