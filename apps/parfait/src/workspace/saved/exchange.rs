@@ -74,7 +74,7 @@ impl LayoutFile {
         FORMAT.save(
             path,
             &Self {
-                version: 2,
+                version: 3,
                 name,
                 widths: [layout.left_width, layout.right_width],
                 panels,
@@ -85,7 +85,7 @@ impl LayoutFile {
     fn read(path: &Path, screen: egui::Rect) -> Result<Entry> {
         let file: Self = FORMAT.read(path)?;
         ensure!(
-            matches!(file.version, 1 | 2),
+            matches!(file.version, 1..=3),
             "지원하지 않는 배치 파일 버전입니다 (v{}).",
             file.version
         );
@@ -113,12 +113,16 @@ impl LayoutFile {
                 scroll_offset: 0.,
             })
             .collect();
-        if file.version == 1 {
+        if file.version < 3 {
+            let (count, since) = match file.version {
+                1 => (10, 73),
+                _ => (11, 74),
+            };
             ensure!(
-                layout.panels.len() == 10,
+                layout.panels.len() == count,
                 "이전 배치의 팔레트 수를 확인하세요."
             );
-            layout.upgrade_panels(73);
+            layout.upgrade_panels(since);
         }
         check(&layout)?;
         for p in &mut layout.panels {
@@ -401,16 +405,18 @@ mod tests {
         assert_eq!(panel.height, 491.);
         assert!(entry.layout.validate());
         let data: Value = serde_json::from_slice(&bytes).unwrap();
-        assert_eq!(data["version"], 2);
-        let mut old = data.clone();
-        old["version"] = json!(1);
-        old["panels"].as_array_mut().unwrap().truncate(10);
-        fs::write(&path, serde_json::to_vec(&old).unwrap()).unwrap();
-        let upgraded = LayoutFile::read(&path, screen).unwrap();
-        assert!(upgraded.layout.same_preferences(&entry.layout));
-        old["version"] = json!(2);
-        fs::write(&path, serde_json::to_vec(&old).unwrap()).unwrap();
-        assert!(LayoutFile::read(&path, screen).is_err());
+        assert_eq!(data["version"], 3);
+        for (version, count) in [(1, 10), (2, 11)] {
+            let mut old = data.clone();
+            old["version"] = json!(version);
+            old["panels"].as_array_mut().unwrap().truncate(count);
+            fs::write(&path, serde_json::to_vec(&old).unwrap()).unwrap();
+            let upgraded = LayoutFile::read(&path, screen).unwrap();
+            assert!(upgraded.layout.same_preferences(&entry.layout));
+            old["version"] = json!(3);
+            fs::write(&path, serde_json::to_vec(&old).unwrap()).unwrap();
+            assert!(LayoutFile::read(&path, screen).is_err());
+        }
         for (field, bad) in [
             ("palette", json!("Layers")),
             ("inactive_opacity", json!(0.)),
@@ -423,7 +429,7 @@ mod tests {
             assert!(LayoutFile::read(&path, screen).is_err(), "{field}");
         }
         for (field, bad) in [
-            ("version", json!(3)),
+            ("version", json!(4)),
             ("version", json!(1)),
             ("name", json!("\n")),
             ("panels", json!([])),

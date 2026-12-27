@@ -307,6 +307,12 @@ fn swatch_panel_upgrades_current_and_named_layouts_without_moving_other_windows(
         None,
         egui::Pos2::ZERO,
     );
+    custom.relocate(
+        Palette::Alignment,
+        Location::Right,
+        None,
+        egui::Pos2::ZERO,
+    );
     custom.right_width = 315.;
     app.layouts.library = Library(vec![Entry {
         name: "팔레트".into(),
@@ -323,6 +329,7 @@ fn swatch_panel_upgrades_current_and_named_layouts_without_moving_other_windows(
             p["palette"] != "Swatches"
                 && p["palette"] != "Sliders"
                 && p["palette"] != "QuickAccess"
+                && p["palette"] != "Alignment"
         })
     };
     strip(&mut old["workspace"]);

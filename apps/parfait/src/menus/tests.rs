@@ -429,6 +429,7 @@ fn localized_menu_commands_reuse_transactions_and_view_window_toggles() {
     escape(&mut app, &ctx);
     for command in [
         Command::PaletteQuickAccess,
+        Command::PaletteAlignment,
         Command::PaletteSwatches,
         Command::PaletteSliders,
     ] {

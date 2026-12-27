@@ -285,7 +285,10 @@ impl Parfait {
         self.render_cache.ensure_session(self.documents.active_session.key);
         if matches!(
             palette,
-            Palette::Layers | Palette::History | Palette::Navigator
+            Palette::Layers
+                | Palette::History
+                | Palette::Navigator
+                | Palette::Alignment
         ) {
             let key = self.documents.active_session.key;
             ui.push_id(("document_palette", key), |ui| {
@@ -306,6 +309,7 @@ impl Parfait {
         match palette {
             Palette::Tools => self.tool_icons_ui(ui),
             Palette::QuickAccess => self.quick_access_ui(ui, body_height, None),
+            Palette::Alignment => self.alignment_panel(ui),
             Palette::History => self.history_palette(ui, body_height),
             Palette::Brushes => self.brush_library_ui(ui, body_height),
             Palette::Properties => self.brush_properties_ui(ui, body_height),
@@ -820,6 +824,7 @@ mod tests {
             Palette::Swatches,
             Palette::Sliders,
             Palette::QuickAccess,
+            Palette::Alignment,
             Palette::Navigator,
             Palette::Layers,
             Palette::History,

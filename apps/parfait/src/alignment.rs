@@ -2,6 +2,8 @@ use crate::{app::Parfait, shortcuts::Command};
 use parfait_core::{Align, ContentBox, LayerId, PixelRect};
 use std::cell::RefCell;
 
+mod panel;
+
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) enum AlignReference {
     Bounds,

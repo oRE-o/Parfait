@@ -631,7 +631,7 @@ const WINDOW: &[MenuItem] = &[
     Planned("오토 액션"),
     Planned("정보"),
     Planned("아이템 뱅크"),
-    Planned("정렬 / 분포 팔레트"),
+    Toggle(Command::PaletteAlignment),
     Group(
         "소재",
         &[

@@ -278,6 +278,9 @@ impl Command {
                 &["resetworkspace", "작업영역초기화", "워크스페이스초기화"]
             }
             PaletteTools => &["tools", "toolbox", "도구상자"],
+            PaletteAlignment => {
+                &["align", "distribution", "등간격", "레이어정렬", "정렬분포"]
+            }
             PaletteQuickAccess => &[
                 "퀵메뉴팔레트",
                 "빠른실행",
