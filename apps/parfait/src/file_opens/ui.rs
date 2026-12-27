@@ -77,23 +77,35 @@ impl Parfait {
             egui::StrokeKind::Inside,
         );
         let allowed = !self.dialog_open() && self.tabs.enabled;
-        painter.text(
-            rect.center() - egui::vec2(0., 14.),
-            egui::Align2::CENTER_CENTER,
-            if allowed {
-                format!("{count}개 파일을 새 탭으로 열기")
-            } else {
-                "현재 편집 창을 마친 뒤 파일을 놓아 주세요".into()
-            },
-            egui::FontId::proportional(20.),
-            Color32::WHITE,
-        );
-        painter.text(
-            rect.center() + egui::vec2(0., 20.),
-            egui::Align2::CENTER_CENTER,
-            "Parfait · PSD · PNG · JPEG",
-            egui::FontId::proportional(13.),
+        let headline = if allowed {
+            format!("{count}개 파일을 새 탭으로 열기")
+        } else {
+            "현재 편집 창을 마친 뒤 파일을 놓아 주세요".into()
+        };
+        let wrap = |text: String, size, color| {
+            painter.layout(
+                text,
+                egui::FontId::proportional(size),
+                color,
+                (rect.width() - 24.).max(1.),
+            )
+        };
+        let title = wrap(headline, 20., Color32::WHITE);
+        let hint = wrap(
+            format!("Parfait · PSD · {}", crate::image_import::FILTER),
+            13.,
             Color32::LIGHT_GRAY,
         );
+        let mut y =
+            rect.center().y - (title.size().y + hint.size().y + 12.) / 2.;
+        for line in [title, hint] {
+            let size = line.size();
+            painter.galley(
+                egui::pos2(rect.center().x - size.x / 2., y),
+                line,
+                Color32::WHITE,
+            );
+            y += size.y + 12.;
+        }
     }
 }

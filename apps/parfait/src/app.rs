@@ -491,15 +491,17 @@ impl Parfait {
             }
             return;
         }
+        let mut extensions = vec!["parfait", "psd"];
+        extensions.extend_from_slice(crate::image_import::EXTENSIONS);
         if let Some(paths) = rfd::FileDialog::new()
             .set_title("그림 열기")
-            .add_filter(
-                "지원하는 그림",
-                &["parfait", "psd", "png", "jpg", "jpeg"],
-            )
+            .add_filter("지원하는 그림", &extensions)
             .add_filter("Parfait 작업 파일", &["parfait"])
             .add_filter("Photoshop 문서", &["psd"])
-            .add_filter("PNG / JPEG 이미지", &["png", "jpg", "jpeg"])
+            .add_filter(
+                crate::image_import::FILTER,
+                crate::image_import::EXTENSIONS,
+            )
             .guarded(ctx)
             .pick_files()
             && let Err(error) = self.queue_artwork_files(paths)

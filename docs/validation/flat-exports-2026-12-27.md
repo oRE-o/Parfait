@@ -25,3 +25,18 @@ cargo test --locked --offline -j 1 -p parfait --bin parfait -- file_exports:: st
 - 비동기 복제 저장 후 원본 경로·미저장 변경·실행 취소 기록을 확인했다. 공통 출력 경로의 취소·대상 변경·메모리 부족 검사도 통과했다.
 - 410×520, 글꼴 크기 24의 egui 모의 화면에서 한영 검색, 창 경계와 하단 버튼 위치, 취소를 검사했다. 실제 OS 저장 창이나 CSP·Photoshop에서의 열기는 확인하지 않았다.
 - 명령 수가 256개를 넘어 내부 식별자와 정렬 기준을 넓혔다. 설정은 기존 명령 이름을 사용하며 기본 단축키 직렬화와 커맨드 바 순서를 검사했다.
+
+## 다시 열기와 레이어로 가져오기
+
+[CLIP STUDIO PAINT의 캔버스에 이미지 가져오기](https://help.clip-studio.com/en-us/manual_en/210_file/Import_image_file_to_canvas.htm)와 [Photoshop의 WebP 열기·드롭](https://helpx.adobe.com/photoshop/desktop/save-and-export/save-files/save-and-open-webp-files-in-photoshop.html)을 참고했다.
+
+- 파일 → 그림 열기, 파일 드롭, 최근 파일, 파일 → 가져오기에서 BMP·TIFF(.tif/.tiff)·Targa(.tga)·WebP를 읽는다. F1에서 ‘WebP 열기’, ‘import tga’, ‘레이어로 가져오기’로 찾을 수 있다.
+- 새 탭은 원본 파일과 연결되지 않는다. 레이어로 가져오면 활성 레이어 위에 일반 픽셀 레이어를 가운데 정렬하고 한 번에 실행 취소할 수 있다.
+- 로컬 파일 32 MiB, 각 변 1~4096 px, 디코딩 출력 128 MiB 제한과 기존 단일 작업 대기열을 유지한다. 압축 전후 크기가 달라서 내보낸 파일도 32 MiB를 넘으면 다시 열지 못한다.
+- 한 페이지 RGB·회색조 TIFF를 지원한다. 미리 곱한 알파를 복원하고 방향을 적용하며 16비트 값은 8비트로 변환한다. 여러 페이지, ImageSourceData가 있는 TIFF, 애니메이션 WebP는 정지 이미지 저장 방법을 안내한다. 색상표 Targa, CMYK 및 ICC 색 관리, 연결 소재와 스마트 오브젝트 편집은 지원 범위에서 제외한다.
+
+macOS에서 아래 26건이 통과했다. 2×2 반투명 견본을 네 형식 모두 비동기로 저장한 뒤 다시 열고 레이어 삽입·실행 취소와 원본 바이트를 대조했다. 300×360 egui 모의 화면에서 드롭 안내의 경계, WebP 드롭과 최근 파일 재열기를 확인했다. 잘못된 RLE 길이, WebP 메타데이터 길이와 애니메이션 표시, 다중 페이지 TIFF, 네 형식의 폭 초과도 검사했다. 실제 파일 선택 창과 외부 앱 사이의 왕복 검증은 남아 있다.
+
+```sh
+cargo test --locked --offline -j 1 -p parfait --bin parfait -- file_opens:: image_import:: recent_files:: file_exports::copy_tests:: file_exports::flat:: --test-threads=1
+```

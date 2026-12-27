@@ -1,4 +1,4 @@
-//! Bounded, local PNG/JPEG decoding and session-targeted import transactions.
+//! Bounded, local raster decoding and session-targeted import transactions.
 use crate::file_dialog::GuardedDialog;
 use crate::{app::Parfait, document_session::SessionKey};
 use anyhow::{Context, ensure};
@@ -11,6 +11,11 @@ use std::{
     sync::mpsc,
 };
 
+mod formats;
+
+pub(crate) const EXTENSIONS: &[&str] =
+    &["png", "jpg", "jpeg", "bmp", "tif", "tiff", "tga", "webp"];
+pub(crate) const FILTER: &str = "PNG · JPEG · BMP · TIFF · Targa · WebP";
 const MAX_FILE_BYTES: u64 = 32 * 1024 * 1024;
 const IMPORT_RESERVATION: u64 = 320 * 1024 * 1024;
 
@@ -47,6 +52,14 @@ impl ImageImport {
         self.job.as_ref().is_some_and(|j| !j.cancelled)
     }
 }
+fn check_dimensions(width: u32, height: u32) -> anyhow::Result<()> {
+    ensure!(
+        width > 0 && height > 0 && width <= 4096 && height <= 4096,
+        "이미지의 가로·세로는 1~4096 픽셀이어야 합니다."
+    );
+    Ok(())
+}
+
 fn decode(path: &Path) -> anyhow::Result<DecodedImage> {
     let file =
         std::fs::File::open(path).context("이미지 파일을 열 수 없습니다.")?;
@@ -62,12 +75,8 @@ fn decode(path: &Path) -> anyhow::Result<DecodedImage> {
         encoded.len() as u64 <= MAX_FILE_BYTES,
         "이미지 파일은 32 MiB 이하여야 합니다."
     );
-    let mut reader =
-        ImageReader::new(Cursor::new(&encoded)).with_guessed_format()?;
-    ensure!(
-        matches!(reader.format(), Some(ImageFormat::Png | ImageFormat::Jpeg)),
-        "PNG 또는 JPEG 이미지만 가져올 수 있습니다."
-    );
+    let (format, associated_alpha) = formats::inspect(&encoded, path)?;
+    let mut reader = ImageReader::with_format(Cursor::new(&encoded), format);
     let mut limits = image::Limits::default();
     limits.max_image_width = Some(4096);
     limits.max_image_height = Some(4096);
@@ -77,10 +86,7 @@ fn decode(path: &Path) -> anyhow::Result<DecodedImage> {
         .into_decoder()
         .context("이미지 크기 또는 형식을 지원하지 않습니다.")?;
     let (width, height) = decoder.dimensions();
-    ensure!(
-        width > 0 && height > 0 && width <= 4096 && height <= 4096,
-        "이미지의 가로·세로는 1~4096 픽셀이어야 합니다."
-    );
+    check_dimensions(width, height)?;
     ensure!(
         decoder.total_bytes() <= 128 * 1024 * 1024,
         "이미지 디코딩 메모리 한도를 초과합니다."
@@ -88,6 +94,9 @@ fn decode(path: &Path) -> anyhow::Result<DecodedImage> {
     let orientation = decoder.orientation()?;
     let mut image = image::DynamicImage::from_decoder(decoder)?;
     drop(encoded);
+    if associated_alpha {
+        formats::straighten(&mut image)?;
+    }
     image.apply_orientation(orientation);
     let image = image.into_rgba8();
     let name = path
@@ -191,7 +200,12 @@ impl Parfait {
             return;
         }
         if let Some(path) = rfd::FileDialog::new()
-            .add_filter("PNG / JPEG", &["png", "jpg", "jpeg"])
+            .set_title(if as_layer {
+                "이미지를 레이어로 가져오기"
+            } else {
+                "이미지를 새 그림으로 열기"
+            })
+            .add_filter(FILTER, EXTENSIONS)
             .guarded(ctx)
             .pick_file()
             && let Err(error) = self.queue_image_import(path, as_layer)

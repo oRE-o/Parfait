@@ -374,3 +374,67 @@ fn waiting_cancel_keeps_the_current_reader_and_atomic_validation_keeps_the_exist
     assert_eq!(app.documents.get(original).unwrap().document, before);
     assert_eq!(std::fs::read(first).unwrap(), first_bytes);
 }
+
+#[test]
+fn raster_commands_and_narrow_drop_overlay_share_open_and_recent_routes() {
+    use crate::shortcuts::{Command::*, CommandQuery};
+    let (directory, mut app) = app();
+    for (query, cmd) in [
+        ("WebP 열기", OpenProject),
+        ("open tif", OpenProject),
+        ("BMP 가져오기", ImportImage),
+        ("import tga", ImportImage),
+        ("레이어로 가져오기", ImportImageLayer),
+        ("Open as layer", ImportImageLayer),
+    ] {
+        assert!(CommandQuery::new(query).matches(cmd, &app.keymap), "{query}");
+    }
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    let path = directory.path().join("작은 그림.WeBp");
+    image(&path, image::ImageFormat::WebP);
+    let screen =
+        egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(300., 360.));
+    let mut out = ctx.run_ui(
+        egui::RawInput {
+            screen_rect: Some(screen),
+            hovered_files: vec![egui::HoveredFile {
+                path: Some(path.clone()),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+        |ui| app.file_open_ui(ui.ctx()),
+    );
+    let mut hint = false;
+    for shape in &out.shapes {
+        if let egui::Shape::Text(label) = &shape.shape
+            && label.galley.text().contains("WebP")
+        {
+            hint = true;
+            assert!(screen.contains_rect(label.visual_bounding_rect()));
+        }
+    }
+    assert!(hint);
+    out.textures_delta.clear();
+    let mut out = ctx.run_ui(
+        egui::RawInput {
+            dropped_files: vec![std::sync::Arc::new(TestDrop(path.clone()))
+                as egui::DroppedFileHandle],
+            ..Default::default()
+        },
+        |ui| app.file_drop_input(ui.ctx()),
+    );
+    out.textures_delta.clear();
+    drain(&mut app, &ctx);
+    assert_eq!(app.documents.tab_order.len(), 2);
+    assert_eq!(
+        &app.documents.active_session.document.layers[1].pixels[..4],
+        &[24, 72, 128, 255]
+    );
+    let recent = app.recent_files.clone();
+    app.queue_recent_file(path, Kind::Image).unwrap();
+    drain(&mut app, &ctx);
+    assert_eq!(app.documents.tab_order.len(), 3);
+    assert_eq!(app.recent_files, recent);
+}
