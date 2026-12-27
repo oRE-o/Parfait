@@ -92,6 +92,7 @@ impl Parfait {
             Command::ShowCommandBar
                 | Command::RegisterWorkspace
                 | Command::ManageWorkspaces
+                | Command::WorkspaceFiles
                 | Command::PreviousWorkspace
                 | Command::IllustrationWorkspace
                 | Command::ComicWorkspace

@@ -334,12 +334,9 @@ fn run() -> anyhow::Result<()> {
             }
             if preview_layouts {
                 app.execute_command(
-                    shortcuts::Command::ManageWorkspaces,
+                    shortcuts::Command::WorkspaceFiles,
                     &cc.egui_ctx,
                 );
-                if let Some(dialog) = app.layouts.dialog.as_mut() {
-                    dialog.show_exchange();
-                }
             }
             if let Some(command) = transform_command.or(edit_command) {
                 if command == shortcuts::Command::SelectionEdges

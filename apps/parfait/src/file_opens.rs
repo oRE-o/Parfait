@@ -3,11 +3,16 @@ use crate::app::Parfait;
 use anyhow::Context;
 use eframe::egui;
 mod ui;
+use crate::shortcuts::Command;
 use std::{
     collections::VecDeque,
     path::{Path, PathBuf},
     time::Duration,
 };
+
+fn is_layout(path: &Path) -> bool {
+    path.extension().is_some_and(|e| e.eq_ignore_ascii_case("playout"))
+}
 
 #[derive(
     Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize,
@@ -162,9 +167,31 @@ impl Parfait {
             self.fail_artwork_open(&request.path, &format!("{error:#}"));
         }
     }
+    fn layout_drop_reason(&self, count: usize) -> Option<&'static str> {
+        if count != 1 {
+            return Some("배치 파일 하나만 따로 놓아 주세요.");
+        }
+        if !self.file_opens.pending.is_empty() || !self.tabs.pending.is_empty()
+        {
+            return Some("파일 열기를 마친 뒤 배치를 놓아 주세요.");
+        }
+        self.command_disabled_reason(Command::WorkspaceFiles)
+    }
+
     pub(crate) fn file_drop_input(&mut self, ctx: &egui::Context) {
         let files = ctx.input_mut(|i| std::mem::take(&mut i.raw.dropped_files));
         if files.is_empty() {
+            return;
+        }
+        if files.iter().any(|file| is_layout(file.path())) {
+            if let Some(reason) = self.layout_drop_reason(files.len()) {
+                self.notice = Some(reason.into());
+                return;
+            }
+            self.execute_command(Command::WorkspaceFiles, ctx);
+            if let Some(dialog) = self.layouts.dialog.as_mut() {
+                dialog.preview_file(files[0].path(), ctx.content_rect());
+            }
             return;
         }
         let paths =

@@ -45,6 +45,7 @@ pub enum Icon {
     Guide,
     Windows,
     WorkspacePresets,
+    WorkspaceFiles,
     IllustrationWorkspace,
     ComicWorkspace,
     RegisterWorkspace,
@@ -237,6 +238,7 @@ impl Icon {
             Icon::Blend => "\u{f043}",
             Icon::Export(_)
             | Icon::WorkspacePresets
+            | Icon::WorkspaceFiles
             | Icon::IllustrationWorkspace
             | Icon::ComicWorkspace
             | Icon::RegisterWorkspace

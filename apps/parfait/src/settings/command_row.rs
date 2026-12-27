@@ -54,6 +54,7 @@ pub(crate) fn command_icon(command: Command) -> Option<Icon> {
         ShortcutSettings => Icon::Keyboard,
         ShortcutGuide => Icon::Guide,
         ManageWorkspaces => Icon::Windows,
+        WorkspaceFiles => Icon::WorkspaceFiles,
         RegisterWorkspace => Icon::RegisterWorkspace,
         PreviousWorkspace => Icon::PreviousWorkspace,
         WorkspacePresets => Icon::WorkspacePresets,

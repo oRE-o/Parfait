@@ -399,6 +399,7 @@ impl Keymap {
                     }
                     Command::LayerMaskOutsideSelection => tooltip.push_str(&format!(" · {}\n선택한 부분을 남기고 바깥을 가립니다. 선택이 없으면 모두 표시합니다.",command.label())),
                     Command::LayerMaskSelection => tooltip.push_str(&format!(" · {}\n선택한 부분을 가리고 바깥을 남깁니다. 선택이 없으면 모두 표시합니다.",command.label())),
+                    Command::WorkspaceFiles => tooltip.push_str(" · Workspace files\n배치 파일을 미리 보거나 현재 화면과 내 배치를 .playout으로 저장합니다."),
                     Command::TransformLauncher => tooltip.push_str(" · Transform launcher\n변형 중 캔버스에 확인·취소·초기화 버튼을 표시합니다."),
                     Command::EditTransformApply => tooltip.push_str(" · Apply transform · Enter"),
                     Command::EditTransformCancel => tooltip.push_str(" · Cancel transform · Esc"),

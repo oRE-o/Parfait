@@ -33,7 +33,17 @@ enum Action {
 }
 
 impl Dialog {
-    pub(crate) fn show_exchange(&mut self) {
+    pub(crate) fn preview_file(
+        &mut self,
+        path: &std::path::Path,
+        screen: egui::Rect,
+    ) {
+        if let Some(files) = &mut self.exchange {
+            files.read(path, &self.draft, screen);
+        }
+    }
+
+    fn show_exchange(&mut self) {
         self.exchange = Some(exchange::Exchange::default());
     }
 
@@ -52,10 +62,13 @@ impl Dialog {
             command: if register { command } else { Command::ManageWorkspaces },
             draft: library.clone(),
             templates: !register
-                && (command != Command::ManageWorkspaces
-                    || library.0.is_empty()),
+                && (!matches!(
+                    command,
+                    Command::ManageWorkspaces | Command::WorkspaceFiles
+                ) || library.0.is_empty()),
             picker: presets::Picker::new(current, command),
-            exchange: None,
+            exchange: (command == Command::WorkspaceFiles)
+                .then(exchange::Exchange::direct),
             selected,
             name: if register {
                 String::new()
@@ -367,6 +380,7 @@ impl Dialog {
             match exchange.show(ctx, current, &self.draft, self.selected) {
                 exchange::Action::Keep => self.exchange = Some(exchange),
                 exchange::Action::Back => self.focus_row = true,
+                exchange::Action::Cancel => return Action::Cancel,
                 exchange::Action::Add(entry) => {
                     self.draft.0.push(*entry);
                     self.templates = false;

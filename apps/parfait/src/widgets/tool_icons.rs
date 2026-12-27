@@ -95,6 +95,7 @@ pub(super) fn paint(
             }
         }
         Icon::WorkspacePresets
+        | Icon::WorkspaceFiles
         | Icon::RegisterWorkspace
         | Icon::PreviousWorkspace => {
             painter.rect_stroke(
@@ -108,6 +109,20 @@ pub(super) fn paint(
             if kind == Icon::WorkspacePresets {
                 painter.line_segment([point(5., -8.), point(5., 8.)], stroke);
                 painter.line_segment([point(5., 2.), point(9., 2.)], stroke);
+            } else if kind == Icon::WorkspaceFiles {
+                for d in [-1., 1.] {
+                    let x = 3. + 4. * d;
+                    let y = 3. * d;
+                    painter.line_segment([point(-1., y), point(7., y)], stroke);
+                    painter.add(egui::Shape::line(
+                        vec![
+                            point(x - 2. * d, y - 2.),
+                            point(x, y),
+                            point(x - 2. * d, y + 2.),
+                        ],
+                        stroke,
+                    ));
+                }
             } else if kind == Icon::RegisterWorkspace {
                 painter.line_segment([point(3., -4.), point(3., 4.)], stroke);
                 painter.line_segment([point(-1., 0.), point(7., 0.)], stroke);

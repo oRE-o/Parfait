@@ -307,6 +307,7 @@ pub enum Command {
     WorkspacePresets,
     PaletteLayerProperties,
     TransformLauncher,
+    WorkspaceFiles,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -647,6 +648,7 @@ impl Command {
         Self::WorkspacePresets,
         Self::PaletteLayerProperties,
         Self::TransformLauncher,
+        Self::WorkspaceFiles,
     ];
 
     pub fn label(self) -> &'static str {
@@ -834,6 +836,7 @@ impl Command {
             Self::ResetPaletteLayout => "Reset palette layout",
             Self::RegisterWorkspace => "워크스페이스 등록…",
             Self::ManageWorkspaces => "워크스페이스 관리…",
+            Self::WorkspaceFiles => "Workspace files…",
             Self::PreviousWorkspace => "직전 팔레트 배치로 전환",
             Self::IllustrationWorkspace => "Illustration workspace…",
             Self::ComicWorkspace => "Comics workspace…",
@@ -1049,6 +1052,7 @@ impl Command {
             | Self::ResetPaletteLayout
             | Self::RegisterWorkspace
             | Self::ManageWorkspaces
+            | Self::WorkspaceFiles
             | Self::PreviousWorkspace
             | Self::IllustrationWorkspace
             | Self::ComicWorkspace
@@ -1679,6 +1683,7 @@ impl Parfait {
             Command::ResetPaletteLayout
             | Command::RegisterWorkspace
             | Command::ManageWorkspaces
+            | Command::WorkspaceFiles
             | Command::IllustrationWorkspace
             | Command::ComicWorkspace
             | Command::WorkspacePresets

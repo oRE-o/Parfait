@@ -530,6 +530,7 @@ pub(crate) fn menu_label(command: Command) -> &'static str {
         Command::IllustrationWorkspace => "일러스트 배치…",
         Command::ComicWorkspace => "코믹 배치…",
         Command::WorkspacePresets => "카테고리별 배치…",
+        Command::WorkspaceFiles => "배치 가져오기 / 내보내기…",
         Command::PaletteTools => "도구 팔레트",
         Command::PaletteBrushes => "보조 도구",
         Command::PaletteProperties => "도구 속성",
