@@ -365,25 +365,8 @@ impl Parfait {
                     });
             }
             Palette::Swatches => self.swatch_palette_ui(ui, body_height),
-            Palette::Color => {
-                let before = self.brush.color;
-                ui.vertical_centered(|ui| {
-                    widgets::color_wheel_sized(
-                        ui,
-                        &mut self.brush.color,
-                        body_height
-                            - if ui.available_width() < 320. {
-                                66.
-                            } else {
-                                32.
-                            },
-                    );
-                });
-                if before != self.brush.color {
-                    self.set_sampled_ink(self.brush.color);
-                }
-                self.color_slots(ui, false);
-            }
+            Palette::Sliders => self.slider_palette_ui(ui),
+            Palette::Color => self.wheel_palette_ui(ui, body_height),
             Palette::Navigator => {
                 self.navigator_ui(ui, body_height);
             }
@@ -833,6 +816,7 @@ mod tests {
             Palette::Sizes,
             Palette::Color,
             Palette::Swatches,
+            Palette::Sliders,
             Palette::Navigator,
             Palette::Layers,
             Palette::History,

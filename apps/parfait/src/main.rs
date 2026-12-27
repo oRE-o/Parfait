@@ -190,6 +190,9 @@ fn run() -> anyhow::Result<()> {
                 "canvas" => shortcuts::Command::EditCanvasSize,
                 "preferences" => shortcuts::Command::EditPreferences,
                 "swatches" => shortcuts::Command::ColorSet,
+                "slider-panel" if once.is_some() => {
+                    shortcuts::Command::PaletteSliders
+                }
                 "swatch-panel" if once.is_some() => {
                     shortcuts::Command::PaletteSwatches
                 }

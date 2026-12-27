@@ -11,7 +11,8 @@ fn symbol(palette: Palette) -> &'static str {
         Palette::Color => "\u{f53f}",      // palette
         Palette::Navigator => "\u{f14e}",  // compass
         Palette::Layers => "\u{f5fd}",     // layer group
-        Palette::Swatches => "\u{f5c3}",   // swatch book
+        Palette::Sliders => "\u{f1de}",
+        Palette::Swatches => "\u{f5c3}", // swatch book
         Palette::History => Icon::Undo.glyph(),
         Palette::Tools => Icon::Grip.glyph(),
     }

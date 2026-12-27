@@ -21,8 +21,9 @@
 - [x] **색과 작업 공간** — 견본 팔레트 도킹과 배치 전환을 살핀다. 다른 문서나 워크스페이스로 전환해도 잉크와 기록이 섞이지 않게 한다.
 - [x] **견본 파일 교환** — 로컬 GIMP Palette 파일에서 RGB 순서를 보존해 새 세트로 가져오고 선택한 세트를 내보낸다. 기존 견본 보호, 큰 파일 제한과 취소를 확인한다.
 - [x] **Photoshop 견본** — 로컬 RGB ACO 파일을 읽고 내보낸다. 지원하는 색 공간과 정밀도를 명시하고 이름과 버전 정보가 손상된 파일의 부분 적용을 막는다.
-- [ ] **색상 조절** — 컬러 슬라이더를 작업 화면에 고정하고 메인·서브 전환, 컬러 휠과 수치 동기화, 좁은 창의 가독성을 확인한다.
+- [x] **색상 조절** — 컬러 슬라이더를 작업 화면에 고정하고 메인·서브 전환, 컬러 휠과 수치 동기화, 좁은 창의 가독성을 확인한다.
 - [ ] **커맨드 바** — 자주 쓰는 명령을 한 버튼에 묶어 팝업으로 열 수 있게 한다. 설정 취소, 단축키와 기존 등록 순서를 지킨다.
+- [ ] **작업 화면 미리 설정** — 도구·색상·레이어 배치를 처음부터 일일이 옮기지 않고 고르게 한다. 현재 배치로 돌아오는 경로와 저장된 배치 보존을 확인한다.
 - [ ] **마감** — 남은 구현과 타블렛, 다중 모니터, PSD 왕복 등 별도 장비·앱 검증을 구분한다. 최종 코드와 원격 커밋을 확인하고 인계를 갱신한다.
 
 ## 검증 기록
@@ -231,4 +232,24 @@ cargo test --offline --locked -j 1 -p parfait --bin parfait -- \
   file_dialog::tests:: failed_cancelled_and_changed_targets --test-threads=1
 ```
 
-다음은 [컬러 슬라이더](../apps/parfait/src/color_settings/sliders.rs)를 작업 화면에 두는 선택형 팔레트다. 기존 대화상자의 적용·취소를 유지하고 팔레트에서는 즉시 잉크에 반영한다. 무채색을 지날 때 색상각 유지, 외부 색 변경 동기화, 분리 창과 이전 작업 배치를 확인한다.
+### 색상 조절
+
+**창 → 컬러 슬라이더 팔레트**에서 메인과 서브를 고르고 RGB·HSV·HSL의 색 띠를 드래그하거나 수치를 입력한다. 방향키는 1씩, Shift와 방향키는 10씩 조절하고 Home과 End는 양 끝으로 이동한다. HEX 버튼을 누르면 코드를 복사한다. 연필이나 기존 **창 → 컬러 슬라이더…**는 두 색을 비교하고 복원·취소할 수 있는 편집 창을 연다. 팔레트에서 색을 바꾸면 즉시 적용된다. 투명색에서 표시 방식만 바꾸면 투명색을 유지하고, 값을 바꾸면 마지막 메인·서브 칸으로 돌아간다.
+
+[팔레트와 휠](../apps/parfait/src/color_settings/sliders/panel.rs)은 메인·서브별로 색상각을 공유한다. 검정에서 휠의 색상을 바꾸고 슬라이더로 채도와 명도를 올리거나 HSL에서 흰색을 거쳐도 조절하던 색이 유지된다. 무채색의 색상각 기억은 실행 중에만 유지한다. [설정 버전 64](../apps/parfait/src/preferences.rs)는 표시 방식과 배치를 저장한다. 이전 배치와 저장한 워크스페이스에서는 팔레트가 숨겨져 있다. 견본과 슬라이더 명령을 [명령 목록](../apps/parfait/src/shortcuts/commands.rs) 끝에 두어 기존 단축키 순환 순서를 복원했다.
+
+[그래파이트·민트 실행 화면](images/docked-sliders-2026-12-27.png)은 macOS 별도 프로필에서 `--edit slider-panel`과 `--screenshot-once`로 확인했다. 2880×1840에서 오른쪽 HSV 숫자와 왼쪽 휠의 반올림한 표시가 일치하고 HEX는 #2892B1이었다. 정상 종료 값 1과 저장한 설정의 버전 64, HSV, 두 추가 팔레트를 확인했다.
+
+[색상 전환·복사·그리는 동안 입력 차단](../apps/parfait/src/color_settings/sliders/tests/live.rs), [이전 배치와 분리 창 복원](../apps/parfait/src/workspace/saved/tests.rs), 메뉴, 단축키와 색상 편집 창 관련 검사 29건이 통과했다. 글꼴 24에서 폭 156·180·222·320·560의 조절기와 숫자 칸이 겹치지 않았다. 좁은 팔레트에서는 채널 행과 버튼 글꼴을 폭에 맞춰 줄인다. 창 사이의 포인터와 키 입력은 egui 모의 검사다. 실제 타블렛과 서로 다른 배율의 모니터에서 창을 옮기는 검증이 남았다.
+
+```sh
+cargo test --offline --locked -j 1 -p parfait --bin parfait -- \
+  swatch_panel preferences::history_migration_tests workspace::saved::tests \
+  workspace::header:: workspace::tests::header_context_menu_opens \
+  palette_contents_fit_narrow static_menu_catalog localized_menu_commands_reuse \
+  color_settings:: color_readout:: color_wheel_geometry hue_selection_survives \
+  primary_commands_work_after_slider_focus defaults_cache_and_serialization_stay \
+  --test-threads=1
+```
+
+다음은 [커맨드 바](../apps/parfait/src/settings/command_bar.rs)에서 명령 묶음을 팝업으로 여는 작업이다. [등록 목록](../apps/parfait/src/settings/command_picker/registered.rs)의 구분선·순서 변경·되돌리기와 함께 동작하게 하고, 브러시를 이동하거나 삭제할 때 연결을 확인한다.

@@ -280,6 +280,7 @@ pub enum Command {
     /// Index in the user's local preset library. Never serialized in a brush file.
     BrushPreset(u8),
     PaletteSwatches,
+    PaletteSliders,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -367,7 +368,6 @@ impl Command {
         Self::PaletteProperties,
         Self::PaletteSizes,
         Self::PaletteColor,
-        Self::PaletteSwatches,
         Self::PaletteNavigator,
         Self::PaletteLayers,
         Self::PaletteHistory,
@@ -593,6 +593,8 @@ impl Command {
         Self::ExportTiff,
         Self::ExportTarga,
         Self::ExportWebP,
+        Self::PaletteSwatches,
+        Self::PaletteSliders,
     ];
 
     pub fn label(self) -> &'static str {
@@ -771,6 +773,7 @@ impl Command {
             Self::PaletteSizes => "Brush size palette",
             Self::PaletteColor => "Color wheel palette",
             Self::PaletteSwatches => "Swatches panel",
+            Self::PaletteSliders => "Color sliders panel",
             Self::PaletteNavigator => "Navigator palette",
             Self::PaletteLayers => "Layers palette",
             Self::PaletteHistory => "History palette",
@@ -977,6 +980,7 @@ impl Command {
             | Self::PaletteSizes
             | Self::PaletteColor
             | Self::PaletteSwatches
+            | Self::PaletteSliders
             | Self::PaletteNavigator
             | Self::PaletteLayers
             | Self::PaletteHistory => Category::Window,
@@ -1280,6 +1284,7 @@ impl Command {
             Self::PaletteSizes => Palette::Sizes,
             Self::PaletteColor => Palette::Color,
             Self::PaletteSwatches => Palette::Swatches,
+            Self::PaletteSliders => Palette::Sliders,
             Self::PaletteNavigator => Palette::Navigator,
             Self::PaletteLayers => Palette::Layers,
             Self::PaletteHistory => Palette::History,

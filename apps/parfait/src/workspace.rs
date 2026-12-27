@@ -95,9 +95,10 @@ pub enum Palette {
     History,
     Tools,
     Swatches,
+    Sliders,
 }
 impl Palette {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::Brushes,
         Self::Properties,
         Self::Sizes,
@@ -107,6 +108,7 @@ impl Palette {
         Self::History,
         Self::Tools,
         Self::Swatches,
+        Self::Sliders,
     ];
     pub fn title(self) -> &'static str {
         match self {
@@ -114,6 +116,7 @@ impl Palette {
             Self::Properties => "도구 속성",
             Self::Sizes => "브러시 크기",
             Self::Color => "컬러 휠",
+            Self::Sliders => "컬러 슬라이더",
             Self::Swatches => "색상 견본",
             Self::Navigator => "내비게이터",
             Self::Layers => "레이어",
@@ -267,7 +270,10 @@ impl Default for Workspace {
                     } else {
                         Location::Right
                     },
-                    visible: !matches!(p, Palette::History | Palette::Swatches),
+                    visible: !matches!(
+                        p,
+                        Palette::History | Palette::Swatches | Palette::Sliders
+                    ),
                     collapsed: p == Palette::Sizes,
                     row: None,
                     column: None,
@@ -277,6 +283,7 @@ impl Default for Workspace {
                     scroll_offset: 0.,
                     height: [
                         250., 265., 115., 190., 190., 400., 200., 300., 190.,
+                        182.,
                     ][i],
                     width_weight: 1.,
                     rect: [
@@ -327,12 +334,20 @@ impl Workspace {
             }
         }
     }
-    pub(crate) fn upgrade_swatches(&mut self) {
-        if self.panels.len() == 8
-            && !self.panels.iter().any(|p| p.palette == Palette::Swatches)
+    pub(crate) fn upgrade_color_panels(&mut self, version: u32) {
+        // Preserve the exact order and bounds of all older placements.
+        for (since, panel) in [(63, Palette::Swatches), (64, Palette::Sliders)]
         {
-            // Append a hidden panel. The old row/column order and window bounds stay intact.
-            self.panels.push(Self::default().panels.remove(8));
+            if version < since
+                && !self.panels.iter().any(|p| p.palette == panel)
+            {
+                let placement = Self::default()
+                    .panels
+                    .into_iter()
+                    .find(|p| p.palette == panel)
+                    .unwrap();
+                self.panels.push(placement);
+            }
         }
     }
     pub(crate) fn upgrade_tools(&mut self) {
@@ -2423,7 +2438,12 @@ mod tests {
 
     #[test]
     fn header_context_menu_opens_a_separate_window() {
-        for palette in [Palette::Brushes, Palette::Tools, Palette::Swatches] {
+        for palette in [
+            Palette::Brushes,
+            Palette::Tools,
+            Palette::Swatches,
+            Palette::Sliders,
+        ] {
             let dir = tempfile::tempdir().unwrap();
             let mut app =
                 Parfait::open_legacy(dir.path().to_path_buf()).unwrap();

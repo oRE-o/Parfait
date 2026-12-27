@@ -776,7 +776,7 @@ pub(crate) fn hsv_to_rgb(h: f32, s: f32, v: f32) -> [u8; 3] {
 
 pub fn color_wheel_sized(
     ui: &mut egui::Ui,
-    color: &mut [u8; 3],
+    channels: &mut [f32; 3],
     max_side: f32,
 ) {
     let side = ui.available_width().min(max_side).max(80.);
@@ -792,37 +792,33 @@ pub fn color_wheel_sized(
     let c = rect.center();
     let outer = side / 2. - 4.; // 98
     let inner = outer * (84. / 98.); // iner = outer - 14
-    let [h, s, v] = rgb_to_hsv(*color);
+    let [h, s, v] = *channels;
     let mut hsv = egui::ecolor::Hsva::new(h, s, v, 1.);
-    let hue_id = ui.id().with("wheel_hue");
-    if hsv.s < 0.001 || hsv.v < 0.001 {
-        hsv.h = ui.data(|d| d.get_temp::<f32>(hue_id)).unwrap_or(hsv.h);
-    }
     let sq = Rect::from_center_size(c, Vec2::splat(inner * 1.32));
     if (response.dragged() || response.clicked())
         && let Some(pos) = response.interact_pointer_pos()
     {
         let origin = ui.input(|i| i.pointer.press_origin()).unwrap_or(pos);
         if sq.contains(origin) {
-            hsv.s = ((pos.x - sq.left()) / sq.width()).clamp(0., 1.);
-            hsv.v = (1. - (pos.y - sq.top()) / sq.height()).clamp(0., 1.);
+            // Keep a center tap exactly at 50% despite fractional UI bounds.
+            let offset = pos - sq.center();
+            hsv.s = (0.5 + offset.x / sq.width()).clamp(0., 1.);
+            hsv.v = (0.5 - offset.y / sq.height()).clamp(0., 1.);
         } else if origin.distance(c) >= inner - 3.
             && origin.distance(c) <= outer + 4.
         {
             hsv.h = ((pos - c).angle() / std::f32::consts::TAU).rem_euclid(1.);
         }
-        *color = hsv_to_rgb(hsv.h, hsv.s, hsv.v);
+        *channels = [hsv.h, hsv.s, hsv.v];
     }
-    ui.data_mut(|d| d.insert_temp(hue_id, hsv.h));
+    #[cfg(test)]
+    ui.data_mut(|d| d.insert_temp(egui::Id::new("live_wheel"), (rect, sq)));
     let mut mesh = egui::Mesh::default();
     for i in 0..=96 {
         let h = i as f32 / 96.;
         let d = Vec2::angled(h * std::f32::consts::TAU);
-        let col = Color32::from_rgb(
-            hsv_to_rgb(h, 1., 1.)[0],
-            hsv_to_rgb(h, 1., 1.)[1],
-            hsv_to_rgb(h, 1., 1.)[2],
-        );
+        let [r, g, b] = hsv_to_rgb(h, 1., 1.);
+        let col = Color32::from_rgb(r, g, b);
         mesh.colored_vertex(c + d * inner, col);
         mesh.colored_vertex(c + d * outer, col);
         if i < 96 {
@@ -988,7 +984,7 @@ mod tests {
     #[test]
     fn color_wheel_geometry_scales_together_and_follows_both_host_dimensions() {
         let ctx = egui::Context::default();
-        let mut color = [128, 64, 192];
+        let mut color = rgb_to_hsv([128, 64, 192]);
         for (width, height, side) in [
             (80., 400., 80.),
             (112., 400., 112.),
@@ -1063,7 +1059,7 @@ mod tests {
             assert_eq!(markers.len(), 4);
             close(markers[0].distance(ring.center()), (inner + outer) / 2.);
             close(markers[1].distance(ring.center()), (inner + outer) / 2.);
-            assert_eq!(color, [128, 64, 192]);
+            assert_eq!(color, rgb_to_hsv([128, 64, 192]));
         }
     }
 
@@ -1077,9 +1073,9 @@ mod tests {
 
     fn check_hue_selection_survives_black(side: f32) {
         let ctx = egui::Context::default();
-        let mut color = [0, 0, 0];
+        let mut color = [0., 0., 0.];
         let mut origin = Pos2::ZERO;
-        let mut frame = |color: &mut [u8; 3], events| {
+        let mut frame = |color: &mut [f32; 3], events| {
             let mut output = ctx.run_ui(
                 egui::RawInput {
                     screen_rect: Some(Rect::from_min_size(
@@ -1134,10 +1130,11 @@ mod tests {
             center + Vec2::angled(std::f32::consts::TAU / 3.) * (91. * scale);
         frame(&mut color, vec![egui::Event::PointerMoved(ring)]);
         frame(&mut color, click(ring));
-        assert_eq!(color, [0, 0, 0]);
+        assert_eq!(hsv_to_rgb(color[0], color[1], color[2]), [0, 0, 0]);
         let square = center + egui::vec2(50., -50.) * scale;
         frame(&mut color, vec![egui::Event::PointerMoved(square)]);
         frame(&mut color, click(square));
+        let color = hsv_to_rgb(color[0], color[1], color[2]);
         assert!(
             color[1] > 200
                 && color[1] as u16 > 3 * color[0] as u16

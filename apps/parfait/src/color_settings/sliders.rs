@@ -1,9 +1,21 @@
-//! Two independent ink drafts. The active swatch and both colors change only on Apply.
+//! Channel math and tracks shared by the two-ink dialog and live palette.
+mod panel;
 use super::{Dialog, Parfait, enter_state, preview, widgets};
 use eframe::egui::{self, Color32, Key, Rect, Sense, Stroke, Ui, vec2};
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Model {
+#[derive(
+    Default,
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    serde::Deserialize,
+)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum Model {
+    #[default]
     Rgb,
     Hsv,
     Hsl,
@@ -33,6 +45,7 @@ fn hsv([h, s, l]: [f32; 3]) -> [f32; 3] {
     [h, if v > 0. { (2. * (1. - l / v)).clamp(0., 1.) } else { s }, v]
 }
 
+#[derive(Clone)]
 struct Ink {
     draft: Dialog,
     saturation: f32,
@@ -68,6 +81,7 @@ impl Ink {
         model: Model,
         index: usize,
         rail_focused: &mut bool,
+        live: bool,
     ) -> bool {
         let label = model.names()[index];
         let max = model.limits()[index];
@@ -75,10 +89,16 @@ impl Ink {
         let mut value = values[index] * max;
         let mut owned = false;
         ui.horizontal(|ui| {
-            let row =
-                (ui.text_style_height(&egui::TextStyle::Button) + 6.).max(26.);
-            ui.add_sized([row, row], egui::Label::new(label));
-            let number = (row * 2.65).clamp(74., 104.);
+            let row = (ui.text_style_height(&egui::TextStyle::Button) + 6.)
+                .max(if live { 23. } else { 26. });
+            let letter = if live { (row - 8.).max(15.) } else { row };
+            ui.add_sized([letter, row], egui::Label::new(label));
+            let number = if live {
+                let limit = (ui.available_width() - 46.).max(48.);
+                (row * 2.7).clamp(58., 98.).min(limit)
+            } else {
+                (row * 2.65).clamp(74., 104.)
+            };
             let width =
                 (ui.available_width() - number - ui.spacing().item_spacing.x)
                     .max(40.);
@@ -95,7 +115,7 @@ impl Ink {
                 }
                 response.request_focus();
             }
-            if response.has_focus() {
+            if ui.is_enabled() && response.has_focus() {
                 *rail_focused = true;
                 let mut moved = false;
                 ui.input_mut(|input| {
@@ -154,7 +174,7 @@ impl Ink {
                     .suffix(suffix),
             );
             owned = field.has_focus() || field.lost_focus();
-            if field.changed() || response.changed() {
+            if ui.is_enabled() && (field.changed() || response.changed()) {
                 if model == Model::Rgb {
                     value = value.round();
                 }
@@ -178,8 +198,11 @@ impl Ink {
                     response.has_focus(),
                 );
             }
-            response
-                .on_hover_text("방향키로 1씩 · Shift와 함께 10씩 · Home / End · Enter로 둘 다 적용");
+            response.on_hover_text(if live {
+                "즉시 적용 · 방향키로 1씩 · Shift와 함께 10씩 · Home / End"
+            } else {
+                "방향키로 1씩 · Shift와 함께 10씩 · Home / End · Enter로 둘 다 적용"
+            });
         });
         owned
     }
@@ -321,7 +344,7 @@ impl Sliders {
         ui.push_id(("slider_inputs", self.active, self.model as u8), |ui| {
             for i in 0..3 {
                 ui.push_id(i, |ui| {
-                    owned |= ink.channel(ui, self.model, i, rail_focused)
+                    owned |= ink.channel(ui, self.model, i, rail_focused, false)
                 });
             }
         });
@@ -368,12 +391,13 @@ impl Sliders {
 
 impl Parfait {
     pub(crate) fn open_color_sliders(&mut self) {
-        let (colors, active) = self.drawing_inks();
+        let draft = self.take_live_inks();
         self.settings.color_sliders = Some(Sliders {
-            inks: [Ink::new(0, colors[0]), Ink::new(1, colors[1])],
-            active,
+            inks: draft.inks.clone(),
+            active: draft.active,
             model: Model::Rgb,
         });
+        self.settings.live_inks = Some(draft);
     }
 
     pub(crate) fn color_sliders_ui(&mut self, ctx: &egui::Context) {
@@ -444,6 +468,7 @@ impl Parfait {
             self.tools.front_color = draft.active as u8;
             self.tools.color_slot = draft.active as u8;
             self.brush.color = draft.inks[draft.active].draft.color;
+            self.settings.live_inks = Some(draft);
             ctx.request_repaint();
         } else {
             self.settings.color_sliders = Some(draft);
