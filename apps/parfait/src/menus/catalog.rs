@@ -650,7 +650,7 @@ const WINDOW: &[MenuItem] = &[
     Separator,
     Toggle(Command::HidePalettes),
     Planned("타이틀 바 숨기기"),
-    Planned("캔버스 탭 항상 표시"),
+    Toggle(Command::AlwaysShowTabs),
     Group(
         "팔레트 도크",
         &[

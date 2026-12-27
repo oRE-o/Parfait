@@ -399,6 +399,10 @@ impl Keymap {
                     }
                     Command::LayerMaskOutsideSelection => tooltip.push_str(&format!(" · {}\n선택한 부분을 남기고 바깥을 가립니다. 선택이 없으면 모두 표시합니다.",command.label())),
                     Command::LayerMaskSelection => tooltip.push_str(&format!(" · {}\n선택한 부분을 가리고 바깥을 남깁니다. 선택이 없으면 모두 표시합니다.",command.label())),
+                    Command::AlwaysShowTabs => tooltip.push_str(" · Always show canvas tabs\n끄면 그림이 하나일 때 탭을 숨깁니다. 파일을 열거나 저장할 때는 다시 표시합니다."),
+                    Command::NextCanvas => tooltip.push_str(" · Next canvas"),
+                    Command::PreviousCanvas => tooltip.push_str(" · Previous canvas"),
+                    Command::CloseCanvas => tooltip.push_str(" · Close canvas"),
                     Command::WorkspaceFiles => tooltip.push_str(" · Workspace files\n배치 파일을 미리 보거나 현재 화면과 내 배치를 .playout으로 저장합니다."),
                     Command::TransformLauncher => tooltip.push_str(" · Transform launcher\n변형 중 캔버스에 확인·취소·초기화 버튼을 표시합니다."),
                     Command::EditTransformApply => tooltip.push_str(" · Apply transform · Enter"),
@@ -604,6 +608,13 @@ mod tests {
         );
         assert_eq!(map.hint(Command::NextCanvas), "Ctrl+Tab");
         assert_eq!(map.hint(Command::PreviousCanvas), "Ctrl+Shift+Tab");
+        assert!(
+            map.tooltip(Command::NextCanvas).contains("Ctrl+Tab · Next canvas")
+        );
+        assert!(
+            map.tooltip(Command::AlwaysShowTabs)
+                .contains("캔버스 탭 항상 표시 · Always show canvas tabs")
+        );
         let physical_control = egui::Modifiers {
             ctrl: true,
             shift: true,
