@@ -71,6 +71,7 @@ impl Page {
     }
 }
 
+mod changes;
 mod folder_blend;
 mod layer_names;
 mod mask;
@@ -88,6 +89,7 @@ pub(super) struct PageSearch {
     input: search::SearchInput,
     committed: String,
     matched_gestures: Vec<Gesture>,
+    reveal: Option<Section>,
 }
 
 struct SectionList {
@@ -97,11 +99,17 @@ struct SectionList {
 }
 
 impl PageSearch {
+    fn clear(&mut self) {
+        self.query.clear();
+        self.input.composing = false;
+    }
+
     fn navigation(
         &mut self,
         ui: &mut egui::Ui,
         page: &mut Page,
         height: Option<f32>,
+        changed_pages: &[Page],
     ) -> Option<SectionList> {
         let id = egui::Id::new("preferences_search");
         // Cmd/Ctrl+F targets the category search unless the nested
@@ -137,8 +145,7 @@ impl PageSearch {
                 .on_hover_text("검색 지우기")
                 .clicked()
             {
-                self.query.clear();
-                self.input.composing = false;
+                self.clear();
                 search.request_focus();
             }
         });
@@ -202,16 +209,36 @@ impl PageSearch {
                                     [ui.available_width(), row],
                                     egui::Button::selectable(
                                         *page == entry,
-                                        label,
+                                        (label, egui::Atom::grow()),
                                     )
                                     .truncate(),
                                 )
                             })
                             .inner;
+                        let rect = response.rect;
+                        let accent = ui.visuals().selection.stroke.color;
+                        if *page == entry {
+                            ui.painter().vline(
+                                rect.left() + 1.5,
+                                rect.shrink(5.).y_range(),
+                                egui::Stroke::new(2., accent),
+                            );
+                        }
+                        if changed_pages.contains(&entry) {
+                            ui.painter().circle_filled(
+                                rect.right_center() - egui::vec2(8., 0.),
+                                2.5,
+                                accent,
+                            );
+                        }
                         if response.clicked() {
                             *page = entry;
                         }
-                        if entry == *page && (changed || direction != 0) {
+                        if entry == *page
+                            && (changed
+                                || direction != 0
+                                || self.reveal.is_some())
+                        {
                             response.scroll_to_me(None);
                         }
                         #[cfg(test)]
@@ -320,11 +347,18 @@ impl Parfait {
         if ui.available_width() < sidebar + 464. {
             let start = ui.cursor().top();
             let search =
-                dialog.page_search.navigation(ui, &mut dialog.page, None);
+                dialog.page_search.navigation(ui, &mut dialog.page, None, &[]);
             let remaining =
                 (body_height - (ui.cursor().top() - start)).max(36.);
             self.preference_body(ui, dialog, search, remaining);
         } else {
+            let changed_pages: Vec<_> = Page::ALL
+                .into_iter()
+                .map(|(p, _)| p)
+                .filter(|page| {
+                    page.sections().iter().any(|s| s.changed(self, dialog))
+                })
+                .collect();
             ui.horizontal_top(|ui| {
                 ui.set_height(body_height);
                 let search = ui
@@ -334,6 +368,7 @@ impl Parfait {
                             ui,
                             &mut dialog.page,
                             Some(body_height),
+                            &changed_pages,
                         )
                     })
                     .inner;
@@ -365,8 +400,44 @@ impl Parfait {
         let Some(list) = search else {
             ui.vertical(|ui| {
                 ui.set_height(body_height);
-                ui.strong("일치하는 설정이 없습니다.");
-                ui.label("필압, 자동 저장, 캔버스처럼 짧은 단어로 찾아보세요.");
+                let heading = ui.strong("일치하는 설정이 없습니다.");
+                let room = (body_height
+                    - heading.rect.height()
+                    - ui.spacing().item_spacing.y)
+                    .max(1.);
+                egui::ScrollArea::vertical()
+                    .id_salt("empty_settings")
+                    .min_scrolled_height(1.)
+                    .max_height(room)
+                    .show(ui, |ui| {
+                        ui.add_space(3.);
+                        ui.weak("검색어를 줄이거나 아래 항목을 선택하세요.");
+                        ui.horizontal_wrapped(|ui| {
+                            for (label, query) in [
+                                ("전체 보기", ""),
+                                ("필압", "필압"),
+                                ("스킨", "스킨"),
+                                ("자동 저장", "자동 저장"),
+                            ] {
+                                let button = ui.button(label);
+                                #[cfg(test)]
+                                ui.data_mut(|d| {
+                                    d.insert_temp(
+                                        egui::Id::new((
+                                            "preference_suggestion",
+                                            label,
+                                        )),
+                                        button.rect,
+                                    )
+                                });
+                                if button.clicked() {
+                                    dialog.page_search.clear();
+                                    dialog.page_search.query = query.into();
+                                    ui.ctx().request_repaint();
+                                }
+                            }
+                        });
+                    });
             });
             return;
         };
@@ -381,23 +452,44 @@ impl Parfait {
         let result = scroll.show(ui, |ui| {
             let top = ui.cursor().top();
             for section in list.sections {
-                ui.push_id(section, |ui| {
-                    ui.group(|ui| {
-                        ui.set_min_width(ui.available_width());
-                        let heading =
-                            egui::RichText::new(section.title()).strong();
-                        ui.label(if list.filtered {
-                            heading.color(ui.visuals().selection.stroke.color)
-                        } else {
-                            heading
-                        });
-                        ui.add_space(4.);
-                        let remaining =
-                            body_height - (ui.cursor().top() - top) - 20.;
-                        self.preference_section(ui, section, dialog, remaining);
-                    });
+                let changed = section.changed(self, dialog);
+                let group = ui.push_id(section, |ui| {
+                    egui::Frame::group(ui.style()).inner_margin(6).show(
+                        ui,
+                        |ui| {
+                            ui.set_min_width(ui.available_width());
+                            let heading =
+                                egui::RichText::new(section.title()).strong();
+                            ui.horizontal_wrapped(|ui| {
+                                ui.label(if list.filtered || changed {
+                                    heading.color(
+                                        ui.visuals().selection.stroke.color,
+                                    )
+                                } else {
+                                    heading
+                                });
+                                if changed {
+                                    ui.weak("· 변경됨");
+                                }
+                            });
+                            let remaining =
+                                body_height - (ui.cursor().top() - top) - 20.;
+                            self.preference_section(
+                                ui, section, dialog, remaining,
+                            );
+                        },
+                    );
                 });
-                ui.add_space(6.);
+                if dialog.page_search.reveal == Some(section)
+                    && !ui.is_sizing_pass()
+                {
+                    ui.scroll_to_rect_animation(
+                        group.response.rect,
+                        Some(egui::Align::Min),
+                        egui::style::ScrollAnimation::none(),
+                    );
+                    dialog.page_search.reveal = None;
+                }
             }
         });
         #[cfg(test)]
@@ -405,6 +497,10 @@ impl Parfait {
             d.insert_temp(
                 egui::Id::new("settings_body_width"),
                 (result.content_size.x, result.inner_rect.width()),
+            );
+            d.insert_temp(
+                egui::Id::new("settings_body_rect"),
+                result.inner_rect,
             )
         });
         let _ = result;
@@ -514,19 +610,25 @@ impl Parfait {
                 self.options.accent,
             ),
             Section::Appearance => {
-                crate::widgets::numeric_slider(
-                    ui,
-                    &mut dialog.candidate.font_size,
-                    8. ..=24.,
-                    "UI 글꼴 크기",
-                    1,
-                    "",
-                );
-                ui.checkbox(
-                    &mut dialog.candidate.show_planned_menu_items,
-                    "메뉴에 미구현 항목도 표시",
-                )
-                .on_hover_text("아직 사용할 수 없는 예정 기능을 회색으로 표시합니다. 레이어 잠금 등으로 잠시 사용할 수 없는 명령은 항상 표시됩니다.");
+                ui.horizontal_wrapped(|ui| {
+                    let full_width = ui.available_width();
+                    ui.vertical(|ui| {
+                        ui.set_width(full_width.min(280.));
+                        crate::widgets::numeric_slider(
+                            ui,
+                            &mut dialog.candidate.font_size,
+                            8. ..=24.,
+                            "UI 글꼴 크기",
+                            1,
+                            "",
+                        );
+                    });
+                    ui.checkbox(
+                        &mut dialog.candidate.show_planned_menu_items,
+                        "메뉴에 미구현 항목도 표시",
+                    )
+                    .on_hover_text("아직 사용할 수 없는 예정 기능을 회색으로 표시합니다. 레이어 잠금 등으로 잠시 사용할 수 없는 명령은 항상 표시됩니다.");
+                });
             }
             Section::Floating => {
                 opacity::controls(ui, &mut dialog.workspace, &self.workspace);

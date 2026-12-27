@@ -499,3 +499,117 @@ fn accent_missing_in_v59_preserves_skin_and_bad_value_protects_profile() {
         json.to_string()
     );
 }
+
+#[test]
+fn preference_changes_jump_from_empty_results_and_clear_after_revert() {
+    use crate::theme::Skin;
+    let (_dir, mut app, ctx) = setup();
+    let before = app.options.clone();
+    let artwork = app.documents.active_session.document.clone();
+    let count = |app: &Parfait| {
+        changes::changed_groups(app, app.settings.dialog.as_ref().unwrap())
+            .len()
+    };
+    assert_eq!(count(&app), 0);
+    tap(&mut app, &ctx, Id::new(("skin_sample", Skin::Plum)));
+    assert_eq!(count(&app), 1);
+    for term in ["zzzz", "missing"] {
+        narrow(&mut app, &ctx, vec![key(Key::F)]);
+        narrow(&mut app, &ctx, vec![Event::Text(term.into())]);
+        let out = narrow(&mut app, &ctx, vec![]);
+        assert!(visible(&out, "일치하는 설정이 없습니다."));
+        assert!(visible(&out, "변경됨 1 ▾"));
+        if term == "zzzz" {
+            tap(&mut app, &ctx, Id::new(("preference_suggestion", "필압")));
+            let out = narrow(&mut app, &ctx, vec![]);
+            assert!(visible(&out, "장치 필압 응답"));
+            assert_eq!(
+                app.settings.dialog.as_ref().unwrap().page,
+                Page::Tablet
+            );
+        }
+    }
+    tap(&mut app, &ctx, Id::new("preference_changes"));
+    assert!(egui::Popup::is_any_open(&ctx));
+    tap(&mut app, &ctx, Id::new(("preference_jump", Section::Skin)));
+    for _ in 0..4 {
+        narrow(&mut app, &ctx, vec![]);
+    }
+    let draft = app.settings.dialog.as_ref().unwrap();
+    assert!(draft.page_search.committed.is_empty());
+    assert_eq!(draft.page, Page::Interface);
+    assert_eq!(draft.candidate.skin, Skin::Plum);
+    tap(&mut app, &ctx, Id::new("skin_revert"));
+    assert_eq!(count(&app), 0);
+    assert!(!visible(&narrow(&mut app, &ctx, vec![]), "변경됨 1 ▾"));
+    tap(&mut app, &ctx, Id::new("settings_cancel"));
+    assert_eq!(app.options, before);
+    assert!(app.documents.active_session.document.same_edit_state(&artwork));
+}
+
+#[test]
+fn preference_changes_group_shared_fields_and_reveal_hidden_opacity_row() {
+    use crate::workspace::Palette;
+    let (_dir, mut app, ctx) = setup();
+    let d = app.settings.dialog.as_mut().unwrap();
+    d.workspace.panels.swap(0, 1);
+    d.workspace.panels[1].window_rect = Some([40., 50., 300., 300.]);
+    d.candidate.autosave_delay_ms = 750;
+    d.candidate.font_size = 16.;
+    d.workspace.panels[1].inactive_opacity = 0.4;
+    let groups =
+        changes::changed_groups(&app, app.settings.dialog.as_ref().unwrap());
+    assert_eq!(
+        groups.iter().map(|g| g.2).collect::<Vec<_>>(),
+        [Section::Floating, Section::Recovery, Section::Typeface]
+    );
+    for _ in 0..3 {
+        narrow(&mut app, &ctx, vec![]);
+    }
+    tap(&mut app, &ctx, Id::new("preference_changes"));
+    tap(&mut app, &ctx, Id::new(("preference_jump", Section::Floating)));
+    for _ in 0..8 {
+        narrow(&mut app, &ctx, vec![]);
+    }
+    let row = target(&ctx, Id::new(("opacity_number", Palette::Brushes)));
+    let body = target(&ctx, Id::new("settings_body_rect"));
+    assert!(body.contains_rect(row), "{body:?} {row:?}");
+    tap(&mut app, &ctx, Id::new("settings_cancel"));
+    assert_eq!(app.workspace.panels[0].inactive_opacity, 1.);
+}
+
+#[test]
+fn wide_preferences_fit_all_opacity_rows_and_keep_sidebar_labels_left_aligned()
+{
+    use crate::workspace::Palette;
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+    let ctx = Context::default();
+    crate::theme::apply(&ctx);
+    app.execute_command(Command::EditPreferences, &ctx);
+    let wide =
+        |app: &mut Parfait| frame_at(app, &ctx, vec![], vec2(1440., 920.));
+    for _ in 0..8 {
+        wide(&mut app);
+    }
+    let out = wide(&mut app);
+    let body = target(&ctx, Id::new("settings_body_rect"));
+    for palette in Palette::ALL {
+        let row = target(&ctx, Id::new(("opacity_number", palette)));
+        assert!(body.contains_rect(row), "{palette:?} {row:?} {body:?}");
+    }
+    let (track, number) = ctx
+        .data(|d| {
+            d.get_temp::<(Rect, Rect)>(Id::new((
+                "numeric_slider",
+                "UI 글꼴 크기",
+            )))
+        })
+        .unwrap();
+    assert!(track.width() <= 220. && track.right() < number.left());
+    for label in ["태블릿", "인터페이스", "개인정보"] {
+        let rect = target(&ctx, Id::new(("preference_page", label)));
+        assert!(out.shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Text(t)
+            if t.galley.text() == label && rect.contains(t.pos) && t.pos.x - rect.left() < 14.)), "{label} {rect:?}");
+    }
+}
