@@ -52,7 +52,8 @@
 - [도구 슬라이더](ui-development-2026-12-27.md#도구-슬라이더)에서 크기·불투명도와 필압을 조절한다. [가로](images/tool-sliders-2026-12-27.png)·[세로](images/tool-sliders-tall-2026-12-27.png) 배치와 관련 검사 40건을 확인했다.
 - [작업 공간 시작 배치](ui-development-2026-12-27.md#작업-공간-시작-배치)에 일러스트와 코믹, 좌우 전환, 팔레트별 아이콘을 추가했다. [실행 화면](images/layout-chooser-2026-12-27.png)과 모의 입력 검사 결과를 기록했다.
 - [레이어 속성 접근](ui-development-2026-12-27.md#레이어-속성-접근)에서 기본 설정·레이어 잠금과 선택 안팎 마스크를 분리 가능한 팔레트에 연결했다. 관련 검사 121건 통과. [실행 화면](images/layer-properties-panel-2026-12-27.png)
-- 다음은 [선택 런처 아이콘](ui-development-2026-12-27.md#작업표)이다. selection_launcher.rs의 고정 회색과 닫기·전송 아이콘을 바꾸고 settings/command_row.rs와 같은 도형을 사용한다. 기존 순서와 표시 설정을 유지하고 좁은 화면·핫키·포인터 입력을 확인한다.
+- [선택 런처 아이콘](ui-development-2026-12-27.md#선택-런처-아이콘)과 [설정 미리보기](ui-development-2026-12-27.md#선택-런처-사용자화)를 연결했다. 기존 11개 순서와 숨김 상태를 보존하고 5개를 선택해 추가할 수 있다. 관련 검사 49건 통과. [런처](images/selection-launcher-2026-12-27.png)와 [설정 창](images/selection-editor-2026-12-27.png)
+- 다음은 [변형 런처](ui-development-2026-12-27.md#작업표)다. image_edit/transform_canvas.rs의 핸들·미리보기와 image_edit.rs의 확인·취소 동작을 먼저 확인하고 표시 메뉴의 비활성 항목을 연결한다. 변형 중 클릭과 드래그 충돌, Esc·확인·실행 취소를 점검한다.
 
 ## 12월 26~27일 진행 상황과 다음 작업
 
