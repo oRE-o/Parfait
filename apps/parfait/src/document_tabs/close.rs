@@ -249,6 +249,47 @@ mod tests {
         assert!(!app.tab_close_dialog_open());
     }
     #[test]
+    fn cancel_close_keeps_the_inflight_save_and_document() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app =
+            Parfait::open_document_tabs(dir.path().join("profile")).unwrap();
+        app.edit_named("New", |d| *d = Document::new(7, 11));
+        let path = dir.path().join("working.parfait");
+        app.save_project_to(path.clone()).unwrap();
+        let id = app.documents.active_id().unwrap();
+        app.edit_named("Opacity", |d| d.layers[1].opacity = 0.75);
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx);
+        app.save_closing_canvas(id, &ctx);
+        assert!(app.tabs.close_after_save.is_some());
+        let mut output = ctx.run_ui(
+            egui::RawInput {
+                events: vec![egui::Event::Key {
+                    key: egui::Key::Escape,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: Default::default(),
+                }],
+                ..Default::default()
+            },
+            |ui| app.tab_close_prompt_ui(ui.ctx()),
+        );
+        output.textures_delta.clear();
+        assert!(!app.tab_close_dialog_open());
+        assert!(app.source_saves.pending.contains_key(&id));
+        app.wait_source_saves().unwrap();
+        assert_eq!(app.documents.active_id(), Some(id));
+        let loaded = parfait_storage::Store::open_read_only(&path)
+            .unwrap()
+            .load()
+            .unwrap()
+            .unwrap();
+        assert_eq!(loaded.document.layers[1].opacity, 0.75);
+        assert!(!app.documents.active_session.modified());
+    }
+
+    #[test]
     fn save_then_close_waits_for_success_and_reopens_exact_original() {
         let dir = tempfile::tempdir().unwrap();
         let mut app =

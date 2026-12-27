@@ -128,6 +128,11 @@ fn save_activity_shows_inactive_owner_and_delay_and_switches_without_edits() {
     let labels = frame(&mut app, &ctx, vec![]).join("\n");
     assert!(labels.contains("저장할 파일.parfait"));
     assert!(labels.contains("15초"));
+    assert!(labels.contains("그림 · 첫 그림"));
+    assert!(
+        ctx.content_rect()
+            .contains_rect(rect(&ctx, ("source_save_view", a.document_id)))
+    );
     assert!(labels.contains("OS의 권한 확인 창"));
     assert!(labels.contains("저장 요청 시점"));
     click(&mut app, &ctx, rect(&ctx, ("source_save_view", a.document_id)));
