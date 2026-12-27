@@ -69,6 +69,8 @@ impl ShortcutEditor {
                     AssignmentFilter::All,
                     AssignmentFilter::Assigned,
                     AssignmentFilter::Unassigned,
+                    AssignmentFilter::Changed,
+                    AssignmentFilter::Custom,
                 ] {
                     let option = ui.selectable_value(
                         &mut self.assignment,
@@ -96,20 +98,24 @@ impl ShortcutEditor {
                 response.rect,
             )
         });
-        response.on_hover_text("단축키 지정 여부");
+        response.on_hover_text("‘저장 전 변경’은 이번 편집에서 달라진 명령을, ‘기본값과 다름’은 저장된 사용자 지정까지 함께 보여 줍니다.");
     }
 
     fn status(&self, ui: &mut egui::Ui, active: &Keymap) {
-        let saved = self.draft == *active;
-        ui.label(
-            egui::RichText::new(if saved { "저장됨" } else { "변경됨" }).color(
-                if saved {
-                    ui.visuals().weak_text_color()
-                } else {
-                    ui.visuals().selection.stroke.color
-                },
-            ),
-        );
+        let count = if self.draft == *active {
+            0
+        } else {
+            self.draft
+                .commands()
+                .filter(|c| self.draft.hint(*c) != active.hint(*c))
+                .count()
+        };
+        if count == 0 {
+            ui.weak("저장됨");
+        } else {
+            ui.colored_label(ui.visuals().selection.stroke.color, "변경됨")
+                .on_hover_text(format!("저장 전 변경 {count}개 · 키 지정 필터에서 ‘저장 전 변경’을 선택해 확인하세요."));
+        }
     }
 
     fn search_field(
@@ -162,12 +168,12 @@ impl ShortcutEditor {
         }
         let start = ui.cursor().top();
         let changed = self.filters(ui, active, 1., ime_owned, true);
-        let commands = self.filtered_commands();
+        let commands = self.results(active);
         let reveal = self.navigate(&commands, nav, changed);
         let space = height - (ui.cursor().top() - start) - row * 3. - 36.;
         let keys = (row * 2.4).clamp(64., 108.);
         let list = (space - keys - row).clamp(78., 280.);
-        self.command_list(ui, &commands, row, list, reveal);
+        self.command_list(ui, active, &commands, row, list, reveal);
         ui.separator();
         if !commands.is_empty() {
             self.assignment_ui(ui, width, keys + row + 6., row, reveal);

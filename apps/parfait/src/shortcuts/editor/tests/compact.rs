@@ -308,3 +308,53 @@ fn compact_shortcuts_preset_conflict_opens_owner_and_drops_pending_choices() {
         Key::V
     );
 }
+
+#[test]
+fn shortcut_review_distinguishes_unsaved_and_custom_keys_across_skins() {
+    let (_dir, mut app, ctx) = setup();
+    let command = Command::EditResolution;
+    let old = Chord::new(Key::F8, false, false, false);
+    let new = Chord::new(Key::F9, false, false, false);
+    app.keymap.assign(command, None, old, false).unwrap();
+    app.open_shortcut_settings();
+    let baseline = app.keymap.clone();
+    let filter = |app: &mut Parfait, name: &str| {
+        tap(app, &ctx, Id::new("shortcut_assignment_filter"));
+        tap(app, &ctx, Id::new(("assignment_filter", name)));
+    };
+    for skin in crate::theme::Skin::ALL {
+        app.options.skin = skin;
+        app.apply_font_options(&ctx).unwrap();
+        for _ in 0..4 {
+            narrow(&mut app, &ctx, vec![]);
+        }
+        let ok = target(&ctx, Id::new(("action_button", "적용 후 닫기")));
+        let cancel = target(&ctx, Id::new(("action_button", "취소")));
+        assert!(ok.right() < cancel.left());
+    }
+    filter(&mut app, "기본값과 다름");
+    let editor = app.shortcut_editor.as_ref().unwrap();
+    assert_eq!(editor.results(&baseline), [command]);
+    filter(&mut app, "저장 전 변경");
+    let editor = app.shortcut_editor.as_mut().unwrap();
+    assert!(editor.results(&baseline).is_empty());
+    editor.draft.assign(command, Some(old), new, false).unwrap();
+    assert_eq!(editor.results(&baseline), [command]);
+    for _ in 0..4 {
+        narrow(&mut app, &ctx, vec![]);
+    }
+    button(&mut app, &ctx, "선택 기본값");
+    let editor = app.shortcut_editor.as_ref().unwrap();
+    assert_eq!(editor.results(&baseline), [command]);
+    filter(&mut app, "기본값과 다름");
+    assert!(
+        app.shortcut_editor.as_ref().unwrap().results(&baseline).is_empty()
+    );
+    button(&mut app, &ctx, "되돌리기");
+    assert_eq!(
+        app.shortcut_editor.as_ref().unwrap().results(&baseline),
+        [command]
+    );
+    button(&mut app, &ctx, "취소");
+    assert!(app.keymap == baseline);
+}
