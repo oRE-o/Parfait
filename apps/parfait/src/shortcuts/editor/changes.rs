@@ -76,7 +76,7 @@ impl ShortcutEditor {
         has_results: bool,
     ) -> Outcome {
         let split = ui.available_width()
-            < 5. * ui.text_style_height(&egui::TextStyle::Button) * 4.6 + 24.;
+            < 6. * ui.text_style_height(&egui::TextStyle::Button) * 4.6 + 30.;
         let idle = self.capture.is_none();
         let defaults = self.defaults.hint(self.selected);
         let custom = has_results && self.draft.hint(self.selected) != defaults;
@@ -134,9 +134,9 @@ impl ShortcutEditor {
             });
         }
         let width = if split {
-            (available - 6.) / 2.
+            (available - 12.) / 3.
         } else {
-            width.min((available - 24.) / 5.)
+            width.min((available - 30.) / 6.)
         };
         widgets::action_row(ui, |ui| {
             let mut button = |enabled, label: &str, help: &str| {
@@ -152,6 +152,15 @@ impl ShortcutEditor {
             if button(true, "취소", "편집한 내용을 저장하지 않고 닫습니다.")
             {
                 outcome = Outcome::Cancel;
+            }
+            if button(
+                idle && !self.composing,
+                "도구 키…",
+                "Parfait · CSP · Photoshop 도구 키를 비교하고 필요한 키만 추가합니다.",
+            ) {
+                ui.ctx().memory_mut(|m| m.stop_text_input());
+                self.presets =
+                    Some(presets::Preview::new(&self.draft, &self.defaults));
             }
             if !split {
                 restore(self, ui, width);

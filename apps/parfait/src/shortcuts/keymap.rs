@@ -113,6 +113,7 @@ impl Chord {
             Key::Equals => "=",
             Key::Minus => "-",
             Key::Plus => "Plus",
+            Key::Slash => "/",
             _ => self.key.name(),
         });
         label
@@ -469,6 +470,11 @@ impl Keymap {
             first
         }
         choose(self.owners(chord), current).or_else(|| {
+            // A plain V move tool must not capture native Paste, including
+            // image-only paste events that carry no semantic payload.
+            if chord.key == Key::V && chord.primary {
+                return None;
+            }
             let bare = Chord::new(chord.key, false, false, false);
             choose(
                 self.owners(bare)
