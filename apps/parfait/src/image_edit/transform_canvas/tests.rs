@@ -408,3 +408,70 @@ fn launcher_reset_cancel_and_apply_share_the_dialog_transaction() {
     let restored = Parfait::open_legacy(directory).unwrap();
     assert!(!restored.display.transform_launcher);
 }
+
+#[test]
+fn numeric_window_keeps_moves_and_large_type_controls_clear() {
+    let (_dir, mut app, ctx) = setup(Command::EditTransformScaleRotate);
+    app.options.font_size = 24.;
+    app.apply_font_options(&ctx).unwrap();
+    app.display.transform_launcher = false;
+    let before = app.documents.active_session.document.clone();
+    let rect = |key| {
+        ctx.data(|d| d.get_temp::<egui::Rect>(egui::Id::new(key))).unwrap()
+    };
+    for _ in 0..6 {
+        frame(&mut app, &ctx, vec![], Default::default());
+    }
+    let initial = rect("transform_window");
+    let (track, number) = ctx
+        .data(|d| {
+            d.get_temp::<(egui::Rect, egui::Rect)>(egui::Id::new((
+                "numeric_slider",
+                "가로 배율",
+            )))
+        })
+        .unwrap();
+    assert!(
+        initial.contains_rect(number)
+            && number.width() >= 100.
+            && track.right() < number.left()
+    );
+    let start = initial.center_top() + egui::vec2(0., 14.);
+    drag(&mut app, &ctx, start, start - egui::vec2(120., 0.));
+    for _ in 0..3 {
+        frame(&mut app, &ctx, vec![], Default::default());
+    }
+    let moved = rect("transform_window");
+    assert!(moved.left() < initial.left() - 80., "{initial:?} {moved:?}");
+    let reset = rect("transform_reset");
+    let ok = rect("image_edit_accept");
+    let cancel = rect("image_edit_cancel");
+    assert!(moved.contains_rect(reset) && moved.contains_rect(cancel));
+    assert!(reset.right() < ok.left() && ok.right() < cancel.left());
+    app.image_edit.dialog.as_mut().unwrap().transform.translation = [14., 3.];
+    click(&mut app, &ctx, reset.center(), Default::default());
+    assert_eq!(
+        app.image_edit.dialog.as_ref().unwrap().transform.translation,
+        [0., 0.]
+    );
+    for _ in 0..3 {
+        frame(&mut app, &ctx, vec![], Default::default());
+    }
+    let current = rect("image_edit_cancel");
+    assert!(
+        current.center().distance(cancel.center()) < 2.,
+        "{current:?} {cancel:?}"
+    );
+    click(&mut app, &ctx, current.center(), Default::default());
+    assert!(
+        app.image_edit.dialog.is_none(),
+        "{current:?} {:?}",
+        rect("image_edit_cancel")
+    );
+    app.execute_command(Command::EditTransformScaleRotate, &ctx);
+    for _ in 0..4 {
+        frame(&mut app, &ctx, vec![], Default::default());
+    }
+    assert!(rect("transform_window").min.distance(moved.min) < 2.);
+    assert!(app.documents.active_session.document.same_edit_state(&before));
+}

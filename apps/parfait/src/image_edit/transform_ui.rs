@@ -4,7 +4,7 @@ impl EditDialog {
         use Command::*;
         if self.command == EditTransformMesh {
             let mut grid = self.transform.grid;
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.label("격자 가로 / 세로");
                 ui.add(egui::DragValue::new(&mut grid[0]).range(2..=16));
                 ui.add(egui::DragValue::new(&mut grid[1]).range(2..=16));
@@ -127,18 +127,33 @@ impl EditDialog {
         if matches!(self.command, EditTransformFlipX | EditTransformFlipY) {
             ui.label("내용의 경계 중심을 기준으로 반전합니다. 캔버스 방향은 바꾸지 않습니다.");
         }
-        ui.horizontal(|ui| {
-            ui.label("이동 X");
-            ui.add(
-                egui::DragValue::new(&mut self.transform.translation[0])
-                    .range(-8192. ..=8192.),
-            );
-            ui.label("Y");
-            ui.add(
-                egui::DragValue::new(&mut self.transform.translation[1])
-                    .range(-8192. ..=8192.),
-            );
-        });
-        ui.label("선택이 있으면 선택한 픽셀, 없으면 활성 레이어 전체를 변형합니다. 캔버스 밖으로 나간 픽셀은 잘립니다.");
+        let large = ui.text_style_height(&egui::TextStyle::Button) > 22.;
+        let field = |ui: &mut egui::Ui, axis, value: &mut f32| {
+            ui.label(axis);
+            ui.add_sized(
+                [if large { 126. } else { 72. }, 24.],
+                egui::DragValue::new(value)
+                    .range(-8192. ..=8192.)
+                    .max_decimals(2),
+            )
+            .on_hover_text(if axis == "X" {
+                "가로 이동 · Move X (px)"
+            } else {
+                "세로 이동 · Move Y (px)"
+            });
+        };
+        ui.label("이동 (px)");
+        if large {
+            for (axis, value) in
+                ["X", "Y"].into_iter().zip(&mut self.transform.translation)
+            {
+                ui.horizontal(|ui| field(ui, axis, value));
+            }
+        } else {
+            ui.horizontal(|ui| {
+                field(ui, "X", &mut self.transform.translation[0]);
+                field(ui, "Y", &mut self.transform.translation[1]);
+            });
+        }
     }
 }
