@@ -73,7 +73,10 @@ impl Parfait {
         painter.rect_stroke(
             rect,
             0.,
-            egui::Stroke::new(2., ACCENT),
+            egui::Stroke::new(
+                2.,
+                ctx.style_of(egui::Theme::Dark).visuals.selection.stroke.color,
+            ),
             egui::StrokeKind::Inside,
         );
         let allowed = !self.dialog_open() && self.tabs.enabled;

@@ -585,7 +585,12 @@ impl Parfait {
             )
         });
         if self.documents.active_session.document.layers[layer].visible {
-            paint_icon(ui, rect, Icon::Eye, Color32::from_gray(202));
+            paint_icon(
+                ui,
+                rect,
+                Icon::Eye,
+                crate::theme::tone(ui, 202, ui.visuals().text_color()),
+            );
         } else if response.hovered() {
             paint_icon(ui, rect, Icon::EyeSlash, Color32::from_gray(118));
         }
@@ -750,13 +755,20 @@ impl Parfait {
                         if chosen {
                             ui.visuals().selection.bg_fill
                         } else {
-                            Color32::from_gray(60)
+                            crate::theme::tone(ui, 60, ui.visuals().panel_fill)
                         },
                     );
                     ui.painter().hline(
                         rect.x_range(),
                         rect.bottom(),
-                        egui::Stroke::new(1., Color32::from_gray(40)),
+                        egui::Stroke::new(
+                            1.,
+                            crate::theme::tone(
+                                ui,
+                                40,
+                                ui.visuals().extreme_bg_color,
+                            ),
+                        ),
                     );
                     let eye =
                         Rect::from_min_size(rect.min, egui::vec2(22., 42.));
@@ -785,14 +797,22 @@ impl Parfait {
                             ui,
                             status,
                             Icon::Pen,
-                            Color32::from_gray(220),
+                            crate::theme::tone(
+                                ui,
+                                220,
+                                ui.visuals().text_color(),
+                            ),
                         );
                     } else if chosen {
                         paint_icon(
                             ui,
                             status,
                             Icon::Check,
-                            Color32::from_gray(220),
+                            crate::theme::tone(
+                                ui,
+                                220,
+                                ui.visuals().text_color(),
+                            ),
                         );
                     } else {
                         ui.painter().rect_stroke(
@@ -801,7 +821,14 @@ impl Parfait {
                                 egui::vec2(11., 11.),
                             ),
                             2.,
-                            egui::Stroke::new(1., Color32::from_gray(43)),
+                            egui::Stroke::new(
+                                1.,
+                                crate::theme::tone(
+                                    ui,
+                                    43,
+                                    ui.visuals().extreme_bg_color,
+                                ),
+                            ),
                             egui::StrokeKind::Inside,
                         );
                     }
@@ -1092,7 +1119,11 @@ impl Parfait {
                         ui.painter().rect_filled(
                             badge,
                             1.,
-                            Color32::from_gray(44),
+                            crate::theme::tone(
+                                ui,
+                                44,
+                                ui.visuals().extreme_bg_color,
+                            ),
                         );
                         paint_icon(ui, badge, icon, Color32::from_gray(225));
                     }
@@ -1200,14 +1231,22 @@ impl Parfait {
                             ui,
                             lock,
                             Icon::Lock,
-                            Color32::from_gray(195),
+                            crate::theme::tone(
+                                ui,
+                                195,
+                                ui.visuals().text_color(),
+                            ),
                         );
                     } else if locked.hovered() {
                         paint_icon(
                             ui,
                             lock,
                             Icon::Unlock,
-                            Color32::from_gray(140),
+                            crate::theme::tone(
+                                ui,
+                                140,
+                                ui.visuals().weak_text_color(),
+                            ),
                         );
                     }
                     if locked.clicked() {
@@ -1428,7 +1467,7 @@ impl Parfait {
             {
                 let reason = self.layer_drop_reason(drag.mask, target);
                 let color = if reason.is_none() {
-                    crate::theme::ACCENT
+                    ui.visuals().selection.stroke.color
                 } else {
                     Color32::RED
                 };

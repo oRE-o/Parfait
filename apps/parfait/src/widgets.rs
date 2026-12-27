@@ -155,7 +155,15 @@ pub fn action_button(
     label: &str,
     width: f32,
 ) -> egui::Response {
-    let response = ui.add_sized([width, 24.], egui::Button::new(label));
+    let mut button = egui::Button::new(label);
+    if matches!(label, "확인" | "적용 후 닫기")
+        && ui.visuals().window_corner_radius != egui::CornerRadius::ZERO
+    {
+        button = button
+            .fill(ui.visuals().selection.bg_fill)
+            .stroke(ui.visuals().selection.stroke);
+    }
+    let response = ui.add_sized([width, 24.], button);
     #[cfg(test)]
     ui.data_mut(|data| {
         data.insert_temp(egui::Id::new(("action_button", label)), response.rect)
@@ -390,10 +398,14 @@ pub fn icon(
         )
     });
     let visuals = ui.style().interact_selectable(&response, selected);
-    ui.painter().rect_filled(rect.shrink(1.), 0., visuals.weak_bg_fill);
+    ui.painter().rect_filled(
+        rect.shrink(1.),
+        visuals.corner_radius,
+        visuals.weak_bg_fill,
+    );
     ui.painter().rect_stroke(
         rect.shrink(1.),
-        0.,
+        visuals.corner_radius,
         visuals.bg_stroke,
         egui::StrokeKind::Inside,
     );
@@ -411,9 +423,9 @@ pub(crate) fn paint_flat_icon(
     let color = if !ui.is_enabled() {
         Color32::from_gray(100)
     } else if selected {
-        Color32::from_gray(239)
+        crate::theme::tone(ui, 239, ui.visuals().selection.stroke.color)
     } else {
-        Color32::from_gray(196)
+        crate::theme::tone(ui, 196, ui.visuals().text_color())
     };
     if tool_icons::paint(ui.painter(), rect, kind, color, side) {
         return;
@@ -594,7 +606,7 @@ pub fn flat_icon(
         let visuals = ui.style().interact_selectable(&response, selected);
         ui.painter().rect_filled(
             rect.shrink(1.),
-            0.,
+            visuals.corner_radius,
             if selected {
                 ui.visuals().selection.bg_fill
             } else {
@@ -603,7 +615,7 @@ pub fn flat_icon(
         );
         ui.painter().rect_stroke(
             rect.shrink(1.),
-            0.,
+            visuals.corner_radius,
             if response.has_focus() {
                 ui.visuals().selection.stroke
             } else {
@@ -641,9 +653,9 @@ pub fn brush_row(
         if selected {
             ui.visuals().selection.bg_fill
         } else if response.hovered() || response.has_focus() {
-            Color32::from_gray(76)
+            crate::theme::tone(ui, 76, ui.visuals().widgets.hovered.bg_fill)
         } else {
-            Color32::from_gray(61)
+            crate::theme::tone(ui, 61, ui.visuals().panel_fill)
         },
     );
     if let Some(texture) = preview {
@@ -667,7 +679,7 @@ pub fn brush_row(
     let mut job = egui::text::LayoutJob::simple_singleline(
         name.to_owned(),
         egui::FontId::proportional(11.),
-        Color32::from_gray(233),
+        crate::theme::tone(ui, 233, ui.visuals().text_color()),
     );
     job.wrap = egui::text::TextWrapping::truncate_at_width(
         (target.width() - 28.).max(1.),
@@ -676,11 +688,14 @@ pub fn brush_row(
     painter.galley(
         target.right_bottom() - egui::vec2(5., 2.) - galley.size(),
         galley,
-        Color32::from_gray(233),
+        crate::theme::tone(ui, 233, ui.visuals().text_color()),
     );
     painter.line_segment(
         [r.left_bottom(), r.right_bottom()],
-        Stroke::new(1., Color32::from_gray(46)),
+        Stroke::new(
+            1.,
+            crate::theme::tone(ui, 46, ui.visuals().extreme_bg_color),
+        ),
     );
     if selected || response.has_focus() {
         painter.rect_stroke(

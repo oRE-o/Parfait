@@ -356,7 +356,7 @@ impl Registered {
                 ui.painter().hline(
                     rect.x_range(),
                     rect.bottom() + 1.,
-                    egui::Stroke::new(1., crate::theme::ACCENT),
+                    egui::Stroke::new(1., ui.visuals().selection.stroke.color),
                 );
             }
         }
@@ -441,7 +441,7 @@ impl Registered {
             .get(slot)
             .map_or(content.bottom(), |r| r.top() - 1.)
             .clamp(visible.top(), visible.bottom());
-        let color = crate::theme::ACCENT;
+        let color = ui.visuals().selection.stroke.color;
         ui.painter().hline(visible.x_range(), y, egui::Stroke::new(2., color));
         ui.painter().circle_filled(
             egui::pos2(content.left() + 3., y),

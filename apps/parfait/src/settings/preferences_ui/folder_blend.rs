@@ -63,7 +63,7 @@ pub(super) fn controls(ui: &mut egui::Ui, through: &mut bool) {
                 3.,
                 style.weak_bg_fill,
                 if selected {
-                    egui::Stroke::new(1.5, crate::theme::ACCENT)
+                    egui::Stroke::new(1.5, ui.visuals().selection.stroke.color)
                 } else {
                     style.bg_stroke
                 },

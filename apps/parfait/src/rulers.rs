@@ -1,4 +1,4 @@
-use eframe::egui::{self, Color32, Rect, Stroke, Vec2};
+use eframe::egui::{self, Rect, Stroke, Vec2};
 
 #[derive(Clone, Copy)]
 struct Axis {
@@ -98,7 +98,7 @@ pub fn paint(
         viewport.left_bottom(),
     );
     let corner = Rect::from_min_max(outer.min, viewport.min);
-    let ink = Color32::from_gray(181);
+    let ink = crate::theme::tone(ui, 181, ui.visuals().weak_text_color());
     let font = egui::FontId::monospace(9.);
     let axes = [
         (horizontal, viewport.left(), viewport.right(), document_start.x),
@@ -106,7 +106,11 @@ pub fn paint(
     ];
     for (index, (clip, start, end, origin)) in axes.into_iter().enumerate() {
         let painter = ui.painter().with_clip_rect(clip);
-        painter.rect_filled(clip, 0., Color32::from_gray(66));
+        painter.rect_filled(
+            clip,
+            0.,
+            crate::theme::tone(ui, 66, ui.visuals().faint_bg_color),
+        );
         let slope =
             if index == 0 { units_per_point.x } else { units_per_point.y };
         for tick in Axis::new(start, end, origin, slope)
@@ -167,7 +171,11 @@ pub fn paint(
         }
     }
     let painter = ui.painter().with_clip_rect(corner);
-    painter.rect_filled(corner, 0., Color32::from_gray(56));
+    painter.rect_filled(
+        corner,
+        0.,
+        crate::theme::tone(ui, 56, ui.visuals().panel_fill),
+    );
     painter.text(corner.center(), egui::Align2::CENTER_CENTER, "px", font, ink);
 }
 

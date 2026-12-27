@@ -72,7 +72,7 @@ impl Parfait {
         let mut rects = Vec::new();
         let mut drag_started = None;
         let mut drag_stopped = false;
-        let panel=egui::Panel::top("multi_document_tabs").frame(egui::Frame::NONE.fill(egui::Color32::from_gray(42)).inner_margin(egui::Margin::symmetric(3,2))).show(ui,|ui|{
+        let panel=egui::Panel::top("multi_document_tabs").frame(egui::Frame::NONE.fill(crate::theme::tone(ui, 42, ui.visuals().extreme_bg_color)).inner_margin(egui::Margin::symmetric(3,2))).show(ui,|ui|{
             self.recovery_items_ui(ui);
             ui.horizontal(|ui|{
                 let available=(ui.available_width()-30.).max(60.);
@@ -108,7 +108,7 @@ impl Parfait {
                                     #[cfg(test)]ui.data_mut(|d|d.insert_temp(egui::Id::new(("tab_close",id)),exit.rect));
                                     if exit.clicked(){close=Some(id);}
                                     let r=tab.rect.union(exit.rect);rects.push((id,r));
-                                    if active==Some(id){ui.painter().hline(r.x_range(),r.bottom(),egui::Stroke::new(2.,crate::theme::ACCENT));}
+                                    if active==Some(id){ui.painter().hline(r.x_range(),r.bottom(),egui::Stroke::new(2.,ui.visuals().selection.stroke.color));}
                                 });
                             }
                             for (id, path, cancelled) in self.tabs.pending.iter().map(|p| (p.id, p.path.clone(), p.cancelled)).collect::<Vec<_>>() {
@@ -167,7 +167,10 @@ impl Parfait {
                         ui.painter().vline(
                             x,
                             r.y_range(),
-                            egui::Stroke::new(2., crate::theme::ACCENT),
+                            egui::Stroke::new(
+                                2.,
+                                ui.visuals().selection.stroke.color,
+                            ),
                         );
                     }
                 }

@@ -1,5 +1,5 @@
 //! A small, pen-friendly creation form. No pixels are allocated until confirmation.
-use crate::{app::Parfait, theme::ACCENT};
+use crate::app::Parfait;
 use eframe::egui::{self, Color32, Rect};
 use parfait_core::{Document, LayerKind};
 use serde::{Deserialize, Serialize};
@@ -238,7 +238,7 @@ impl Parfait {
                 crate::widgets::action_row(ui, |ui| {
                     let button = ui.add_sized([100., 24.], egui::Button::new(
                         egui::RichText::new("만들기").color(Color32::WHITE),
-                    ).fill(ACCENT));
+                    ).fill(ui.visuals().selection.bg_fill));
                     accept |= button.clicked();
                     cancel = crate::widgets::action_button(ui, "취소", 80.).clicked();
                 });

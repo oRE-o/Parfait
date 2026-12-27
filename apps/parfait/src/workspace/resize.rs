@@ -333,7 +333,14 @@ impl Workspace {
                 ui.painter().vline(
                     first_rect.right(),
                     target.y_range(),
-                    egui::Stroke::new(1., Color32::from_gray(46)),
+                    egui::Stroke::new(
+                        1.,
+                        crate::theme::tone(
+                            ui,
+                            46,
+                            ui.visuals().extreme_bg_color,
+                        ),
+                    ),
                 );
                 let first_weight = self
                     .panels

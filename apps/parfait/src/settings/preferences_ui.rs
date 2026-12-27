@@ -35,7 +35,7 @@ impl Page {
             Self::Tools => &[Modifiers, ToolShift],
             Self::Tablet => &[Pressure],
             Self::Command => &[Toolbar],
-            Self::Interface => &[Appearance, Floating],
+            Self::Interface => &[Skin, Appearance, Floating],
             Self::Performance => &[Memory, Delay],
             Self::Cursor => &[BrushCursor],
             Self::Layers => &[CopyName, FolderBlend, Mask],
@@ -76,6 +76,7 @@ mod layer_names;
 mod mask;
 mod opacity;
 mod sections;
+mod skin;
 #[cfg(test)]
 mod tests;
 use crate::ui_text::search_text;
@@ -386,7 +387,7 @@ impl Parfait {
                         let heading =
                             egui::RichText::new(section.title()).strong();
                         ui.label(if list.filtered {
-                            heading.color(crate::theme::ACCENT)
+                            heading.color(ui.visuals().selection.stroke.color)
                         } else {
                             heading
                         });
@@ -500,6 +501,11 @@ impl Parfait {
             Section::Toolbar => {
                 command_list(ui, dialog, &self.keymap, remaining);
             }
+            Section::Skin => skin::controls(
+                ui,
+                &mut dialog.candidate.skin,
+                self.options.skin,
+            ),
             Section::Appearance => {
                 crate::widgets::numeric_slider(
                     ui,

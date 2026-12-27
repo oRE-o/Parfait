@@ -1,6 +1,6 @@
 use crate::{app::Parfait, brushes::Preset, workspace::Workspace};
 use serde::{Deserialize, Serialize};
-pub(crate) const VERSION: u32 = 58;
+pub(crate) const VERSION: u32 = 59;
 
 #[derive(Serialize, Deserialize)]
 pub struct Preferences {
@@ -115,6 +115,10 @@ impl Parfait {
                 }
                 if pref.version < 25 {
                     pref.workspace.upgrade_columns();
+                }
+                // Keep the previous neutral palette on existing installations.
+                if pref.version < 59 {
+                    pref.options.skin = crate::theme::Skin::Classic;
                 }
                 if pref.version < 55 {
                     // Preserve tap-only shortcuts in pre-tool-shift profiles.

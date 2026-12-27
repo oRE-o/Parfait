@@ -118,7 +118,11 @@ impl Parfait {
         );
         if logo {
             let c = rect.center();
-            ui.painter().circle_filled(c, 9., Color32::from_rgb(153, 170, 194));
+            ui.painter().circle_filled(
+                c,
+                9.,
+                ui.visuals().selection.stroke.color,
+            );
             ui.painter().text(
                 c,
                 egui::Align2::CENTER_CENTER,
@@ -138,7 +142,7 @@ impl Parfait {
                     if self.project_is_modified() { " *" } else { "" }
                 ),
                 egui::FontId::proportional(11.),
-                Color32::from_gray(165),
+                crate::theme::tone(ui, 165, ui.visuals().weak_text_color()),
             );
         }
         response.widget_info(|| {

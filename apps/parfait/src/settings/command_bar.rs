@@ -416,7 +416,7 @@ impl BarState {
                 && let Some((_slot, x, rect)) = drop_slot(bounds, buttons, pos)
             {
                 let painter = ui.painter();
-                let accent = crate::theme::ACCENT;
+                let accent = ui.visuals().selection.stroke.color;
                 painter.vline(x, rect.y_range(), egui::Stroke::new(3., accent));
                 painter.circle_filled(
                     egui::pos2(x, rect.top() + 2.),

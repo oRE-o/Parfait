@@ -1,4 +1,4 @@
-use eframe::egui::{self, Color32, Rect, Response, Sense, Stroke};
+use eframe::egui::{self, Rect, Response, Sense, Stroke};
 use std::ops::RangeInclusive;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -254,9 +254,13 @@ pub fn parameter(
         )
     });
     let border = if slider.hovered() || slider.has_focus() {
-        Color32::from_gray(185)
+        crate::theme::tone(ui, 185, ui.visuals().selection.stroke.color)
     } else {
-        Color32::from_gray(126)
+        crate::theme::tone(
+            ui,
+            126,
+            ui.visuals().widgets.noninteractive.bg_stroke.color,
+        )
     };
     let filled = Rect::from_min_max(
         track.min,
@@ -267,10 +271,14 @@ pub fn parameter(
             track.bottom(),
         ),
     );
-    ui.painter().rect_filled(filled, 0., Color32::from_gray(88));
+    ui.painter().rect_filled(
+        filled,
+        ui.visuals().widgets.inactive.corner_radius,
+        crate::theme::tone(ui, 88, ui.visuals().selection.stroke.color),
+    );
     ui.painter().rect_stroke(
         track,
-        0.,
+        ui.visuals().widgets.inactive.corner_radius,
         Stroke::new(0.7, border),
         egui::StrokeKind::Inside,
     );
@@ -350,14 +358,22 @@ pub fn parameter(
             if button.hovered() || button.has_focus() {
                 visuals.bg_fill
             } else {
-                Color32::from_gray(76)
+                crate::theme::tone(
+                    ui,
+                    76,
+                    ui.visuals().widgets.inactive.bg_fill,
+                )
             },
             Stroke::new(
                 if button.has_focus() { 1.2 } else { 0.7 },
                 if button.has_focus() {
-                    crate::theme::ACCENT
+                    ui.visuals().selection.stroke.color
                 } else {
-                    Color32::from_gray(130)
+                    crate::theme::tone(
+                        ui,
+                        130,
+                        ui.visuals().widgets.noninteractive.bg_stroke.color,
+                    )
                 },
             ),
             egui::StrokeKind::Inside,
@@ -406,7 +422,14 @@ pub fn parameter(
     }
     ui.painter().line_segment(
         [rect.left_bottom(), rect.right_bottom()],
-        Stroke::new(0.7, Color32::from_gray(107)),
+        Stroke::new(
+            0.7,
+            crate::theme::tone(
+                ui,
+                107,
+                ui.visuals().widgets.noninteractive.bg_stroke.color,
+            ),
+        ),
     );
     ParameterResponse { response, dynamics_clicked }
 }

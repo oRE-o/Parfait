@@ -27,7 +27,7 @@ impl Parfait {
             && !self.workspace.has_drag()
             && !self.workspace.resizing;
         let response = ui.add_enabled_ui(enabled, |ui| {
-            ui.menu_button(RichText::new(format!("원본 저장 중 · {count}")).size(11.).color(crate::theme::ACCENT), |ui| {
+            ui.menu_button(RichText::new(format!("원본 저장 중 · {count}")).size(11.).color(ui.visuals().selection.stroke.color), |ui| {
                 ui.set_width(330.);
                 ui.strong(format!("작업 파일 저장 · {count}개"));
                 ui.separator();

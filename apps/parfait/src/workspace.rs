@@ -799,14 +799,18 @@ impl Workspace {
         });
         #[cfg(test)]
         self.headers.push((palette, drag_rect));
-        ui.painter().rect_filled(rect, 0., Color32::from_gray(48));
+        ui.painter().rect_filled(
+            rect,
+            0.,
+            crate::theme::tone(ui, 48, ui.visuals().extreme_bg_color),
+        );
         let painter = ui.painter().with_clip_rect(drag_rect);
         painter.text(
             rect.left_center() + egui::vec2(6., 0.),
             egui::Align2::LEFT_CENTER,
             crate::widgets::Icon::Grip.glyph(),
             egui::FontId::new(10., egui::FontFamily::Name("icons".into())),
-            Color32::LIGHT_GRAY,
+            ui.visuals().weak_text_color(),
         );
         if !compact {
             painter.text(
@@ -814,7 +818,7 @@ impl Workspace {
                 egui::Align2::LEFT_CENTER,
                 palette.title(),
                 egui::FontId::proportional(11.),
-                Color32::LIGHT_GRAY,
+                ui.visuals().text_color(),
             );
         }
         let i = self.panels.iter().position(|p| p.palette == palette).unwrap();
@@ -1534,7 +1538,11 @@ impl Workspace {
                 .resizable(false)
                 .frame(
                     egui::Frame::NONE
-                        .fill(Color32::from_gray(47))
+                        .fill(crate::theme::tone(
+                            ui,
+                            47,
+                            ui.visuals().extreme_bg_color,
+                        ))
                         .inner_margin(2.),
                 )
                 .show(ui, |ui| self.shell(ui, app, Palette::Tools));
@@ -1611,9 +1619,13 @@ impl Workspace {
                                 opacity,
                             )
                         });
-                        egui::Frame::NONE.fill(Color32::from_gray(57)).show(
-                            ui,
-                            |ui| {
+                        egui::Frame::NONE
+                            .fill(crate::theme::tone(
+                                ui,
+                                57,
+                                ui.visuals().panel_fill,
+                            ))
+                            .show(ui, |ui| {
                                 ui.set_width(p.rect[2]);
                                 self.shell(ui, app, p.palette);
                                 self.floating_resize(
@@ -1631,8 +1643,7 @@ impl Workspace {
                                         ),
                                     ),
                                 );
-                            },
-                        );
+                            });
                     });
             let item = self
                 .panels
@@ -1729,7 +1740,11 @@ impl Workspace {
                     );
                     opacity::set_surface(ui, enabled, opacity);
                     egui::CentralPanel::default()
-                        .frame(egui::Frame::NONE.fill(Color32::from_gray(57)))
+                        .frame(egui::Frame::NONE.fill(crate::theme::tone(
+                            ui,
+                            57,
+                            ui.visuals().panel_fill,
+                        )))
                         .show(ui, |ui| self.shell(ui, app, p.palette));
                     if class != egui::ViewportClass::EmbeddedWindow {
                         crate::chrome::resize_edges_with_limits(

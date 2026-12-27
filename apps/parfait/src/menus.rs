@@ -1,4 +1,4 @@
-use crate::{app::Parfait, shortcuts::Command, theme::ACCENT};
+use crate::{app::Parfait, shortcuts::Command};
 use eframe::egui::{self, Color32, RichText};
 
 mod catalog;
@@ -67,12 +67,12 @@ impl Parfait {
                 self.window_drag(ui, (ui.available_width() - status_width).max(1.), false);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     self.window_controls(ui);
-                    let color = if self.documents.is_empty() || self.tabs.enabled { Color32::from_gray(184) } else if self.documents.active_session.recovery.failed {
+                    let color = if self.documents.is_empty() || self.tabs.enabled { crate::theme::tone(ui, 184, ui.visuals().weak_text_color()) } else if self.documents.active_session.recovery.failed {
                         Color32::LIGHT_RED
                     } else if self.documents.active_session.recovery.saved >= self.documents.active_session.document.revision {
-                        Color32::from_gray(184)
+                        crate::theme::tone(ui, 184, ui.visuals().weak_text_color())
                     } else {
-                        ACCENT
+                        ui.visuals().selection.stroke.color
                     };
                     let response = ui.label(RichText::new(self.recovery_status()).color(color).size(11.));
                     response.clone().on_hover_text("앱을 다시 열 때 쓰는 복구 기록입니다. 작업 파일 저장과는 별도입니다.");
@@ -90,7 +90,7 @@ impl Parfait {
                         self.source_save_status_ui(ui);
                     } else if !region_busy {
                         let response = ui.label(RichText::new(self.project_status()).color(
-                            if self.project_is_modified() { ACCENT } else { Color32::from_gray(184) }
+                            if self.project_is_modified() { ui.visuals().selection.stroke.color } else { crate::theme::tone(ui, 184, ui.visuals().weak_text_color()) }
                         ).size(11.));
                         response.clone().on_hover_text("작업 파일에 마지막으로 저장한 상태와 비교합니다. 복구 저장이 끝나도 파일의 수정 표시는 남습니다.");
                         #[cfg(test)]
@@ -147,7 +147,7 @@ impl Parfait {
         ui.painter().circle_filled(
             center,
             9.,
-            Color32::from_rgb(153, 170, 194),
+            ui.visuals().selection.stroke.color,
         );
         ui.painter().text(
             center,

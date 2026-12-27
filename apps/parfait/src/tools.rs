@@ -1025,7 +1025,11 @@ impl Parfait {
                     labels[slot as usize].into()
                 });
             }
-            ui.painter().rect_filled(r, 2., Color32::from_gray(58));
+            ui.painter().rect_filled(
+                r,
+                2.,
+                crate::theme::tone(ui, 58, ui.visuals().panel_fill),
+            );
             let color = if slot == 0 {
                 self.tools.primary
             } else {
@@ -1065,7 +1069,7 @@ impl Parfait {
                 egui::Stroke::new(
                     if self.tools.color_slot == slot { 2. } else { 1. },
                     if self.tools.color_slot == slot {
-                        crate::theme::ACCENT
+                        ui.visuals().selection.stroke.color
                     } else {
                         Color32::from_gray(110)
                     },

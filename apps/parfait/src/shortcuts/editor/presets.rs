@@ -200,7 +200,9 @@ impl Preview {
                 ui.add_sized(
                     [font * 1.7, font + 4.],
                     egui::Label::new(
-                        egui::RichText::new(&key).strong().color(ACCENT),
+                        egui::RichText::new(&key)
+                            .strong()
+                            .color(ui.visuals().selection.stroke.color),
                     ),
                 );
                 let width =
