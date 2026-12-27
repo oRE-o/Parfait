@@ -111,10 +111,7 @@ impl Parfait {
                 && !crate::file_dialog::input_blocked(ui.ctx());
             ui.add_enabled_ui(enabled, |ui| {
                 self.start_guide_button(ui, false);
-                if ui.button("Parfait에 대하여…").clicked() {
-                    self.settings.about_open = true;
-                    ui.close();
-                }
+                self.top_menu_command(ui, Command::About);
                 ui.separator();
                 for command in [
                     Command::EditPreferences,
@@ -570,6 +567,7 @@ pub(crate) fn menu_label(command: Command) -> &'static str {
         Command::BrushSmaller => "브러시 크기 줄이기",
         Command::BrushLarger => "브러시 크기 키우기",
         Command::ShortcutGuide => "키보드 단축키 안내",
+        Command::About => "Parfait 정보…",
         Command::Notices => "오픈소스 라이선스",
         _ => command.label(),
     }

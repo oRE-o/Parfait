@@ -3,6 +3,7 @@ use crate::{app::Parfait, display::DisplaySettings, shortcuts::Command};
 use eframe::egui;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
+mod about;
 mod command_bar;
 mod command_picker;
 use command_picker::command_list;
@@ -244,6 +245,8 @@ pub(crate) struct SettingsState {
     quick_focus: Option<usize>,
     quick_offset: f32,
     pub about_open: bool,
+    about_copied: bool,
+    about_path: bool,
     pub(crate) start_open: bool,
     pub(crate) offer_start: bool,
     gilrs: Option<gilrs::Gilrs>,
@@ -363,20 +366,7 @@ impl Parfait {
             return;
         }
         if self.settings.about_open {
-            let mut open = true;
-            let mut close = false;
-            egui::Window::new("Parfait에 대하여").collapsible(false).resizable(false).open(&mut open).show(ctx, |ui| {
-                ui.heading("Parfait");
-                ui.label(format!("버전 {}", env!("CARGO_PKG_VERSION")));
-                ui.label("가볍고 반응 빠른 로컬 드로잉 도구");
-                ui.label("그리기와 복구 저장은 계정 없이 오프라인으로 동작합니다.");
-                ui.separator();
-                if ui.button("오픈소스 라이선스…").clicked() { self.show_licenses = true; close = true; }
-                close |= ui.button("닫기").clicked();
-            });
-            self.settings.about_open = open
-                && !close
-                && !ctx.input(|i| i.key_pressed(egui::Key::Escape));
+            self.about_ui(ctx);
             return;
         }
         if self.settings.quick_open {

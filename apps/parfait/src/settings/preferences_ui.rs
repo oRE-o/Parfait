@@ -829,7 +829,7 @@ impl Parfait {
                 );
                 ui.checkbox(
                     &mut dialog.candidate.clipboard_write,
-                    "이미지·SVG 쓰기 허용",
+                    "이미지·SVG·앱 정보 쓰기 허용",
                 );
                 ui.label("계정이나 원격 전송 서비스는 사용하지 않습니다.");
             }

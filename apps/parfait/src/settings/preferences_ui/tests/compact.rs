@@ -982,3 +982,74 @@ fn grid_draft_preview_cancel_apply_restart_and_toggle_leave_artwork_untouched()
     assert_eq!(app.display.grid.spacing, 144);
     assert_eq!(app.display.pixel_grid, before.pixel_grid);
 }
+
+#[test]
+fn about_report_copy_excludes_local_path_and_honors_privacy() {
+    for enabled in [true, false] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = Parfait::open(dir.path().into()).unwrap();
+        let ctx = Context::default();
+        crate::theme::apply(&ctx);
+        app.options.font_size = 24.;
+        app.options.clipboard_write = enabled;
+        app.apply_font_options(&ctx).unwrap();
+        let art = app.documents.active_session.document.clone();
+        app.execute_command(Command::About, &ctx);
+        for _ in 0..4 {
+            narrow(&mut app, &ctx, vec![]);
+        }
+        target(&ctx, Id::new("about_window"));
+        tap(&mut app, &ctx, Id::new("about_path"));
+        assert!(app.settings.about_path);
+        for _ in 0..4 {
+            narrow(&mut app, &ctx, vec![]);
+        }
+        target(&ctx, Id::new("about_window"));
+        let pos =
+            target(&ctx, Id::new(("action_button", "기본 정보 복사"))).center();
+        let mut texts = Vec::new();
+        for pressed in [true, false] {
+            let out = narrow(
+                &mut app,
+                &ctx,
+                vec![
+                    Event::PointerMoved(pos),
+                    Event::PointerButton {
+                        pos,
+                        pressed,
+                        button: egui::PointerButton::Primary,
+                        modifiers: Modifiers::NONE,
+                    },
+                ],
+            );
+            for command in out.platform_output.commands {
+                if let egui::OutputCommand::CopyText(text) = command {
+                    texts.push(text);
+                }
+            }
+        }
+        assert_eq!(texts.len(), usize::from(enabled));
+        if enabled {
+            assert_eq!(
+                texts[0],
+                format!(
+                    "Parfait {}\n{} · {}\n설정 형식 {} · {} · 글자 24.0 pt",
+                    env!("CARGO_PKG_VERSION"),
+                    std::env::consts::OS,
+                    std::env::consts::ARCH,
+                    crate::preferences::VERSION,
+                    app.options.skin.name()
+                )
+            );
+        }
+        narrow(&mut app, &ctx, vec![key(Key::Escape)]);
+        assert!(!app.dialog_open());
+        app.execute_command(Command::About, &ctx);
+        assert!(
+            app.settings.about_open
+                && !app.settings.about_path
+                && !app.settings.about_copied
+        );
+        assert_eq!(app.documents.active_session.document, art);
+    }
+}

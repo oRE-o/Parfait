@@ -199,6 +199,7 @@ fn run() -> anyhow::Result<()> {
                 "shade" => shortcuts::Command::EditAutoShade,
                 "resize" => shortcuts::Command::EditResolution,
                 "canvas" => shortcuts::Command::EditCanvasSize,
+                "about" if once.is_some() => shortcuts::Command::About,
                 "grid" if once.is_some() => shortcuts::Command::GridSettings,
                 "view-90" if once.is_some() => shortcuts::Command::View90,
                 "hidden-edges" if once.is_some() => {
