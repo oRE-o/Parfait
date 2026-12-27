@@ -35,6 +35,12 @@ pub(crate) fn brush_label(raw: &str) -> Cow<'_, str> {
     }
 }
 
+#[derive(Default)]
+pub(super) struct Finder {
+    input: crate::settings::search::SearchInput,
+    cursor: usize,
+}
+
 impl BrushLibrary {
     fn results(&self, presets: &[Preset]) -> Vec<usize> {
         let needle = ui_text::search_text(&self.query);
@@ -75,43 +81,78 @@ impl Parfait {
                 .align(egui::RectAlign::BOTTOM_START)
                 .align_alternatives(&[]);
         }
-        if button.clicked() {
+        let preview = ui
+            .data_mut(|d| {
+                d.remove_temp::<bool>(egui::Id::new("capture_brush_finder"))
+            })
+            .unwrap_or(false);
+        if preview {
+            egui::Popup::open_id(
+                ui.ctx(),
+                egui::Popup::default_response_id(&button),
+            );
+        }
+        let opening = button.clicked() || preview;
+        if opening {
             self.brush_library.query.clear();
+            self.brush_library.finder = Default::default();
         }
         popup.show(|ui| {
             ui.set_width(width);
             ui.spacing_mut().item_spacing = egui::vec2(3., 3.);
-            let (input, reset) = ui
+            let id = button.id.with("finder_search");
+            let library = &mut self.brush_library;
+            let nav =
+                library.finder.input.read_popup(ui, id, &mut library.query);
+            if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                ui.memory_mut(|m| m.surrender_focus(id));
+                ui.close();
+                return;
+            }
+            let reset = ui
                 .horizontal(|ui| {
                     let input = ui.add_sized(
-                        [(width - 28.).max(1.), 25.],
-                        egui::TextEdit::singleline(
-                            &mut self.brush_library.query,
-                        )
-                        .char_limit(80)
-                        .hint_text("전체 브러시 찾기"),
+                        [(width - 56.).max(1.), 25.],
+                        egui::TextEdit::singleline(&mut library.query)
+                            .id(id)
+                            .char_limit(80)
+                            .hint_text("전체 브러시 찾기"),
                     );
-                    if button.clicked() {
-                        input.request_focus();
-                    }
+                    let clear = ui
+                        .add_enabled(
+                            !library.query.is_empty()
+                                && !library.finder.input.composing,
+                            egui::Button::new("×")
+                                .min_size(egui::vec2(22., 22.)),
+                        )
+                        .on_hover_text("검색어 지우기");
                     let favorites = widgets::icon(
                         ui,
                         widgets::Icon::Favorite,
-                        self.brush_library.favorites_only,
+                        library.favorites_only,
                         "즐겨찾기만 표시",
                     );
                     #[cfg(test)]
-                    self.brush_library
-                        .targets
-                        .push(("Favorites".into(), favorites.rect));
+                    {
+                        library
+                            .targets
+                            .push(("Favorites".into(), favorites.rect));
+                        library
+                            .targets
+                            .push(("Clear search".into(), clear.rect));
+                    }
+                    if clear.clicked() {
+                        library.query.clear();
+                    }
                     if favorites.clicked() {
-                        self.brush_library.favorites_only ^= true;
+                        library.favorites_only ^= true;
+                    }
+                    let reset =
+                        opening || clear.clicked() || favorites.clicked();
+                    if reset || nav.enter {
                         input.request_focus();
                     }
-                    let reset = button.clicked()
-                        || favorites.clicked()
-                        || input.changed();
-                    (input, reset)
+                    reset || input.changed()
                 })
                 .inner;
             let results = self.brush_library.results(&self.presets);
@@ -124,39 +165,67 @@ impl Parfait {
                 });
                 return;
             }
-            let enter = input.lost_focus()
-                && ui.input(|i| {
-                    i.key_pressed(egui::Key::Enter)
-                        && !i
-                            .events
-                            .iter()
-                            .any(|event| matches!(event, egui::Event::Ime(_)))
-                });
-            let mut pick = enter.then_some(results[0]);
+            let cursor = &mut self.brush_library.finder.cursor;
+            if reset {
+                *cursor = 0;
+            }
+            *cursor = cursor
+                .saturating_add_signed(nav.direction)
+                .min(results.len() - 1);
+            let candidate = results[*cursor];
+            let mut pick = nav.enter.then_some(candidate);
+            let hint = format!(
+                "{} / {}   ↑ ↓ 이동 · Enter 선택 · Esc 취소",
+                *cursor + 1,
+                results.len()
+            );
+            ui.add(
+                egui::Label::new(egui::RichText::new(&hint).weak().small())
+                    .truncate(),
+            )
+            .on_hover_text(hint);
+            let row_height =
+                (ui.text_style_height(&egui::TextStyle::Button) + 5.).max(24.);
             let mut list = egui::ScrollArea::vertical()
-                .max_height((screen.height() - 90.).clamp(36., 290.));
+                .max_height((screen.height() - 122.).clamp(36., 290.));
             if reset {
                 list = list.vertical_scroll_offset(0.);
             }
-            list.show(ui, |ui| {
+            let _scroll = list.show(ui, |ui| {
                 for index in results {
                     let preset = &self.presets[index];
                     let command = Command::BrushPreset(index as u8);
+                    let used = self.navigation_tool == 0
+                        && preset.name == self.tip_name;
+                    let label = brush_label(&preset.name);
+                    let mut option =
+                        egui::Button::selectable(candidate == index, "")
+                            .left_text(label.as_ref())
+                            .truncate();
+                    if ui.available_width() > row_height * 8. {
+                        option = option.shortcut_text(
+                            self.tools.preset_category(preset).label(),
+                        );
+                    }
                     let row = ui
-                        .add_sized(
-                            [ui.available_width(), 24.],
-                            egui::Button::selectable(
-                                self.navigation_tool == 0
-                                    && preset.name == self.tip_name,
-                                "",
-                            )
-                            .left_text(brush_label(&preset.name).as_ref())
-                            .shortcut_text(
-                                self.tools.preset_category(preset).label(),
-                            )
-                            .truncate(),
-                        )
+                        .add_sized([ui.available_width(), row_height], option)
                         .on_hover_text(self.command_tooltip(command).as_ref());
+                    if used {
+                        ui.painter().rect_filled(
+                            egui::Rect::from_center_size(
+                                row.rect.left_center() + egui::vec2(1.5, 0.),
+                                egui::vec2(3., row_height * 0.65),
+                            ),
+                            1.,
+                            ui.visuals().selection.stroke.color,
+                        );
+                    }
+                    if index == candidate && (nav.direction != 0 || reset) {
+                        row.scroll_to_me_animation(
+                            None,
+                            egui::style::ScrollAnimation::none(),
+                        );
+                    }
                     #[cfg(test)]
                     self.brush_library
                         .targets
@@ -166,6 +235,10 @@ impl Parfait {
                     }
                 }
             });
+            #[cfg(test)]
+            self.brush_library
+                .targets
+                .push(("Results".into(), _scroll.inner_rect));
             if let Some(index) = pick {
                 self.execute_command(
                     Command::BrushPreset(index as u8),

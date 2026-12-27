@@ -71,6 +71,8 @@ pub struct BrushLibrary {
     #[serde(skip)]
     pub query: String,
     #[serde(skip)]
+    finder: finder::Finder,
+    #[serde(skip)]
     remembered: Vec<(BrushGroup, Brush, String, PropertyLayout)>,
     #[serde(skip)]
     previews: Vec<Option<(Brush, egui::TextureHandle)>>,
@@ -84,6 +86,7 @@ impl Default for BrushLibrary {
             group: Some(BrushGroup::Ink),
             favorites_only: false,
             query: String::new(),
+            finder: Default::default(),
             remembered: Vec::new(),
             previews: Vec::new(),
             #[cfg(test)]
@@ -1406,6 +1409,92 @@ mod tests {
         assert_eq!(app.tip_name, "Round pen");
         assert_eq!(app.brush.color, ink);
         assert_eq!(app.documents.active_session.document, artwork);
+    }
+
+    #[test]
+    fn finder_navigation_reveals_candidate_handles_ime_and_cancels() {
+        use egui::{Event, ImeEvent, Key};
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx);
+        app.options.font_size = 24.;
+        app.apply_font_options(&ctx).unwrap();
+        let ink = app.brush.color;
+        let original = app.tip_name.clone();
+        let document = app.documents.active_session.document.clone();
+        let frame = |app: &mut Parfait, events| {
+            library_frame(app, &ctx, 210., events);
+        };
+        let key = |key, pressed| Event::Key {
+            key,
+            physical_key: None,
+            pressed,
+            repeat: false,
+            modifiers: Default::default(),
+        };
+        let press = |app: &mut Parfait, k| {
+            frame(app, vec![key(k, true), key(k, false)])
+        };
+        frame(&mut app, vec![]);
+        library_click(&mut app, &ctx, "Finder");
+        frame(&mut app, vec![Event::Text("zzzzzz".into())]);
+        press(&mut app, Key::Enter);
+        assert!(egui::Popup::is_any_open(&ctx));
+        library_click(&mut app, &ctx, "Clear search");
+        assert!(app.brush_library.query.is_empty());
+        let last = app.presets.len() - 1;
+        for _ in 0..last + 2 {
+            press(&mut app, Key::ArrowDown);
+        }
+        for _ in 0..3 {
+            frame(&mut app, vec![]);
+        }
+        assert_eq!(app.tip_name, original);
+        let results = library_target(&app, "Results");
+        assert!(
+            results.contains(
+                library_target(&app, &format!("Find {last}")).center()
+            )
+        );
+        press(&mut app, Key::Escape);
+        assert!(!egui::Popup::is_any_open(&ctx));
+        assert_eq!(app.tip_name, original);
+        // Let the closed popup lose its hit-test layer before the next click.
+        for _ in 0..3 {
+            frame(&mut app, vec![]);
+        }
+        library_click(&mut app, &ctx, "Finder");
+        assert!(egui::Popup::is_any_open(&ctx), "reopened");
+        frame(
+            &mut app,
+            vec![Event::Ime(ImeEvent::Preedit {
+                text: "지".into(),
+                active_range_chars: None,
+            })],
+        );
+        assert!(egui::Popup::is_any_open(&ctx), "preedit");
+        press(&mut app, Key::ArrowDown);
+        assert!(egui::Popup::is_any_open(&ctx), "IME candidate movement");
+        frame(
+            &mut app,
+            vec![
+                Event::Ime(ImeEvent::Commit("지우개".into())),
+                key(Key::Enter, true),
+                key(Key::Enter, false),
+            ],
+        );
+        assert!(egui::Popup::is_any_open(&ctx));
+        assert_eq!(app.tip_name, original);
+        assert_eq!(app.brush_library.query, "지우개");
+        press(&mut app, Key::ArrowDown);
+        press(&mut app, Key::ArrowUp);
+        press(&mut app, Key::ArrowDown);
+        press(&mut app, Key::Enter);
+        assert_eq!(app.tip_name, "Soft eraser");
+        assert!(!egui::Popup::is_any_open(&ctx));
+        assert_eq!(app.brush.color, ink);
+        assert_eq!(app.documents.active_session.document, document);
     }
 
     #[test]

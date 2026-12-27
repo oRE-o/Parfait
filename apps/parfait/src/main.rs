@@ -256,6 +256,8 @@ fn run() -> anyhow::Result<()> {
             .with_min_inner_size(chrome::MAIN_MIN_SIZE),
         ..Default::default()
     };
+    let preview_finder =
+        once.is_some() && args.iter().any(|s| s == "--brush-finder");
     eframe::run_native(
         "Parfait",
         options,
@@ -263,6 +265,14 @@ fn run() -> anyhow::Result<()> {
             theme::apply(&cc.egui_ctx);
             if let Err(error) = app.apply_font_options(&cc.egui_ctx) {
                 app.notice = Some(error.to_string());
+            }
+            if preview_finder {
+                cc.egui_ctx.data_mut(|d| {
+                    d.insert_temp(
+                        eframe::egui::Id::new("capture_brush_finder"),
+                        true,
+                    )
+                });
             }
             if let Some(command) = transform_command.or(edit_command) {
                 app.execute_command(command, &cc.egui_ctx);
