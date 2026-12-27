@@ -131,6 +131,22 @@ impl View {
             );
         }
     }
+    /// At a quarter turn the top ruler tracks document Y and the left
+    /// ruler tracks X. Follow the dominant component on oblique views too.
+    fn ruler_axes(&self, rect: Rect, size: Vec2) -> (Vec2, Vec2) {
+        let start = self.document(rect.left_top(), rect, size);
+        let (sin, cos) = self.angle.sin_cos();
+        let signs = self.flip_sign();
+        if sin.abs() > cos.abs() {
+            (
+                egui::vec2(start.y, start.x),
+                egui::vec2(-signs.y, signs.x) * (sin / self.zoom),
+            )
+        } else {
+            (start, signs * (cos / self.zoom))
+        }
+    }
+
     fn flip_sign(&self) -> Vec2 {
         egui::vec2(
             if self.flip_horizontal { -1. } else { 1. },
@@ -970,19 +986,9 @@ impl Parfait {
             rect,
         );
         if display.rulers {
-            crate::rulers::paint(
-                ui,
-                outer,
-                rect,
-                self.documents.active_session.view.document(
-                    rect.left_top(),
-                    rect,
-                    size,
-                ),
-                self.documents.active_session.view.flip_sign()
-                    * (self.documents.active_session.view.angle.cos()
-                        / self.documents.active_session.view.zoom),
-            );
+            let (start, slope) =
+                self.documents.active_session.view.ruler_axes(rect, size);
+            crate::rulers::paint(ui, outer, rect, start, slope);
         }
         let view = &self.documents.active_session.view;
         if let Some(Gesture::Sample(pick)) = view.gesture {
@@ -1589,6 +1595,39 @@ mod tests {
         }
     }
     use super::*;
+    #[test]
+    fn quarter_turn_rulers_follow_document_axes_after_flips_and_pan() {
+        let rect =
+            Rect::from_min_size(egui::pos2(33., 17.), egui::vec2(564., 380.));
+        let size = egui::vec2(1024., 768.);
+        for angle in [0_f32, 30., 60., 90., 180., 270., -90.] {
+            for flip in 0..4 {
+                let view = View {
+                    angle: angle.to_radians(),
+                    pan: egui::vec2(25., -19.),
+                    zoom: 0.7,
+                    flip_horizontal: flip & 1 != 0,
+                    flip_vertical: flip & 2 != 0,
+                    ..Default::default()
+                };
+                let (start, slope) = view.ruler_axes(rect, size);
+                let swapped = matches!(angle, 60. | 90. | 270. | -90.);
+                for axis in 0..2 {
+                    assert!(slope[axis].abs() > 1.);
+                    let mut pos = rect.left_top();
+                    pos[axis] += 125.;
+                    let document = view.document(pos, rect, size);
+                    assert!(
+                        (start[axis] + 125. * slope[axis]
+                            - document[if swapped { 1 - axis } else { axis }])
+                        .abs()
+                            < 0.001
+                    );
+                }
+            }
+        }
+    }
+
     #[test]
     fn pan_moves_painted_ruler_labels_without_editing_or_uploading_artwork() {
         let dir = tempfile::tempdir().unwrap();
