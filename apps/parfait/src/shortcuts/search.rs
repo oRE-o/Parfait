@@ -278,6 +278,14 @@ impl Command {
                 &["resetworkspace", "작업영역초기화", "워크스페이스초기화"]
             }
             PaletteTools => &["tools", "toolbox", "도구상자"],
+            PaletteWorkInfo => &[
+                "info",
+                "coordinates",
+                "좌표",
+                "선택크기",
+                "작업정보",
+                "픽셀정보",
+            ],
             PaletteAlignment => {
                 &["align", "distribution", "등간격", "레이어정렬", "정렬분포"]
             }

@@ -73,6 +73,44 @@ pub(crate) struct Launcher {
     #[cfg(test)]
     rebuilds: usize,
 }
+impl Launcher {
+    fn matches_mask(&self, doc: &parfait_core::Document) -> (Option<u8>, bool) {
+        let uniform = match &doc.selection {
+            Some(MaskCoverage::Uniform(v)) => Some(*v),
+            _ => None,
+        };
+        (
+            uniform,
+            match (&self.source, &doc.selection) {
+                (Some(a), Some(MaskCoverage::Dense(b))) => {
+                    a.ptr_eq(&Arc::downgrade(b))
+                }
+                (None, Some(MaskCoverage::Uniform(_))) => {
+                    self.uniform == uniform
+                }
+                (None, None) => !self.selected,
+                _ => false,
+            },
+        )
+    }
+
+    // During a selection stroke or immediately after an edit the old bounds
+    // must not be attributed to a new mask. The canvas refreshes them on release.
+    pub(crate) fn cached_bounds(
+        &self,
+        key: SessionKey,
+        doc: &parfait_core::Document,
+    ) -> Option<PixelRect> {
+        if self.owner == Some(key)
+            && self.dimensions == [doc.width, doc.height]
+            && self.matches_mask(doc).1
+        {
+            self.bounds
+        } else {
+            None
+        }
+    }
+}
 impl Parfait {
     pub(crate) fn reset_selection_launcher_position(&mut self) {
         self.selection_launcher.manual = None;
@@ -95,18 +133,7 @@ impl Parfait {
         let state = &mut self.selection_launcher;
         let doc = &self.documents.active_session.document;
         let dimensions = [doc.width, doc.height];
-        let uniform = match &doc.selection {
-            Some(MaskCoverage::Uniform(v)) => Some(*v),
-            _ => None,
-        };
-        let same = match (&state.source, &doc.selection) {
-            (Some(a), Some(MaskCoverage::Dense(b))) => {
-                a.ptr_eq(&Arc::downgrade(b))
-            }
-            (None, Some(MaskCoverage::Uniform(_))) => state.uniform == uniform,
-            (None, None) => !state.selected,
-            _ => false,
-        };
+        let (uniform, same) = state.matches_mask(doc);
         if state.owner != Some(self.documents.active_session.key)
             || state.dimensions != dimensions
             || !same

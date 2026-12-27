@@ -1035,6 +1035,11 @@ impl Parfait {
                 );
             }
         }
+        self.update_work_info(
+            &ctx,
+            rect,
+            !blocked && !outside_drag && response.contains_pointer(),
+        );
     }
 }
 

@@ -72,6 +72,7 @@ mod tools;
 mod ui_text;
 mod widgets;
 mod window_render_cache;
+mod work_info;
 mod workspace;
 mod zoom_levels;
 use std::path::PathBuf;
@@ -212,6 +213,9 @@ fn run() -> anyhow::Result<()> {
                 }
                 "swatch-panel" if once.is_some() => {
                     shortcuts::Command::PaletteSwatches
+                }
+                "work-info" if once.is_some() => {
+                    shortcuts::Command::PaletteWorkInfo
                 }
                 "align-panel" if once.is_some() => {
                     shortcuts::Command::PaletteAlignment
