@@ -293,3 +293,97 @@ fn omit_editable_text_without_changing_the_active_layer_sample() {
         Some([10, 20, 30])
     );
 }
+
+#[test]
+fn ring_tracks_drag_on_flipped_rotated_canvas_and_commits_only_at_release() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+    let mut doc = Document::new(9, 9);
+    doc.layers[0].visible = false;
+    let mut pixels = vec![0; 9 * 9 * 4];
+    pixels[0..4].copy_from_slice(&[255, 0, 0, 255]);
+    pixels[160..164].copy_from_slice(&[0, 0, 255, 255]);
+    doc.layers[1].pixels = Arc::new(pixels);
+    app.documents.active_session.document = doc.clone();
+    let ctx = egui::Context::default();
+    let index = app.tools.sampler_index(Picker).unwrap();
+    app.choose_subtool(app.tools.subtools[index].id);
+    let original = [51, 120, 180];
+    app.set_sampled_ink(original);
+    type Ring = (Pos2, Option<[u8; 3]>, [u8; 3]);
+    let ring = Id::new("picker_ring");
+    let frame = |app: &mut Parfait, events| {
+        ctx.data_mut(|d| d.remove::<Ring>(ring));
+        let mut out = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(
+                    Pos2::ZERO,
+                    Vec2::splat(400.),
+                )),
+                events,
+                ..Default::default()
+            },
+            |ui| {
+                egui::CentralPanel::default().show(ui, |ui| app.canvas(ui));
+            },
+        );
+        out.textures_delta.clear();
+        ctx.data(|d| d.get_temp::<Ring>(ring))
+    };
+    frame(&mut app, vec![]);
+    let rect =
+        ctx.data(|d| d.get_temp::<Rect>(Id::new("canvas_rect"))).unwrap();
+    let view = &mut app.documents.active_session.view;
+    view.flip_horizontal = true;
+    view.rotate_to(std::f32::consts::FRAC_PI_2);
+    let edge = view.screen(Vec2::splat(0.5), rect, Vec2::splat(9.));
+    let middle = rect.center();
+    let press = |p| click(p, true, Modifiers::NONE);
+    let release = |p| click(p, false, Modifiers::NONE);
+    let (center, candidate, before) = frame(&mut app, press(edge)).unwrap();
+    assert!(
+        rect.contains_rect(Rect::from_center_size(
+            center,
+            Vec2::new(92., 122.)
+        ))
+    );
+    assert_eq!(candidate, Some([255, 0, 0]));
+    assert_eq!(before, original);
+    assert_eq!(app.brush.color, original);
+    let (_, candidate, before) =
+        frame(&mut app, vec![Event::PointerMoved(middle)]).unwrap();
+    assert_eq!(candidate, Some([0, 0, 255]));
+    assert_eq!(before, original);
+    assert_eq!(app.brush.color, original);
+    assert!(
+        frame(
+            &mut app,
+            vec![Event::Key {
+                key: egui::Key::Escape,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: Modifiers::NONE
+            }]
+        )
+        .is_none()
+    );
+    frame(&mut app, release(middle));
+    assert_eq!(app.brush.color, original);
+    frame(&mut app, press(middle));
+    frame(&mut app, vec![Event::WindowFocused(false)]);
+    frame(&mut app, release(edge));
+    assert_eq!(app.brush.color, original);
+    frame(&mut app, press(edge));
+    frame(&mut app, release(edge.lerp(middle, 0.5)));
+    assert_eq!(app.brush.color, original);
+    frame(&mut app, press(edge));
+    frame(&mut app, release(Pos2::new(-1., -1.)));
+    assert_eq!(app.brush.color, original);
+    app.tools.subtools[index].hide_sample_ring = true;
+    assert!(frame(&mut app, press(edge)).is_none());
+    frame(&mut app, release(middle));
+    assert_eq!(app.brush.color, [0, 0, 255]);
+    assert_eq!(app.documents.active_session.document, doc);
+    assert!(!app.documents.active_session.view.canvas_gesture_active());
+}

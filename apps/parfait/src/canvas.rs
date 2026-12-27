@@ -1,4 +1,5 @@
 use crate::app::Parfait;
+use crate::tools::eyedropper::Pick;
 use eframe::egui::{
     self, Color32, Event, Key, PointerButton, Pos2, Rect, Vec2,
 };
@@ -15,6 +16,7 @@ enum Gesture {
     Rotate,
     Zoom,
     LayerPick,
+    Sample(Pick),
 }
 pub struct View {
     pub zoom: f32,
@@ -305,6 +307,16 @@ impl Parfait {
             || self.workspace.has_drag()
             || self.workspace.resizing
             || self.documents.active_session.layer_ui.list.owns_pointer();
+        let cancel_pick = blocked
+            || outside_drag
+            || space
+            || ctx.input(|i| i.key_pressed(Key::Escape) || !i.focused);
+        if let Some(Gesture::Sample(pick)) =
+            self.documents.active_session.view.gesture
+            && (cancel_pick || !pick.valid(self))
+        {
+            self.documents.active_session.view.gesture = None;
+        }
         // Space takes ownership until pointer-up; painting never resumes mid-gesture.
         if blocked || ctx.input(|i| i.key_pressed(Key::Escape) || !i.focused) {
             self.tools.drag = None;
@@ -472,14 +484,18 @@ impl Parfait {
                                     {
                                         self.select_layer(layer);
                                     }
-                                } else if modifiers.alt
-                                    && self.options.alt_picker
-                                    && self.navigation_tool == 0
+                                } else if let Some(pick) =
+                                    Pick::start(self, modifiers)
                                 {
-                                    self.pick_artwork_color(
-                                        p,
-                                        crate::tools::ToolKind::Picker,
-                                    );
+                                    if !cancel_pick {
+                                        let view = &mut self
+                                            .documents
+                                            .active_session
+                                            .view;
+                                        view.gesture =
+                                            Some(Gesture::Sample(pick));
+                                        view.last = pos;
+                                    }
                                 } else if self.active_tool()
                                     == Some(
                                         crate::tools::ToolKind::PolylineSelect,
@@ -549,7 +565,18 @@ impl Parfait {
                             .active_session
                             .view
                             .document(pos, rect, size);
-                        if !blocked {
+                        if let Some(Gesture::Sample(pick)) =
+                            self.documents.active_session.view.gesture
+                        {
+                            if button == PointerButton::Primary
+                                && !cancel_pick
+                                && rect.contains(pos)
+                                && pick.valid(self)
+                                && let Some(color) = pick.color(self, p)
+                            {
+                                self.set_sampled_ink(color);
+                            }
+                        } else if !blocked {
                             self.tool_pointer_up(p, modifiers.shift, ui.ctx());
                         } else {
                             self.tools.drag = None;
@@ -584,7 +611,7 @@ impl Parfait {
                                     size,
                                 )
                             }
-                            Gesture::LayerPick => {}
+                            Gesture::LayerPick | Gesture::Sample(_) => {}
                         }
                         self.documents.active_session.view.last = pos;
                     } else if !space && !blocked {
@@ -649,6 +676,12 @@ impl Parfait {
             self.finish_polyline_selection(&ctx);
         }
         if !ctx.input(|i| i.pointer.primary_down()) {
+            if matches!(
+                self.documents.active_session.view.gesture,
+                Some(Gesture::Sample(_))
+            ) {
+                self.documents.active_session.view.gesture = None;
+            }
             if !self.has_polyline_selection() {
                 self.tools.drag = None;
             }
@@ -886,7 +919,19 @@ impl Parfait {
                         / self.documents.active_session.view.zoom),
             );
         }
-        if response.hovered() {
+        let view = &self.documents.active_session.view;
+        if let Some(Gesture::Sample(pick)) = view.gesture {
+            ctx.set_cursor_icon(egui::CursorIcon::Crosshair);
+            if rect.contains(view.last) {
+                pick.paint(
+                    self,
+                    ui,
+                    rect,
+                    view.last,
+                    view.document(view.last, rect, size),
+                );
+            }
+        } else if response.hovered() {
             if space {
                 ctx.set_cursor_icon(egui::CursorIcon::Grab);
             } else if (modifiers.alt

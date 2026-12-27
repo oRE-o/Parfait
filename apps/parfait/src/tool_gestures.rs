@@ -18,12 +18,16 @@ impl Parfait {
         let Some(kind) = self.active_tool() else {
             return false;
         };
-        if matches!(kind, K::Hand | K::Rotate | K::ZoomIn | K::ZoomOut) {
+        if matches!(
+            kind,
+            K::Hand
+                | K::Rotate
+                | K::ZoomIn
+                | K::ZoomOut
+                | K::Picker
+                | K::PickerLayer
+        ) {
             return false;
-        }
-        if matches!(kind, K::Picker | K::PickerLayer) {
-            self.pick_artwork_color(p, kind);
-            return true;
         }
         let doc = &self.documents.active_session.document;
         if kind == K::Text {

@@ -2,6 +2,8 @@
 use super::{Parfait, ToolKind, ToolSettings, Vec2, egui};
 use parfait_core::{Document, PixelRect};
 use serde::{Deserialize, Serialize};
+mod preview;
+pub(crate) use preview::Pick;
 
 #[derive(
     Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize,
@@ -162,8 +164,14 @@ impl Parfait {
         } else {
             "주변색 평균 · 투명한 픽셀 제외"
         });
+        let mut show = !tool.hide_sample_ring;
+        if ui.checkbox(&mut show, "색 비교 원").on_hover_text("누른 채 움직여 색을 비교하고 놓아서 선택합니다. Esc로 취소합니다.").changed() {
+            tool.hide_sample_ring = !show;
+        }
         let reset = ui.add_enabled(
-            *size != SampleSize::Point || tool.sampler != Reference::default(),
+            tool.hide_sample_ring
+                || *size != SampleSize::Point
+                || tool.sampler != Reference::default(),
             egui::Button::new("초기화"),
         );
         #[cfg(test)]
@@ -173,32 +181,11 @@ impl Parfait {
                 reset.rect,
             )
         });
-        if reset
-            .on_hover_text("이 스포이드의 참조와 샘플 크기만 초기화합니다.")
-            .clicked()
+        if reset.on_hover_text("이 스포이드의 설정만 초기화합니다.").clicked()
         {
+            tool.hide_sample_ring = false;
             tool.sampler = Reference::default();
             *size = SampleSize::Point;
-        }
-    }
-
-    pub(crate) fn pick_artwork_color(&mut self, p: Vec2, kind: ToolKind) {
-        let (size, reference) = self
-            .tools
-            .sampler_index(kind)
-            .map(|i| {
-                let tool = &self.tools.subtools[i];
-                (tool.sample_size, tool.sampler)
-            })
-            .unwrap_or_default();
-        if let Some(color) = sample(
-            &self.documents.active_session.document,
-            p,
-            kind,
-            size,
-            reference,
-        ) {
-            self.set_sampled_ink(color);
         }
     }
 }

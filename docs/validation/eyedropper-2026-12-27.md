@@ -13,7 +13,7 @@
 
 [샘플 계산](../../apps/parfait/src/tools/eyedropper.rs)은 클릭한 픽셀을 중심으로 캔버스 안에 있는 영역만 읽는다. 표시 색은 화면 장식이나 마스크 표시색을 제외한 그림의 합성 결과를 쓴다. 편집 레이어는 그 레이어의 합성 전 원본 픽셀을 쓴다. RGB 각 성분은 알파값으로 가중 평균하고 반올림한다. 영역 전체가 투명하면 현재 색과 투명색 선택을 그대로 둔다.
 
-외부 제품과 수치가 같은지는 비교하지 않았다. 포인터 주변 확대 미리 보기는 후속 과제다.
+외부 제품과 수치가 같은지는 비교하지 않았다.
 
 ## 검증
 
@@ -34,3 +34,15 @@ cargo test --locked --offline -j 1 -p parfait --bin parfait -- tools::eyedropper
 **초기화**는 선택한 스포이드의 참조와 샘플 크기를 기본값으로 돌린다. 표시 색 취득의 첫 번째 보조 도구에서 참조 옵션을 바꾸면 브러시 사용 중의 Alt 또는 Option 색 추출에도 적용된다. 설정 버전 52에 보조 도구별로 기록한다.
 
 위의 검사 명령에 [필터 검증](../../apps/parfait/src/tools/eyedropper/tests.rs) 두 건이 추가돼 총 10개가 통과했다. 클리핑 기준이 잠긴 경우, 가려진 채우기 레이어와 잠긴 폴더, 용지와 편집 가능한 글자 제외를 확인했다. 폭 156에서 최상단과 제외 항목을 클릭해 초기화 후 재설정하고 저장된 값을 다시 읽었다.
+
+## 색 비교 원과 드래그
+
+[CLIP STUDIO PAINT의 스포이드 원](https://help.clip-studio.com/en-us/manual_en/810_subtools/E.htm)을 참고했다. 스포이드 두 종류나 브러시의 Alt 또는 Option 임시 스포이드로 누른 채 움직이면 [색 비교 원](../../apps/parfait/src/tools/eyedropper/preview.rs)이 나타난다. 위쪽은 새 후보색, 아래쪽은 기존 그리기색이다. 가운데는 그림의 7×7 픽셀을 캔버스의 회전·반전 방향대로 확대한다. 비교 원 위나 아래의 HEX 값은 보조 도구의 샘플 크기와 제외 설정을 적용한 결과다. 색을 가져올 수 없으면 ‘투명’으로 표시한다.
+
+[캔버스](../../apps/parfait/src/canvas.rs)에서 버튼이나 펜을 놓을 때 그 위치의 색을 선택한다. Esc, 포커스 이탈, 캔버스 밖에서 놓기, 투명한 위치에서 놓기는 원래 그리기색을 유지한다. 미리 보기 동안 색상 슬롯과 원본 그림은 변경하지 않는다. **도구 속성 → 색 비교 원**으로 미리 보기만 끌 수 있다. 설정 버전 53에서 보조 도구별로 저장한다. 표시할 공간이 부족한 캔버스에서는 원을 숨기고 색 선택은 유지한다.
+
+[입력 검사](../../apps/parfait/src/tools/eyedropper/tests.rs)로 90도 회전과 좌우 반전이 적용된 캔버스에서 위치별 후보색과 기존 색을 비교했다. Esc·포커스 이탈·투명한 위치·영역 밖에서 놓기, 비교 원을 끈 상태로 드래그 후 색 확정과 그리기 이력 보존을 포함해 아래 검사 10개가 통과했다. 실제 타블렛과 고해상도 화면의 시각 확인은 남아 있다.
+
+```sh
+cargo test --locked --offline -j 1 -p parfait --bin parfait -- tools::eyedropper mask_display_is_not_sampled_by_canvas_eyedropper hand_drag_moves_view escape_cancels_a_whole_stroke unused_control_pointer_combinations --test-threads=1
+```
