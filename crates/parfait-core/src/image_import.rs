@@ -1,6 +1,8 @@
 //! Pixel-only image insertion. File decoding stays outside the reusable core.
 use crate::{Document, PixelClipboard};
 use std::sync::Arc;
+mod preview;
+pub use preview::RasterPlacementPreview;
 
 impl Document {
     /// Create an unbound image document, retaining its alpha over hidden paper.
@@ -115,54 +117,63 @@ impl PixelClipboard {
             return None;
         }
         let mut pixels = Vec::with_capacity((tw * th * 4) as usize);
-        let area = u64::from(self.width * self.height);
         for row in 0..th {
             let y = (2 * row + 1) * height / (2 * th);
-            let top = y * self.height;
-            let bottom = top + self.height;
             for column in 0..tw {
                 let x = (2 * column + 1) * width / (2 * tw);
-                let left = x * self.width;
-                let right = left + self.width;
-                if nearest {
-                    let sx = (left + right) / (2 * width);
-                    let sy = (top + bottom) / (2 * height);
-                    let i = ((sy * self.width + sx) * 4) as usize;
-                    pixels.extend_from_slice(&self.pixels[i..i + 4]);
-                    continue;
-                }
-                let mut sum = [0u64; 4];
-                for sy in top / height..bottom.div_ceil(height) {
-                    let h =
-                        bottom.min((sy + 1) * height) - top.max(sy * height);
-                    for sx in left / width..right.div_ceil(width) {
-                        let w =
-                            right.min((sx + 1) * width) - left.max(sx * width);
-                        let i = ((sy * self.width + sx) * 4) as usize;
-                        let weight =
-                            u64::from(h * w) * u64::from(self.pixels[i + 3]);
-                        for (total, &byte) in
-                            sum[..3].iter_mut().zip(&self.pixels[i..i + 3])
-                        {
-                            *total += weight * u64::from(byte);
-                        }
-                        sum[3] += weight;
-                    }
-                }
-                let a = sum[3];
-                if a == 0 {
-                    pixels.extend_from_slice(&[0; 4]);
-                } else {
-                    pixels.extend(
-                        sum[..3]
-                            .iter()
-                            .map(|channel| ((channel + a / 2) / a) as u8),
-                    );
-                    pixels.push(((a + area / 2) / area) as u8);
-                }
+                pixels.extend_from_slice(&self.shrink_pixel(
+                    [width, height],
+                    [x, y],
+                    nearest,
+                ));
             }
         }
         Some(pixels)
+    }
+
+    fn shrink_pixel(
+        &self,
+        [width, height]: [u32; 2],
+        [x, y]: [u32; 2],
+        nearest: bool,
+    ) -> [u8; 4] {
+        let top = y * self.height;
+        let bottom = top + self.height;
+        let left = x * self.width;
+        let right = left + self.width;
+        if nearest || [width, height] == [self.width, self.height] {
+            let sx = (left + right) / (2 * width);
+            let sy = (top + bottom) / (2 * height);
+            let i = ((sy * self.width + sx) * 4) as usize;
+            return self.pixels[i..i + 4].try_into().unwrap();
+        }
+        let area = u64::from(self.width * self.height);
+        let mut sum = [0u64; 4];
+        for sy in top / height..bottom.div_ceil(height) {
+            let h = bottom.min((sy + 1) * height) - top.max(sy * height);
+            for sx in left / width..right.div_ceil(width) {
+                let w = right.min((sx + 1) * width) - left.max(sx * width);
+                let i = ((sy * self.width + sx) * 4) as usize;
+                let weight = u64::from(h * w) * u64::from(self.pixels[i + 3]);
+                for (total, &byte) in
+                    sum[..3].iter_mut().zip(&self.pixels[i..i + 3])
+                {
+                    *total += weight * u64::from(byte);
+                }
+                sum[3] += weight;
+            }
+        }
+        let a = sum[3];
+        if a == 0 {
+            return [0; 4];
+        }
+        let channel = |value: u64| ((value + a / 2) / a) as u8;
+        [
+            channel(sum[0]),
+            channel(sum[1]),
+            channel(sum[2]),
+            ((a + area / 2) / area) as u8,
+        ]
     }
 }
 
