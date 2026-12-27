@@ -69,7 +69,7 @@
 - [x] **최근 파일** — 최근 사용 파일의 형식과 경로를 식별하고 파일 자체를 건드리지 않고 한 항목만 목록에서 지운다. 개인정보 설정과 저장 실패 시 복원을 확인한다.
 - [x] **복구 대기 항목** — 복구할 그림의 식별과 재시도·원본 찾기·이번만 건너뛰기 동작을 작고 읽기 쉬운 한영 UI로 정돈한다. 저장·복구 경로의 기존 보호 규칙을 확인한다.
 - [x] **그림 닫기와 저장 충돌** — 저장·다른 이름으로 저장·변경 버리기·취소를 아이콘과 한영 설명으로 구분한다. 긴 파일 경로와 작은 창에서도 선택이 잘리지 않고, 저장 중 닫기만 취소하는 동작과 외부 변경 보호가 유지되는지 확인한다.
-- [ ] **저장 진행 목록** — 원본 저장 중인 문서 이름과 경과 시간, 위치와 탭 이동을 좁은 창에서 쉽게 구분한다. 오래 걸리는 저장 안내와 비활성 문서의 전환 동작을 확인한다.
+- [x] **저장 진행 목록** — 원본 저장 중인 문서 이름과 경과 시간, 위치와 탭 이동을 좁은 창에서 쉽게 구분한다. 오래 걸리는 저장 안내와 비활성 문서의 전환 동작을 확인한다.
 - [ ] **새 그림 저장 상태** — 초기 빈 탭에 수정 표시와 저장 필요 문구가 붙는지 확인한다. 빈 상태에서 저장·닫기·복구 동작을 바꾸지 않고 실제 변경 표시가 일관되게 보이도록 한다.
 - [ ] **마감** — 남은 구현과 타블렛, 다중 모니터, PSD 왕복 등 별도 장비·앱 검증을 구분한다. 최종 코드와 원격 커밋을 확인하고 인계를 갱신한다.
 
@@ -737,3 +737,8 @@ macOS에서 `cargo test --offline --locked -j 1 -p parfait --bin parfait -- new_
 
 - [그림 닫기](../apps/parfait/src/document_tabs/close.rs)에서 저장 여부에 따라 없어지는 내용을 구분했다. [외부 변경 확인](../apps/parfait/src/source_saves/ui.rs)은 저장 요청 당시와 현재 편집 상태의 차이를 알리고 다른 이름으로 저장을 강조한다. 이름과 선택 버튼은 고정하고 상세 경로와 설명은 스크롤한다. 공통 아이콘에 동작 이름과 한영 설명을 붙였다.
 - macOS에서 `cargo test --offline --locked -j 1 -p parfait --bin parfait -- document_tabs::close::tests source_saves:: recovery_runtime::queue::tests multi_document_admission_and_last_close --test-threads=1` **18건 통과**. 410×520pt와 24pt 설정, 긴 이름, 취소·저장 안 함·저장 후 다시 열기, 외부 변경 뒤 대상 재검사와 뒤늦게 편집한 내용 보존을 확인했다. [별도 프로필 실행 화면](images/close-canvas-2026-12-27.png)은 `--demo-tabs --preview-close --screenshot-once`로 비활성 탭의 이름을 확인했다. 정상 종료 표시 1. 저장 중 닫기만 취소하는 경우는 다음 진행 목록 검사에 포함한다.
+
+### 저장 진행 목록
+
+- [저장 진행 메뉴](../apps/parfait/src/source_saves/ui.rs)는 눈 아이콘으로 해당 그림에 이동한다. 파일명과 문서명·폴더를 나누고 파일 경로를 툴팁에 표시한다. 10초 이상이면 시간을 강조하고 권한 및 저장 장치 확인을 안내한다. 저장 소유자가 바뀌었거나 현재 문서이면 전환하지 않는다.
+- macOS에서 `cargo test --offline --locked -j 1 -p parfait --bin parfait -- document_tabs::close::tests source_saves::ui::tests stage4_async_save stage4_external_change chrome::tests --test-threads=1` **10건 통과**. 960pt 창에서 [15초 지연 모의 저장과 비활성 탭 이동](../apps/parfait/src/source_saves/ui/tests.rs), [저장 중 Esc로 닫기만 취소](../apps/parfait/src/document_tabs/close.rs) 후 탭 유지와 실제 저장 파일을 확인했다. OS 권한 창의 실제 지연은 재현하지 않았다.
