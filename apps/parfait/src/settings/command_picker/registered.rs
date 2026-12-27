@@ -65,7 +65,7 @@ impl Registered {
                 } else {
                     dividers.retain(|c| list.items.contains(c));
                     dividers.push(command);
-                    dividers.sort_by_key(|c| *c as u8);
+                    dividers.sort_by_key(|c| *c as usize);
                 }
                 self.select(command, true);
             }

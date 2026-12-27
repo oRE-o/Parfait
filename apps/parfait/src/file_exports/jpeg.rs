@@ -28,27 +28,27 @@ impl JpegOptions {
             "",
         );
         ui.weak("값이 높을수록 압축 손실이 줄고 파일이 커집니다.");
-        ui.horizontal_wrapped(|ui| {
-            ui.label("투명 영역 배경");
-            ui.color_edit_button_srgb(&mut self.background);
-            if ui
-                .selectable_label(self.background == [255; 3], "흰색")
-                .clicked()
-            {
-                self.background = [255; 3];
-            }
-            if ui.selectable_label(self.background == [0; 3], "검정").clicked()
-            {
-                self.background = [0; 3];
-            }
-        });
+        background_controls(ui, &mut self.background);
         ui.label("JPEG에는 투명도가 없어 선택한 배경색과 합성합니다.");
         ui.weak("RGB 8비트 · 손실 압축 · 레이어는 하나의 이미지로 통합됩니다.");
     }
 }
 
+pub(super) fn background_controls(ui: &mut egui::Ui, background: &mut [u8; 3]) {
+    ui.horizontal_wrapped(|ui| {
+        ui.label("투명 영역 배경");
+        ui.color_edit_button_srgb(background);
+        if ui.selectable_label(*background == [255; 3], "흰색").clicked() {
+            *background = [255; 3];
+        }
+        if ui.selectable_label(*background == [0; 3], "검정").clicked() {
+            *background = [0; 3];
+        }
+    });
+}
+
 // Compact straight RGBA over the matte in place: no second full RGB buffer.
-fn flatten(
+pub(super) fn flatten(
     pixels: &mut Vec<u8>,
     background: [u8; 3],
     cancel: &AtomicBool,

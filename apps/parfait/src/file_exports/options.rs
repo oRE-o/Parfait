@@ -8,6 +8,18 @@ impl Parfait {
             return;
         };
         let format = match command {
+            Command::ExportBmp | Command::SaveCopyBmp => {
+                Format::Flat(Flat::new(Codec::Bmp))
+            }
+            Command::ExportTiff | Command::SaveCopyTiff => {
+                Format::Flat(Flat::new(Codec::Tiff))
+            }
+            Command::ExportTarga | Command::SaveCopyTarga => {
+                Format::Flat(Flat::new(Codec::Targa))
+            }
+            Command::ExportWebP | Command::SaveCopyWebP => {
+                Format::Flat(Flat::new(Codec::WebP))
+            }
             Command::SaveCopyProject => Format::Project,
             Command::SaveCopyPng => Format::Png,
             Command::SaveCopyJpeg | Command::ExportJpeg => {
@@ -19,7 +31,16 @@ impl Parfait {
             keys: Default::default(),
             owner,
             format,
-            copy: command != Command::ExportJpeg,
+            copy: matches!(
+                command,
+                Command::SaveCopyProject
+                    | Command::SaveCopyPng
+                    | Command::SaveCopyJpeg
+                    | Command::SaveCopyBmp
+                    | Command::SaveCopyTiff
+                    | Command::SaveCopyTarga
+                    | Command::SaveCopyWebP
+            ),
             options: psd::Options {
                 layered: format == Format::Project,
                 include_drafts: format == Format::Project,
@@ -28,21 +49,23 @@ impl Parfait {
     }
 }
 
-impl ExportDialog {
-    pub(super) fn extensions(&self) -> &'static [&'static str] {
-        match self.format {
+impl Format {
+    pub(super) fn extensions(self) -> &'static [&'static str] {
+        match self {
+            Format::Flat(flat) => flat.codec.extensions(),
             Format::Jpeg(_) => &["jpg", "jpeg"],
             Format::Project => &["parfait"],
             Format::Png => &["png"],
             Format::Psd => &["psd"],
         }
     }
-
+}
+impl ExportDialog {
+    pub(super) fn extensions(&self) -> &'static [&'static str] {
+        self.format.extensions()
+    }
     pub(super) fn filename(&self, name: &str) -> String {
         let extension = self.format.extension();
-        if !self.copy {
-            return format!("{name}.{extension}");
-        }
         // Document titles can be imported and need not be valid local paths.
         let clean = name.replace(
             |c: char| c.is_control() || r#"\/:*?"<>|"#.contains(c),
@@ -52,14 +75,18 @@ impl ExportDialog {
         let stem = title
             .rsplit_once('.')
             .filter(|(_, suffix)| {
-                ["png", "jpg", "jpeg", "psd", "parfait"]
-                    .iter()
-                    .any(|s| suffix.eq_ignore_ascii_case(s))
+                [
+                    "png", "jpg", "jpeg", "psd", "parfait", "tif", "tiff",
+                    "bmp", "webp", "tga",
+                ]
+                .iter()
+                .any(|s| suffix.eq_ignore_ascii_case(s))
             })
             .map_or(title, |(stem, _)| stem);
         let base = if stem.is_empty() { "그림" } else { stem };
+        let suffix = if self.copy { " 복사본" } else { "" };
         format!(
-            "{} 복사본.{extension}",
+            "{}{suffix}.{extension}",
             base.chars().take(58).collect::<String>()
         )
     }
@@ -93,6 +120,7 @@ impl ExportDialog {
                 );
             }
             Format::Jpeg(jpeg) => jpeg.controls(ui),
+            Format::Flat(flat) => flat.controls(ui),
             Format::Psd if self.options.layered => {
                 ui.label("레이어·폴더·이름·표시·불투명도·합성 모드·마스크를 보존합니다.");
                 ui.label("텍스트·벡터·용지·채우기는 모양을 유지한 픽셀 레이어로 전달합니다.");
@@ -185,6 +213,9 @@ impl ExportDialog {
                         .clicked()
                 {
                     self.options.include_drafts = false;
+                    if let Format::Flat(flat) = &mut self.format {
+                        *flat = Flat::new(flat.codec);
+                    }
                     if let Format::Jpeg(options) = &mut self.format {
                         *options = JpegOptions::default();
                     }

@@ -19,6 +19,8 @@ use std::{
 };
 #[cfg(test)]
 mod copy_tests;
+mod flat;
+use flat::{Codec, Flat};
 mod jpeg;
 mod options;
 mod project;
@@ -28,6 +30,7 @@ use jpeg::JpegOptions;
 pub(crate) enum Format {
     Project,
     Png,
+    Flat(Flat),
     Psd,
     Jpeg(JpegOptions),
 }
@@ -36,6 +39,7 @@ impl Format {
         match self {
             Self::Project => "parfait",
             Self::Png => "png",
+            Self::Flat(flat) => flat.codec.extensions()[0],
             Self::Psd => "psd",
             Self::Jpeg(_) => "jpg",
         }
@@ -44,6 +48,7 @@ impl Format {
         match self {
             Self::Project => "Parfait",
             Self::Png => "PNG",
+            Self::Flat(flat) => flat.codec.label(),
             Self::Psd => "PSD",
             Self::Jpeg(_) => "JPEG",
         }
@@ -168,7 +173,7 @@ fn write_output(
             Format::Psd => psd::write(&source, &mut writer, options, || {
                 stop.load(Ordering::Acquire)
             })?,
-            Format::Png => {
+            Format::Png | Format::Flat(_) => {
                 anyhow::ensure!(
                     !stop.load(Ordering::Acquire),
                     "내보내기를 취소했습니다."
@@ -178,12 +183,23 @@ fn write_output(
                 } else {
                     source.composite_for_export()
                 };
-                image::codecs::png::PngEncoder::new(&mut writer).write_image(
-                    &pixels,
-                    source.width,
-                    source.height,
-                    image::ExtendedColorType::Rgba8,
-                )?;
+                if let Format::Flat(flat) = format {
+                    flat.encode(
+                        &mut writer,
+                        pixels,
+                        source.width,
+                        source.height,
+                        &stop,
+                    )?;
+                } else {
+                    image::codecs::png::PngEncoder::new(&mut writer)
+                        .write_image(
+                            &pixels,
+                            source.width,
+                            source.height,
+                            image::ExtendedColorType::Rgba8,
+                        )?;
+                }
             }
             Format::Jpeg(jpeg) => jpeg::write(
                 &source,
@@ -235,9 +251,10 @@ impl Parfait {
         let path = crate::project_paths::resolved(&path)?;
         anyhow::ensure!(
             path.extension().and_then(|s| s.to_str()).is_some_and(
-                |extension| extension.eq_ignore_ascii_case(format.extension())
-                    || matches!(format, Format::Jpeg(_))
-                        && extension.eq_ignore_ascii_case("jpeg")
+                |extension| format
+                    .extensions()
+                    .iter()
+                    .any(|e| extension.eq_ignore_ascii_case(e))
             ),
             "선택한 출력 형식과 파일 확장자가 다릅니다."
         );
@@ -254,6 +271,9 @@ impl Parfait {
         if let Format::Jpeg(options) = format {
             options.validate()?;
         }
+        if let Format::Flat(flat) = format {
+            flat.codec.validate_size(document.width, document.height)?;
+        }
         let reservation = if format == Format::Project {
             anyhow::ensure!(
                 copy && !self.has_pending_region_edit()
@@ -265,7 +285,17 @@ impl Parfait {
             // separately and never composites a project into a flat image.
             0
         } else {
-            u64::from(document.width) * u64::from(document.height) * 16
+            let bytes_per_pixel = if matches!(
+                format,
+                Format::Flat(Flat { codec: Codec::WebP, .. })
+            ) {
+                32
+            } else {
+                16
+            };
+            u64::from(document.width)
+                * u64::from(document.height)
+                * bytes_per_pixel
                 + 8 * 1024 * 1024
         };
         // Exporting must not discard Undo just to find temporary memory.
@@ -543,6 +573,14 @@ mod tests {
         let owner = app.documents.active_session.key;
         let commands = [
             Command::ExportPng,
+            Command::SaveCopyBmp,
+            Command::SaveCopyTiff,
+            Command::SaveCopyTarga,
+            Command::SaveCopyWebP,
+            Command::ExportBmp,
+            Command::ExportTiff,
+            Command::ExportTarga,
+            Command::ExportWebP,
             Command::SaveCopyProject,
             Command::SaveCopyPng,
             Command::SaveCopyJpeg,

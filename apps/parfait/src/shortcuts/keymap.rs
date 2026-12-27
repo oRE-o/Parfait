@@ -298,7 +298,7 @@ impl Keymap {
     pub fn refresh(&mut self) {
         self.bindings.sort_by_key(|binding| {
             (
-                binding.command as u8,
+                binding.command as usize,
                 binding.chord.key,
                 binding.chord.primary,
                 binding.chord.control,
