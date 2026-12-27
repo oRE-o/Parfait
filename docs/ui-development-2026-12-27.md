@@ -75,7 +75,7 @@
 - [x] **PSD 열기 선택** — 레이어를 유지한 결과와 통합 그림의 차이와 손실 안내를 확인하고 선택지와 확대 보기, 열기·취소 동작을 다듬는다. 실제 Photoshop 및 CSP 왕복 검증은 별도 과제로 남긴다.
 - [x] **PSD 출력 선택** — 가져오기와 내보내기에서 같은 레이어·통합 아이콘을 사용한다. 다시 메뉴로 가지 않고 PSD 출력 방식을 바꾸고, 밑그림과 저장 선택, 픽셀로 변환되는 요소와 숨겨진 내용의 처리 차이를 확인할 수 있게 한다.
 - [x] **PSD 저장 선택 제외** — 외부 전달용 PSD에서 숨겨진 저장 선택 영역까지 제외할 수 있게 한다. 기존 기본값을 유지하고 옵션 해제 시 레이어·통합 두 방식의 채널과 원본 보존을 확인한다.
-- [ ] **마감** — 남은 구현과 타블렛, 다중 모니터, PSD 왕복 등 별도 장비·앱 검증을 구분한다. 최종 코드와 원격 커밋을 확인하고 인계를 갱신한다.
+- [x] **[마감](#마감)** — 최종 코드와 원격 커밋을 대조하고 [12월 28일 인계](continuous-improvement-handoff-2026-12-28.md)에 별도 장비·앱 확인과 다음 개발 범위를 구분했다.
 
 ## 검증 기록
 
@@ -771,3 +771,14 @@ macOS에서 `cargo test --offline --locked -j 1 -p parfait --bin parfait -- new_
 
 - [PSD 저장 방식](../apps/parfait/src/file_exports/options.rs)에서 저장 선택이 있으면 포함할 개수가 표시된다. 처음에는 켜져 있다. 체크를 해제하면 레이어 유지·통합 이미지 양쪽에서 숨겨진 저장 선택의 이름과 알파 채널을 제외한다. 작업 중인 문서나 PSD의 그림 투명도는 바뀌지 않는다. [용량 검사와 쓰기](../crates/parfait-storage/src/psd.rs)에 같은 옵션을 넘기며 기존 API는 기본값을 유지한다.
 - macOS에서 `cargo test --offline --locked -j 1 -p parfait-storage --lib -- psd::tests --test-threads=1` **4건 통과**, `cargo test --offline --locked -j 1 -p parfait --bin parfait -- psd_import::tests file_exports::copy_tests file_exports::tests --test-threads=1` **13건 통과**. 선택 레이어만 있는 문서, 52개 초과, 투명도 유지와 출력 상한을 확인했다. [출력 검증](../apps/parfait/src/file_exports/copy_tests.rs)은 410×520pt, 글꼴 24pt에서 모의 버튼과 파일 선택기로 옵션 해제·초기화·두 방식의 실제 파일 저장 및 다시 읽기와 원본 불변을 확인했다. 개발용 실행 파일도 빌드했다. 앞의 화면은 저장 선택이 없는 문서다.
+
+### 마감
+
+- 28일 0시 11분 기준 마지막 코드 병합 `2a5ad75`와 원격 main이 일치했다. `git diff --check 713c6ba..2a5ad75` 통과. [최종 인계](continuous-improvement-handoff-2026-12-28.md)에서 사용 경로와 남은 실기 검증을 정리했다.
+- macOS에서 아래 검사 **13건 통과**. 스킨과 강조색 대비, 팔레트 기호와 명령, 좁은 선택 런처, 제목 더블클릭, 팔레트 이동 중 명령 차단, 불투명도 숫자 입력, 커맨드 바 표시, 작은 설정 창, 초기 복구 실패와 정상 종료를 포함한다.
+
+```sh
+cargo test --offline --locked -j 1 -p parfait --bin parfait -- theme::accent::tests palette_symbols_are_in_the_bundled_font palette_shortcuts_share_header_icons wrapped_launcher_uses_shared_actions shared_header_double_click native_palette_drag_blocks palette_opacity_native_context_menu command_bar_visibility_preserves compact_preferences_all_categories stage3_failed_initial_recovery stage3_normal_shutdown --test-threads=1
+```
+
+- `cargo build --locked --offline -j 1 -p parfait --bin parfait`로 개발 빌드를 만들었다. 별도 캐시 프로필 ParfaitHandoffQA-20261227에서 `--edit tool-sliders --screenshot-once`로 [라군 스킨과 민트 강조색의 작업 화면](images/final-workspace-2026-12-28.png)을 확인했다. 1440×920pt에서 왼쪽 도구 속성·컬러 휠과 오른쪽 내비게이터·레이어·도구 슬라이더가 함께 보이고, 자동으로 열린 새 그림에 수정 표시가 없다. 정상 종료 표시 1.
