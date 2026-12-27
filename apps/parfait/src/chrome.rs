@@ -5,12 +5,11 @@ use crate::{
     widgets::{self, Icon},
     workspace::Location,
 };
-use eframe::egui::{
-    self, Color32, Pos2, Rect, ResizeDirection, Vec2, ViewportCommand,
-};
+use eframe::egui::{self, Pos2, Rect, ResizeDirection, Vec2, ViewportCommand};
 
 #[cfg(any(target_os = "macos", test))]
 mod mac_resize;
+pub(crate) mod mark;
 
 #[cfg(test)]
 mod tests;
@@ -106,43 +105,45 @@ impl Parfait {
         }
     }
 
-    pub(crate) fn window_drag(
-        &self,
-        ui: &mut egui::Ui,
-        width: f32,
-        logo: bool,
-    ) {
+    pub(crate) fn window_drag(&self, ui: &mut egui::Ui, width: f32) {
         let (rect, response) = ui.allocate_exact_size(
             egui::vec2(width.max(1.), 24.),
             egui::Sense::click_and_drag(),
         );
-        if logo {
-            let c = rect.center();
-            ui.painter().circle_filled(
-                c,
-                9.,
-                ui.visuals().selection.stroke.color,
-            );
-            ui.painter().text(
-                c,
-                egui::Align2::CENTER_CENTER,
-                "P",
-                egui::FontId::proportional(13.),
-                Color32::from_gray(34),
-            );
-        } else if rect.width() > 170. && !self.documents.is_empty() {
-            ui.painter().with_clip_rect(rect).text(
-                rect.center(),
-                egui::Align2::CENTER_CENTER,
-                format!(
-                    "{}{}",
-                    crate::ui_text::display_name(
-                        &self.documents.active_session.document.name
-                    ),
-                    if self.project_is_modified() { " *" } else { "" }
+        if rect.width() > 170. && !self.documents.is_empty() {
+            let title = format!(
+                "{}{}",
+                crate::ui_text::display_name(
+                    &self.documents.active_session.document.name
                 ),
-                egui::FontId::proportional(11.),
-                crate::theme::tone(ui, 165, ui.visuals().weak_text_color()),
+                if self.project_is_modified() { " *" } else { "" }
+            );
+            let ink =
+                crate::theme::tone(ui, 165, ui.visuals().weak_text_color());
+            let mut job = egui::text::LayoutJob::simple_singleline(
+                title.clone(),
+                egui::FontId::proportional(12.),
+                ink,
+            );
+            job.wrap =
+                egui::text::TextWrapping::truncate_at_width(rect.width() - 16.);
+            let galley = ui.painter().layout_job(job);
+            let truncated = galley.elided;
+            ui.painter().with_clip_rect(ui.clip_rect().intersect(rect)).galley(
+                rect.center() - galley.size() * 0.5,
+                galley,
+                ink,
+            );
+            if truncated {
+                response.clone().on_hover_text(title);
+            }
+        }
+        if response.has_focus() {
+            ui.painter().rect_stroke(
+                rect.shrink(1.),
+                4.,
+                ui.visuals().selection.stroke,
+                egui::StrokeKind::Inside,
             );
         }
         response.widget_info(|| {

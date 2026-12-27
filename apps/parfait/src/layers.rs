@@ -749,11 +749,17 @@ impl Parfait {
                     });
                     let clip = rect.intersect(ui.clip_rect());
                     let chosen = self.selected_layer_mask() & (1 << layer) != 0;
+                    let active =
+                        layer == self.documents.active_session.document.active;
                     ui.painter().rect_filled(
                         rect,
                         0.,
                         if chosen {
                             ui.visuals().selection.bg_fill
+                        } else if ui.is_enabled()
+                            && ui.rect_contains_pointer(rect)
+                        {
+                            ui.visuals().faint_bg_color
                         } else {
                             crate::theme::tone(ui, 60, ui.visuals().panel_fill)
                         },
@@ -792,17 +798,15 @@ impl Parfait {
                             "레이어 추가 선택",
                         )
                     });
-                    if layer == self.documents.active_session.document.active {
-                        paint_icon(
-                            ui,
-                            status,
-                            Icon::Pen,
-                            crate::theme::tone(
-                                ui,
-                                220,
-                                ui.visuals().text_color(),
-                            ),
+                    if active {
+                        // Keep the left edge free for the user's layer and folder colors.
+                        let accent = ui.visuals().selection.stroke.color;
+                        ui.painter().hline(
+                            status.shrink(4.).x_range(),
+                            status.bottom() - 6.,
+                            (2., accent),
                         );
+                        paint_icon(ui, status, Icon::Pen, accent);
                     } else if chosen {
                         paint_icon(
                             ui,

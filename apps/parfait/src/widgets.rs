@@ -391,24 +391,37 @@ pub fn icon(
     let (rect, response) =
         ui.allocate_exact_size(Vec2::splat(25.), Sense::click());
     response.widget_info(|| {
-        egui::WidgetInfo::labeled(
+        egui::WidgetInfo::selected(
             egui::WidgetType::Button,
             ui.is_enabled(),
+            selected,
             label,
         )
     });
     let visuals = ui.style().interact_selectable(&response, selected);
-    ui.painter().rect_filled(
-        rect.shrink(1.),
-        visuals.corner_radius,
-        visuals.weak_bg_fill,
-    );
-    ui.painter().rect_stroke(
-        rect.shrink(1.),
-        visuals.corner_radius,
-        visuals.bg_stroke,
-        egui::StrokeKind::Inside,
-    );
+    let hot = response.hovered()
+        || response.has_focus()
+        || response.is_pointer_button_down_on();
+    if selected
+        || hot
+        || ui.visuals().window_corner_radius == egui::CornerRadius::ZERO
+    {
+        ui.painter().rect(
+            rect.shrink(1.),
+            visuals.corner_radius,
+            if selected {
+                ui.visuals().selection.bg_fill
+            } else {
+                visuals.weak_bg_fill
+            },
+            if response.has_focus() {
+                ui.visuals().selection.stroke
+            } else {
+                visuals.bg_stroke
+            },
+            egui::StrokeKind::Inside,
+        );
+    }
     paint_flat_icon(ui, rect, kind, selected, 24.);
     response.on_hover_text(label)
 }
@@ -420,8 +433,9 @@ pub(crate) fn paint_flat_icon(
     selected: bool,
     side: f32,
 ) {
+    // egui already fades a disabled painter, so avoid dimming the icon twice.
     let color = if !ui.is_enabled() {
-        Color32::from_gray(100)
+        crate::theme::tone(ui, 100, ui.visuals().weak_text_color())
     } else if selected {
         crate::theme::tone(ui, 239, ui.visuals().selection.stroke.color)
     } else {
@@ -622,6 +636,13 @@ pub fn flat_icon(
                 visuals.bg_stroke
             },
             egui::StrokeKind::Inside,
+        );
+    }
+    if selected && side >= 20. {
+        ui.painter().vline(
+            rect.left() + 2.,
+            rect.shrink(6.).y_range(),
+            Stroke::new(2., ui.visuals().selection.stroke.color),
         );
     }
     paint_flat_icon(ui, rect, kind, selected, side);
