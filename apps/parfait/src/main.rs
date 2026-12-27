@@ -247,6 +247,9 @@ fn run() -> anyhow::Result<()> {
                 "comic-workspace" if once.is_some() => {
                     shortcuts::Command::ComicWorkspace
                 }
+                "new-drawing" if once.is_some() => {
+                    shortcuts::Command::NewDrawing
+                }
                 "workspaces" if once.is_some() => {
                     shortcuts::Command::ManageWorkspaces
                 }
