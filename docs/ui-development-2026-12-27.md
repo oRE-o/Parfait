@@ -15,7 +15,7 @@
 - [x] **스킨 사용자화** — 선택한 스킨과 별개로 강조색을 고르고 복원한다. 작은 배율에서도 글자가 읽히고 선택을 색 이외의 표시로도 구별할 수 있어야 한다.
 - [x] **설정 창** — 분류 목록 왼쪽 정렬, 섹션 간격과 버튼 우선순위, 검색 결과 없음, 변경 상태를 정리한다. 410×520 큰 글꼴과 넓은 화면에서 조합 입력·취소·저장 실패를 확인한다.
 - [x] **보조 도구** — 기본 브러시 이름의 한영 표시와 검색을 연결한다. 개인 이름과 파일 내 이름은 유지한다. 팔레트 너비에 따른 열 전환과 미리보기·텍스트 겹침도 살핀다.
-- [ ] **브러시 등록** — 개별 브러시를 퀵 메뉴·커맨드 바에서 고른다. 복제·이동·앞 항목 삭제와 설정 취소 후 같은 브러시가 실행되고 잘못된 연결은 남지 않아야 한다.
+- [x] **브러시 등록** — 개별 브러시를 퀵 메뉴·커맨드 바에서 고른다. 복제·이동·앞 항목 삭제와 설정 취소 후 같은 브러시가 실행되고 잘못된 연결은 남지 않아야 한다.
 - [ ] **이미지 배치** — 큰 이미지를 가져올 때 배율과 위치를 입력하고 보간 결과를 미리 본다. 원본 파일과 실행 취소, 투명 경계, 탭 전환과 메모리 상한을 확인한다.
 - [ ] **색과 작업 공간** — 이름 있는 견본 세트, 색 도구의 도킹과 배치 전환을 살핀다. 다른 문서나 워크스페이스로 전환해도 잉크와 기록이 섞이지 않게 한다.
 - [ ] **마감** — 남은 구현과 타블렛, 다중 모니터, PSD 왕복 등 별도 장비·앱 검증을 구분한다. 최종 코드와 원격 커밋을 확인하고 인계를 갱신한다.
@@ -122,4 +122,25 @@ cargo test --locked --offline -j 1 -p parfait --bin parfait -- \
 
 [자두 스킨과 민트 강조색의 보조 도구 상세](images/brush-library-2026-12-27.png)는 macOS 별도 프로필의 빈 문서에서 `--brush-details --screenshot-once`로 확인했다. 2880×1840 화면에서 획과 이름, 상세 창 조절기 및 하단 버튼이 겹치지 않았다. 정상 종료 기록은 1이었다. 실제 IME 조합 중 Enter와 작은 분리 창에서의 검색 팝업 위치는 별도 수동 확인 대상이다.
 
-다음 브러시 등록 작업에서는 [선택 후보](../apps/parfait/src/settings/command_picker/available/categories.rs)의 고정 명령 목록과 [F1 등록 제한](../apps/parfait/src/shortcuts/guide/quick.rs)을 함께 확인한다. 퀵 메뉴·커맨드 바·구분선·설정 초안·재실행 경로에서 같은 이름과 대상이 유지되게 한다. 프리셋 삭제 시 뒤쪽 번호를 이동하고 삭제된 버튼의 연결을 정리한다.
+### 브러시 등록
+
+보조 도구에서 브러시를 우클릭하고 ‘퀵 메뉴 등록…’이나 ‘커맨드 바 등록…’을 고른다. [설정 창](../apps/parfait/src/settings/command_picker.rs)에 해당 브러시를 미리 추가해 둔다. 이미 등록했다면 그 위치를 보여 준다. 16개를 모두 채웠다면 검색어를 유지하므로 빈자리를 만든 뒤 원하는 브러시를 추가할 수 있다. 위치와 구분선을 편집하고 확인한다. 되돌리기로 직전 편집을 복원할 수 있고 취소하면 기존 목록을 유지한다.
+
+설정에서 직접 한영 이름·개인 이름·단축키를 검색해도 된다. [F1 단축키 안내](../apps/parfait/src/shortcuts/guide/quick.rs)에서는 브러시를 검색하고 Shift+Enter 또는 더하기를 눌러 퀵 메뉴 등록을 확인한다. 브러시는 등록할 때 바뀌지 않는다. 실제 버튼을 누르면 지금 배정한 분류로 이동하며 잉크는 유지한다. 커맨드 바에서 활성 브러시는 강조색과 밑줄로 표시한다.
+
+[설정 버전 61](../apps/parfait/src/preferences.rs)은 로컬 보관함 순번을 검사한다. [프리셋 삭제](../apps/parfait/src/brushes.rs) 시 단축키와 양쪽 메뉴, 구분선에서 삭제한 항목만 빼고 뒤 항목은 한 칸씩 당긴다. 설정 초안이나 다른 편집 창이 열렸을 때는 삭제를 막는다. 도구 순환은 기존의 도구 단위 순서를 유지한다. 브러시 파일과 문서·복구 형식은 그대로다.
+
+macOS에서 [한영 검색·초안·복제·분류 이동·삭제·재시작](../apps/parfait/src/settings/command_picker/tests/search.rs), [커맨드 바 선택](../apps/parfait/src/settings/command_bar/tests.rs), [퀵 메뉴 실행](../apps/parfait/src/settings/quick_menu/tests.rs), [F1 등록](../apps/parfait/src/shortcuts/guide/tests/quick.rs), [단축키와 구분선 정리](../apps/parfait/src/shortcuts/spring/tests.rs) 등 관련 검사 33건이 통과했다. 우클릭 경로의 초안 되돌리기를 추가한 뒤 명령 목록 검사 13건을 다시 통과했다. 마우스·키 입력은 egui 모의 입력이다. 실제 분리 창 우클릭, 파일 선택기로 같은 이름의 프리셋을 내보냈다가 다시 가져오는 경로는 수동 확인이 남았다.
+
+```sh
+cargo test --locked --offline -j 1 -p parfait --bin parfait -- \
+  settings::command_picker::tests settings::command_bar::tests settings::quick_menu::tests \
+  shortcuts::guide::tests::quick brush_shortcuts_cycle corrupted_lists legacy_cache_upgrades \
+  keymap_restart_ --test-threads=1
+```
+
+[그래파이트·민트 커맨드 바 설정](images/brush-commands-2026-12-27.png)은 2880×1840 macOS 별도 프로필에서 확인했다. 첫 화면에서 구분선 문자가 빈 사각형으로 보이고 목록 아래가 비었다. 구분선 아이콘을 직접 그리도록 바꾸고 목록 높이를 늘려 기본 명령 여섯 개와 브러시 세 개의 이름이 함께 보인다. 퀵 메뉴에서도 브러시 여섯 개와 일반 명령 세 개를 확인했다. 두 캡처 모두 정상 종료 값은 1이었다.
+
+실행 화면을 확인할 때 `--edit command-bar` 또는 `--edit quick-menu`에 `--screenshot-once`와 새 `--data-dir`을 지정한다. 설정만 복사할 수 있고 `session.sqlite`가 있는 폴더와 이미 존재하는 출력 경로는 보호한다. 재사용을 거부한 캡처가 오류 창에서 대기하는 문제를 수정했다. 같은 프로필로 재시도할 때 오류를 표준 오류에 남기고 종료 코드 1을 반환함을 확인했다.
+
+다음은 [이미지 배치 창](../apps/parfait/src/image_import/placement.rs)의 크기·위치 입력과 보간 미리보기다. 원본을 한 번 읽어 유지하는 동작, 작업자 메모리 예약, 대상 탭과 레이어 확인 및 한 번의 실행 취소를 보존한다. [기존 배치 검사](../apps/parfait/src/image_import/tests.rs)에 투명 테두리와 가장자리 배치를 추가한다.

@@ -291,6 +291,13 @@ impl Parfait {
         if self.documents.is_empty() {
             return false;
         }
+        if let Command::BrushPreset(index) = command {
+            return self.navigation_tool == 0
+                && self.presets.get(usize::from(index)).is_some_and(|p| {
+                    p.name == self.tip_name
+                        && p.brush.operation() == self.brush.operation()
+                });
+        }
         if command.is_tool() {
             return self.active_tool_command() == Some(command);
         }

@@ -190,3 +190,82 @@ fn cycle_search_uses_only_tools_and_refreshes_when_registration_is_undone() {
     assert_eq!(app.settings.dialog.as_ref().unwrap().candidate.cycle, initial);
     assert_eq!(app.options.cycle, initial);
 }
+
+#[test]
+fn preset_registration_search_draft_cancel_and_remap_survive_restart() {
+    use Command::*;
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    ctx.global_style_mut(|style| {
+        style.scroll_animation = egui::style::ScrollAnimation::none();
+        style.animation_time = 0.;
+    });
+    let before = app.options.clone();
+    let artwork = app.documents.active_session.document.clone();
+    let command = BrushPreset(2);
+    for quick in [false, true] {
+        app.edit_brush_registration(command, quick, &ctx);
+        settle(&mut app, &ctx);
+        let draft = &app.settings.dialog.as_ref().unwrap().candidate;
+        let items = if quick { &draft.quick } else { &draft.toolbar };
+        assert_eq!(items.last(), Some(&command));
+        assert_eq!(app.options, before);
+        let count = app.presets.len();
+        app.delete_brush_preset(0);
+        assert_eq!(app.presets.len(), count);
+        click(&mut app, &ctx, rect(&ctx, "registered_undo"));
+        assert_eq!(app.settings.dialog.as_ref().unwrap().candidate, before);
+        click(&mut app, &ctx, rect(&ctx, "settings_cancel"));
+        assert_eq!(app.options, before);
+    }
+    for (settings, query) in
+        [(EditQuickSettings, "점선 펜"), (EditCommandBarSettings, "dotted PEN")]
+    {
+        app.execute_command(settings, &ctx);
+        settle(&mut app, &ctx);
+        click(&mut app, &ctx, rect(&ctx, "command_picker_search"));
+        frame(&mut app, &ctx, vec![Event::Text(query.into())]);
+        assert_eq!(results(&ctx), (vec![command], Some(0)));
+        key(&mut app, &ctx, Key::Enter, false);
+        settle(&mut app, &ctx);
+        if settings == EditCommandBarSettings {
+            let divider = target(&ctx, ("registered_divider", command));
+            click(&mut app, &ctx, divider.0);
+        }
+        click(&mut app, &ctx, rect(&ctx, "settings_accept"));
+        assert!(app.settings.dialog.is_none());
+    }
+    assert_eq!(app.options.quick.last(), Some(&command));
+    assert_eq!(app.options.toolbar.last(), Some(&command));
+    assert!(app.options.toolbar_dividers.contains(&command));
+    let mut copy = app.presets[2].clone();
+    copy.name.push_str(" 2");
+    app.presets.push(copy);
+    app.keymap.set_presets(&app.presets);
+    app.tools.assign("Dotted pen".into(), crate::tools::ToolCategory::Move);
+    app.delete_brush_preset(1);
+    assert_eq!(app.documents.active_session.document, artwork);
+    app.persist_preferences(true);
+    assert!(app.error.is_none());
+    drop(app);
+    let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+    assert!(!app.preferences_read_failed);
+    let moved = BrushPreset(1);
+    assert_eq!(app.options.toolbar.last(), Some(&moved));
+    assert_eq!(app.options.quick.last(), Some(&moved));
+    assert!(app.options.toolbar_dividers.contains(&moved));
+    assert_eq!(app.keymap.button_label(moved), "점선 펜 · Dotted pen");
+    app.execute_command(moved, &ctx);
+    assert_eq!(app.tools.category, crate::tools::ToolCategory::Move);
+    assert_eq!(app.tip_name, "Dotted pen");
+    app.delete_brush_preset(1);
+    assert_eq!(app.options, before);
+    assert!(app.presets.iter().any(|p| p.name == "Dotted pen 2"));
+    app.options.toolbar.push(BrushPreset(app.presets.len() as u8));
+    assert!(!app.options.validate_with_presets(app.presets.len()));
+    app.options = before;
+    app.options.cycle.push(BrushPreset(0));
+    assert!(!app.options.validate_with_presets(app.presets.len()));
+}

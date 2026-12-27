@@ -381,3 +381,33 @@ fn command_bar_tracks_active_tool_view_and_layer_without_changing_pixels() {
     }
     assert!(app.documents.active_session.document.same_edit_state(&original));
 }
+
+#[test]
+fn bar_button_selects_exact_preset_and_marks_only_that_brush() {
+    let (_dir, mut app, ctx) = setup(960.);
+    let artwork = app.documents.active_session.document.clone();
+    app.options.toolbar = vec![BrushPreset(0), BrushPreset(2)];
+    frame(&mut app, &ctx, 960., vec![]);
+    let position = rect(&ctx, BrushPreset(2)).center();
+    frame(
+        &mut app,
+        &ctx,
+        960.,
+        vec![PointerMoved(position), button(position, true, false)],
+    );
+    frame(&mut app, &ctx, 960., vec![button(position, false, false)]);
+    frame(&mut app, &ctx, 960., vec![]);
+    assert_eq!(app.tip_name, "Dotted pen");
+    for i in [0, 2] {
+        let marked = ctx
+            .data(|d| {
+                d.get_temp::<bool>(egui::Id::new((
+                    "bar_selected",
+                    BrushPreset(i),
+                )))
+            })
+            .unwrap();
+        assert_eq!(marked, i == 2);
+    }
+    assert_eq!(app.documents.active_session.document, artwork);
+}

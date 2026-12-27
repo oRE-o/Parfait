@@ -305,13 +305,20 @@ fn brush_shortcuts_cycle_hold_restore_and_follow_category_and_deletion() {
         }
     }
     let retained = app.presets[b].name.clone();
-    app.presets.remove(a);
-    app.keymap.remove_preset(a, &app.presets);
+    app.options.quick = vec![brush(a), brush(b)];
+    app.options.toolbar = vec![brush(b), brush(a), Command::Undo];
+    app.options.toolbar_dividers = vec![brush(b), brush(a)];
+    app.delete_brush_preset(a);
+    assert_eq!(app.options.quick, [brush(b - 1)]);
+    assert_eq!(app.options.toolbar, [brush(b - 1), Command::Undo]);
+    assert_eq!(app.options.toolbar_dividers, [brush(b - 1)]);
     assert_eq!(app.keymap.owners(chord).collect::<Vec<_>>(), [brush(b - 1)]);
     assert!(app.keymap.label(brush(b - 1)).contains(&retained));
     frame(&mut app, &ctx, 5., vec![key(Key::F8, true), key(Key::F8, false)]);
     assert_eq!(app.tip_name, retained);
-    app.presets.remove(b - 1);
-    app.keymap.remove_preset(b - 1, &app.presets);
+    app.delete_brush_preset(b - 1);
+    assert!(app.options.quick.is_empty());
+    assert_eq!(app.options.toolbar, [Command::Undo]);
+    assert!(app.options.toolbar_dividers.is_empty());
     assert_eq!(app.keymap.resolve(chord, None), None);
 }

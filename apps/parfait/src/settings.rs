@@ -119,17 +119,28 @@ impl Default for Options {
     }
 }
 impl Options {
+    #[cfg(test)]
     pub fn validate(&self) -> bool {
-        let valid = |items: &[Command], limit: usize| {
-            items.len() <= limit
+        self.validate_with_presets(64)
+    }
+
+    pub(crate) fn validate_with_presets(&self, count: usize) -> bool {
+        let valid = |items: &[Command], presets: usize| {
+            items.len() <= 16
                 && items.iter().enumerate().all(|(i, c)| {
-                    Command::ALL.contains(c) && !items[..i].contains(c)
+                    !items[..i].contains(c)
+                        && match c {
+                            Command::BrushPreset(index) => {
+                                usize::from(*index) < presets
+                            }
+                            _ => Command::ALL.contains(c),
+                        }
                 })
         };
-        valid(&self.toolbar, 16)
-            && valid(&self.toolbar_dividers, 16)
-            && valid(&self.quick, 16)
-            && valid(&self.cycle, 16)
+        valid(&self.toolbar, count)
+            && valid(&self.toolbar_dividers, count)
+            && valid(&self.quick, count)
+            && valid(&self.cycle, 0)
             && !self.cycle.is_empty()
             && self.cycle.iter().all(|c| c.is_tool())
             && self.font_size.is_finite()
@@ -209,6 +220,27 @@ impl Parfait {
         self.options.appearance().install(ctx);
         apply_font(ctx, &self.options)
     }
+    pub(crate) fn edit_brush_registration(
+        &mut self,
+        command: Command,
+        quick: bool,
+        ctx: &egui::Context,
+    ) {
+        let editor = if quick {
+            Command::EditQuickSettings
+        } else {
+            Command::EditCommandBarSettings
+        };
+        if self.dialog_open() || self.command_disabled_reason(editor).is_some()
+        {
+            return;
+        }
+        self.execute_settings(editor, ctx);
+        let Some(dialog) = self.settings.dialog.as_mut() else { return };
+        dialog.preselect_brush(command, &self.keymap);
+        ctx.request_repaint_of(egui::ViewportId::ROOT);
+    }
+
     pub(crate) fn execute_settings(
         &mut self,
         command: Command,
@@ -402,7 +434,7 @@ impl Parfait {
         }
         if accept {
             ctx.request_repaint();
-            if !dialog.candidate.validate()
+            if !dialog.candidate.validate_with_presets(self.presets.len())
                 || !dialog.display.validate()
                 || !dialog.calibration.validate()
                 || !dialog.workspace.validate()

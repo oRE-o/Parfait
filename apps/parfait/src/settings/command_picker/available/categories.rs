@@ -112,20 +112,20 @@ impl Available {
     fn refresh(&mut self, map: &Keymap, items: &[Command], tools: bool) {
         let query = CommandQuery::new(&self.committed);
         let matches = |command: Command| {
-            (!tools || command.is_tool())
+            (!tools
+                || (command.is_tool()
+                    && !matches!(command, Command::BrushPreset(_))))
                 && self
                     .category
                     .is_none_or(|category| command.category() == category)
                 && query.matches(command, map)
         };
         self.candidates.clear();
-        self.candidates.extend(Command::ALL.iter().copied().filter(
-            |&command| {
-                (!self.quick || command != Command::ShowQuickMenu)
-                    && !items.contains(&command)
-                    && matches(command)
-            },
-        ));
+        self.candidates.extend(map.commands().filter(|&command| {
+            (!self.quick || command != Command::ShowQuickMenu)
+                && !items.contains(&command)
+                && matches(command)
+        }));
         self.existing = None;
         if self.candidates.is_empty() && !self.committed.trim().is_empty() {
             let mut existing =

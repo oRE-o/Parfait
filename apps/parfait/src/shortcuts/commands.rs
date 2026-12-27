@@ -319,6 +319,18 @@ impl Category {
 }
 
 impl Command {
+    // All local references use the same slot order as the preset library.
+    pub(crate) fn after_preset_removal(&mut self, index: usize) -> bool {
+        if let Self::BrushPreset(slot) = self {
+            match usize::from(*slot).cmp(&index) {
+                std::cmp::Ordering::Equal => return false,
+                std::cmp::Ordering::Greater => *slot -= 1,
+                std::cmp::Ordering::Less => {}
+            }
+        }
+        true
+    }
+
     // Static actions only. Brush shortcuts append the current library at runtime.
     // Keep declaration order stable for shared key cycling.
     pub const ALL: &[Self] = &[

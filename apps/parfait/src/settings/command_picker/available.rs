@@ -53,7 +53,7 @@ impl Available {
                         .hint_text(if tools {
                             "도구 이름 또는 단축키 검색"
                         } else {
-                            "명령 이름 또는 단축키 검색"
+                            "명령·브러시 이름 또는 단축키 검색"
                         }),
                 )
                 .on_hover_text(HINT);
@@ -140,7 +140,7 @@ impl Available {
             if count == 0 {
                 ui.set_height(height);
                 if let Some(command) = self.existing {
-                    let label = crate::menus::menu_label(command);
+                    let label = map.label(command);
                     let button = ui
                         .add(
                             egui::Button::new(format!(
@@ -205,8 +205,7 @@ impl Available {
                 for index in range {
                     let command = self.candidates[index];
                     let selected = self.selected == Some(index);
-                    let label =
-                        format!("＋ {}", crate::menus::menu_label(command));
+                    let label = format!("＋ {}", map.label(command));
                     let shortcut = map.summary(command);
                     let width = ui.available_width();
                     let fits = !shortcut.is_empty()
