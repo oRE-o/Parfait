@@ -225,3 +225,86 @@ fn compact_shortcuts_keep_long_key_and_selection_across_layouts() {
     assert!(app.shortcut_editor.is_none());
     assert_eq!(app.keymap.resolve(chord, None), Some(command));
 }
+
+#[test]
+fn compact_shortcuts_preset_select_share_undo_cancel_and_reopen() {
+    let (dir, mut app, ctx) = setup();
+    let before = app.keymap.clone();
+    let show = |app: &mut Parfait| {
+        button(app, &ctx, "도구 키…");
+        tap(app, &ctx, Id::new(("preset_tab", "CSP")));
+    };
+    show(&mut app);
+    let out = narrow(&mut app, &ctx, vec![]);
+    visible(
+        &ctx,
+        &out,
+        &[
+            "도구 단축키 묶음",
+            "Parfait",
+            "CSP",
+            "Photoshop",
+            "지정됨 숨기기",
+            "선택 추가",
+            "돌아가기",
+            "연필",
+            "순환",
+        ],
+    );
+    tap(&mut app, &ctx, Id::new(("preset_check", Command::ToolSketch)));
+    press(&mut app, &ctx, Key::Enter, Modifiers::COMMAND);
+    let draft = &app.shortcut_editor.as_ref().unwrap().draft;
+    assert!(draft.chords(Command::ToolSketch).any(|c| c.key == Key::P));
+    assert_eq!(draft.hint(Command::ToolRotate), "R");
+    assert!(app.keymap == before);
+    button(&mut app, &ctx, "되돌리기");
+    assert!(app.shortcut_editor.as_ref().unwrap().draft == before);
+    show(&mut app);
+    press(&mut app, &ctx, Key::Escape, Modifiers::NONE);
+    assert!(app.shortcut_editor.as_ref().unwrap().presets.is_none());
+    show(&mut app);
+    button(&mut app, &ctx, "선택 추가");
+    button(&mut app, &ctx, "취소");
+    assert!(app.shortcut_editor.is_none() && app.keymap == before);
+    app.open_shortcut_settings();
+    for _ in 0..4 {
+        narrow(&mut app, &ctx, vec![]);
+    }
+    button(&mut app, &ctx, "도구 키…");
+    tap(&mut app, &ctx, Id::new(("preset_tab", "Photoshop")));
+    button(&mut app, &ctx, "선택 추가");
+    button(&mut app, &ctx, "적용 후 닫기");
+    assert!(app.shortcut_editor.is_none());
+    drop(app);
+    let app = Parfait::open_legacy(dir.path().into()).unwrap();
+    assert_eq!(app.keymap.hint(Command::ToolMoveLayer), "V");
+    assert_eq!(app.keymap.hint(Command::ToolText), "");
+    assert_eq!(app.keymap.hint(Command::CycleTools), "T");
+    assert_eq!(app.keymap.hint(Command::ToolZoomIn), "Z");
+}
+
+#[test]
+fn compact_shortcuts_preset_conflict_opens_owner_and_drops_pending_choices() {
+    let (_dir, mut app, ctx) = setup();
+    let editor = app.shortcut_editor.as_mut().unwrap();
+    editor
+        .draft
+        .assign(
+            Command::Undo,
+            None,
+            Chord::new(Key::V, false, false, false),
+            false,
+        )
+        .unwrap();
+    let before = editor.draft.clone();
+    button(&mut app, &ctx, "도구 키…");
+    tap(&mut app, &ctx, Id::new(("preset_tab", "Photoshop")));
+    tap(&mut app, &ctx, Id::new(("preset_conflict", Command::ToolMoveLayer)));
+    let editor = app.shortcut_editor.as_ref().unwrap();
+    assert!(editor.draft == before);
+    assert_eq!(editor.selected, Command::Undo);
+    assert_eq!(
+        editor.draft.chords(editor.selected).nth(editor.slot).unwrap().key,
+        Key::V
+    );
+}

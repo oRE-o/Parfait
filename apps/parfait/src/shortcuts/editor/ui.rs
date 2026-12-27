@@ -29,6 +29,16 @@ impl ShortcutEditor {
         } else {
             super::super::input::strip_paired_keys(ctx);
         }
+        if let Some(mut preview) = self.presets.take() {
+            if !preview.show(ctx, self, enabled) {
+                self.presets = Some(preview);
+            } else {
+                self.focus_search = true;
+                self.reset_scroll = true;
+                ctx.request_repaint();
+            }
+            return Outcome::Keep;
+        }
         let was_composing = self.composing;
         let mut ime_event = false;
         ctx.input(|input| {
