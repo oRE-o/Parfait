@@ -17,50 +17,100 @@ fn activated(response: &egui::Response) -> bool {
                 .interact_pointer_pos()
                 .is_some_and(|p| response.rect.contains(p)))
 }
-const ITEMS: [(Command, Icon, &str); 11] = [
-    (Command::Deselect, Icon::Close, "선택 해제"),
-    (Command::EditCrop, Icon::Crop, "선택 영역으로 자르기"),
-    (Command::InvertSelection, Icon::Transfer, "선택 반전"),
-    (Command::ExpandSelection, Icon::Plus, "선택 확장"),
-    (Command::ShrinkSelection, Icon::Minus, "선택 축소"),
-    (Command::ClearEditingTarget, Icon::Eraser, "선택 안 지우기"),
-    (Command::EditClearOutside, Icon::Trash, "선택 밖 지우기"),
-    (Command::EditCut, Icon::Cut, "잘라내기"),
-    (Command::EditCopy, Icon::Copy, "복사"),
-    (Command::EditTransformScaleRotate, Icon::Vector, "크기·회전 변형"),
-    (Command::EditFill, Icon::Fill, "선택 영역 채우기"),
+mod editor;
+
+// Persist indices, never discriminants. Keep the first eleven in their v30 order.
+const LEGACY: usize = 11;
+const ITEMS: [Command; 16] = [
+    Command::Deselect,
+    Command::EditCrop,
+    Command::InvertSelection,
+    Command::ExpandSelection,
+    Command::ShrinkSelection,
+    Command::ClearEditingTarget,
+    Command::EditClearOutside,
+    Command::EditCut,
+    Command::EditCopy,
+    Command::EditTransformScaleRotate,
+    Command::EditFill,
+    Command::FeatherSelection,
+    Command::EditBorder,
+    Command::LayerMaskOutsideSelection,
+    Command::LayerMaskSelection,
+    Command::SaveSelectionLayer,
 ];
+const COUNT: usize = ITEMS.len();
+
+fn item_icon(command: Command) -> Icon {
+    crate::settings::command_icon(command)
+        .expect("every launcher command has a shared icon")
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(try_from = "StoredOptions")]
 pub struct Options {
     pub visible: bool,
-    enabled: [bool; 11],
-    order: [u8; 11],
+    enabled: [bool; COUNT],
+    order: [u8; COUNT],
 }
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum StoredOptions {
+    Current { visible: bool, enabled: [bool; COUNT], order: [u8; COUNT] },
+    Legacy { visible: bool, enabled: [bool; LEGACY], order: [u8; LEGACY] },
+}
+
+impl TryFrom<StoredOptions> for Options {
+    type Error = &'static str;
+    fn try_from(raw: StoredOptions) -> Result<Self, Self::Error> {
+        let options = match raw {
+            StoredOptions::Current { visible, enabled, order } => {
+                Self { visible, enabled, order }
+            }
+            StoredOptions::Legacy { visible, enabled, order } => {
+                let mut result = Self { visible, ..Default::default() };
+                result.enabled[..LEGACY].copy_from_slice(&enabled);
+                result.order[..LEGACY].copy_from_slice(&order);
+                result
+            }
+        };
+        options
+            .validate()
+            .then_some(options)
+            .ok_or("invalid selection launcher order")
+    }
+}
+
 impl Default for Options {
     fn default() -> Self {
         Self {
             visible: true,
-            enabled: [true; 11],
+            enabled: std::array::from_fn(|i| i < LEGACY),
             order: std::array::from_fn(|i| i as u8),
         }
     }
 }
 impl Options {
     pub fn validate(self) -> bool {
-        let mut seen = 0u16;
-        for index in self.order {
-            if index >= 11 || seen & (1 << index) != 0 {
-                return false;
-            }
-            seen |= 1 << index;
-        }
-        true
+        let mut seen = [false; COUNT];
+        self.order.into_iter().all(|i| {
+            seen.get_mut(i as usize)
+                .is_some_and(|v| !std::mem::replace(v, true))
+        })
+    }
+    fn commands(&self) -> impl Iterator<Item = Command> + '_ {
+        self.order
+            .iter()
+            .map(|&i| i as usize)
+            .filter(|&i| self.enabled[i])
+            .map(|i| ITEMS[i])
     }
 }
 #[derive(Default)]
 pub(crate) struct Launcher {
     pub settings_open: bool,
+    editor: Option<editor::Editor>,
     owner: Option<SessionKey>,
     dimensions: [u32; 2],
     source: Option<Weak<Vec<u8>>>,
@@ -111,7 +161,37 @@ impl Launcher {
         }
     }
 }
+fn drag_handle(ui: &mut egui::Ui) -> Rect {
+    let (rect, grip) =
+        ui.allocate_exact_size(Vec2::splat(24.), egui::Sense::drag());
+    widgets::paint_flat_icon(ui, rect, Icon::Grip, grip.dragged(), 19.);
+    grip.on_hover_cursor(egui::CursorIcon::Grab).on_hover_text(
+        "드래그하여 이동 · Move launcher\n드래그 중 Esc로 위치 초기화",
+    );
+    rect
+}
+
 impl Parfait {
+    fn launcher_button(&self, ui: &mut egui::Ui, cmd: Command) -> bool {
+        let reason = self.command_disabled_reason(cmd);
+        let tip = self.keymap.tooltip(cmd);
+        let response = ui
+            .add_enabled_ui(reason.is_none(), |ui| {
+                widgets::flat_icon(ui, item_icon(cmd), false, tip, 24.)
+            })
+            .inner;
+        if let Some(reason) = reason {
+            response.on_disabled_hover_ui(|ui| {
+                ui.label(tip);
+                ui.separator();
+                ui.label(reason);
+            });
+            false
+        } else {
+            activated(&response)
+        }
+    }
+
     pub(crate) fn reset_selection_launcher_position(&mut self) {
         self.selection_launcher.manual = None;
     }
@@ -190,9 +270,13 @@ impl Parfait {
             screen = Rect::from_center_size(canvas.center(), Vec2::ZERO);
         }
         let options = self.display.selection_launcher;
-        let width =
-            (options.enabled.iter().filter(|v| **v).count() as f32 + 2.) * 26.
-                + 12.;
+        // Use the actual number of rows when clamping to the lower edge.
+        // A full-size grip cell avoids a partial button on the next line.
+        let cells = options.commands().count() + 2;
+        let columns =
+            (((canvas.width() - 8.) / 26.).floor() as usize).clamp(1, cells);
+        let width = columns as f32 * 26. + 8.;
+        let height = cells.div_ceil(columns) as f32 * 26. + 8.;
         let preferred = self.selection_launcher.manual.unwrap_or(egui::pos2(
             screen.center().x - width / 2.,
             screen.bottom() + 8.,
@@ -202,9 +286,10 @@ impl Parfait {
                 canvas.left(),
                 (canvas.right() - width).max(canvas.left()),
             ),
-            preferred
-                .y
-                .clamp(canvas.top(), (canvas.bottom() - 36.).max(canvas.top())),
+            preferred.y.clamp(
+                canvas.top(),
+                (canvas.bottom() - height).max(canvas.top()),
+            ),
         );
         let mut command = None;
         let mut grip_rect = Rect::NOTHING;
@@ -215,66 +300,39 @@ impl Parfait {
             .constrain_to(canvas)
             .movable(false)
             .show(ui.ctx(), |ui| {
+                let v = ui.visuals();
                 egui::Frame::NONE
-                    .fill(egui::Color32::from_gray(65))
-                    .stroke(egui::Stroke::new(
-                        1.,
-                        egui::Color32::from_gray(100),
-                    ))
+                    .fill(v.window_fill)
+                    .stroke(v.window_stroke)
+                    .corner_radius(v.menu_corner_radius)
+                    .shadow(v.popup_shadow)
                     .inner_margin(4)
                     .show(ui, |ui| {
-                        ui.spacing_mut().item_spacing.x = 2.;
-                        ui.set_max_width(
-                            width.min((canvas.width() - 8.).max(32.)),
-                        );
-                        ui.horizontal_wrapped(|ui| {
-                            let (rect, grip) = ui.allocate_exact_size(
-                                egui::vec2(16., 24.),
-                                egui::Sense::drag(),
-                            );
-                            ui.painter().text(
-                                rect.center(),
-                                egui::Align2::CENTER_CENTER,
-                                Icon::Grip.glyph(),
-                                egui::FontId::new(
-                                    12.,
-                                    egui::FontFamily::Name("icons".into()),
-                                ),
-                                egui::Color32::LIGHT_GRAY,
-                            );
-                            grip_rect = rect;
-                            grip.on_hover_text(
-                                "드래그하여 이동 · 드래그 중 Esc: 기본 위치",
-                            );
-                            for index in options.order {
-                                let i = index as usize;
-                                if !options.enabled[i] {
-                                    continue;
+                        ui.spacing_mut().item_spacing = Vec2::splat(2.);
+                        ui.spacing_mut().interact_size.y = 24.;
+                        ui.set_width(width - 10.);
+                        let mut enabled = options.commands();
+                        // Disabled controls use child UIs, which can expand a
+                        // wrapped row before the parent measures its width.
+                        for start in (0..cells).step_by(columns) {
+                            ui.horizontal(|ui| {
+                                for slot in start..cells.min(start + columns) {
+                                    if slot == 0 {
+                                        grip_rect = drag_handle(ui);
+                                    } else if let Some(cmd) = enabled.next() {
+                                        if self.launcher_button(ui, cmd) {
+                                            command = Some(cmd);
+                                        }
+                                    } else {
+                                        settings = activated(&widgets::flat_icon(
+                                            ui, Icon::Settings, false,
+                                            "선택 런처 설정 · Selection launcher settings",
+                                            24.,
+                                        ));
+                                    }
                                 }
-                                let (cmd, icon, label) = ITEMS[i];
-                                let reason = self.command_disabled_reason(cmd);
-                                ui.add_enabled_ui(reason.is_none(), |ui| {
-                                    let r = widgets::flat_icon(
-                                        ui, icon, false, label, 24.,
-                                    );
-                                    if activated(&r) {
-                                        command = Some(cmd);
-                                    }
-                                    if let Some(reason) = reason {
-                                        r.on_disabled_hover_text(reason);
-                                    }
-                                });
-                            }
-                            if activated(&widgets::flat_icon(
-                                ui,
-                                Icon::Settings,
-                                false,
-                                "선택 런처 설정",
-                                24.,
-                            )) {
-                                settings = true;
-                            }
-                        });
+                            });
+                        }
                     });
             });
         #[cfg(test)]
@@ -364,84 +422,6 @@ impl Parfait {
             self.execute_command(command, ui.ctx());
         }
         owns
-    }
-    pub(crate) fn selection_launcher_settings_ui(
-        &mut self,
-        ctx: &egui::Context,
-    ) {
-        if !self.selection_launcher.settings_open {
-            return;
-        }
-        let mut open = true;
-        let mut close = false;
-        egui::Window::new("선택 범위 런처 설정")
-            .open(&mut open)
-            .collapsible(false)
-            .resizable(false)
-            .default_width(300.)
-            .default_pos(ctx.content_rect().center() - egui::vec2(160., 200.))
-            .show(ctx, |ui| {
-                ui.checkbox(
-                    &mut self.display.selection_launcher.visible,
-                    "선택 범위 런처 표시",
-                );
-                for slot in 0..11 {
-                    let index =
-                        self.display.selection_launcher.order[slot] as usize;
-                    ui.horizontal(|ui| {
-                        ui.allocate_ui_with_layout(
-                            egui::vec2(210., 24.),
-                            egui::Layout::left_to_right(egui::Align::Center),
-                            |ui| {
-                                ui.set_min_size(egui::vec2(210., 24.));
-                                ui.checkbox(
-                                    &mut self
-                                        .display
-                                        .selection_launcher
-                                        .enabled[index],
-                                    ITEMS[index].2,
-                                );
-                            },
-                        );
-                        if ui
-                            .add_enabled(slot > 0, egui::Button::new("↑"))
-                            .clicked()
-                        {
-                            self.display
-                                .selection_launcher
-                                .order
-                                .swap(slot, slot - 1);
-                        }
-                        if ui
-                            .add_enabled(slot < 10, egui::Button::new("↓"))
-                            .clicked()
-                        {
-                            self.display
-                                .selection_launcher
-                                .order
-                                .swap(slot, slot + 1);
-                        }
-                    });
-                }
-                ui.separator();
-                ui.horizontal(|ui| {
-                    if ui.button("기본 구성").clicked() {
-                        self.display.selection_launcher = Default::default();
-                    }
-                    if ui.button("위치 초기화").clicked() {
-                        self.reset_selection_launcher_position();
-                    }
-                    close = ui.button("닫기").clicked();
-                });
-            });
-        if !open
-            || close
-            || ctx.input_mut(|i| {
-                i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)
-            })
-        {
-            self.selection_launcher.settings_open = false;
-        }
     }
 }
 #[cfg(test)]

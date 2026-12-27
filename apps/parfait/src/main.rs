@@ -205,6 +205,9 @@ fn run() -> anyhow::Result<()> {
                 "about" if once.is_some() => shortcuts::Command::About,
                 "grid" if once.is_some() => shortcuts::Command::GridSettings,
                 "view-90" if once.is_some() => shortcuts::Command::View90,
+                "selection-launcher" if once.is_some() => {
+                    shortcuts::Command::SelectAll
+                }
                 "hidden-edges" if once.is_some() => {
                     shortcuts::Command::SelectionEdges
                 }
@@ -293,6 +296,9 @@ fn run() -> anyhow::Result<()> {
             .with_min_inner_size(chrome::MAIN_MIN_SIZE),
         ..Default::default()
     };
+    if once.is_some() && args.iter().any(|s| s == "--launcher-settings") {
+        app.selection_launcher.settings_open = true;
+    }
     let preview_layouts =
         once.is_some() && args.iter().any(|s| s == "--workspace-files");
     if once.is_some() && args.iter().any(|s| s == "--shortcut-files") {
