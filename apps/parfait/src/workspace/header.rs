@@ -16,6 +16,7 @@ fn symbol(palette: Palette) -> &'static str {
         Palette::History => Icon::Undo.glyph(),
         Palette::Tools => Icon::Grip.glyph(),
         Palette::QuickAccess => "\u{f0e7}", // bolt
+        Palette::Alignment => "\u{f036}",   // align left
     }
 }
 

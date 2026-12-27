@@ -1,6 +1,6 @@
 use crate::{app::Parfait, brushes::Preset, workspace::Workspace};
 use serde::{Deserialize, Serialize};
-pub(crate) const VERSION: u32 = 74;
+pub(crate) const VERSION: u32 = 75;
 
 #[derive(Serialize, Deserialize)]
 pub struct Preferences {
@@ -120,7 +120,7 @@ impl Parfait {
                 if pref.version < 25 {
                     pref.workspace.upgrade_columns();
                 }
-                if pref.version < 74 {
+                if pref.version < 75 {
                     pref.workspace.upgrade_panels(pref.version);
                     pref.workspaces.upgrade_panels(pref.version);
                 }
@@ -271,6 +271,7 @@ mod history_migration_tests {
                 && p["palette"] != "Swatches"
                 && p["palette"] != "Sliders"
                 && p["palette"] != "QuickAccess"
+                && p["palette"] != "Alignment"
         });
         let expected = legacy["workspace"]["panels"].clone();
         drop(app);
@@ -330,6 +331,7 @@ mod history_migration_tests {
                     && placement["palette"] != "Swatches"
                     && placement["palette"] != "Sliders"
                     && placement["palette"] != "QuickAccess"
+                    && placement["palette"] != "Alignment"
             },
         );
         let expected = legacy["workspace"]["panels"].clone();

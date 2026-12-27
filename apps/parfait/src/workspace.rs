@@ -97,9 +97,10 @@ pub enum Palette {
     Swatches,
     Sliders,
     QuickAccess,
+    Alignment,
 }
 impl Palette {
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::Brushes,
         Self::Properties,
         Self::Sizes,
@@ -111,6 +112,7 @@ impl Palette {
         Self::Swatches,
         Self::Sliders,
         Self::QuickAccess,
+        Self::Alignment,
     ];
     pub fn title(self) -> &'static str {
         match self {
@@ -119,6 +121,7 @@ impl Palette {
             Self::Sizes => "브러시 크기",
             Self::Color => "컬러 휠",
             Self::QuickAccess => "퀵 액세스",
+            Self::Alignment => "정렬 / 분포",
             Self::Sliders => "컬러 슬라이더",
             Self::Swatches => "색상 견본",
             Self::Navigator => "내비게이터",
@@ -279,6 +282,7 @@ impl Default for Workspace {
                             | Palette::Swatches
                             | Palette::Sliders
                             | Palette::QuickAccess
+                            | Palette::Alignment
                     ),
                     collapsed: p == Palette::Sizes,
                     row: None,
@@ -289,7 +293,7 @@ impl Default for Workspace {
                     scroll_offset: 0.,
                     height: [
                         250., 265., 115., 190., 190., 400., 200., 300., 190.,
-                        182., 236.,
+                        182., 236., 272.,
                     ][i],
                     width_weight: 1.,
                     rect: [
@@ -346,6 +350,7 @@ impl Workspace {
             (63, Palette::Swatches),
             (64, Palette::Sliders),
             (74, Palette::QuickAccess),
+            (75, Palette::Alignment),
         ] {
             if version < since
                 && !self.panels.iter().any(|p| p.palette == panel)
@@ -2531,6 +2536,7 @@ mod tests {
             Palette::Swatches,
             Palette::Sliders,
             Palette::QuickAccess,
+            Palette::Alignment,
         ] {
             let dir = tempfile::tempdir().unwrap();
             let mut app =
