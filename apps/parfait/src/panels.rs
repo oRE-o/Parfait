@@ -366,10 +366,10 @@ impl Parfait {
                             },
                     );
                 });
-                self.color_slots(ui, false);
-                if before != self.brush.color && self.tools.color_slot == 2 {
-                    self.tools.color_slot = 0;
+                if before != self.brush.color {
+                    self.set_sampled_ink(self.brush.color);
                 }
+                self.color_slots(ui, false);
             }
             Palette::Navigator => {
                 self.navigator_ui(ui, body_height);

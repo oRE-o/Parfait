@@ -1,0 +1,153 @@
+//! Sample only the requested artwork pixels. Editor overlays are never inputs.
+use super::{Parfait, ToolKind, ToolSettings, Vec2, egui};
+use parfait_core::{Document, PixelRect};
+use serde::{Deserialize, Serialize};
+
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize,
+)]
+pub(super) enum SampleSize {
+    #[default]
+    Point,
+    Three,
+    Five,
+    Eleven,
+    ThirtyOne,
+}
+
+impl SampleSize {
+    const ALL: [Self; 5] =
+        [Self::Point, Self::Three, Self::Five, Self::Eleven, Self::ThirtyOne];
+    fn diameter(self) -> u32 {
+        match self {
+            Self::Point => 1,
+            Self::Three => 3,
+            Self::Five => 5,
+            Self::Eleven => 11,
+            Self::ThirtyOne => 31,
+        }
+    }
+    fn label(self) -> String {
+        if self == Self::Point {
+            return "한 점".into();
+        }
+        let d = self.diameter();
+        format!("{d}×{d}")
+    }
+}
+
+impl ToolSettings {
+    // A temporary Alt/Option sample uses the displayed-color subtool,
+    // independent of the brush and of the current-layer sampler.
+    fn sampler_index(&self, kind: ToolKind) -> Option<usize> {
+        self.subtools
+            .iter()
+            .position(|t| Some(t.id) == self.active_id && t.kind == kind)
+            .or_else(|| self.subtools.iter().position(|t| t.kind == kind))
+    }
+}
+
+impl Parfait {
+    pub(super) fn eyedropper_controls(
+        &mut self,
+        ui: &mut egui::Ui,
+        kind: ToolKind,
+    ) {
+        ui.weak(if kind == ToolKind::Picker {
+            "표시된 모든 레이어 참조"
+        } else {
+            "편집 레이어 원본 색 참조"
+        });
+        let Some(index) = self.tools.sampler_index(kind) else {
+            return;
+        };
+        let size = &mut self.tools.subtools[index].sample_size;
+        ui.label("샘플 크기");
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 3.;
+            for mode in SampleSize::ALL {
+                let response = ui.selectable_value(size, mode, mode.label());
+                #[cfg(test)]
+                ui.data_mut(|d| {
+                    d.insert_temp(
+                        egui::Id::new(("sample_size", mode)),
+                        response.rect,
+                    )
+                });
+                response.on_hover_text(if mode == SampleSize::Point {
+                    "한 픽셀의 색을 가져옵니다."
+                } else {
+                    "주변 픽셀의 투명도를 반영한 평균색을 가져옵니다."
+                });
+            }
+        });
+        ui.weak(if *size == SampleSize::Point {
+            "투명한 픽셀은 건너뜁니다."
+        } else {
+            "주변색 평균 · 투명한 픽셀 제외"
+        });
+    }
+
+    pub(crate) fn pick_artwork_color(&mut self, p: Vec2, kind: ToolKind) {
+        let size = self
+            .tools
+            .sampler_index(kind)
+            .map(|i| self.tools.subtools[i].sample_size)
+            .unwrap_or_default();
+        if let Some(color) =
+            sample(&self.documents.active_session.document, p, kind, size)
+        {
+            self.set_sampled_ink(color);
+        }
+    }
+}
+
+fn sample(
+    doc: &Document,
+    p: Vec2,
+    kind: ToolKind,
+    size: SampleSize,
+) -> Option<[u8; 3]> {
+    if !p.is_finite()
+        || p.x < 0.
+        || p.y < 0.
+        || p.x >= doc.width as f32
+        || p.y >= doc.height as f32
+    {
+        return None;
+    }
+    let (x, y) = (p.x as u32, p.y as u32);
+    let radius = size.diameter() / 2;
+    let rect = PixelRect {
+        x0: x.saturating_sub(radius),
+        y0: y.saturating_sub(radius),
+        x1: (x + radius + 1).min(doc.width),
+        y1: (y + radius + 1).min(doc.height),
+    };
+    // Straight RGB weighted by coverage, at most 31 × 31 pixels.
+    let mut sum = [0u32; 3];
+    let mut weight = 0u32;
+    let mut add = |pixel: &[u8]| {
+        let alpha = u32::from(pixel[3]);
+        weight += alpha;
+        for (total, &value) in sum.iter_mut().zip(pixel) {
+            *total += u32::from(value) * alpha;
+        }
+    };
+    if kind == ToolKind::PickerLayer {
+        let layer = &doc.layers[doc.active];
+        for y in rect.y0..rect.y1 {
+            for x in rect.x0..rect.x1 {
+                add(&layer.source_pixel((y * doc.width + x) as usize));
+            }
+        }
+    } else {
+        for pixel in doc.composite_region(rect).chunks_exact(4) {
+            add(pixel);
+        }
+    }
+    (weight != 0).then(|| sum.map(|s| ((s + weight / 2) / weight) as u8))
+}
+
+#[cfg(test)]
+mod tests;

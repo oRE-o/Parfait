@@ -166,7 +166,7 @@ impl Parfait {
             });
         }
         if let Some(color) = chosen {
-            self.brush.color = color;
+            self.set_sampled_ink(color);
             return;
         }
         if cancel {
