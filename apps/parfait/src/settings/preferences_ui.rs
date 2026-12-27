@@ -655,12 +655,9 @@ impl Parfait {
             Section::Toolbar => {
                 command_list(ui, dialog, &self.keymap, remaining);
             }
-            Section::Skin => skin::controls(
-                ui,
-                &mut dialog.candidate.skin,
-                self.options.skin,
-                dialog.candidate.accent,
-            ),
+            Section::Skin => {
+                skin::controls(ui, &mut dialog.candidate, &self.options)
+            }
             Section::Accent => skin::accents(
                 ui,
                 dialog.candidate.skin,

@@ -68,13 +68,18 @@ pub(crate) struct Options {
     pub font_path: Option<PathBuf>,
     pub font_size: f32,
     pub skin: crate::theme::Skin,
+    pub brightness: crate::theme::Brightness,
     pub accent: crate::theme::Accent,
     pub controllers: ControllerOptions,
     pub new_canvas: crate::new_drawing::Defaults,
 }
 impl Options {
     fn appearance(&self) -> crate::theme::Appearance {
-        crate::theme::Appearance { skin: self.skin, accent: self.accent }
+        crate::theme::Appearance {
+            skin: self.skin,
+            accent: self.accent,
+            brightness: self.brightness,
+        }
     }
 
     pub const SPRING_DELAY: u32 = 300;
@@ -136,6 +141,7 @@ impl Default for Options {
             font_path: None,
             font_size: 12.,
             skin: Default::default(),
+            brightness: Default::default(),
             accent: Default::default(),
             layer_density: Default::default(),
             subtool_density: Default::default(),

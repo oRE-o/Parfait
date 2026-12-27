@@ -1,14 +1,10 @@
-use crate::theme::{Accent, Appearance, Skin};
+use super::Options;
+use crate::theme::{Accent, Appearance, Brightness, Skin};
 use eframe::egui::{
     self, Align2, FontId, Pos2, Rect, Sense, Stroke, StrokeKind, Ui, vec2,
 };
 
-pub(super) fn controls(
-    ui: &mut Ui,
-    draft: &mut Skin,
-    original: Skin,
-    accent: Accent,
-) {
+pub(super) fn controls(ui: &mut Ui, draft: &mut Options, original: &Options) {
     let width = ui.available_width();
     let font = egui::TextStyle::Button.resolve(ui.style());
     let min = (font.size * 5. + 32.).max(106.);
@@ -27,36 +23,56 @@ pub(super) fn controls(
             for &skin in row {
                 if sample(
                     ui,
-                    Appearance { skin, accent },
-                    *draft == skin,
+                    Appearance { skin, ..draft.appearance() },
+                    draft.skin == skin,
                     cell,
                     &font,
                 ) {
-                    *draft = skin;
+                    draft.skin = skin;
                 }
             }
         });
     }
     ui.horizontal_wrapped(|ui| {
+        let changed = draft.skin != original.skin || draft.brightness != original.brightness;
         let revert = ui
-            .add_enabled(*draft != original, egui::Button::new("변경 전으로"));
+            .add_enabled(changed, egui::Button::new("변경 전으로"))
+            .on_hover_text("스킨과 패널 밝기를 설정 창을 열기 전으로 되돌립니다.");
         #[cfg(test)]
         ui.data_mut(|d| {
             d.insert_temp(egui::Id::new("skin_revert"), revert.rect)
         });
         if revert.clicked() {
-            *draft = original;
+            draft.skin = original.skin;
+            draft.brightness = original.brightness;
         }
         let reset = ui.add_enabled(
-            *draft != Skin::default(),
+            draft.skin != Skin::default() || draft.brightness != Brightness::Normal,
             egui::Button::new("기본값으로"),
         );
         #[cfg(test)]
         ui.data_mut(|d| d.insert_temp(egui::Id::new("skin_reset"), reset.rect));
         if reset.clicked() {
-            *draft = Skin::default();
+            draft.skin = Skin::default();
+            draft.brightness = Brightness::Normal;
         }
-        ui.weak("그림과 캔버스 배경은 유지됩니다.");
+        let classic = draft.skin == Skin::Classic;
+        let hint = if classic {
+            "클래식은 고정 밝기를 사용합니다. 다른 스킨을 선택하면 이전 밝기가 복원됩니다."
+        } else {
+            "그림과 캔버스 배경은 유지됩니다."
+        };
+        ui.label("패널 밝기").on_hover_text(hint);
+        for level in Brightness::ALL {
+            let response = ui.add_enabled(!classic,
+                egui::Button::selectable(!classic && level == draft.brightness, level.label()))
+                .on_hover_text(hint)
+                .on_disabled_hover_text(hint);
+            #[cfg(test)]
+            ui.data_mut(|d| d.insert_temp(egui::Id::new(("skin_brightness", level)), response.rect));
+            if response.clicked() { draft.brightness = level; }
+        }
+        if classic { ui.weak("클래식은 고정"); }
     });
 }
 

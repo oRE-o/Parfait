@@ -25,7 +25,7 @@ impl Section {
                     || a.toolbar_groups != b.toolbar_groups
                     || a.toolbar_dividers != b.toolbar_dividers
             }
-            Self::Skin => a.skin != b.skin,
+            Self::Skin => a.skin != b.skin || a.brightness != b.brightness,
             Self::Accent => a.accent != b.accent,
             Self::Appearance => {
                 a.font_size != b.font_size

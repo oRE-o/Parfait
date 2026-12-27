@@ -369,6 +369,48 @@ fn theme_skin_preview_revert_reset_cancel_and_reopen() {
 }
 
 #[test]
+fn brightness_preview_revert_and_cancel_preserve_document_and_inks() {
+    use crate::theme::{Brightness, Skin};
+    let (_dir, mut app, ctx) = setup();
+    let original = app.options.clone();
+    let artwork = app.documents.active_session.document.clone();
+    let canvas = app.display;
+    let ink = app.brush.color;
+    let panel = || ctx.style_of(egui::Theme::Dark).visuals.panel_fill;
+    let initial = panel();
+    let level =
+        |brightness: Brightness| Id::new(("skin_brightness", brightness));
+    for term in ["패널 밝기", "UI brightness", "화면 명도"] {
+        narrow(&mut app, &ctx, vec![key(Key::F)]);
+        narrow(&mut app, &ctx, vec![Event::Text(term.into())]);
+        assert!(visible(&narrow(&mut app, &ctx, vec![]), "패널 밝기"));
+    }
+    tap(&mut app, &ctx, level(Brightness::Bright));
+    assert!(panel().r() > initial.r());
+    let bright = panel();
+    assert_eq!(app.options, original);
+    assert!(visible(&narrow(&mut app, &ctx, vec![]), "변경됨 1 ▾"));
+    tap(&mut app, &ctx, Id::new(("skin_sample", Skin::Classic)));
+    tap(&mut app, &ctx, level(Brightness::Dim));
+    assert_eq!(panel(), Skin::Classic.visuals().panel_fill);
+    tap(&mut app, &ctx, Id::new(("skin_sample", Skin::Graphite)));
+    assert_eq!(panel(), bright);
+    tap(&mut app, &ctx, Id::new("skin_revert"));
+    assert_eq!(panel(), initial);
+    tap(&mut app, &ctx, level(Brightness::Dim));
+    assert!(panel().r() < initial.r());
+    tap(&mut app, &ctx, Id::new("skin_reset"));
+    assert_eq!(panel(), initial);
+    tap(&mut app, &ctx, level(Brightness::Bright));
+    tap(&mut app, &ctx, Id::new("settings_cancel"));
+    assert_eq!(panel(), initial);
+    assert_eq!(app.options, original);
+    assert_eq!(app.brush.color, ink);
+    assert_eq!(app.display, canvas);
+    assert_eq!(app.documents.active_session.document, artwork);
+}
+
+#[test]
 fn theme_skin_preserves_legacy_profile_and_rejects_unknown_values() {
     use crate::theme::Skin;
     let dir = tempfile::tempdir().unwrap();
@@ -379,6 +421,13 @@ fn theme_skin_preserves_legacy_profile_and_rejects_unknown_values() {
         serde_json::from_str(&app.saved_preferences_json()).unwrap();
     drop(app);
     let path = dir.path().join("preferences.sqlite");
+    json["version"] = 72.into();
+    json["options"].as_object_mut().unwrap().remove("brightness");
+    parfait_storage::save_preferences(&path, &json.to_string()).unwrap();
+    let app = Parfait::open_legacy(dir.path().into()).unwrap();
+    assert!(!app.preferences_read_failed);
+    assert_eq!(app.options.brightness, crate::theme::Brightness::Normal);
+    drop(app);
     json["version"] = 58.into();
     json["options"].as_object_mut().unwrap().remove("skin");
     parfait_storage::save_preferences(&path, &json.to_string()).unwrap();
@@ -807,11 +856,12 @@ fn skin_exchange_preview_undo_cancel_export_and_restart() {
     let mut expected = before.clone();
     expected.skin = Skin::Lagoon;
     expected.accent = Accent::Custom([17, 25, 98]);
+    expected.brightness = crate::theme::Brightness::Dim;
     let path = dir.path().join("demo.pskin");
     let export = dir.path().join("out.pskin");
     std::fs::write(
         &path,
-        r#"{"version":1,"skin":"lagoon","accent":{"custom":[17,25,98]}}"#,
+        r#"{"version":2,"skin":"lagoon","brightness":"dim","accent":{"custom":[17,25,98]}}"#,
     )
     .unwrap();
     mock(

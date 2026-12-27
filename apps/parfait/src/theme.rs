@@ -2,7 +2,7 @@ use eframe::egui::{self, Color32};
 mod accent;
 mod skin;
 pub(crate) use accent::{Accent, Appearance, classic_defaults};
-pub(crate) use skin::Skin;
+pub(crate) use skin::{Brightness, Skin};
 
 const ACCENT: Color32 = Color32::from_rgb(179, 194, 214);
 fn classic() -> egui::Visuals {
