@@ -305,6 +305,7 @@ impl Parfait {
         use crate::workspace::Palette;
         match palette {
             Palette::Tools => self.tool_icons_ui(ui),
+            Palette::QuickAccess => self.quick_access_ui(ui, body_height, None),
             Palette::History => self.history_palette(ui, body_height),
             Palette::Brushes => self.brush_library_ui(ui, body_height),
             Palette::Properties => self.brush_properties_ui(ui, body_height),
@@ -818,6 +819,7 @@ mod tests {
             Palette::Color,
             Palette::Swatches,
             Palette::Sliders,
+            Palette::QuickAccess,
             Palette::Navigator,
             Palette::Layers,
             Palette::History,

@@ -519,6 +519,7 @@ pub(crate) fn menu_label(command: Command) -> &'static str {
         Command::PaletteProperties => "도구 속성",
         Command::PaletteSizes => "브러시 크기",
         Command::PaletteColor => "컬러 휠",
+        Command::PaletteQuickAccess => "퀵 액세스",
         Command::PaletteSliders => "컬러 슬라이더 팔레트",
         Command::PaletteSwatches => "색상 견본",
         Command::PaletteNavigator => "내비게이터",

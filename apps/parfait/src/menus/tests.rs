@@ -427,7 +427,11 @@ fn localized_menu_commands_reuse_transactions_and_view_window_toggles() {
         !visible
     );
     escape(&mut app, &ctx);
-    for command in [Command::PaletteSwatches, Command::PaletteSliders] {
+    for command in [
+        Command::PaletteQuickAccess,
+        Command::PaletteSwatches,
+        Command::PaletteSliders,
+    ] {
         for visible in [true, false] {
             open(&mut app, &ctx, TopMenu::Window);
             let target =

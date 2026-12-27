@@ -47,7 +47,7 @@
 - [x] **안내선** — 캔버스 가장자리·중심선 스냅과 표식을 독립적으로 켤 수 있게 한다. 그리드와 우선순위가 충돌하지 않도록 가까운 후보를 미리 보여 주고 도형·선택·임시 해제를 검증한다.
 - [x] **도움말과 앱 정보** — 첫 실행 안내와 중복되는지 확인하고 로고·도움말의 경로를 정리한다. 버전·플랫폼과 로컬 설정 경로를 구분하고, 개인 파일 경로 없이 문제 보고용 기본 정보만 복사할 수 있게 한다.
 - [x] **화면 명도** — 그래파이트·라군·자두의 바탕과 패널 밝기를 바꾸고 스킨별로 글자와 강조색 대비를 확인한다. 클래식 원색과 캔버스는 보존한다. 미리보기·기본값·취소, 이전 설정과 .pskin 호환을 확인한다.
-- [ ] **퀵 액세스** — 창 메뉴에서 고정하거나 분리한 팔레트로 자주 쓰는 명령을 실행한다. 기존 퀵 메뉴의 순서·편집과 공유하고, 브러시·단축키, 실행 불가 사유, 다른 문서와 독립 창의 입력을 확인한다.
+- [x] **퀵 액세스** — 창 메뉴에서 고정하거나 분리한 팔레트로 자주 쓰는 명령을 실행한다. 기존 퀵 메뉴의 순서·편집과 공유하고, 브러시·단축키, 실행 불가 사유, 다른 문서와 독립 창의 입력을 확인한다.
 - [ ] **정렬과 분포** — 기존 정렬 명령을 한 곳에서 고르는 팔레트를 검토한다. 정렬 기준과 선택 개수를 보여 주고 실행 조건, 유효하지 않은 선택, 실행 취소를 확인한다.
 - [ ] **작업 정보** — 캔버스 좌표와 크기·확대율, 선택 영역을 읽을 수 있게 한다. 매 프레임 합성하거나 원본 픽셀을 복사하지 않는다. 회전·반전과 문서 전환을 점검한다.
 - [ ] **참조 그림** — 서브 뷰에서 로컬 이미지를 열고 확대·이동·색 추출을 할 수 있게 한다. 작업물이나 최근 파일과 분리하고 이미지 크기와 메모리 사용을 제한한다.
@@ -587,3 +587,9 @@ cargo test --offline --locked -j 1 -p parfait --bin parfait -- \
 - [설정](../apps/parfait/src/settings.rs) 버전 73은 이전 설정에 기본 밝기를 쓴다. [스킨 파일](../apps/parfait/src/settings/preferences_ui/exchange.rs)은 기본 밝기일 때 이전 앱도 읽을 수 있는 v1을 유지한다. 다른 밝기는 v2에 `brightness`를 추가한다. 예를 들어 `{"version":2,"skin":"plum","accent":"auto","brightness":"dim"}`이다. v1에 밝기가 섞이거나 v2에서 누락되면 거절한다. 4 KiB 제한과 덮어쓰기 방지는 그대로다.
 - macOS에서 `cargo test --offline --locked -j 1 -p parfait --bin parfait -- brightness_ compact_preferences skin_file skin_exchange theme::accent custom_accent accent_samples accent_missing theme_skin wide_preferences_fit dock_locks_can preference_changes settings_apply_failure settings_drafts_cancel legacy_cache_upgrades --test-threads=1` 24건 통과. [대비 검사](../apps/parfait/src/theme/accent.rs)에서 현대 스킨 3종 × 밝기 3단계 × 강조색 11종의 일반 글자와 강조색이 패널·창·선택 배경에서 명암비 4.5 이상이고 클래식은 모든 밝기에서 같은 값이었다. 410×520pt에 글꼴 24pt 모의 입력으로 미리보기·취소, 문서·잉크·캔버스 보존, 파일 가져오기 취소와 재실행을 확인했다. 설정 저장 실패 후 재시도도 통과했다.
 - 별도 프로필로 `--edit preferences --screenshot-once`를 실행해 [밝은 그래파이트와 민트 강조색](images/skin-brightness-2026-12-27.png)에서 전체 불투명도 행이 보이고 정상 종료 표시가 1임을 확인했다. 흰 바탕의 라이트 테마와 타 플랫폼 실기 확인은 남았다.
+
+### 퀵 액세스
+
+- 창 → 퀵 액세스에서 [팔레트](../apps/parfait/src/settings/quick_access.rs)를 켠다. 기존 퀵 메뉴와 최대 16개의 명령·브러시 및 순서를 공유한다. 위쪽 ‘퀵 메뉴 설정…’에서 편집한다. 버튼은 폭과 글꼴에 따라 1~4열로 배치하고 현재 명령은 강조선으로 구별한다. 단축키를 담을 여백이 없으면 이름을 우선하고, 전체 설명과 실행 불가 사유는 툴팁에서 표시한다.
+- 독립 창과 도킹 상태 모두 [주 창의 대기열](../apps/parfait/src/shortcuts/palette.rs)에서 원래 문서와 명령의 유효성을 다시 확인한다. 문서 전환 후 뒤늦게 온 편집은 폐기한다. 설정 버전 74는 기존 배치와 저장해 둔 배치 각각에 숨겨진 퀵 액세스를 추가한다. [배치 파일](../apps/parfait/src/workspace/saved/exchange.rs)은 v2로 내보내며 v1을 열 때 이전 10개 팔레트를 보존한다.
+- macOS에서 `cargo test --offline --locked -j 1 -p parfait --bin parfait -- quick_access quick_menu palette_shortcuts localized_menu_commands static_menu_catalog history_migration_tests swatch_panel_upgrades live_panel_migrates workspace_file_preview layout_files_drop palette_contents_fit_narrow palette_symbols header_context_menu_opens wide_preferences_fit compact_preferences_all_categories palette_opacity --test-threads=1` 30건 통과. 모의 입력으로 창 메뉴 전환, 180pt·540pt 열 배치, 빈 목록 편집, 주 창과 분리 창의 브러시·잉크 유지, 새 레이어·실행 취소, 탭 전환, 숨김, 배치와 불투명도 설정을 확인했다. 별도 프로필에서 `--edit quick-access --screenshot-once`로 [어두운 라군의 퀵 액세스](images/quick-access-2026-12-27.png)와 정상 종료 표시 1을 확인했다. 서로 다른 배율의 물리 모니터 간 창 이동 검증은 남았다.

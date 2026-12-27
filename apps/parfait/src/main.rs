@@ -213,6 +213,9 @@ fn run() -> anyhow::Result<()> {
                 "swatch-panel" if once.is_some() => {
                     shortcuts::Command::PaletteSwatches
                 }
+                "quick-access" if once.is_some() => {
+                    shortcuts::Command::PaletteQuickAccess
+                }
                 "quick-menu" => shortcuts::Command::ShowQuickMenu,
                 "shortcuts" if once.is_some() => {
                     shortcuts::Command::ShortcutSettings

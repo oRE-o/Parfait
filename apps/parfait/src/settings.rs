@@ -15,6 +15,7 @@ pub(crate) mod gesture_search;
 mod gestures;
 pub(crate) use gestures::Gesture;
 mod preferences_ui;
+mod quick_access;
 mod quick_menu;
 pub(crate) mod search;
 mod start;

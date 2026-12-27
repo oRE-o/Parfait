@@ -15,6 +15,7 @@ fn symbol(palette: Palette) -> &'static str {
         Palette::Swatches => "\u{f5c3}", // swatch book
         Palette::History => Icon::Undo.glyph(),
         Palette::Tools => Icon::Grip.glyph(),
+        Palette::QuickAccess => "\u{f0e7}", // bolt
     }
 }
 

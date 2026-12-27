@@ -96,9 +96,10 @@ pub enum Palette {
     Tools,
     Swatches,
     Sliders,
+    QuickAccess,
 }
 impl Palette {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Brushes,
         Self::Properties,
         Self::Sizes,
@@ -109,6 +110,7 @@ impl Palette {
         Self::Tools,
         Self::Swatches,
         Self::Sliders,
+        Self::QuickAccess,
     ];
     pub fn title(self) -> &'static str {
         match self {
@@ -116,6 +118,7 @@ impl Palette {
             Self::Properties => "도구 속성",
             Self::Sizes => "브러시 크기",
             Self::Color => "컬러 휠",
+            Self::QuickAccess => "퀵 액세스",
             Self::Sliders => "컬러 슬라이더",
             Self::Swatches => "색상 견본",
             Self::Navigator => "내비게이터",
@@ -272,7 +275,10 @@ impl Default for Workspace {
                     },
                     visible: !matches!(
                         p,
-                        Palette::History | Palette::Swatches | Palette::Sliders
+                        Palette::History
+                            | Palette::Swatches
+                            | Palette::Sliders
+                            | Palette::QuickAccess
                     ),
                     collapsed: p == Palette::Sizes,
                     row: None,
@@ -283,7 +289,7 @@ impl Default for Workspace {
                     scroll_offset: 0.,
                     height: [
                         250., 265., 115., 190., 190., 400., 200., 300., 190.,
-                        182.,
+                        182., 236.,
                     ][i],
                     width_weight: 1.,
                     rect: [
@@ -334,10 +340,13 @@ impl Workspace {
             }
         }
     }
-    pub(crate) fn upgrade_color_panels(&mut self, version: u32) {
+    pub(crate) fn upgrade_panels(&mut self, version: u32) {
         // Preserve the exact order and bounds of all older placements.
-        for (since, panel) in [(63, Palette::Swatches), (64, Palette::Sliders)]
-        {
+        for (since, panel) in [
+            (63, Palette::Swatches),
+            (64, Palette::Sliders),
+            (74, Palette::QuickAccess),
+        ] {
             if version < since
                 && !self.panels.iter().any(|p| p.palette == panel)
             {
@@ -1160,7 +1169,11 @@ impl Workspace {
         // Parfait temporarily lends the workspace to this renderer. Inspect
         // the real owner here instead of its empty placeholder in app callbacks.
         let editable = !self.has_drag() && !self.resizing;
-        if matches!(
+        if palette == Palette::QuickAccess {
+            ui.add_enabled_ui(editable, |ui| {
+                app.quick_access_ui(ui, body_height, Some(self));
+            });
+        } else if matches!(
             palette,
             Palette::Brushes | Palette::Properties | Palette::Swatches
         ) {
@@ -2517,6 +2530,7 @@ mod tests {
             Palette::Tools,
             Palette::Swatches,
             Palette::Sliders,
+            Palette::QuickAccess,
         ] {
             let dir = tempfile::tempdir().unwrap();
             let mut app =

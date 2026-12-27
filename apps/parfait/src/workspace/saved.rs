@@ -84,9 +84,9 @@ impl Library {
         Ok(name)
     }
 
-    pub(crate) fn upgrade_color_panels(&mut self, version: u32) {
+    pub(crate) fn upgrade_panels(&mut self, version: u32) {
         for entry in &mut self.0 {
-            entry.layout.upgrade_color_panels(version);
+            entry.layout.upgrade_panels(version);
         }
     }
 
