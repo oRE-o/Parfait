@@ -66,7 +66,7 @@
 - [x] **보기 도구 통일** — 내비게이터와 하단 조정 바, 커맨드 바에서 확대·축소·맞춤·회전·반전 아이콘과 한영 설명을 공유한다. 선택 상태와 단축키, 작은 폭의 조작을 확인한다.
 - [x] **캔버스 스크롤 바** — 표시 메뉴의 미구현 스크롤 바를 선택적으로 켜고 확대된 그림을 양방향으로 이동한다. 회전·반전 화면과 펜 입력 경계, 자동 맞춤 및 화면 중심 보존을 확인한다.
 - [x] **새 그림 창** — 이름과 규격, 배경 설정을 작은 창과 큰 글꼴에서 확인하고 가로세로 전환, 미리보기와 확인·취소 경로를 개선한다.
-- [ ] **최근 파일** — 최근 사용 파일의 형식과 경로를 식별하고 파일 자체를 건드리지 않고 한 항목만 목록에서 지운다. 개인정보 설정과 저장 실패 시 복원을 확인한다.
+- [x] **최근 파일** — 최근 사용 파일의 형식과 경로를 식별하고 파일 자체를 건드리지 않고 한 항목만 목록에서 지운다. 개인정보 설정과 저장 실패 시 복원을 확인한다.
 - [ ] **복구 대기 항목** — 복구할 그림의 식별과 재시도·원본 찾기·이번만 건너뛰기 동작을 작고 읽기 쉬운 한영 UI로 정돈한다. 저장·복구 경로의 기존 보호 규칙을 확인한다.
 - [ ] **마감** — 남은 구현과 타블렛, 다중 모니터, PSD 왕복 등 별도 장비·앱 검증을 구분한다. 최종 코드와 원격 커밋을 확인하고 인계를 갱신한다.
 
@@ -719,3 +719,8 @@ macOS에서 `cargo test --offline --locked -j 1 -p parfait --bin parfait -- canv
 프리셋 옆에서 현재 그림의 픽셀 크기를 가져오고, 너비와 높이 옆에서 서로 교환하거나 비율을 잠근다. 비율은 잠근 시점 기준으로 계산해 반올림 누적을 피한다. 정사각·세로 SNS와 UHD 규격을 추가했다. 용지 색과 투명을 구분하고 좁은 화면에서는 미리보기가 위로 이동한다. Cmd/Ctrl+Enter로 확정하며 한글 입력 조합 중 Enter는 생성으로 처리하지 않는다. 취소하면 기존 크기와 용지 설정을 유지한다.
 
 macOS에서 `cargo test --offline --locked -j 1 -p parfait --bin parfait -- new_drawing::tests multi_document_admission_and_last_close native_palette_drag_blocks palette_shortcuts_share_header --test-threads=1` **5건 통과**. 410×520pt와 글꼴 24pt 조합에서 모의 입력으로 교환·비율·현재 그림 크기·한글 조합과 취소를 확인했다. 메모리 한도, 마지막 탭을 닫은 뒤 Enter 확인, 투명 문서 생성과 복구도 검사했다. [별도 프로필 실행 화면](images/new-canvas-2026-12-27.png)은 `--edit new-drawing --screenshot-once`로 확인했다. 정상 종료 표시 1. 실물 한글 입력기별 확인은 남았다.
+
+### 최근 파일
+
+- [파일 메뉴와 마지막 탭을 닫은 화면](../apps/parfait/src/recent_files.rs)에서 같은 목록을 쓴다. 그림의 형식별 아이콘과 파일명, 상위 폴더를 표시하고 포인터를 올리면 전체 경로를 읽을 수 있다. X는 목록에서 한 항목만 지운다. 기록 설정을 따르고 설정 저장 실패 시 목록을 복원한다. 그릴 때 파일 존재 여부를 조회하지 않는다.
+- macOS에서 `cargo test --offline --locked -j 1 -p parfait --bin parfait -- chrome::tests recent_files::tests settings_apply_failure multi_document_admission_and_last_close file_opens::tests --test-threads=1` **14건 통과**. [목록 조작 검사](../apps/parfait/src/recent_files/tests.rs)에서 한 건 제거 후 다른 파일 열기, 원본 바이트 보존, 설정 재로드와 저장 실패를 확인했다. [별도 프로필 실행 화면](images/recent-files-2026-12-27.png)은 예시 경로로 `--empty-workspace --screenshot-once`를 사용했다. 같은 이름의 그림 두 건과 PSD, 일반 그림의 식별을 확인했다. 정상 종료 표시 1.
