@@ -584,6 +584,7 @@ fn static_menu_catalog_is_bounded_unique_and_separates_actions_from_plans() {
                                     | Command::SnapCanvasCenter
                                     | Command::ShowSnapGuides
                                     | Command::SelectionEdges
+                                    | Command::TransformLauncher
                                     | Command::PixelGrid
                                     | Command::QuickMask
                                     | Command::FitToNavigator

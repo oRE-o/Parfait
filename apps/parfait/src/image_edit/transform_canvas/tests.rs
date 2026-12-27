@@ -360,3 +360,51 @@ fn shift_selected_mesh_nodes_move_together_after_shift_is_released() {
     assert_ne!(t.nodes[5], [0.; 2]);
     assert_eq!(t.nodes[5], t.nodes[6]);
 }
+
+#[test]
+fn launcher_reset_cancel_and_apply_share_the_dialog_transaction() {
+    let (_dir, mut app, ctx) = setup(Command::EditTransformScaleRotate);
+    let before = app.documents.active_session.document.clone();
+    let action = |app: &mut Parfait, label: &str| {
+        for _ in 0..3 {
+            frame(app, &ctx, vec![], Default::default());
+        }
+        let rect = ctx
+            .data(|d| {
+                d.get_temp::<egui::Rect>(egui::Id::new(("flat_icon", label)))
+            })
+            .unwrap();
+        assert!(app.image_edit.canvas_rect.unwrap().contains_rect(rect));
+        click(app, &ctx, rect.center(), Default::default());
+    };
+    let reset = "변형 초기화 · Reset transform";
+    let apply = app.keymap.tooltip(Command::EditTransformApply).to_owned();
+    let cancel = app.keymap.tooltip(Command::EditTransformCancel).to_owned();
+    let center = doc_point(&app, egui::vec2(64., 48.));
+    drag(&mut app, &ctx, center, center + egui::vec2(8., 6.));
+    action(&mut app, reset);
+    assert_eq!(
+        app.image_edit.dialog.as_ref().unwrap().transform.translation,
+        [0., 0.]
+    );
+    action(&mut app, &cancel);
+    assert!(app.image_edit.dialog.is_none());
+    assert!(app.documents.active_session.document.same_edit_state(&before));
+    assert!(!app.documents.active_session.history.can_undo());
+    app.execute_command(Command::EditTransformScaleRotate, &ctx);
+    app.image_edit.dialog.as_mut().unwrap().transform.translation = [6., 2.];
+    action(&mut app, &apply);
+    assert!(app.image_edit.dialog.is_none());
+    assert!(!app.documents.active_session.document.same_edit_state(&before));
+    app.undo();
+    assert!(app.documents.active_session.document.same_edit_state(&before));
+    assert!(!app.documents.active_session.history.can_undo());
+    app.execute_command(Command::TransformLauncher, &ctx);
+    assert!(!app.command_selected(Command::TransformLauncher));
+    assert!(app.documents.active_session.history.can_redo());
+    app.persist_preferences(true);
+    let directory = _dir.path().to_owned();
+    drop(app);
+    let restored = Parfait::open_legacy(directory).unwrap();
+    assert!(!restored.display.transform_launcher);
+}

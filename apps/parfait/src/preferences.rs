@@ -1,6 +1,6 @@
 use crate::{app::Parfait, brushes::Preset, workspace::Workspace};
 use serde::{Deserialize, Serialize};
-pub(crate) const VERSION: u32 = 80;
+pub(crate) const VERSION: u32 = 81;
 
 #[derive(Serialize, Deserialize)]
 pub struct Preferences {
@@ -629,6 +629,7 @@ mod tests {
         app.display = crate::display::DisplaySettings {
             navigator_frame: false,
             navigator_controls: false,
+            transform_launcher: false,
             selection_launcher: Default::default(),
             rulers: false,
             pixel_grid: true,
