@@ -200,6 +200,7 @@ fn run() -> anyhow::Result<()> {
                 "resize" => shortcuts::Command::EditResolution,
                 "canvas" => shortcuts::Command::EditCanvasSize,
                 "grid" if once.is_some() => shortcuts::Command::GridSettings,
+                "view-90" if once.is_some() => shortcuts::Command::View90,
                 "hidden-edges" if once.is_some() => {
                     shortcuts::Command::SelectionEdges
                 }

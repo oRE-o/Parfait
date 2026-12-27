@@ -291,6 +291,11 @@ impl Command {
                 &["brushes", "brushpresets", "브러쉬", "브러시목록"]
             }
             PaletteProperties => &["tooloptions", "도구설정", "도구옵션"],
+            View90 => &["보기90", "90도회전", "rotateview90", "view90"],
+            View180 => &["보기180", "180도회전", "rotateview180", "view180"],
+            View270 => {
+                &["보기270", "270도회전", "보기-90", "rotateview270", "view270"]
+            }
             ToolRotate => &["캔버스회전", "회전도구", "rotatecanvas"],
             ToolZoomIn => &["확대도구", "돋보기", "zoomtool"],
             ToolZoomOut => &["축소도구", "돋보기", "zoomtool"],

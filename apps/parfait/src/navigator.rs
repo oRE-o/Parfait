@@ -222,6 +222,9 @@ impl Parfait {
                     let action =
                         widgets::flat_icon(ui, icon, selected, label, side);
                     self.own_navigator_control(&action);
+                    if command == Command::ResetRotation {
+                        self.rotation_presets(&action);
+                    }
                     if action.clicked() {
                         self.execute_command(command, ui.ctx());
                     }
@@ -498,6 +501,9 @@ impl Parfait {
                         Command::RotateLeft,
                         Command::RotateRight,
                         Command::ResetRotation,
+                        Command::View90,
+                        Command::View180,
+                        Command::View270,
                     ] {
                         self.command_menu_item(ui, command);
                     }

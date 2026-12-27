@@ -114,16 +114,16 @@ impl Parfait {
                             .view
                             .rotate_to(angle.to_radians());
                     }
-                    if widgets::flat_icon(
+                    let reset = widgets::flat_icon(
                         ui,
-                        Icon::Undo,
+                        Icon::Rotate,
                         false,
                         "회전 초기화",
                         20.,
-                    )
-                    .clicked()
-                    {
-                        self.documents.active_session.view.rotate_to(0.);
+                    );
+                    self.rotation_presets(&reset);
+                    if reset.clicked() {
+                        self.execute_command(Command::ResetRotation, ui.ctx());
                     }
                     self.hidden_selection_status(ui);
                     self.canvas_label_status(ui);

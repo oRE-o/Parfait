@@ -290,6 +290,9 @@ pub enum Command {
     SnapGrid,
     SelectionEdges,
     ShowCommandBar,
+    View90,
+    View180,
+    View270,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -613,6 +616,9 @@ impl Command {
         Self::SnapGrid,
         Self::SelectionEdges,
         Self::ShowCommandBar,
+        Self::View90,
+        Self::View180,
+        Self::View270,
     ];
 
     pub fn label(self) -> &'static str {
@@ -771,6 +777,9 @@ impl Command {
             Self::DoubleSize => "200%",
             Self::FitCanvas => "Fit canvas",
             Self::ResetDisplay => "Reset display",
+            Self::View90 => "Rotate view to 90°",
+            Self::View180 => "Rotate view to 180°",
+            Self::View270 => "Rotate view to 270°",
             Self::RotateLeft => "Rotate left",
             Self::RotateRight => "Rotate right",
             Self::ResetRotation => "Reset rotation",
@@ -1533,6 +1542,11 @@ impl Parfait {
                 self.view_command(ViewCommand::FitToNavigator)
             }
             Command::ResetDisplay => self.view_command(ViewCommand::Reset),
+            Command::View90 => self.view_command(ViewCommand::QuarterTurns(1)),
+            Command::View180 => self.view_command(ViewCommand::QuarterTurns(2)),
+            Command::View270 => {
+                self.view_command(ViewCommand::QuarterTurns(-1))
+            }
             Command::RotateLeft => self.view_command(ViewCommand::RotateLeft),
             Command::RotateRight => self.view_command(ViewCommand::RotateRight),
             Command::ResetRotation => {
