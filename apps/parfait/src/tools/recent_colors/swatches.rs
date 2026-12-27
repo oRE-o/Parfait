@@ -8,6 +8,7 @@ pub(crate) struct SwatchDialog {
     history_first: bool,
     draft: ColorSets,
     manager: manager::Manager,
+    export_format: super::exchange::Format,
     source: Option<Ink>,
     selected: Option<usize>,
     use_color: Option<Ink>,
@@ -30,6 +31,7 @@ impl Parfait {
         self.settings.swatches = Some(SwatchDialog {
             history_first,
             manager: Default::default(),
+            export_format: Default::default(),
             selected,
             source,
             draft,

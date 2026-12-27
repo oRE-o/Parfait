@@ -1,6 +1,8 @@
 //! Shared drawing inks. Only committed paint operations promote a color.
 use super::color_readout::{hex_text, hsv_text, rgb_text};
 use crate::{app::Parfait, shortcuts::Command};
+mod aco;
+mod exchange;
 mod gpl;
 mod mixing;
 mod panel;
