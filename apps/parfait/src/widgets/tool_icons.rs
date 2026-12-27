@@ -443,6 +443,21 @@ pub(super) fn paint(
                 }
             }
         }
+        Icon::PsdFile => {
+            painter.rect_stroke(
+                rectangle(-11., -8., 22., 16.),
+                1.,
+                stroke,
+                egui::StrokeKind::Inside,
+            );
+            painter.text(
+                point(0., 0.),
+                egui::Align2::CENTER_CENTER,
+                "PSD",
+                egui::FontId::proportional(side * 0.42),
+                color,
+            );
+        }
         Icon::Export(format) => {
             let font = egui::FontId::proportional(if format == "WebP" {
                 side * 0.34

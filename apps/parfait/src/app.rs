@@ -663,20 +663,17 @@ impl Parfait {
             !self.dialog_open() && !crate::file_dialog::input_blocked(&ctx),
             |ui| {
                 if self.documents.is_empty() {
-                    if self.tabs.enabled {
+                    if self.tabs.enabled
+                        && (!self.tabs.pending.is_empty()
+                            || self
+                                .recovery_runtime
+                                .as_ref()
+                                .is_some_and(|r| !r.pending_restore.is_empty()))
+                    {
                         self.document_tabs_ui(ui);
                     }
                     egui::CentralPanel::default().show(ui, |ui| {
-                        ui.heading("열린 그림이 없습니다");
-                        if ui.button("새 그림…").clicked() {
-                            self.request_new_drawing();
-                        }
-                        if ui.button("그림 열기…").clicked() {
-                            self.open_project(&ctx);
-                        }
-                        if let Some(message) = &self.notice {
-                            ui.label(message);
-                        }
+                        self.empty_workspace(ui);
                     });
                     return;
                 }

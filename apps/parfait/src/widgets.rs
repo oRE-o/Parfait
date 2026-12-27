@@ -50,6 +50,7 @@ pub enum Icon {
     Scrollbars,
     SwapDimensions,
     MatchCanvas,
+    PsdFile,
     PreviousCanvas,
     NextCanvas,
     IllustrationWorkspace,
@@ -254,6 +255,7 @@ impl Icon {
             | Icon::Scrollbars
             | Icon::SwapDimensions
             | Icon::MatchCanvas
+            | Icon::PsdFile
             | Icon::NextCanvas
             | Icon::PreviousCanvas
             | Icon::IllustrationWorkspace
