@@ -36,12 +36,28 @@ impl Document {
         height: u32,
         pixels: &[u8],
     ) -> bool {
+        let origin = [
+            self.width.saturating_sub(width) / 2,
+            self.height.saturating_sub(height) / 2,
+        ];
+        self.import_raster_layer_at(name, width, height, pixels, origin)
+    }
+
+    /// Insert an entire image at a canvas pixel. Reject clipping before touching the layer stack.
+    pub fn import_raster_layer_at(
+        &mut self,
+        name: String,
+        width: u32,
+        height: u32,
+        pixels: &[u8],
+        [x, y]: [u32; 2],
+    ) -> bool {
         if width == 0
             || height == 0
             || width > 4096
             || height > 4096
-            || width > self.width
-            || height > self.height
+            || width > self.width.saturating_sub(x)
+            || height > self.height.saturating_sub(y)
             || pixels.len() != width as usize * height as usize * 4
         {
             return false;
@@ -55,8 +71,8 @@ impl Document {
         layer.name = name;
         layer.clipped = false;
         let destination = Arc::get_mut(&mut layer.pixels).unwrap();
-        let left = (self.width - width) as usize / 2;
-        let top = (self.height - height) as usize / 2;
+        let left = x as usize;
+        let top = y as usize;
         let stride = self.width as usize * 4;
         for y in 0..height as usize {
             let start = (top + y) * stride + left * 4;
@@ -77,20 +93,35 @@ impl PixelClipboard {
         height: u32,
         nearest: bool,
     ) -> Option<Vec<u8>> {
+        self.shrink_samples([width, height], [width, height], nearest)
+    }
+
+    /// Sample pixel centers from the final reduced image, with the exact same
+    /// integer weights as shrink_to. No full-size intermediate is required.
+    pub fn shrink_samples(
+        &self,
+        [width, height]: [u32; 2],
+        [tw, th]: [u32; 2],
+        nearest: bool,
+    ) -> Option<Vec<u8>> {
         if !self.validate()
-            || width == 0
-            || height == 0
+            || tw == 0
+            || th == 0
+            || tw > width
+            || th > height
             || width > self.width
             || height > self.height
         {
             return None;
         }
-        let mut pixels = Vec::with_capacity((width * height * 4) as usize);
+        let mut pixels = Vec::with_capacity((tw * th * 4) as usize);
         let area = u64::from(self.width * self.height);
-        for y in 0..height {
+        for row in 0..th {
+            let y = (2 * row + 1) * height / (2 * th);
             let top = y * self.height;
             let bottom = top + self.height;
-            for x in 0..width {
+            for column in 0..tw {
+                let x = (2 * column + 1) * width / (2 * tw);
                 let left = x * self.width;
                 let right = left + self.width;
                 if nearest {
@@ -182,6 +213,55 @@ mod tests {
             }
         }
     }
+    #[test]
+    fn placed_layer_rejects_overflow_and_keeps_transparent_margins() {
+        let mut doc = Document::new(5, 4);
+        let before = doc.clone();
+        let pixels = [1, 2, 3, 108, 9, 8, 7, 0];
+        for origin in [[u32::MAX, 0], [0, u32::MAX], [4, 2], [3, 4]] {
+            assert!(!doc.import_raster_layer_at(
+                "bad".into(),
+                2,
+                1,
+                &pixels,
+                origin
+            ));
+            assert_eq!(doc, before);
+        }
+        assert!(doc.import_raster_layer_at(
+            "edge".into(),
+            2,
+            1,
+            &pixels,
+            [3, 3]
+        ));
+        let layer = &doc.layers[doc.active];
+        assert_eq!(&layer.pixels[72..], pixels);
+        assert!(layer.pixels[..72].iter().all(|p| *p == 0));
+    }
+
+    #[test]
+    fn preview_samples_match_final_pixels_in_both_modes() {
+        let clip = PixelClipboard {
+            width: 17,
+            height: 11,
+            origin: [0; 2],
+            pixels: (0..17 * 11 * 4).map(|i| (i * 23) as u8).collect(),
+        };
+        for nearest in [false, true] {
+            let reduced = clip.shrink_to(9, 7, nearest).unwrap();
+            let preview = clip.shrink_samples([9, 7], [4, 3], nearest).unwrap();
+            for (i, pixel) in preview.chunks_exact(4).enumerate() {
+                let x = [1, 3, 5, 7][i % 4];
+                let y = [1, 3, 5][i / 4];
+                let offset = (y * 9 + x) * 4;
+                assert_eq!(pixel, &reduced[offset..offset + 4]);
+            }
+        }
+        assert!(clip.shrink_samples([9, 7], [10, 3], false).is_none());
+        assert!(clip.shrink_samples([0, 7], [0, 3], false).is_none());
+    }
+
     #[test]
     fn invalid_oversized_and_locked_folder_insertions_are_atomic() {
         let mut doc = Document::new(4, 4);
