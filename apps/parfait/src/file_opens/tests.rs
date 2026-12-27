@@ -386,6 +386,8 @@ fn raster_commands_and_narrow_drop_overlay_share_open_and_recent_routes() {
         ("import tga", ImportImage),
         ("레이어로 가져오기", ImportImageLayer),
         ("Open as layer", ImportImageLayer),
+        ("Place embedded", PlaceImageLayer),
+        ("이미지 배치", PlaceImageLayer),
     ] {
         assert!(CommandQuery::new(query).matches(cmd, &app.keymap), "{query}");
     }

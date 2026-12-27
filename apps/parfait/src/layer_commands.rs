@@ -55,13 +55,16 @@ impl Parfait {
             }
             return None;
         }
-        if matches!(command, Command::ImportImage | Command::ImportImageLayer) {
-            if command == Command::ImportImageLayer && self.documents.is_empty()
-            {
+        if matches!(
+            command,
+            Command::ImportImage
+                | Command::ImportImageLayer
+                | Command::PlaceImageLayer
+        ) {
+            if command != Command::ImportImage && self.documents.is_empty() {
                 return Some("열린 그림이 없습니다.");
             }
-            return self
-                .image_import_reason(command == Command::ImportImageLayer);
+            return self.image_import_reason(command != Command::ImportImage);
         }
         if command == Command::Quit {
             return self.dialog_open().then_some("현재 편집 창을 마쳐 주세요.");

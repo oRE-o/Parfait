@@ -290,10 +290,12 @@ fn empty_workspace_exposes_new_image_but_not_layer_import_and_escape_cancels() {
         )
         .is_some()
     );
+    assert!(app.command_disabled_reason(Command::PlaceImageLayer).is_some());
     let (sender, receiver) = mpsc::sync_channel(1);
     app.image_import.job = Some(ImportJob {
         target: Target::New,
         path: Some(PathBuf::new()),
+        request_placement: false,
         receiver,
         cancelled: false,
     });
@@ -889,9 +891,24 @@ fn capture_mode_never_inserts_a_layer_or_cancels_an_interactive_preview() {
     crate::theme::apply(&ctx);
     let before = app.documents.active_session.document.clone();
     let path = dir.path().join("capture.png");
-    png(&path, 8, 8);
-    assert!(app.preview_layer_file(path.clone()).is_err());
-    assert!(!app.dialog_open());
+    for size in [4, 8] {
+        png(&path, size, size);
+        app.preview_layer_file(path.clone()).unwrap();
+        for _ in 0..4 {
+            placement_frame(&mut app, &ctx, vec![]);
+        }
+        placement_frame(
+            &mut app,
+            &ctx,
+            vec![placement_key(egui::Key::Enter, egui::Modifiers::COMMAND)],
+        );
+        assert!(app.image_import.placement.is_some());
+        assert!(app.preview_layer_file(path.clone()).is_err());
+        app.image_import.dismiss_capture_preview();
+        assert!(!app.dialog_open());
+        assert_eq!(app.image_import.reserved_bytes(), 0);
+        assert_eq!(app.documents.active_session.document, before);
+    }
     png(&path, 16, 8);
     app.preview_layer_file(path.clone()).unwrap();
     for _ in 0..4 {
@@ -910,4 +927,97 @@ fn capture_mode_never_inserts_a_layer_or_cancels_an_interactive_preview() {
     drain(&mut app);
     app.image_import.dismiss_capture_preview();
     assert!(app.image_import.placement.is_some());
+}
+
+#[test]
+fn small_layer_placement_align_nudge_preserves_exact_transparent_pixels_and_undo()
+ {
+    use egui::{Event, Key, Modifiers};
+    let (dir, mut app) = app();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    let file = dir.path().join("stamp.png");
+    let pixels = [231, 10, 37, 0, 24, 130, 190, 255];
+    image::save_buffer_with_format(
+        &file,
+        &pixels,
+        2,
+        1,
+        image::ColorType::Rgba8,
+        ImageFormat::Png,
+    )
+    .unwrap();
+    let bytes = std::fs::read(&file).unwrap();
+    let original = app.documents.active_session.document.clone();
+    let click = |app: &mut Parfait, id: egui::Id| {
+        for _ in 0..3 {
+            placement_frame(app, &ctx, vec![]);
+        }
+        let r = ctx.data(|d| d.get_temp::<egui::Rect>(id)).unwrap();
+        assert!(ctx.content_rect().contains_rect(r), "{r:?}");
+        let pos = r.center();
+        for pressed in [true, false] {
+            placement_frame(
+                app,
+                &ctx,
+                vec![
+                    Event::PointerMoved(pos),
+                    Event::PointerButton {
+                        pos,
+                        pressed,
+                        button: egui::PointerButton::Primary,
+                        modifiers: Modifiers::NONE,
+                    },
+                ],
+            );
+        }
+    };
+    for apply in [false, true] {
+        app.queue_import_command(file.clone(), Command::PlaceImageLayer)
+            .unwrap();
+        drain(&mut app);
+        assert!(app.image_import.placement.is_some());
+        click(&mut app, egui::Id::new("align_menu"));
+        click(&mut app, egui::Id::new(("placement_align", [2u32, 0])));
+        placement_frame(&mut app, &ctx, vec![]);
+        assert!(!egui::Popup::is_any_open(&ctx));
+        placement_frame(
+            &mut app,
+            &ctx,
+            vec![placement_key(Key::ArrowLeft, Modifiers::NONE)],
+        );
+        placement_frame(
+            &mut app,
+            &ctx,
+            vec![placement_key(Key::ArrowDown, Modifiers::SHIFT)],
+        );
+        assert!(
+            app.documents.active_session.document.same_edit_state(&original)
+        );
+        if apply {
+            click(&mut app, egui::Id::new(("action_button", "레이어 배치")));
+        } else {
+            placement_frame(
+                &mut app,
+                &ctx,
+                vec![placement_key(Key::Escape, Modifiers::NONE)],
+            );
+            assert!(
+                app.documents
+                    .active_session
+                    .document
+                    .same_edit_state(&original)
+            );
+        }
+        assert_eq!(app.image_import.reserved_bytes(), 0);
+    }
+    let doc = &app.documents.active_session.document;
+    assert_eq!(doc.layers.len(), original.layers.len() + 1);
+    let mut expected = vec![0; 8 * 8 * 4];
+    let start = (7 * 8 + 5) * 4;
+    expected[start..start + 8].copy_from_slice(&pixels);
+    assert_eq!(doc.layers[doc.active].pixels.as_ref(), expected.as_slice());
+    app.undo();
+    assert!(app.documents.active_session.document.same_edit_state(&original));
+    assert_eq!(std::fs::read(file).unwrap(), bytes);
 }

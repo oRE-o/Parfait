@@ -107,8 +107,43 @@ impl Placement {
     }
 
     fn center(&mut self) {
-        self.origin =
-            std::array::from_fn(|i| (self.canvas[i] - self.fitted[i]) / 2);
+        self.align([1, 1]);
+    }
+
+    fn align(&mut self, anchor: [u32; 2]) {
+        self.origin = std::array::from_fn(|i| {
+            (self.canvas[i] - self.fitted[i]) * anchor[i] / 2
+        });
+    }
+
+    fn nudge(&mut self, ctx: &egui::Context) {
+        if ctx.text_edit_focused() || egui::Popup::is_any_open(ctx) {
+            return;
+        }
+        ctx.input_mut(|i| {
+            i.events.retain(|event| {
+                let egui::Event::Key { key, pressed: true, modifiers, .. } =
+                    event
+                else {
+                    return true;
+                };
+                if !modifiers.is_none() && !modifiers.shift_only() {
+                    return true;
+                }
+                let (axis, delta) = match key {
+                    egui::Key::ArrowLeft => (0, -1),
+                    egui::Key::ArrowRight => (0, 1),
+                    egui::Key::ArrowUp => (1, -1),
+                    egui::Key::ArrowDown => (1, 1),
+                    _ => return true,
+                };
+                let step = if modifiers.shift { 10 } else { 1 };
+                self.origin[axis] = self.origin[axis]
+                    .saturating_add_signed(delta * step)
+                    .min(self.canvas[axis] - self.fitted[axis]);
+                false
+            });
+        });
     }
 
     fn max_scale(&self) -> f64 {
@@ -335,6 +370,86 @@ impl Placement {
         .inner
     }
 
+    fn alignment_menu(&mut self, ui: &mut egui::Ui) {
+        let space =
+            [self.canvas[0] - self.fitted[0], self.canvas[1] - self.fitted[1]];
+        for y in 0..3 {
+            ui.horizontal(|ui| {
+                for x in 0..3 {
+                    let anchor = [x, y];
+                    let active = (0..2).all(|i| {
+                        let at = self.origin[i];
+                        let side = if space[i] == 0 {
+                            Some(1)
+                        } else if at == 0 {
+                            Some(0)
+                        } else if at == space[i] {
+                            Some(2)
+                        } else if at == space[i] / 2 {
+                            Some(1)
+                        } else {
+                            None
+                        };
+                        side == Some(anchor[i])
+                    });
+                    let label = format!(
+                        "{} {}",
+                        ["위", "가운데", "아래"][y as usize],
+                        ["왼쪽", "중앙", "오른쪽"][x as usize]
+                    );
+                    let r = ui.add_sized(
+                        [29., 29.],
+                        egui::Button::new("").selected(active),
+                    );
+                    let center = r.rect.center();
+                    let color = ui
+                        .style()
+                        .interact_selectable(&r, active)
+                        .fg_stroke
+                        .color;
+                    ui.painter().rect_stroke(
+                        Rect::from_center_size(center, vec2(18., 16.)),
+                        2.,
+                        (1., color.gamma_multiply(0.6)),
+                        egui::StrokeKind::Inside,
+                    );
+                    ui.painter().rect_filled(
+                        Rect::from_center_size(
+                            center
+                                + vec2(
+                                    (x as f32 - 1.) * 5.,
+                                    (y as f32 - 1.) * 4.,
+                                ),
+                            vec2(6., 6.),
+                        ),
+                        1.,
+                        color,
+                    );
+                    r.widget_info(|| {
+                        egui::WidgetInfo::selected(
+                            egui::WidgetType::Button,
+                            r.enabled(),
+                            active,
+                            &label,
+                        )
+                    });
+                    #[cfg(test)]
+                    ui.data_mut(|d| {
+                        d.insert_temp(
+                            egui::Id::new(("placement_align", anchor)),
+                            r.rect,
+                        )
+                    });
+                    if r.clicked() {
+                        self.align(anchor);
+                        ui.close();
+                    }
+                    r.on_hover_text(label);
+                }
+            });
+        }
+    }
+
     fn controls(&mut self, ui: &mut egui::Ui) {
         let max = self.max_scale();
         let mut percent = self.percent;
@@ -347,7 +462,14 @@ impl Placement {
             if ui.add(slider).changed() {
                 self.resize(percent);
             }
-            if ui.button("캔버스에 맞춤").clicked() {
+            if ui
+                .button(if max < 100. {
+                    "캔버스에 맞춤"
+                } else {
+                    "원본 크기"
+                })
+                .clicked()
+            {
                 self.resize(max);
                 self.center();
             }
@@ -363,6 +485,17 @@ impl Placement {
                 )
                 .on_hover_text("캔버스 왼쪽 위를 기준으로 지정합니다.");
             }
+            let align = ui
+                .menu_button("정렬", |ui| {
+                    self.alignment_menu(ui);
+                })
+                .response
+                .on_hover_text("캔버스 안의 아홉 위치에 맞춥니다.");
+            #[cfg(test)]
+            ui.data_mut(|d| {
+                d.insert_temp(egui::Id::new("align_menu"), align.rect)
+            });
+            let _ = align;
             if ui.button("가운데").clicked() {
                 self.center();
             }
@@ -380,6 +513,7 @@ impl Placement {
             });
             let _ = pixel;
         });
+        ui.weak("방향키로 1 px 이동 · Shift와 함께 10 px 이동");
     }
 
     fn body(&mut self, ui: &mut egui::Ui, can_open: bool) -> bool {
@@ -415,6 +549,7 @@ impl Placement {
             if ctx.memory(|m| m.top_modal_layer() == Some(ui.layer_id()))
                 && !crate::file_dialog::input_blocked(ctx)
             {
+                self.nudge(ctx);
                 accept = self.keys.apply_shortcut(ctx);
             }
             let screen = ctx.content_rect();
@@ -433,7 +568,13 @@ impl Placement {
                 cancel = action_button(ui, "취소", 76.)
                     .on_hover_text("Esc")
                     .clicked();
-                accept |= primary_button(ui, "축소 배치", 132.)
+                let label =
+                    if self.fitted == [self.source.width, self.source.height] {
+                        "레이어 배치"
+                    } else {
+                        "축소 배치"
+                    };
+                accept |= primary_button(ui, label, 132.)
                     .on_hover_text(APPLY)
                     .clicked();
             });
@@ -486,7 +627,13 @@ impl Placement {
                 let _ = sender.send(result);
             },
         )?;
-        Ok(ImportJob { target, path: self.path, receiver, cancelled: false })
+        Ok(ImportJob {
+            target,
+            path: self.path,
+            receiver,
+            cancelled: false,
+            request_placement: false,
+        })
     }
 }
 
@@ -524,6 +671,29 @@ impl Parfait {
                         .pixels,
                 }),
             ),
+            Choice::Fit
+                if pending.fitted
+                    == [pending.source.width, pending.source.height] =>
+            {
+                // Preserve RGB even under fully transparent pixels at 100%.
+                // All preview readers have released the decoded buffer.
+                let mut target = pending.target;
+                if let Target::Layer { origin, .. } = &mut target {
+                    *origin = Some(pending.origin);
+                }
+                let image =
+                    Arc::try_unwrap(pending.source).expect("preview finished");
+                self.complete_image_import(
+                    target,
+                    pending.path,
+                    Ok(DecodedImage {
+                        name: pending.name,
+                        width: image.width,
+                        height: image.height,
+                        pixels: image.pixels,
+                    }),
+                );
+            }
             Choice::Fit => match pending.queue() {
                 Ok(job) => self.image_import.job = Some(job),
                 Err(error) => {

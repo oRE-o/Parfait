@@ -121,6 +121,7 @@ fn native_palette_drag_blocks_commands_file_opens_and_both_shortcut_routes() {
         Command::LayerMaskRevealAll,
         Command::ImportImage,
         Command::ImportImageLayer,
+        Command::PlaceImageLayer,
         Command::NewFromClipboard,
     ] {
         assert!(app.command_disabled_reason(command).is_some(), "{command:?}");
