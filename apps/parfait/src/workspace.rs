@@ -100,9 +100,10 @@ pub enum Palette {
     Alignment,
     WorkInfo,
     SubView,
+    ToolSliders,
 }
 impl Palette {
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 15] = [
         Self::Brushes,
         Self::Properties,
         Self::Sizes,
@@ -117,6 +118,7 @@ impl Palette {
         Self::Alignment,
         Self::WorkInfo,
         Self::SubView,
+        Self::ToolSliders,
     ];
     pub fn title(self) -> &'static str {
         match self {
@@ -128,6 +130,7 @@ impl Palette {
             Self::Alignment => "정렬 / 분포",
             Self::WorkInfo => "작업 정보",
             Self::SubView => "서브 뷰",
+            Self::ToolSliders => "도구 슬라이더",
             Self::Sliders => "컬러 슬라이더",
             Self::Swatches => "색상 견본",
             Self::Navigator => "내비게이터",
@@ -291,6 +294,7 @@ impl Default for Workspace {
                             | Palette::Alignment
                             | Palette::WorkInfo
                             | Palette::SubView
+                            | Palette::ToolSliders
                     ),
                     collapsed: p == Palette::Sizes,
                     row: None,
@@ -301,7 +305,7 @@ impl Default for Workspace {
                     scroll_offset: 0.,
                     height: [
                         250., 265., 115., 190., 190., 400., 200., 300., 190.,
-                        182., 236., 272., 224., 280.,
+                        182., 236., 272., 224., 280., 136.,
                     ][i],
                     width_weight: 1.,
                     rect: [
@@ -361,6 +365,7 @@ impl Workspace {
             (75, Palette::Alignment),
             (76, Palette::WorkInfo),
             (77, Palette::SubView),
+            (78, Palette::ToolSliders),
         ] {
             if version < since
                 && !self.panels.iter().any(|p| p.palette == panel)
@@ -1194,6 +1199,7 @@ impl Workspace {
                 | Palette::Properties
                 | Palette::Swatches
                 | Palette::SubView
+                | Palette::ToolSliders
         ) {
             ui.add_enabled_ui(editable, |ui| {
                 app.palette(ui, palette, body_height)
@@ -2552,6 +2558,7 @@ mod tests {
             Palette::Alignment,
             Palette::WorkInfo,
             Palette::SubView,
+            Palette::ToolSliders,
         ] {
             let dir = tempfile::tempdir().unwrap();
             let mut app =

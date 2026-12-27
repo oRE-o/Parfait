@@ -9,6 +9,7 @@ pub enum Icon {
     Export(&'static str),
     Properties,
     Sizes,
+    ToolSliders,
     Palette,
     Navigator,
     Layers,
@@ -127,6 +128,7 @@ impl Icon {
     pub fn glyph(self) -> &'static str {
         match self {
             Icon::Properties => "\u{f1de}",
+            Icon::ToolSliders => "\u{f012}",
             Icon::Sizes => "\u{f192}",
             Icon::Palette => "\u{f53f}",
             Icon::Navigator => "\u{f14e}",
@@ -310,6 +312,24 @@ pub(crate) fn track_pointer_in(
     rect: Rect,
     hit_rect: Rect,
 ) -> Option<f32> {
+    track_axis(ui, id, rect, hit_rect, false)
+}
+
+pub(crate) fn track_axis(
+    ui: &egui::Ui,
+    id: egui::Id,
+    rect: Rect,
+    hit_rect: Rect,
+    vertical: bool,
+) -> Option<f32> {
+    let fraction = |p: Pos2| {
+        if vertical {
+            (rect.bottom() - p.y) / rect.height()
+        } else {
+            (p.x - rect.left()) / rect.width()
+        }
+        .clamp(0., 1.)
+    };
     let key = id.with("ordered_track");
     let mut active = ui.data(|d| d.get_temp::<bool>(key)).unwrap_or(false);
     let transform = ui.ctx().layer_transform_from_global(ui.layer_id());
@@ -336,17 +356,11 @@ pub(crate) fn track_pointer_in(
                         && ui.clip_rect().contains(point)
                         && layer_matches;
                     if active {
-                        value = Some(
-                            ((point.x - rect.left()) / rect.width())
-                                .clamp(0., 1.),
-                        );
+                        value = Some(fraction(point));
                     }
                 }
                 egui::Event::PointerMoved(pos) if active => {
-                    value = Some(
-                        ((local(pos).x - rect.left()) / rect.width())
-                            .clamp(0., 1.),
-                    );
+                    value = Some(fraction(local(pos)));
                 }
                 egui::Event::PointerButton {
                     pos,
@@ -354,10 +368,7 @@ pub(crate) fn track_pointer_in(
                     pressed: false,
                     ..
                 } if active => {
-                    value = Some(
-                        ((local(pos).x - rect.left()) / rect.width())
-                            .clamp(0., 1.),
-                    );
+                    value = Some(fraction(local(pos)));
                     active = false;
                 }
                 egui::Event::PointerGone

@@ -6,14 +6,14 @@ use parfait_core::{
 
 impl Parfait {
     pub(crate) fn active_brush_size(&self) -> f32 {
-        if self.active_tool().is_some_and(ToolKind::is_selection_brush) {
+        if self.active_tool().is_some_and(ToolKind::has_size) {
             self.tools.size
         } else {
             self.brush.size
         }
     }
     pub(crate) fn set_active_brush_size(&mut self, size: f32) {
-        if self.active_tool().is_some_and(ToolKind::is_selection_brush) {
+        if self.active_tool().is_some_and(ToolKind::has_size) {
             self.tools.size = size;
         } else {
             self.brush.size = size;

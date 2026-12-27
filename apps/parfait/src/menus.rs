@@ -534,6 +534,7 @@ pub(crate) fn menu_label(command: Command) -> &'static str {
         Command::PaletteAlignment => "정렬 / 분포",
         Command::PaletteWorkInfo => "작업 정보",
         Command::PaletteSubView => "서브 뷰",
+        Command::PaletteToolSliders => "도구 슬라이더",
         Command::PaletteSliders => "컬러 슬라이더 팔레트",
         Command::PaletteSwatches => "색상 견본",
         Command::PaletteNavigator => "내비게이터",

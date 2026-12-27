@@ -278,6 +278,14 @@ impl Command {
                 &["resetworkspace", "작업영역초기화", "워크스페이스초기화"]
             }
             PaletteTools => &["tools", "toolbox", "도구상자"],
+            PaletteToolSliders => &[
+                "brushsize",
+                "brushopacity",
+                "불투명도조절",
+                "브러시슬라이더",
+                "브러쉬슬라이더",
+                "선택농도",
+            ],
             PaletteSubView => &[
                 "subview",
                 "referenceimage",

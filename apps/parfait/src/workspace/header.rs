@@ -19,6 +19,7 @@ impl Palette {
             Self::Alignment => Icon::Alignment,
             Self::WorkInfo => Icon::Information,
             Self::SubView => Icon::Material,
+            Self::ToolSliders => Icon::ToolSliders,
         }
     }
 }
