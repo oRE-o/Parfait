@@ -1,4 +1,4 @@
-//! Tool shift for keyboard input owned by the main drawing window.
+//! Tool shift follows the viewport that received the shortcut.
 use super::{Command, Key, Parfait, egui};
 use crate::{
     brush_details::PropertyLayout,
@@ -9,10 +9,39 @@ use crate::{
 use parfait_core::Brush;
 use std::time::Duration;
 
+// All native viewports use the same eframe clock. A delayed root frame
+// should never turn a quick palette tap into a sustained press.
+#[derive(Clone, Copy)]
+pub(super) struct ToolPress {
+    pub(super) viewport: egui::ViewportId,
+    key: Key,
+    time: f64,
+}
+
+impl ToolPress {
+    pub(super) fn new(ctx: &egui::Context, key: Key) -> Self {
+        Self { viewport: ctx.viewport_id(), key, time: ctx.input(|i| i.time) }
+    }
+
+    fn state(self, ctx: &egui::Context) -> (f64, bool, bool) {
+        ctx.input_for(self.viewport, |i| {
+            (
+                i.time,
+                i.key_down(self.key),
+                !i.focused
+                    || i.key_pressed(Key::Escape)
+                    || i.events.iter().any(|e| {
+                        matches!(e, egui::Event::WindowFocused(false))
+                    }),
+            )
+        })
+    }
+}
+
 // Save only tool selection and live settings. A temporary eyedropper may
 // change ink slots, and the temporary brush may edit the drawing itself.
 pub(crate) struct SpringTool {
-    key: Key,
+    press: ToolPress,
     deadline: f64,
     released: bool,
     category: ToolCategory,
@@ -28,9 +57,9 @@ pub(crate) struct SpringTool {
 }
 
 impl SpringTool {
-    fn capture(app: &Parfait, key: Key, deadline: f64) -> Self {
+    fn capture(app: &Parfait, press: ToolPress, deadline: f64) -> Self {
         Self {
-            key,
+            press,
             deadline,
             released: false,
             category: app.tools.category,
@@ -77,16 +106,68 @@ impl Parfait {
                         .canvas_gesture_active()))
     }
 
+    pub(super) fn tool_source_open(
+        &self,
+        ctx: &egui::Context,
+        id: egui::ViewportId,
+    ) -> bool {
+        id == egui::ViewportId::ROOT
+            || (self.native_palettes_visible()
+                && self.workspace.panels.iter().any(|p| {
+                    p.visible
+                        && p.location == crate::workspace::Location::Window
+                        && p.palette.viewport_id() == id
+                })
+                && ctx.input(|i| {
+                    i.raw.viewports.get(&id).is_some_and(|v| {
+                        !v.close_requested()
+                            && v.minimized != Some(true)
+                            && v.focused != Some(false)
+                    })
+                }))
+    }
+
+    // A child may be rendered after the root input pass. Leave restoration
+    // to the root with its actual workspace and post-canvas stroke guards.
+    pub(super) fn observe_palette_release(&mut self, ctx: &egui::Context) {
+        let Some(held) = &mut self.spring_tool else {
+            return;
+        };
+        if held.press.viewport != ctx.viewport_id() {
+            return;
+        }
+        let (time, down, cancel) = held.press.state(ctx);
+        let cancel =
+            cancel || ctx.text_edit_focused() || egui::Popup::is_any_open(ctx);
+        if cancel || !down {
+            if !cancel && !held.released && time < held.deadline {
+                self.spring_tool = None;
+            } else {
+                held.released = true;
+            }
+            ctx.request_repaint_of(egui::ViewportId::ROOT);
+        }
+    }
+
     pub(super) fn tool_shortcut(
         &mut self,
         command: Command,
-        key: Key,
+        press: ToolPress,
         ctx: &egui::Context,
     ) {
         if self.tool_in_use() {
             return;
         }
-        let (now, down) = ctx.input(|i| (i.time, i.focused && i.key_down(key)));
+        let (time, down, cancel) = press.state(ctx);
+        let deadline =
+            press.time + f64::from(self.options.spring_delay_ms) / 1000.;
+        // A deferred hold that already ended has nothing left to activate.
+        if press.viewport != egui::ViewportId::ROOT
+            && (cancel
+                || (!down && time >= deadline && self.options.spring_tools))
+        {
+            return;
+        }
         if !down
             || !self.options.spring_tools
             || self.command_disabled_reason(command).is_some()
@@ -96,12 +177,12 @@ impl Parfait {
         }
         // A second held shortcut replaces a temporary tool. Releasing an
         // older key later must never undo a deliberate, newer selection.
-        if self.spring_tool.as_ref().is_some_and(|t| now >= t.deadline) {
+        if self.spring_tool.as_ref().is_some_and(|t| {
+            press.time >= t.deadline || t.press.viewport != press.viewport
+        }) {
             self.restore_spring_tool();
         }
-        let delay = Duration::from_millis(self.options.spring_delay_ms.into());
-        let original =
-            Box::new(SpringTool::capture(self, key, now + delay.as_secs_f64()));
+        let original = Box::new(SpringTool::capture(self, press, deadline));
         self.execute_command(command, ctx);
         if original.category != self.tools.category
             || original.active_id != self.tools.active_id
@@ -110,27 +191,19 @@ impl Parfait {
             || BrushGroup::of(&original.brush) != BrushGroup::of(&self.brush)
         {
             self.spring_tool = Some(original);
-            ctx.request_repaint_after(delay);
+            let remaining = (deadline - ctx.input(|i| i.time)).max(0.);
+            ctx.request_repaint_after(Duration::from_secs_f64(remaining));
         }
     }
 
     pub(crate) fn update_spring_tool(&mut self, ctx: &egui::Context) {
         let Some(held) = self.spring_tool.as_ref() else { return };
-        let (now, down, cancel) = ctx.input(|i| {
-            (
-                i.time,
-                i.key_down(held.key),
-                !i.focused
-                    || i.key_pressed(Key::Escape)
-                    || i.events.iter().any(|e| {
-                        matches!(e, egui::Event::WindowFocused(false))
-                    }),
-            )
-        });
+        let (now, down, cancel) = held.press.state(ctx);
         let cancel = cancel
+            || !self.tool_source_open(ctx, held.press.viewport)
             || held.released
             || self.dialog_open()
-            || ctx.text_edit_focused()
+            || (ctx.input(|i| i.focused) && ctx.text_edit_focused())
             || crate::file_dialog::input_blocked(ctx);
         if !cancel {
             if down {
@@ -181,7 +254,7 @@ impl Parfait {
         }
         Some(format!(
             "{} 키를 떼면 {} 복귀",
-            held.key.name(),
+            held.press.key.name(),
             held.category.label()
         ))
     }

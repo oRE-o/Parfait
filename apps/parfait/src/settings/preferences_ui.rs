@@ -441,7 +441,7 @@ impl Parfait {
                 ui.data_mut(|d| {
                     d.insert_temp(egui::Id::new("spring_toggle"), toggle.rect)
                 });
-                toggle.on_hover_text("메인 창에서 도구 단축키를 짧게 누르면 도구 선택이 유지됩니다.");
+                toggle.on_hover_text("메인 창과 독립 팔레트에서 사용할 수 있습니다. 키를 누른 창을 닫거나 포커스를 옮기면 임시 전환을 취소합니다.");
                 ui.add_enabled_ui(options.spring_tools, |ui| {
                     crate::widgets::numeric_slider(
                         ui,

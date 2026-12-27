@@ -222,14 +222,160 @@ fn palette_shortcuts_preserve_local_input_and_cancel_stale_or_blocked_requests()
     // Host bursts are bounded, and a modal opened by the first command stops
     // the rest rather than editing behind that new dialog.
     for _ in 0..MAX_PENDING + 10 {
-        app.dispatch_shortcut(Command::NewDrawing, &ctx, true);
+        app.dispatch_shortcut(Command::NewDrawing, &ctx, true, None);
     }
     assert_eq!(app.palette_shortcuts.pending.len(), MAX_PENDING);
-    app.dispatch_shortcut(Command::NewLayer, &ctx, true);
+    app.dispatch_shortcut(Command::NewLayer, &ctx, true, None);
     frame(&ctx, ViewportId::ROOT, vec![], |ui| {
         app.process_palette_shortcuts(ui.ctx())
     });
     assert!(app.confirm_new);
     assert!(app.palette_shortcuts.pending.is_empty());
     assert!(app.documents.active_session.document.same_edit_state(&original));
+}
+
+fn tool_frame(
+    app: &mut Parfait,
+    ctx: &egui::Context,
+    child: bool,
+    time: f64,
+    events: Vec<Event>,
+) {
+    let palette = Palette::Color.viewport_id();
+    let root = ViewportId::ROOT;
+    ctx.set_embed_viewports(false);
+    let mut input = egui::RawInput {
+        viewport_id: if child { palette } else { root },
+        time: Some(time),
+        events,
+        focused: child,
+        ..Default::default()
+    };
+    input.viewports.entry(palette).or_default().parent = Some(root);
+    let mut output = ctx.run_ui(input, |ui| {
+        if child {
+            app.capture_palette_shortcuts(ui.ctx());
+            app.capture_palette_shortcuts(ui.ctx());
+        } else {
+            ui.ctx().show_viewport_deferred(
+                palette,
+                egui::ViewportBuilder::default(),
+                |_, _| {},
+            );
+            app.process_palette_shortcuts(ui.ctx());
+            app.shortcuts(ui.ctx());
+            app.update_spring_tool(ui.ctx());
+        }
+    });
+    output.textures_delta.clear();
+}
+
+fn tool_event(key: Key, pressed: bool) -> Vec<Event> {
+    vec![Event::Key {
+        key,
+        physical_key: None,
+        pressed,
+        repeat: false,
+        modifiers: Modifiers::NONE,
+    }]
+}
+
+fn palette_app() -> (tempfile::TempDir, Parfait, egui::Context) {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+    app.documents.active_session.document = parfait_core::Document::new(8, 6);
+    app.select_brush_group(crate::brushes::BrushGroup::Ink);
+    let panel = app
+        .workspace
+        .panels
+        .iter_mut()
+        .find(|p| p.palette == Palette::Color)
+        .unwrap();
+    panel.visible = true;
+    panel.location = Location::Window;
+    let ctx = egui::Context::default();
+    tool_frame(&mut app, &ctx, false, 0., vec![]);
+    (dir, app, ctx)
+}
+
+#[test]
+fn palette_tool_tap_and_hold_follow_source_window_and_its_clock() {
+    let (_dir, mut app, ctx) = palette_app();
+    let before = app.documents.active_session.document.clone();
+    app.options.spring_delay_ms = 400;
+    tool_frame(&mut app, &ctx, true, 1., tool_event(Key::E, true));
+    assert_eq!(app.palette_shortcuts.pending.len(), 1);
+    assert!(!app.brush.erase);
+    tool_frame(&mut app, &ctx, false, 1.25, vec![]);
+    assert!(app.brush.erase && app.spring_tool.is_some());
+    tool_frame(&mut app, &ctx, false, 1.45, vec![]);
+    assert!(app.spring_hint(&ctx).unwrap().contains("E"));
+    tool_frame(&mut app, &ctx, true, 1.5, tool_event(Key::E, false));
+    tool_frame(&mut app, &ctx, false, 1.52, vec![]);
+    assert!(!app.brush.erase && app.spring_tool.is_none());
+    // The root is busy at key-up. Use release time, not its next update.
+    tool_frame(&mut app, &ctx, true, 2., tool_event(Key::E, true));
+    tool_frame(&mut app, &ctx, false, 2.03, vec![]);
+    tool_frame(&mut app, &ctx, true, 2.1, tool_event(Key::E, false));
+    tool_frame(&mut app, &ctx, false, 2.9, vec![]);
+    assert!(app.brush.erase && app.spring_tool.is_none());
+    tool_frame(&mut app, &ctx, true, 3., key(Key::M, false, false));
+    tool_frame(&mut app, &ctx, false, 3.6, vec![]);
+    assert_eq!(
+        app.active_tool(),
+        Some(crate::tools::ToolKind::RectangleSelect)
+    );
+    assert!(app.spring_tool.is_none());
+    app.options.spring_tools = false;
+    tool_frame(&mut app, &ctx, true, 4., tool_event(Key::E, true));
+    tool_frame(&mut app, &ctx, false, 4.01, vec![]);
+    tool_frame(&mut app, &ctx, true, 5., tool_event(Key::E, false));
+    tool_frame(&mut app, &ctx, false, 5.1, vec![]);
+    assert!(app.brush.erase && app.spring_tool.is_none());
+    assert_eq!(app.documents.active_session.document, before);
+}
+
+#[test]
+fn palette_tool_returns_on_focus_loss_redock_escape_and_tab_change() {
+    let (_dir, mut app, ctx) = palette_app();
+    tool_frame(&mut app, &ctx, true, 1., tool_event(Key::E, true));
+    tool_frame(&mut app, &ctx, false, 1.02, vec![]);
+    assert!(app.brush.erase);
+    tool_frame(&mut app, &ctx, true, 1.12, vec![Event::WindowFocused(false)]);
+    tool_frame(&mut app, &ctx, false, 1.2, vec![]);
+    assert!(!app.brush.erase && app.spring_tool.is_none());
+    tool_frame(&mut app, &ctx, true, 1.5, vec![Event::WindowFocused(true)]);
+    tool_frame(&mut app, &ctx, true, 2., tool_event(Key::E, true));
+    tool_frame(&mut app, &ctx, false, 2.04, vec![]);
+    assert!(app.brush.erase);
+    tool_frame(&mut app, &ctx, true, 2.1, tool_event(Key::Escape, true));
+    tool_frame(&mut app, &ctx, false, 2.2, vec![]);
+    assert!(!app.brush.erase && app.spring_tool.is_none());
+    tool_frame(&mut app, &ctx, true, 2.5, tool_event(Key::E, false));
+    tool_frame(&mut app, &ctx, true, 3., tool_event(Key::H, true));
+    tool_frame(&mut app, &ctx, false, 3.1, vec![]);
+    assert_eq!(app.navigation_tool, 1);
+    let index = app
+        .workspace
+        .panels
+        .iter()
+        .position(|p| p.palette == Palette::Color)
+        .unwrap();
+    app.workspace.panels[index].location = Location::Right;
+    tool_frame(&mut app, &ctx, false, 3.5, vec![]);
+    assert_eq!(app.navigation_tool, 0);
+    assert!(app.spring_tool.is_none());
+    app.workspace.panels[index].location = Location::Window;
+    app.enable_document_tabs().unwrap();
+    tool_frame(&mut app, &ctx, true, 4., tool_event(Key::E, true));
+    tool_frame(&mut app, &ctx, false, 4.1, vec![]);
+    assert!(app.brush.erase);
+    app.new_document_tab(parfait_core::Document::new(4, 4)).unwrap();
+    assert!(!app.brush.erase && app.spring_tool.is_none());
+    tool_frame(&mut app, &ctx, true, 4.6, tool_event(Key::E, false));
+    tool_frame(&mut app, &ctx, true, 5., tool_event(Key::I, true));
+    app.new_document_tab(parfait_core::Document::new(4, 3)).unwrap();
+    tool_frame(&mut app, &ctx, false, 5.2, vec![]);
+    assert!(app.spring_tool.is_none());
+    assert_eq!(app.navigation_tool, 0);
 }

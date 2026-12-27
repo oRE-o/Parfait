@@ -1,6 +1,6 @@
 //! Native palettes collect input here; commands run with the real workspace
 //! and root context on the next root frame, never inside a child callback.
-use super::{Command, Parfait};
+use super::{Command, Parfait, spring::ToolPress};
 use crate::document_session::SessionKey;
 use eframe::egui;
 use std::collections::VecDeque;
@@ -15,6 +15,7 @@ pub(crate) struct PaletteShortcuts {
 struct Pending {
     owner: SessionKey,
     command: Command,
+    tool: Option<ToolPress>,
 }
 
 impl Parfait {
@@ -22,6 +23,7 @@ impl Parfait {
         if ctx.viewport_id() == egui::ViewportId::ROOT {
             return;
         }
+        self.observe_palette_release(ctx);
         if crate::file_dialog::input_blocked(ctx) {
             crate::file_dialog::drain_return_input(ctx);
             return;
@@ -48,17 +50,25 @@ impl Parfait {
         command: Command,
         ctx: &egui::Context,
         deferred: bool,
+        tool_key: Option<egui::Key>,
     ) {
+        let tool = tool_key.map(|key| ToolPress::new(ctx, key));
         if !deferred {
-            self.execute_command(command, ctx);
+            if let Some(press) = tool {
+                self.tool_shortcut(command, press, ctx);
+            } else {
+                self.execute_command(command, ctx);
+            }
             return;
         }
         if self.palette_shortcuts.pending.len() < MAX_PENDING
             && let Some(owner) = self.documents.active_key()
         {
-            self.palette_shortcuts
-                .pending
-                .push_back(Pending { owner, command });
+            self.palette_shortcuts.pending.push_back(Pending {
+                owner,
+                command,
+                tool,
+            });
             ctx.request_repaint_of(egui::ViewportId::ROOT);
         }
     }
@@ -92,7 +102,15 @@ impl Parfait {
         let picker_generation = crate::file_dialog::generation(ctx);
         for request in pending {
             // Closing/switching a drawing must never retarget a queued edit.
-            self.execute_command_for(request.owner, request.command, ctx);
+            if let Some(press) = request.tool {
+                if self.documents.active_key() == Some(request.owner)
+                    && self.tool_source_open(ctx, press.viewport)
+                {
+                    self.tool_shortcut(request.command, press, ctx);
+                }
+            } else {
+                self.execute_command_for(request.owner, request.command, ctx);
+            }
             if self.dialog_open()
                 || crate::file_dialog::generation(ctx) != picker_generation
             {
