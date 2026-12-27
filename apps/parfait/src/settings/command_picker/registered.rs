@@ -14,6 +14,7 @@ pub(in crate::settings) struct Registered {
 struct Snapshot {
     items: Vec<Command>,
     selected: Option<Command>,
+    groups: Option<Vec<Vec<Command>>>,
     dividers: Option<Vec<Command>>,
 }
 
@@ -21,6 +22,7 @@ enum Edit {
     Move(usize, usize),
     Remove(usize),
     Divider(Command),
+    Group(usize),
 }
 
 impl Registered {
@@ -34,6 +36,7 @@ impl Registered {
         self.previous = Some(Snapshot {
             items: list.items.clone(),
             selected: self.selected,
+            groups: list.groups.as_deref().cloned(),
             dividers: list.dividers.as_deref().cloned(),
         });
     }
@@ -57,6 +60,10 @@ impl Registered {
                 self.reveal = self.selected.is_some();
                 self.focus = self.reveal;
             }
+            Edit::Group(index) if index > 0 && list.groups.is_some() => {
+                self.remember(list);
+                self.select(list.items[index], true);
+            }
             Edit::Divider(command) if list.dividers.is_some() => {
                 self.remember(list);
                 let dividers = list.dividers.as_deref_mut().unwrap();
@@ -69,12 +76,35 @@ impl Registered {
                 }
                 self.select(command, true);
             }
-            _ => {}
+            _ => return,
+        }
+        if let Some(groups) = list.groups.as_deref_mut() {
+            // Keep links only between surviving neighbors. A move within
+            // a group retains membership. Crossing a gap splits the run.
+            let mut runs: Vec<Vec<Command>> = Vec::new();
+            for (i, pair) in list.items.windows(2).enumerate() {
+                let linked = groups
+                    .iter()
+                    .any(|g| g.contains(&pair[0]) && g.contains(&pair[1]));
+                if linked ^ matches!(edit, Edit::Group(index) if index == i + 1)
+                {
+                    if let Some(run) = runs
+                        .last_mut()
+                        .filter(|run| run.last() == Some(&pair[0]))
+                    {
+                        run.push(pair[1]);
+                    } else {
+                        runs.push(pair.to_vec());
+                    }
+                }
+            }
+            *groups = runs;
         }
     }
 
     fn header(&mut self, ui: &mut Ui, list: &mut List<'_>, compact: bool) {
         let modified = list.items != list.defaults
+            || list.groups.as_deref().is_some_and(|g| !g.is_empty())
             || list.dividers.as_deref().is_some_and(|d| d != Options::DIVIDERS);
         ui.horizontal(|ui| {
             if ui.available_width()
@@ -91,7 +121,7 @@ impl Registered {
                     let reset = ui
                         .add_enabled(modified, egui::Button::new("기본값"))
                         .on_hover_text(if list.dividers.is_some() {
-                            "명령과 구분선을 기본값으로 복원"
+                            "명령과 구분선을 기본값으로 복원하고 묶음 해제"
                         } else {
                             "이 목록만 기본 순서로 복원"
                         });
@@ -118,6 +148,9 @@ impl Registered {
                         if let Some(d) = list.dividers.as_deref_mut() {
                             *d = Options::DIVIDERS.to_vec();
                         }
+                        if let Some(g) = list.groups.as_deref_mut() {
+                            g.clear();
+                        }
                         self.select(list.items[0], false);
                     } else if undo.clicked()
                         && let Some(old) = self.previous.take()
@@ -127,6 +160,11 @@ impl Registered {
                             && let Some(saved) = old.dividers
                         {
                             *d = saved;
+                        }
+                        if let (Some(g), Some(saved)) =
+                            (list.groups.as_deref_mut(), old.groups)
+                        {
+                            *g = saved;
                         }
                         self.selected = old
                             .selected
@@ -141,7 +179,11 @@ impl Registered {
             return;
         }
         ui.add(egui::Label::new(egui::RichText::new(
-            "드래그 또는 Shift + ↑ ↓로 이동 · Delete로 등록 해제"
+            if list.groups.is_some() {
+                "Shift + Space로 위와 묶기 · 드래그로 이동"
+            } else {
+                "드래그 또는 Shift + ↑ ↓로 이동 · Delete로 등록 해제"
+            }
         ).weak()).truncate()).on_hover_text("↑ ↓로 선택 · Home / End로 처음과 끝 선택 · Shift와 함께 누르면 명령 이동");
     }
 
@@ -162,6 +204,7 @@ impl Registered {
         }
         self.selected = Some(items[from]);
         let mut nav = None;
+        let mut toggle_group = false;
         let mut divider = false;
         ui.input_mut(|i| {
             i.events.retain(|event| {
@@ -177,6 +220,13 @@ impl Registered {
                 };
                 if !modifiers.is_none() && !modifiers.shift_only() {
                     return true;
+                }
+                if *key == Key::Space
+                    && modifiers.shift_only()
+                    && list.groups.is_some()
+                {
+                    toggle_group |= !repeat;
+                    return false;
                 }
                 if *key == Key::Space
                     && modifiers.is_none()
@@ -199,7 +249,9 @@ impl Registered {
                 false
             });
         });
-        if divider {
+        if toggle_group {
+            self.edit(list, Edit::Group(from));
+        } else if divider {
             self.edit(list, Edit::Divider(list.items[from]));
         } else if let Some((target, shift)) = nav {
             ui.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
@@ -276,7 +328,7 @@ impl Registered {
         ui.spacing_mut().item_spacing.x = 3.;
         let button_width =
             (ui.text_style_height(&egui::TextStyle::Button) + 6.).max(25.);
-        let actions = if list.dividers.is_some() { 4. } else { 3. };
+        let actions = if list.dividers.is_some() { 5. } else { 3. };
         let width = (ui.available_width()
             - actions * (button_width + ui.spacing().item_spacing.x))
             .max(1.);
@@ -322,7 +374,78 @@ impl Registered {
             )
         });
         let label = list.map.button_label(command);
-        draw_name(ui, name, label, selected);
+        let joined = list.groups.as_deref().is_some_and(|groups| {
+            groups.iter().any(|g| g.iter().skip(1).any(|&c| c == command))
+        });
+        draw_name(ui, name, label, selected, joined);
+        if list.groups.is_some() {
+            let hint = if joined {
+                "여기서 묶음 나누기"
+            } else {
+                "바로 위 명령과 묶기"
+            };
+            let hint = format!("{label} · {hint} · Shift + Space");
+            let response = ui
+                .add_enabled(
+                    index > 0,
+                    egui::Button::new("")
+                        .min_size(egui::vec2(button_width, row))
+                        .selected(joined),
+                )
+                .on_hover_text(&hint)
+                .on_disabled_hover_text(
+                    "두 번째 명령부터 위 명령과 묶을 수 있습니다.",
+                );
+            let center = response.rect.center();
+            let color = ui
+                .style()
+                .interact_selectable(&response, joined)
+                .fg_stroke
+                .color;
+            let color =
+                if index == 0 { color.gamma_multiply(0.36) } else { color };
+            let stroke = egui::Stroke::new(1.4, color);
+            for dy in [-4., 4.] {
+                let item = Rect::from_center_size(
+                    center + egui::vec2(2., dy),
+                    egui::vec2(9., 5.),
+                );
+                ui.painter().rect_stroke(
+                    item,
+                    1.,
+                    stroke,
+                    egui::StrokeKind::Inside,
+                );
+                ui.painter().hline(
+                    center.x - 7. ..=center.x - 4.,
+                    center.y + dy,
+                    stroke,
+                );
+            }
+            ui.painter().vline(
+                center.x - 7.,
+                center.y - 4. ..=center.y + 4.,
+                stroke,
+            );
+            response.widget_info(|| {
+                egui::WidgetInfo::selected(
+                    egui::WidgetType::Button,
+                    response.enabled(),
+                    joined,
+                    &hint,
+                )
+            });
+            #[cfg(test)]
+            ui.data_mut(|d| {
+                d.insert_temp(
+                    egui::Id::new(("registered_group", command)),
+                    (response.rect, joined, ui.clip_rect()),
+                )
+            });
+            if response.clicked() {
+                edit = Some(Edit::Group(index));
+            }
+        }
         if let Some(dividers) = list.dividers.as_deref() {
             let active = dividers.contains(&command);
             let hint = format!("{} 뒤 구분선 · Space", label);
@@ -488,7 +611,13 @@ impl Registered {
     }
 }
 
-fn draw_name(ui: &Ui, response: egui::Response, label: &str, selected: bool) {
+fn draw_name(
+    ui: &Ui,
+    response: egui::Response,
+    label: &str,
+    selected: bool,
+    joined: bool,
+) {
     response.widget_info(|| {
         egui::WidgetInfo::selected(
             egui::WidgetType::Button,
@@ -513,17 +642,28 @@ fn draw_name(ui: &Ui, response: egui::Response, label: &str, selected: bool) {
                 );
             }
         }
+        let indent = if joined {
+            let point = rect.left_center() + egui::vec2(18., 0.);
+            let stroke =
+                egui::Stroke::new(1.5, ui.visuals().selection.stroke.color);
+            ui.painter().vline(point.x, rect.top()..=point.y, stroke);
+            ui.painter().hline(point.x..=point.x + 5., point.y, stroke);
+            10.
+        } else {
+            0.
+        };
         let mut job = egui::text::LayoutJob::simple_singleline(
             label.into(),
             egui::TextStyle::Body.resolve(ui.style()),
             color,
         );
         job.wrap = egui::text::TextWrapping::truncate_at_width(
-            (rect.width() - 22.).max(1.),
+            (rect.width() - 22. - indent).max(1.),
         );
         let galley = ui.painter().layout_job(job);
         ui.painter().galley(
-            rect.left_center() + egui::vec2(18., -galley.size().y / 2.),
+            rect.left_center()
+                + egui::vec2(18. + indent, -galley.size().y / 2.),
             galley,
             color,
         );

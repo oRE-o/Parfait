@@ -411,3 +411,108 @@ fn bar_button_selects_exact_preset_and_marks_only_that_brush() {
     }
     assert_eq!(app.documents.active_session.document, artwork);
 }
+
+#[test]
+fn grouped_commands_allow_enabled_items_and_move_together() {
+    let (dir, mut app, ctx) = setup(960.);
+    let artwork = app.documents.active_session.document.clone();
+    app.options.toolbar =
+        vec![FitCanvas, Undo, ToolHand, BrushPreset(2), OpenProject];
+    app.options.toolbar_groups = vec![vec![Undo, ToolHand, BrushPreset(2)]];
+    app.options.toolbar_dividers = vec![ToolHand, BrushPreset(2)];
+    frame(&mut app, &ctx, 960., vec![]);
+    let from = rect(&ctx, Undo).center();
+    let click = |app: &mut Parfait, pos| {
+        frame(
+            app,
+            &ctx,
+            960.,
+            vec![PointerMoved(pos), button(pos, true, false)],
+        );
+        frame(app, &ctx, 960., vec![button(pos, false, false)]);
+        for _ in 0..3 {
+            frame(app, &ctx, 960., vec![]);
+        }
+    };
+    click(&mut app, from);
+    let item = |c: Command| {
+        ctx.data(|d| {
+            d.get_temp::<(Rect, bool)>(egui::Id::new(("bar_group_item", c)))
+        })
+        .unwrap()
+    };
+    assert!(egui::Popup::is_any_open(&ctx));
+    assert!(!item(Undo).1 && item(ToolHand).1 && item(BrushPreset(2)).1);
+    click(&mut app, item(Undo).0.center());
+    assert!(egui::Popup::is_any_open(&ctx));
+    click(&mut app, item(BrushPreset(2)).0.center());
+    assert!(!egui::Popup::is_any_open(&ctx));
+    assert_eq!(app.tip_name, "Dotted pen");
+    assert!(
+        ctx.data(|d| d.get_temp::<bool>(egui::Id::new(("bar_selected", Undo))))
+            .unwrap()
+    );
+    let to = rect(&ctx, FitCanvas).left_center() + egui::vec2(3., 0.);
+    frame(
+        &mut app,
+        &ctx,
+        960.,
+        vec![
+            PointerMoved(from),
+            button(from, true, true),
+            button(from, false, false),
+        ],
+    );
+    assert!(!egui::Popup::is_any_open(&ctx));
+    frame(
+        &mut app,
+        &ctx,
+        960.,
+        vec![PointerMoved(from), button(from, true, true)],
+    );
+    frame(
+        &mut app,
+        &ctx,
+        960.,
+        vec![PointerMoved(to), button(to, false, false)],
+    );
+    assert!(!egui::Popup::is_any_open(&ctx));
+    assert_eq!(
+        app.options.toolbar,
+        [Undo, ToolHand, BrushPreset(2), FitCanvas, OpenProject]
+    );
+    assert_eq!(app.documents.active_session.document, artwork);
+    let saved = app.options.clone();
+    drop(app);
+    let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+    assert_eq!(app.options, saved);
+    app.delete_brush_preset(0);
+    assert_eq!(
+        app.options.toolbar_groups,
+        [vec![Undo, ToolHand, BrushPreset(1)]]
+    );
+    app.delete_brush_preset(1);
+    assert_eq!(app.options.toolbar_groups, [vec![Undo, ToolHand]]);
+    assert!(app.options.validate_with_presets(app.presets.len()));
+}
+
+#[test]
+fn grouped_commands_require_disjoint_ordered_runs_and_default_to_empty() {
+    let mut options = super::super::Options::default();
+    let mut legacy = serde_json::to_value(&options).unwrap();
+    legacy.as_object_mut().unwrap().remove("toolbar_groups");
+    assert_eq!(
+        serde_json::from_value::<super::super::Options>(legacy).unwrap(),
+        options
+    );
+    for invalid in [
+        vec![vec![]],
+        vec![vec![Undo]],
+        vec![vec![Redo, Undo]],
+        vec![vec![OpenProject, Undo]],
+        vec![vec![NewDrawing, OpenProject], vec![OpenProject, SaveProject]],
+    ] {
+        options.toolbar_groups = invalid;
+        assert!(!options.validate());
+    }
+}

@@ -499,3 +499,56 @@ fn toolbar_dividers_follow_commands_undo_reset_cancel_and_reopen() {
     escape(&mut app, &ctx);
     assert_eq!(app.options, moved);
 }
+
+#[test]
+fn group_buttons_join_split_reorder_undo_reset_and_reopen() {
+    use Command::*;
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    let before = app.options.clone();
+    let draft =
+        |app: &Parfait| app.settings.dialog.as_ref().unwrap().candidate.clone();
+    let toggle = |app: &mut Parfait, c| {
+        let (button, _, clip) = target(&ctx, ("registered_group", c));
+        assert!(clip.contains_rect(button));
+        click(app, &ctx, button);
+    };
+    app.execute_command(EditCommandBarSettings, &ctx);
+    settle(&mut app, &ctx);
+    toggle(&mut app, OpenProject);
+    assert_eq!(draft(&app).toolbar_groups, [vec![NewDrawing, OpenProject]]);
+    key(&mut app, &ctx, egui::Key::Space, true);
+    assert_eq!(draft(&app), before);
+    toggle(&mut app, OpenProject);
+    toggle(&mut app, SaveProject);
+    key(&mut app, &ctx, egui::Key::ArrowUp, true);
+    assert_eq!(
+        draft(&app).toolbar_groups,
+        [vec![NewDrawing, SaveProject, OpenProject]]
+    );
+    key(&mut app, &ctx, egui::Key::Delete, false);
+    assert_eq!(draft(&app).toolbar_groups, [vec![NewDrawing, OpenProject]]);
+    click(&mut app, &ctx, rect(&ctx, "registered_undo"));
+    let grouped = draft(&app);
+    assert_eq!(
+        grouped.toolbar_groups,
+        [vec![NewDrawing, SaveProject, OpenProject]]
+    );
+    click(&mut app, &ctx, rect(&ctx, "registered_reset"));
+    assert_eq!(draft(&app), before);
+    click(&mut app, &ctx, rect(&ctx, "registered_undo"));
+    assert_eq!(draft(&app), grouped);
+    assert_eq!(app.options, before);
+    click(&mut app, &ctx, rect(&ctx, "settings_accept"));
+    drop(app);
+    let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+    assert_eq!(app.options, grouped);
+    app.execute_command(EditCommandBarSettings, &ctx);
+    settle(&mut app, &ctx);
+    toggle(&mut app, SaveProject);
+    assert_eq!(draft(&app).toolbar_groups, [vec![SaveProject, OpenProject]]);
+    escape(&mut app, &ctx);
+    assert_eq!(app.options, grouped);
+}

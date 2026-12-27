@@ -23,6 +23,8 @@ pub(crate) struct Options {
     pub toolbar: Vec<Command>,
     /// A separator follows its command, including after reordering.
     pub toolbar_dividers: Vec<Command>,
+    /// Ordered, disjoint runs of neighboring commands shown as one popup.
+    pub toolbar_groups: Vec<Vec<Command>>,
     pub quick: Vec<Command>,
     pub cycle: Vec<Command>,
     pub spring_tools: bool,
@@ -87,6 +89,7 @@ impl Default for Options {
     fn default() -> Self {
         Self {
             toolbar: Self::TOOLBAR.to_vec(),
+            toolbar_groups: Vec::new(),
             toolbar_dividers: Self::DIVIDERS.to_vec(),
             quick: Self::QUICK.to_vec(),
             cycle: Self::CYCLE.to_vec(),
@@ -139,6 +142,16 @@ impl Options {
         };
         valid(&self.toolbar, count)
             && valid(&self.toolbar_dividers, count)
+            && self.toolbar_groups.len() <= self.toolbar.len() / 2
+            && self.toolbar_groups.iter().enumerate().all(|(i, group)| {
+                group.len() >= 2
+                    && group.len() <= self.toolbar.len()
+                    && self.toolbar.windows(group.len()).any(|w| w == group)
+                    && self.toolbar_groups[..i]
+                        .iter()
+                        .flatten()
+                        .all(|c| !group.contains(c))
+            })
             && valid(&self.quick, count)
             && valid(&self.cycle, 0)
             && !self.cycle.is_empty()

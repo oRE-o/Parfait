@@ -9,6 +9,7 @@ struct List<'a> {
     map: &'a Keymap,
     items: &'a mut Vec<Command>,
     defaults: &'static [Command],
+    groups: Option<&'a mut Vec<Vec<Command>>>,
     dividers: Option<&'a mut Vec<Command>>,
     tools: bool,
 }
@@ -67,16 +68,17 @@ fn command_items<'a>(
         _ => (&mut candidate.toolbar, Options::TOOLBAR),
     };
     let tools = command == Command::EditToolCycleSettings;
+    let toolbar = matches!(
+        command,
+        Command::EditCommandBarSettings | Command::EditPreferences
+    );
     List {
         map,
         items,
         defaults,
         tools,
-        dividers: matches!(
-            command,
-            Command::EditCommandBarSettings | Command::EditPreferences
-        )
-        .then_some(&mut candidate.toolbar_dividers),
+        groups: toolbar.then_some(&mut candidate.toolbar_groups),
+        dividers: toolbar.then_some(&mut candidate.toolbar_dividers),
     }
 }
 
