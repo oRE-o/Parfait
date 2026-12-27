@@ -53,7 +53,7 @@
 - [x] **공통 아이콘** — 팔레트 머리글, 커맨드 바와 퀵 액세스에서 동일한 기능을 같은 아이콘으로 표시한다. 설정·내보내기·선택 명령 등 자주 쓰는 글자 버튼을 점검하고 접근성 이름, 도구 설명과 작은 크기에서의 구별을 확인한다.
 - [x] **아이콘과 설정 목록** — 커맨드 바와 퀵 메뉴 설정에서 등록 전후 같은 아이콘을 보여 주고 좁은 창·큰 글꼴에서 이름과 단축키가 충돌하지 않게 한다. 색상 슬라이더와 정렬, 팔레트와 동작이 비슷하게 보이는 경우를 검토한다.
 - [x] **참조 그림** — 서브 뷰에서 로컬 이미지를 열고 확대·이동·색 추출을 할 수 있게 한다. 작업물이나 최근 파일과 분리하고 이미지 크기와 메모리 사용을 제한한다.
-- [ ] **보기와 변형 아이콘** — 확대율, 회전, 좌우 반전과 도구 크기 명령에 일관된 기호를 붙인다. 화면만 바꾸는 동작과 픽셀을 편집하는 동작, 묶음과 단일 명령을 구별하고 설정 목록에서도 확인한다.
+- [x] **보기와 변형 아이콘** — 확대율, 회전, 좌우 반전과 도구 크기 명령에 일관된 기호를 붙인다. 화면만 바꾸는 동작과 픽셀을 편집하는 동작, 묶음과 단일 명령을 구별하고 설정 목록에서도 확인한다.
 - [ ] **도구 슬라이더** — 창 메뉴의 미구현 항목을 실제 팔레트로 연결한다. 펜 크기와 불투명도를 빠르게 바꾸고 세로·가로 배치와 도구 전환, 키보드와 숫자 입력, 분리 창을 점검한다.
 - [ ] **작업 공간 시작 배치** — 선화·채색 등 목적별 배치를 검토하고 사용자 배치 보존, 미리보기·취소와 이전 배치 복원을 확인한다.
 - [ ] **레이어 속성 접근** — 선택 레이어의 편집 가능한 설정을 찾기 쉽게 하고 마스크·잠금·여러 레이어 선택과 작업 취소를 점검한다.
@@ -631,3 +631,9 @@ cargo test --offline --locked -j 1 -p parfait --bin parfait -- \
 - [가져오기](../apps/parfait/src/image_import.rs)의 디코딩 스레드와 제한을 사용한다. 32 MiB 이하, 각 변 4096px 이하의 파일 한 장을 읽고 화면용 이미지는 긴 변 2048px로 제한한다. [메모리 예산](../apps/parfait/src/memory_budget.rs)에 원본과 표시용 버퍼를 반영한다. 참조 경로를 저장하지 않으며 문서, 실행 취소, 최근 파일에 추가하지 않는다. 환경 설정 v77에서 기본 숨김으로 추가하고 배치 파일 v5 및 이전 v1~4를 지원한다.
 - macOS에서 `cargo test --offline --locked -j 1 -p parfait --bin parfait -- image_import::reference png_new_tab_preserves layer_import_is_one encoded_and_dimension_limits tab_layer_and_memory_limits empty_workspace_exposes invalid_files_oversized capture_mode_never small_layer_placement work_info palette_shortcuts localized_menu_commands static_menu_catalog history_migration_tests swatch_panel_upgrades live_panel_migrates workspace_file_preview layout_files_drop palette_contents_fit_narrow palette_symbols header_context_menu_opens wide_preferences_fit compact_preferences_all_categories palette_opacity --test-threads=1` 34건 통과. 모의 파일 선택기·포인터로 도킹과 별도 창, 반전 후 색 추출, 확대·이동, 취소·실패 시 기존 그림 보존, 최근 파일·작업물 유지, 이전 배치와 메모리 제한을 확인했다. 이후 색상 표시가 포인터를 가리지 않게 위치를 조정하고 다시 빌드했다.
 - 별도 프로필에서 캐시의 [eframe 예제 아이콘](../vendor/eframe/data/icon.png) 복사본과 `--edit reference --reference-image <캐시 파일> --screenshot-once <출력>`으로 [실행 화면](images/reference-view-2026-12-27.png)과 정상 종료 표시 1을 확인했다. 최초 문서 폴더 경로를 쓴 ParfaitReferenceQA는 macOS에서 파일 열기 대기 중이라 그대로 두었다. 다음 실행에서 상태를 확인하고 새 화면 검증은 캐시 입력으로 한다. 실제 펜과 분리 창 이동은 확인이 남았다.
+
+### 보기와 변형 아이콘
+
+- [공통 명령 아이콘](../apps/parfait/src/settings/command_row.rs)에 13개를 추가했다. 100%·200%는 1:1·2:1로 표시하고 현재 배율을 강조한다. 보기 회전은 내비게이터와 같은 회전축 화살표, 고정 각도는 도 단위 숫자, 크기 조절은 서로 다른 지름의 ± 원으로 표시한다. [캔버스 편집](../apps/parfait/src/widgets/tool_icons.rs) 5종은 테두리와 ‘캔버스’ 이름으로 표시 변경과 구분한다. 한영 검색과 단축키, 설명에도 적용 범위를 남겼다.
+- [커맨드 바](../apps/parfait/src/settings/command_bar.rs)에서 아이콘이 있는 첫 항목은 38pt 묶음 버튼과 펼침 표시로 그린다. 낱개는 25pt를 유지한다. 대표 아이콘이 없는 묶음에는 이름을 유지하고 첫 동작이 잠겨 있어도 목록을 열 수 있다.
+- macOS에서 `cargo test --offline --locked -j 1 -p parfait --bin parfait -- command_bar command_picker quick_access quick_menu palette_symbols shared_header tool_icons palette_contents_fit_narrow navigator_footer navigator_compact immediate_pixel_and_canvas shortcuts::keymap shortcuts::search menus::tests --test-threads=1` 75건 통과. 모의 입력으로 보기 각도와 반전 변경 후 그림 보존, 실제 캔버스 편집의 실행 취소와 재실행, 묶음 이동과 메뉴 접근을 확인했다. 별도 프로필에서 `--screenshot-once`로 [그래파이트의 커맨드 바 설정](images/view-icons-2026-12-27.png)과 [어두운 라군의 묶음 및 퀵 액세스](images/view-groups-2026-12-27.png)를 확인했다. 양쪽 모두 정상 종료 표시 1. 실제 펜과 화면 읽기 프로그램, Windows·Linux 화면은 미확인이다.

@@ -387,6 +387,19 @@ impl Keymap {
                 } else {
                     format!("{} · {keys}", self.label(command))
                 };
+                match command {
+                    Command::RotateLeft | Command::RotateRight | Command::ResetRotation | Command::ResetOrientation
+                    | Command::View90 | Command::View180 | Command::View270 | Command::FlipHorizontal | Command::FlipVertical
+                    | Command::ActualSize | Command::DoubleSize => {
+                        tooltip.push_str(&format!(" · {}\n화면 표시만 바뀝니다. 원본은 그대로 유지합니다.", command.label()));
+                    }
+                    Command::EditCanvasRotateLeft | Command::EditCanvasRotateRight | Command::EditCanvasRotateHalf
+                    | Command::EditCanvasFlipX | Command::EditCanvasFlipY => {
+                        tooltip.push_str(&format!(" · {}\n그림 전체와 모든 레이어를 변경합니다.", command.label()));
+                    }
+                    Command::BrushLarger | Command::BrushSmaller => tooltip.push_str(&format!(" · {}",command.label())),
+                    _ => {}
+                }
                 if command == Command::Reselect {
                     tooltip.push_str("\n이 그림에서 마지막으로 해제한 선택 범위를 복원합니다. 캔버스 크기가 바뀌거나 그림을 다시 열면 기억을 비웁니다.");
                 }

@@ -368,6 +368,12 @@ impl Parfait {
             }
             Command::RulerBar => self.display.rulers,
             Command::PixelGrid => self.display.pixel_grid,
+            Command::ActualSize => {
+                (self.documents.active_session.view.zoom - 1.).abs() < 0.001
+            }
+            Command::DoubleSize => {
+                (self.documents.active_session.view.zoom - 2.).abs() < 0.001
+            }
             Command::FitToNavigator => {
                 self.documents.active_session.view.auto_fit
             }
@@ -502,6 +508,11 @@ pub(crate) fn menu_label(command: Command) -> &'static str {
         Command::RotateRight => "오른쪽으로 회전",
         Command::ResetRotation => "회전 초기화",
         Command::ResetOrientation => "회전 / 반전 초기화",
+        Command::EditCanvasRotateLeft => "캔버스 반시계 방향 90° 회전",
+        Command::EditCanvasRotateRight => "캔버스 시계 방향 90° 회전",
+        Command::EditCanvasRotateHalf => "캔버스 180° 회전",
+        Command::EditCanvasFlipX => "캔버스 좌우 반전",
+        Command::EditCanvasFlipY => "캔버스 상하 반전",
         Command::FlipHorizontal => "좌우 반전",
         Command::FlipVertical => "상하 반전",
         Command::DrawingGrid => "그리드",

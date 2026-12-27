@@ -109,6 +109,17 @@ pub enum Icon {
     Ellipse,
     Rotate,
     ActualSize,
+    DoubleSize,
+    ViewLeft,
+    ViewRight,
+    ViewAngle(&'static str),
+    CanvasLeft,
+    CanvasRight,
+    CanvasHalf,
+    CanvasFlipX,
+    CanvasFlipY,
+    BrushSmaller,
+    BrushLarger,
     FlipHorizontal,
     FlipVertical,
 }
@@ -218,6 +229,17 @@ impl Icon {
             | Icon::SelectionSubtract
             | Icon::SelectionIntersect
             | Icon::ActualSize
+            | Icon::DoubleSize
+            | Icon::ViewLeft
+            | Icon::ViewRight
+            | Icon::ViewAngle(_)
+            | Icon::CanvasLeft
+            | Icon::CanvasRight
+            | Icon::CanvasHalf
+            | Icon::CanvasFlipX
+            | Icon::CanvasFlipY
+            | Icon::BrushSmaller
+            | Icon::BrushLarger
             | Icon::FlipHorizontal
             | Icon::FlipVertical => "",
         }
@@ -477,8 +499,19 @@ pub fn icon(
     selected: bool,
     label: &str,
 ) -> egui::Response {
+    icon_button(ui, kind, selected, label, false)
+}
+
+pub(crate) fn icon_button(
+    ui: &mut egui::Ui,
+    kind: Icon,
+    selected: bool,
+    label: &str,
+    dropdown: bool,
+) -> egui::Response {
+    let width = if dropdown { 38. } else { 25. };
     let (rect, response) =
-        ui.allocate_exact_size(Vec2::splat(25.), Sense::click());
+        ui.allocate_exact_size(egui::vec2(width, 25.), Sense::click());
     response.widget_info(|| {
         egui::WidgetInfo::selected(
             egui::WidgetType::Button,
@@ -508,7 +541,20 @@ pub fn icon(
             egui::StrokeKind::Inside,
         );
     }
-    paint_flat_icon(ui, rect, kind, selected, 24.);
+    let slot = Rect::from_min_size(rect.min, Vec2::splat(25.));
+    paint_flat_icon(ui, slot, kind, selected, 24.);
+    if dropdown {
+        let center = rect.right_center() - egui::vec2(8., 0.);
+        ui.painter().add(egui::Shape::convex_polygon(
+            vec![
+                center + egui::vec2(-4., -2.),
+                center + egui::vec2(4., -2.),
+                center + egui::vec2(0., 2.),
+            ],
+            visuals.fg_stroke.color,
+            egui::Stroke::NONE,
+        ));
+    }
     response.on_hover_text(label)
 }
 

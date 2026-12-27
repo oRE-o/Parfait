@@ -78,31 +78,116 @@ pub(super) fn paint(
                 painter.line_segment([point(x, -5.), point(0., -9.)], stroke);
             }
         }
-        Icon::ActualSize => {
+        Icon::ActualSize | Icon::DoubleSize | Icon::ViewAngle(_) => {
+            let (text, ratio) = match kind {
+                Icon::ViewAngle(label) => (label, 0.4),
+                Icon::DoubleSize => ("2:1", 0.5),
+                _ => ("1:1", 0.5),
+            };
             painter.text(
                 bounds.center(),
                 egui::Align2::CENTER_CENTER,
-                "1:1",
-                egui::FontId::proportional(side * 0.5),
+                text,
+                egui::FontId::proportional(side * ratio),
                 color,
             );
         }
-        Icon::FlipHorizontal | Icon::FlipVertical => {
-            let p = |x, y| {
-                if matches!(kind, Icon::FlipVertical) {
-                    point(y, x)
-                } else {
-                    point(x, y)
-                }
-            };
-            for (a, b) in [(-8., -5.), (-2., 1.), (5., 8.)] {
-                painter.line_segment([p(0., a), p(0., b)], stroke);
+        Icon::BrushLarger | Icon::BrushSmaller => {
+            let larger = kind == Icon::BrushLarger;
+            painter.circle_stroke(
+                bounds.center(),
+                scale * if larger { 9. } else { 6.5 },
+                stroke,
+            );
+            painter.line_segment([point(-3.5, 0.), point(3.5, 0.)], stroke);
+            if larger {
+                painter.line_segment([point(0., -3.5), point(0., 3.5)], stroke);
             }
-            for sign in [-1., 1.] {
-                painter.add(egui::Shape::closed_line(
-                    vec![p(sign * 3., -6.), p(sign * 9., 6.), p(sign * 3., 6.)],
+        }
+        Icon::ViewLeft
+        | Icon::ViewRight
+        | Icon::CanvasLeft
+        | Icon::CanvasRight
+        | Icon::CanvasHalf
+        | Icon::CanvasFlipX
+        | Icon::CanvasFlipY
+        | Icon::FlipHorizontal
+        | Icon::FlipVertical => {
+            // A frame always means the entire drawing changes. View controls
+            // keep the same silhouette without the frame, even at 16 pt.
+            let framed = matches!(
+                kind,
+                Icon::CanvasLeft
+                    | Icon::CanvasRight
+                    | Icon::CanvasHalf
+                    | Icon::CanvasFlipX
+                    | Icon::CanvasFlipY
+            );
+            if framed {
+                painter.rect_stroke(
+                    rectangle(-10., -10., 20., 20.),
+                    1.,
                     stroke,
+                    egui::StrokeKind::Inside,
+                );
+            }
+            let factor = if framed { 0.73 } else { 1. };
+            let at = |x: f32, y: f32| point(x * factor, y * factor);
+            if matches!(
+                kind,
+                Icon::FlipHorizontal
+                    | Icon::FlipVertical
+                    | Icon::CanvasFlipX
+                    | Icon::CanvasFlipY
+            ) {
+                let p = |x, y| {
+                    if matches!(kind, Icon::FlipVertical | Icon::CanvasFlipY) {
+                        at(y, x)
+                    } else {
+                        at(x, y)
+                    }
+                };
+                for (a, b) in [(-8., -5.), (-2., 1.), (5., 8.)] {
+                    painter.line_segment([p(0., a), p(0., b)], stroke);
+                }
+                for sign in [-1., 1.] {
+                    painter.add(egui::Shape::closed_line(
+                        vec![
+                            p(sign * 3., -6.),
+                            p(sign * 9., 6.),
+                            p(sign * 3., 6.),
+                        ],
+                        stroke,
+                    ));
+                }
+            } else if kind == Icon::CanvasHalf {
+                painter.text(
+                    bounds.center(),
+                    egui::Align2::CENTER_CENTER,
+                    "180",
+                    egui::FontId::proportional(side * 0.38),
+                    color,
+                );
+            } else {
+                let sign = if matches!(kind, Icon::ViewLeft | Icon::CanvasLeft)
+                {
+                    -1.
+                } else {
+                    1.
+                };
+                let p = |x: f32, y| at(sign * x, y);
+                // A quarter turn with a pivot, distinct from history arrows.
+                painter.add(egui::Shape::QuadraticBezier(
+                    egui::epaint::QuadraticBezierShape::from_points_stroke(
+                        [p(-7., -7.), p(7., -7.), p(7., 7.)],
+                        false,
+                        Color32::TRANSPARENT,
+                        Stroke::new(1.7 * scale, color),
+                    ),
                 ));
+                painter.line_segment([p(2., 2.), p(7., 7.)], stroke);
+                painter.line_segment([p(7., 7.), p(10., 1.)], stroke);
+                painter.circle_filled(p(-5., 5.), 2.3 * scale, color);
             }
         }
         Icon::SelectionPen | Icon::SelectionEraser => {

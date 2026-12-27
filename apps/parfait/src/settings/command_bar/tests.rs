@@ -421,6 +421,7 @@ fn grouped_commands_allow_enabled_items_and_move_together() {
     app.options.toolbar_groups = vec![vec![Undo, ToolHand, BrushPreset(2)]];
     app.options.toolbar_dividers = vec![ToolHand, BrushPreset(2)];
     frame(&mut app, &ctx, 960., vec![]);
+    assert_eq!(rect(&ctx, Undo).width(), 38.);
     let from = rect(&ctx, Undo).center();
     let click = |app: &mut Parfait, pos| {
         frame(
@@ -649,4 +650,64 @@ fn compact_commands_retain_distinct_selection_and_format_buttons() {
     frame(&mut app, &ctx, 720., vec![PointerMoved(p), button(p, true, false)]);
     frame(&mut app, &ctx, 720., vec![button(p, false, false)]);
     assert!(app.documents.active_session.document.selection.is_none());
+}
+
+#[test]
+fn view_buttons_are_distinct_from_canvas_edits_and_history() {
+    let (_dir, mut app, ctx) = setup(960.);
+    let artwork = app.documents.active_session.document.clone();
+    app.options.toolbar = vec![
+        ActualSize,
+        DoubleSize,
+        RotateLeft,
+        RotateRight,
+        View90,
+        View180,
+        View270,
+        FlipHorizontal,
+        FlipVertical,
+        EditCanvasRotateLeft,
+        EditCanvasRotateRight,
+        EditCanvasRotateHalf,
+        EditCanvasFlipX,
+        EditCanvasFlipY,
+        BrushSmaller,
+        BrushLarger,
+    ];
+    frame(&mut app, &ctx, 960., vec![]);
+    let mut seen =
+        std::collections::HashSet::from([Icon::Undo, Icon::Redo, Icon::Rotate]);
+    for &cmd in &app.options.toolbar {
+        assert!(seen.insert(command_icon(cmd).unwrap()));
+        assert_eq!(rect(&ctx, cmd).width(), 25.);
+        assert!(app.keymap.tooltip(cmd).contains(cmd.label()));
+    }
+    assert_ne!(
+        app.keymap.label(EditCanvasFlipX),
+        app.keymap.label(FlipHorizontal)
+    );
+    assert!(app.keymap.tooltip(EditCanvasFlipX).contains("모든 레이어"));
+    assert!(app.keymap.tooltip(FlipHorizontal).contains("화면 표시만"));
+    for cmd in [View90, View180, View270, FlipHorizontal, FlipVertical] {
+        let p = rect(&ctx, cmd).center();
+        frame(
+            &mut app,
+            &ctx,
+            960.,
+            vec![PointerMoved(p), button(p, true, false)],
+        );
+        frame(&mut app, &ctx, 960., vec![button(p, false, false)]);
+        assert!(app.command_selected(cmd), "{cmd:?}");
+        assert!(
+            app.documents.active_session.document.same_edit_state(&artwork)
+        );
+    }
+    for (zoom, selected) in [(1., ActualSize), (2., DoubleSize)] {
+        app.documents.active_session.view.zoom = zoom;
+        assert!(app.command_selected(selected));
+        assert_ne!(
+            app.command_selected(ActualSize),
+            app.command_selected(DoubleSize)
+        );
+    }
 }
