@@ -1,3 +1,5 @@
+mod scratch;
+
 use crate::{
     app::Parfait,
     brushes::pressure_graph,
@@ -258,6 +260,7 @@ pub struct BrushDetails {
     pressure_target: Property,
     help: Option<Property>,
     preview: Option<(Brush, egui::TextureHandle)>,
+    scratch: Option<Box<scratch::Pad>>,
     #[cfg(test)]
     pin_targets: Vec<(Property, egui::Rect)>,
     #[cfg(test)]
@@ -268,6 +271,10 @@ pub struct BrushDetails {
 impl BrushDetails {
     pub fn clear_help(&mut self) {
         self.help = None;
+    }
+    pub fn open_scratchpad(&mut self) {
+        self.open = true;
+        self.scratch = Some(Box::new(scratch::Pad::new()));
     }
     pub fn open_stroke_settings(&mut self) {
         self.open = true;
@@ -524,7 +531,57 @@ impl Parfait {
             self.brush_details.help = None;
         }
     }
-    fn brush_preview(&mut self, ui: &mut egui::Ui, height: f32) {
+    fn preview_name(&self, ui: &mut egui::Ui) -> egui::Response {
+        let mut name = crate::brushes::brush_label(&self.tip_name).into_owned();
+        if self.preset_modified() {
+            name.push_str(" · 변경됨");
+        }
+        ui.add(
+            egui::Label::new(egui::RichText::new(&name).size(11.5).strong())
+                .truncate(),
+        )
+        .on_hover_text(name)
+    }
+    fn brush_preview(&mut self, ui: &mut egui::Ui, height: f32, detail: bool) {
+        let label = if detail {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 4.;
+                let testing = self.brush_details.scratch.is_some();
+                let toggle = ui.selectable_label(testing, "시험 그리기").on_hover_text(
+                    "실제 색과 필압으로 그려 봅니다. 한 번 더 누르면 시험 그림을 버리고 견본으로 돌아갑니다."
+                );
+                #[cfg(test)]
+                ui.data_mut(|d| d.insert_temp(egui::Id::new("test_toggle"), toggle.rect));
+                if toggle.clicked() {
+                    if testing {
+                        self.brush_details.scratch = None;
+                    } else {
+                        self.brush_details.open_scratchpad();
+                    }
+                }
+                if let Some(pad) = &mut self.brush_details.scratch {
+                    pad.controls(ui);
+                } else {
+                    self.preview_name(ui);
+                }
+            }).response
+        } else {
+            self.preview_name(ui)
+        };
+        let remaining =
+            (height - label.rect.height() - ui.spacing().item_spacing.y)
+                .max(1.);
+        if detail && let Some(pad) = &mut self.brush_details.scratch {
+            pad.ui(
+                ui,
+                remaining,
+                &self.brush,
+                self.tools.color_slot == 2,
+                &self.calibration,
+            );
+            return;
+        }
+
         let changed = self
             .brush_details
             .preview
@@ -550,21 +607,6 @@ impl Parfait {
                 ));
             }
         }
-        let mut name = crate::brushes::brush_label(&self.tip_name).into_owned();
-        if self.preset_modified() {
-            name.push_str(" · 변경됨");
-        }
-        let label = ui
-            .add(
-                egui::Label::new(
-                    egui::RichText::new(&name).size(11.5).strong(),
-                )
-                .truncate(),
-            )
-            .on_hover_text(name);
-        let remaining =
-            (height - label.rect.height() - ui.spacing().item_spacing.y)
-                .max(1.);
         let size = egui::vec2(ui.available_width(), remaining);
         if let Some((_, texture)) = &self.brush_details.preview {
             ui.add(egui::Image::new(texture).maintain_aspect_ratio(false).fit_to_exact_size(size))
@@ -686,7 +728,7 @@ impl Parfait {
             self.tool_properties(ui);
             return;
         }
-        self.brush_preview(ui, 46.);
+        self.brush_preview(ui, 46., false);
         for property in Property::ALL {
             if self.brush_details.properties.visibility(property)
                 && property_control(
@@ -710,6 +752,7 @@ impl Parfait {
         let dynamics_was_open = self.brush_details.dynamics.is_some();
         let popup_was_open = egui::Popup::is_any_open(ctx);
         if !self.brush_details.open {
+            self.brush_details.scratch = None;
             self.brush_dynamics_ui(ctx);
             return;
         }
@@ -739,7 +782,7 @@ impl Parfait {
             .min_width(410.)
             .show(ctx, |ui| {
                 ui.add_enabled_ui(!calibration_open && !dynamics_was_open, |ui| {
-                    self.brush_preview(ui, 100.);
+                    self.brush_preview(ui, 100., true);
                     ui.add_space(4.);
                     ui.horizontal_top(|ui| {
                         egui::Frame::NONE
@@ -950,6 +993,9 @@ impl Parfait {
             close = true;
         }
         self.brush_details.open = open && !close;
+        if !self.brush_details.open {
+            self.brush_details.scratch = None;
+        }
         self.brush_dynamics_ui(ctx);
     }
     fn brush_dynamics_ui(&mut self, ctx: &egui::Context) {
