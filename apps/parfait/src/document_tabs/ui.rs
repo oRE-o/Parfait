@@ -53,7 +53,11 @@ impl Parfait {
             let title = format!(
                 "{}{}",
                 session.title(),
-                if session.modified() { " *" } else { "" }
+                if !session.pristine() && session.modified() {
+                    " *"
+                } else {
+                    ""
+                }
             );
             let response = ui.selectable_label(active == Some(id), title);
             #[cfg(test)]
@@ -152,7 +156,7 @@ impl Parfait {
                         ui.spacing_mut().item_spacing.x=2.;
                         ui.horizontal(|ui|{
                             for id in self.documents.tab_order.clone(){
-                                let session=self.documents.get(id).unwrap();let title=format!("{}{}",session.title(),if session.modified(){" *"}else{""});
+                                let session=self.documents.get(id).unwrap();let title=format!("{}{}",session.title(),if !session.pristine() && session.modified(){" *"}else{""});
                                 let pending=self.pending_source_for(session.key);
                                 let save_hint=pending.map(|p|format!("원본 저장 중 · {}초\n저장 대상: {}\n저장 요청 뒤의 편집은 다시 저장해야 합니다.",p.elapsed_secs(),p.path.display())).unwrap_or_default();
                                 let title=if pending.is_some(){format!("저장 중 · {title}")}else{title};

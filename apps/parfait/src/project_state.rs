@@ -9,6 +9,11 @@ impl Parfait {
             return false;
         }
         let session = &*self.documents.active_session;
+        // An untouched automatic tab has no file and no edits to lose.
+        // Custom canvases and restored documents still need an explicit save.
+        if self.tabs.enabled && session.pristine() {
+            return false;
+        }
         session.project.is_none() || session.modified()
     }
     pub(crate) fn project_status(&self) -> &'static str {
@@ -24,7 +29,9 @@ impl Parfait {
         }) {
             return "덮어쓰기 확인 필요";
         }
-        if session.project.is_none() {
+        if self.tabs.enabled && session.pristine() {
+            "새 그림"
+        } else if session.project.is_none() {
             "파일 저장 필요"
         } else if session.modified() {
             "파일 수정됨"
