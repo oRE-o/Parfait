@@ -71,7 +71,7 @@
 - [x] **그림 닫기와 저장 충돌** — 저장·다른 이름으로 저장·변경 버리기·취소를 아이콘과 한영 설명으로 구분한다. 긴 파일 경로와 작은 창에서도 선택이 잘리지 않고, 저장 중 닫기만 취소하는 동작과 외부 변경 보호가 유지되는지 확인한다.
 - [x] **저장 진행 목록** — 원본 저장 중인 문서 이름과 경과 시간, 위치와 탭 이동을 좁은 창에서 쉽게 구분한다. 오래 걸리는 저장 안내와 비활성 문서의 전환 동작을 확인한다.
 - [x] **새 그림 저장 상태** — 초기 빈 탭에 수정 표시와 저장 필요 문구가 붙는지 확인한다. 빈 상태에서 저장·닫기·복구 동작을 바꾸지 않고 실제 변경 표시가 일관되게 보이도록 한다.
-- [ ] **저장 상태로 되돌리기** — 고정 폭 확인 창을 반응형으로 바꾸고, 원본 위치와 현재 그림, 읽는 중과 대기 중, 실행 취소 가능 여부를 구분한다. 원본 다시 읽기와 취소를 공통 아이콘으로 표시하고 복구와 Undo를 검증한다.
+- [x] **저장 상태로 되돌리기** — 고정 폭 확인 창을 반응형으로 바꾸고, 원본 위치와 현재 그림, 읽는 중과 대기 중, 실행 취소 가능 여부를 구분한다. 원본 다시 읽기와 취소를 공통 아이콘으로 표시하고 복구와 Undo를 검증한다.
 - [ ] **PSD 열기 선택** — 레이어를 유지한 결과와 통합 그림의 차이와 손실 안내를 확인하고 선택지와 확대 보기, 열기·취소 동작을 다듬는다. 실제 Photoshop 및 CSP 왕복 검증은 별도 과제로 남긴다.
 - [ ] **마감** — 남은 구현과 타블렛, 다중 모니터, PSD 왕복 등 별도 장비·앱 검증을 구분한다. 최종 코드와 원격 커밋을 확인하고 인계를 갱신한다.
 
@@ -749,3 +749,8 @@ macOS에서 `cargo test --offline --locked -j 1 -p parfait --bin parfait -- new_
 
 - [제목과 상태](../apps/parfait/src/project_state.rs), [문서 탭과 열린 그림 목록](../apps/parfait/src/document_tabs/ui.rs)에서 자동 생성된 빈 그림은 별표 없이 ‘새 그림’으로 표시한다. 첫 편집, 복구된 미저장 그림, 크기와 용지를 지정해 만든 그림은 파일 저장 전까지 변경 표시를 유지한다. 닫기와 복구 판단은 그대로 둔다.
 - macOS에서 `cargo test --offline --locked -j 1 -p parfait --bin parfait -- project_state::tests document_tabs::close::tests stage3_normal_shutdown canvas_commands_follow_visual_order new_drawing::tests chrome::tests --test-threads=1` **19건 통과**. [표시 검사](../apps/parfait/src/project_state/tests.rs)로 시작·편집·복구·저장·사용자 지정 그림을 확인했다. [별도 프로필 실행 화면](images/startup-status-2026-12-27.png)은 `--demo-tabs --screenshot-once`로 미편집 탭과 저장이 필요한 두 탭을 함께 확인했다. 정상 종료 표시 1.
+
+### 저장 상태로 되돌리기
+
+- [원본 다시 읽기](../apps/parfait/src/project_revert.rs)는 파일명과 경로, 현재 그림 크기와 레이어 수, 변경 내용과 실행 취소 단축키를 보여준다. 공통 아이콘으로 읽기와 취소를 구분하고 내용이 길어도 조작 버튼이 남는다. 읽을 대상이 바뀌면 적용하지 않는다.
+- macOS에서 `cargo test --offline --locked -j 1 -p parfait --bin parfait -- project_revert::tests stage4_external_change recovery_runtime::reopened_revision_tests --test-threads=1` **9건 통과**. [410×520pt·24pt 버튼 검사](../apps/parfait/src/project_revert/tests.rs)에서 취소 후 원본 다시 읽기, 실행 취소와 원본 바이트 보존을 확인했다. 이전 문서 재시작 복원과 결과 도착 시점의 Esc 취소도 통과했다.
