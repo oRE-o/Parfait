@@ -361,6 +361,7 @@ impl Parfait {
                 self.palette_display_checked(command)
             }
             Command::ShowMaskArea => self.active_mask_overlay().is_some(),
+            Command::DrawingGrid => self.display.grid.visible,
             Command::RulerBar => self.display.rulers,
             Command::PixelGrid => self.display.pixel_grid,
             Command::FitToNavigator => {
@@ -486,6 +487,8 @@ pub(crate) fn menu_label(command: Command) -> &'static str {
         Command::ResetOrientation => "회전 / 반전 초기화",
         Command::FlipHorizontal => "좌우 반전",
         Command::FlipVertical => "상하 반전",
+        Command::DrawingGrid => "그리드",
+        Command::GridSettings => "그리드 / 눈금자 설정…",
         Command::RulerBar => "눈금자",
         Command::PixelGrid => "픽셀 격자 (800% 이상)",
         Command::DisplaySettings => "표시 설정…",

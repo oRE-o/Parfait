@@ -80,7 +80,7 @@ fn preference_results_show_matching_sections_at_large_type_and_preserve_drafts()
     }
     for (query, present, absent) in [
         ("Navigator", "하단 조작 바 표시", "눈금자 표시"),
-        ("픽셀 격자", "눈금자 표시", "내비게이터"),
+        ("픽셀 격자", "확대할 때 픽셀 격자 표시", "내비게이터"),
         ("Palette Opacity", "분리 팔레트", "UI 글꼴 크기"),
         ("미구현", "메뉴에 미구현 항목도 표시", "분리 팔레트"),
         ("missing result", "일치하는 설정이 없습니다.", "분리 팔레트"),

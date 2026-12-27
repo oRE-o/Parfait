@@ -258,7 +258,8 @@ impl Parfait {
             ui.available_size(),
             egui::Sense::click_and_drag(),
         );
-        let inset = if self.display.rulers { 18. } else { 0. };
+        let display = self.canvas_display();
+        let inset = if display.rulers { 18. } else { 0. };
         let rect =
             Rect::from_min_max(outer.min + Vec2::splat(inset), outer.max);
         self.image_edit.canvas_rect = Some(rect);
@@ -870,7 +871,8 @@ impl Parfait {
             overlay_before,
             selection_damage,
         );
-        if self.display.pixel_grid {
+        display.grid.paint(ui, &self.documents.active_session.view, rect, size);
+        if display.pixel_grid {
             self.documents.active_session.view.paint_pixel_grid(ui, rect, size);
         }
         self.paint_tool_gesture(ui, rect, size);
@@ -906,7 +908,7 @@ impl Parfait {
             &self.documents.active_session.view,
             rect,
         );
-        if self.display.rulers {
+        if display.rulers {
             crate::rulers::paint(
                 ui,
                 outer,
@@ -2259,6 +2261,7 @@ mod tests {
             app.view_command(command);
             app.display.rulers = !app.display.rulers;
             app.display.pixel_grid = true;
+            app.display.grid.visible = true;
             app.display.background = 80;
             app.display.brush_cursor = false;
             let mut output =
