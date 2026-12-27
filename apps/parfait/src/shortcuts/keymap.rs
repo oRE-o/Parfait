@@ -400,6 +400,9 @@ impl Keymap {
                     Command::BrushLarger | Command::BrushSmaller => tooltip.push_str(&format!(" · {}",command.label())),
                     _ => {}
                 }
+                if matches!(command, Command::IllustrationWorkspace | Command::ComicWorkspace | Command::WorkspacePresets) {
+                    tooltip.push_str(&format!(" · {}\n추천 배치를 미리 봅니다. 전환 전에는 현재 배치를 유지합니다.", command.label()));
+                }
                 if command == Command::Reselect {
                     tooltip.push_str("\n이 그림에서 마지막으로 해제한 선택 범위를 복원합니다. 캔버스 크기가 바뀌거나 그림을 다시 열면 기억을 비웁니다.");
                 }

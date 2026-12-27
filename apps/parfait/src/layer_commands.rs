@@ -93,6 +93,9 @@ impl Parfait {
                 | Command::RegisterWorkspace
                 | Command::ManageWorkspaces
                 | Command::PreviousWorkspace
+                | Command::IllustrationWorkspace
+                | Command::ComicWorkspace
+                | Command::WorkspacePresets
                 | Command::LockDockWidth
                 | Command::LockDockHeight
                 | Command::LockPalettePlacement

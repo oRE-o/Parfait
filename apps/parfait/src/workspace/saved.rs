@@ -151,7 +151,11 @@ impl Parfait {
         ctx: &egui::Context,
     ) {
         match command {
-            Command::RegisterWorkspace | Command::ManageWorkspaces => {
+            Command::IllustrationWorkspace
+            | Command::ComicWorkspace
+            | Command::WorkspacePresets
+            | Command::RegisterWorkspace
+            | Command::ManageWorkspaces => {
                 self.layouts.dialog = Some(Dialog::new(
                     command,
                     &self.layouts.library,

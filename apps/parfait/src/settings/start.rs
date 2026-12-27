@@ -5,10 +5,10 @@ use egui::{RichText, vec2};
 
 const ROUTES: [(Command, Icon, &str, &str); 5] = [
     (
-        Command::ManageWorkspaces,
-        Icon::Fit,
+        Command::WorkspacePresets,
+        Icon::WorkspacePresets,
         "작업 공간 고르기",
-        "선화 · 채색 · 레이어 편집 · 넓은 캔버스",
+        "일러스트 · 코믹 등 6가지 배치와 좌우 전환",
     ),
     (
         Command::ShortcutSettings,
@@ -210,18 +210,10 @@ impl Parfait {
             ctx.request_repaint();
             if let Some(command) = next {
                 self.execute_command(command, ctx);
-                match command {
-                    Command::ShortcutSettings => {
-                        if let Some(editor) = &mut self.shortcut_editor {
-                            editor.show_tool_presets();
-                        }
-                    }
-                    Command::ManageWorkspaces => {
-                        if let Some(dialog) = &mut self.layouts.dialog {
-                            dialog.show_templates();
-                        }
-                    }
-                    _ => {}
+                if command == Command::ShortcutSettings
+                    && let Some(editor) = &mut self.shortcut_editor
+                {
+                    editor.show_tool_presets();
                 }
             }
         }

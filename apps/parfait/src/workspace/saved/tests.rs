@@ -621,6 +621,7 @@ fn workspace_dialog_compact_footer_and_draft_controls_across_skins() {
         for (command, personal, primary) in [
             (Command::RegisterWorkspace, false, "등록"),
             (Command::ManageWorkspaces, false, "전환"),
+            (Command::ComicWorkspace, true, "전환"),
             (Command::ManageWorkspaces, true, "저장"),
         ] {
             app.layouts.library.0.clear();
@@ -734,4 +735,73 @@ fn workspace_file_preview_cancel_add_save_and_restart_are_separate() {
     let restored = Parfait::open_legacy(dir.path().into()).unwrap();
     assert!(restored.layouts.library.0[1].layout.same_preferences(&source));
     assert!(restored.workspace.same_preferences(&active));
+}
+
+#[test]
+fn workspace_shortcuts_preview_swap_and_restore_without_overwriting_personal_layouts()
+ {
+    use Palette::*;
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    app.workspace.left_width = 293.;
+    register(&mut app, &ctx, "내 그림판");
+    let original = app.workspace.snapshot();
+    let doc = app.documents.active_session.document.clone();
+    let library = app.layouts.library.clone();
+    let keys = app.keymap.clone();
+    for (cmd, term) in [
+        (Command::IllustrationWorkspace, "illustration"),
+        (Command::ComicWorkspace, "웹툰"),
+        (Command::WorkspacePresets, "왼손"),
+    ] {
+        assert!(cmd.matches_search(term));
+        app.execute_command(cmd, &ctx);
+        assert!(
+            app.command_disabled_reason(Command::WorkspacePresets).is_some()
+        );
+        click(&mut app, &ctx, "좌우 배치 바꾸기");
+        assert!(app.workspace.same_preferences(&original));
+        frame(&mut app, &ctx, vec![key(Key::Escape)]);
+        assert!(app.layouts.dialog.is_none());
+        assert!(app.layouts.previous.is_none());
+    }
+    app.execute_command(Command::IllustrationWorkspace, &ctx);
+    click(&mut app, &ctx, "좌우 배치 바꾸기");
+    frame(&mut app, &ctx, vec![key(Key::Enter)]);
+    assert!(app.layouts.dialog.is_none());
+    assert_eq!(
+        app.workspace.dock_columns(Location::Right),
+        [vec![Brushes, ToolSliders, Color]]
+    );
+    assert_eq!(
+        app.workspace.dock_columns(Location::Left),
+        [vec![SubView, Layers]]
+    );
+    assert_eq!(app.workspace.dock_columns(Location::Rail), [vec![Tools]]);
+    assert_eq!(app.workspace.left_width, 278.);
+    assert_eq!(app.workspace.right_width, 244.);
+    let flipped = app.workspace.snapshot();
+    app.execute_command(Command::WorkspacePresets, &ctx);
+    click(&mut app, &ctx, "전환");
+    assert!(app.workspace.same_preferences(&flipped));
+    app.execute_command(Command::ComicWorkspace, &ctx);
+    click(&mut app, &ctx, "전환");
+    assert_eq!(
+        app.workspace.dock_columns(Location::Right),
+        [vec![Brushes, Properties, QuickAccess]]
+    );
+    assert_eq!(
+        app.workspace.dock_columns(Location::Left),
+        [vec![Navigator, Alignment, Layers]]
+    );
+    app.execute_command(Command::PreviousWorkspace, &ctx);
+    assert!(app.workspace.same_preferences(&flipped));
+    assert!(app.layouts.library == library && app.keymap == keys);
+    assert!(app.documents.active_session.document.same_edit_state(&doc));
+    drop(app);
+    let app = Parfait::open_legacy(dir.path().into()).unwrap();
+    assert!(app.workspace.same_preferences(&flipped));
+    assert!(app.layouts.library.0[0].layout.same_preferences(&original));
 }

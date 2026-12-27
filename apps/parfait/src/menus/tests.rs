@@ -985,6 +985,21 @@ fn named_workspace_submenu_switches_and_preserves_the_previous_layout() {
             .unwrap();
         open_group(app, &ctx, root_path(TopMenu::Window), index)
     };
+    for cmd in [
+        Command::IllustrationWorkspace,
+        Command::ComicWorkspace,
+        Command::WorkspacePresets,
+    ] {
+        let before = app.workspace.clone();
+        let path = open_layouts(&mut app);
+        let row = reveal(&mut app, &ctx, path, |ctx| {
+            rect(ctx, ("menu_item", cmd.label()))
+        });
+        click(&mut app, &ctx, row);
+        assert!(app.layouts.dialog.is_some(), "{cmd:?}");
+        assert!(app.workspace.same_preferences(&before));
+        app.layouts.dialog = None;
+    }
     app.workspace.left_width = 330.;
     open_layouts(&mut app);
     click(

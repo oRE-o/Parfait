@@ -1,41 +1,62 @@
 //! Palette-only templates. The drawing, tool bindings and named layouts are
 //! deliberately outside the template so switching never replaces them.
-use super::{Location, Workspace, egui};
+use super::{Command, Location, Workspace, egui};
 use crate::workspace::Palette::{self, *};
 
 struct Preset {
     title: &'static str,
     summary: &'static str,
+    shortcut: Option<Command>,
     left: &'static [(Palette, f32)],
     right: &'static [(Palette, f32)],
     widths: [f32; 2],
 }
 
-const PRESETS: [Preset; 4] = [
+const PRESETS: [Preset; 6] = [
     Preset {
         title: "선화",
-        summary: "왼쪽에 보조 도구와 속성, 크기를 모으고 오른쪽에 내비게이터와 레이어를 둡니다.",
+        shortcut: None,
+        summary: "보조 도구와 크기를 한쪽에 모아 선을 그리면서 전체 구도를 확인합니다.",
         left: &[(Brushes, 300.), (Properties, 285.), (Sizes, 140.)],
         right: &[(Navigator, 190.), (Layers, 490.)],
         widths: [238., 230.],
     },
     Preset {
         title: "채색",
-        summary: "왼쪽에서 브러시와 컬러 휠을 고르고 오른쪽에서 색상과 레이어를 조절합니다.",
+        shortcut: None,
+        summary: "컬러 휠로 고른 색을 세밀하게 조절하고 자주 쓰는 색을 견본에 모읍니다.",
         left: &[(Brushes, 225.), (Properties, 240.), (Color, 275.)],
         right: &[(Sliders, 184.), (Swatches, 186.), (Layers, 360.)],
         widths: [270., 274.],
     },
     Preset {
+        title: "일러스트",
+        shortcut: Some(Command::IllustrationWorkspace),
+        summary: "서브 뷰로 참조 그림을 보면서 도구 슬라이더와 컬러 휠로 붓과 색을 조절합니다.",
+        left: &[(Brushes, 300.), (ToolSliders, 130.), (Color, 270.)],
+        right: &[(SubView, 310.), (Layers, 390.)],
+        widths: [244., 278.],
+    },
+    Preset {
+        title: "코믹",
+        shortcut: Some(Command::ComicWorkspace),
+        summary: "내비게이터로 페이지를 확인하고 정렬 도구로 글자와 레이어를 배치합니다.",
+        left: &[(Brushes, 260.), (Properties, 215.), (QuickAccess, 215.)],
+        right: &[(Navigator, 184.), (Alignment, 210.), (Layers, 300.)],
+        widths: [225., 264.],
+    },
+    Preset {
         title: "레이어 편집",
-        summary: "넓은 오른쪽 열에 레이어와 작업 내역을 표시하고 왼쪽에 내비게이터와 속성을 둡니다.",
+        shortcut: None,
+        summary: "레이어와 작업 내역을 넓게 펼쳐 놓고 내비게이터로 결과를 확인합니다.",
         left: &[(Navigator, 218.), (Properties, 380.)],
         right: &[(Layers, 475.), (History, 210.)],
         widths: [225., 318.],
     },
     Preset {
         title: "넓은 캔버스",
-        summary: "도구 아이콘은 왼쪽에 두고 보조 도구와 레이어만 오른쪽에 모읍니다.",
+        shortcut: None,
+        summary: "한쪽에 보조 도구와 레이어만 모아 그림을 그릴 공간을 넓힙니다.",
         left: &[],
         right: &[(Brushes, 280.), (Layers, 420.)],
         widths: [248., 222.],
@@ -43,9 +64,22 @@ const PRESETS: [Preset; 4] = [
 ];
 
 impl Preset {
-    fn build(&self, current: &Workspace) -> Workspace {
+    fn columns(
+        &self,
+        mirrored: bool,
+    ) -> [(Location, &[(Palette, f32)], f32); 2] {
+        let [l, r] = self.widths;
+        if mirrored {
+            [(Location::Left, self.right, r), (Location::Right, self.left, l)]
+        } else {
+            [(Location::Left, self.left, l), (Location::Right, self.right, r)]
+        }
+    }
+    fn build(&self, current: &Workspace, mirrored: bool) -> Workspace {
         let mut workspace = Workspace::default();
-        [workspace.left_width, workspace.right_width] = self.widths;
+        let columns = self.columns(mirrored);
+        workspace.left_width = columns[0].2;
+        workspace.right_width = columns[1].2;
         for panel in &mut workspace.panels {
             // Retain the user's window size and fade setting for later undocking.
             if let Some(old) =
@@ -56,9 +90,7 @@ impl Preset {
                 panel.rect = old.rect;
             }
             panel.visible = panel.palette == Tools;
-            for (side, rows) in
-                [(Location::Left, self.left), (Location::Right, self.right)]
-            {
+            for (side, rows, _) in columns {
                 if let Some(&(_, height)) =
                     rows.iter().find(|&&(palette, _)| palette == panel.palette)
                 {
@@ -79,7 +111,13 @@ impl Preset {
         workspace
     }
 
-    fn thumbnail(&self, ui: &egui::Ui, rect: egui::Rect, selected: bool) {
+    fn thumbnail(
+        &self,
+        ui: &egui::Ui,
+        rect: egui::Rect,
+        selected: bool,
+        mirrored: bool,
+    ) {
         let color = if selected {
             ui.visuals().selection.stroke.color
         } else {
@@ -94,10 +132,8 @@ impl Preset {
             color,
         );
         canvas.min.x += 8.;
-        for (left, rows, width) in [
-            (true, self.left, self.widths[0]),
-            (false, self.right, self.widths[1]),
-        ] {
+        for (side, rows, width) in self.columns(mirrored) {
+            let left = side == Location::Left;
             if rows.is_empty() {
                 continue;
             }
@@ -109,9 +145,14 @@ impl Preset {
                 canvas.max.x -= w + 3.;
             }
             let total: f32 = rows.iter().map(|(_, h)| h).sum();
+            // Reserve enough room for the small size/slider palettes. Keep the
+            // remaining height proportional and never draw into another row.
+            let minimum = 14_f32.min(rect.height() / rows.len() as f32);
+            let remaining =
+                (rect.height() - minimum * rows.len() as f32).max(0.);
             let mut y = rect.top();
             for &(palette, h) in rows {
-                let height = rect.height() * h / total;
+                let height = minimum + remaining * h / total;
                 let slot = egui::Rect::from_min_size(
                     egui::pos2(x, y),
                     egui::vec2(w, height),
@@ -121,8 +162,20 @@ impl Preset {
                 paint.rect_filled(
                     slot,
                     2.,
-                    color.gamma_multiply(if strong { 0.85 } else { 0.5 }),
+                    color.gamma_multiply(if strong { 0.9 } else { 0.65 }),
                 );
+                if slot.width() >= 15. && slot.height() >= 10. {
+                    paint.text(
+                        slot.center(),
+                        egui::Align2::CENTER_CENTER,
+                        palette.icon().glyph(),
+                        egui::FontId::new(
+                            10_f32.min(slot.height() - 1.),
+                            egui::FontFamily::Name("icons".into()),
+                        ),
+                        ui.visuals().extreme_bg_color,
+                    );
+                }
                 y += height;
             }
         }
@@ -141,19 +194,25 @@ impl Preset {
 
 pub(super) struct Picker {
     index: usize,
+    mirrored: bool,
 }
 
 impl Picker {
-    pub(super) fn new(current: &Workspace) -> Self {
-        let index = PRESETS
-            .iter()
-            .position(|preset| preset.build(current).same_preferences(current))
-            .unwrap_or(0);
-        Self { index }
+    pub(super) fn new(current: &Workspace, command: Command) -> Self {
+        let requested =
+            PRESETS.iter().position(|preset| preset.shortcut == Some(command));
+        for mirrored in [false, true] {
+            if let Some(index) = PRESETS.iter().position(|preset| {
+                preset.build(current, mirrored).same_preferences(current)
+            }) {
+                return Self { index: requested.unwrap_or(index), mirrored };
+            }
+        }
+        Self { index: requested.unwrap_or(0), mirrored: false }
     }
 
     pub(super) fn layout(&self, current: &Workspace) -> Workspace {
-        PRESETS[self.index].build(current)
+        PRESETS[self.index].build(current, self.mirrored)
     }
 
     pub(super) fn navigate(&mut self, ctx: &egui::Context) -> bool {
@@ -184,13 +243,20 @@ impl Picker {
 
     pub(super) fn show(&mut self, ui: &mut egui::Ui, focus: bool) -> bool {
         let mut switch = false;
+        let swapped = ui.horizontal_wrapped(|ui| {
+            let toggle = ui.checkbox(&mut self.mirrored, "좌우 배치 바꾸기")
+                .on_hover_text("왼쪽과 오른쪽 팔레트 열을 서로 바꿉니다. 도구 아이콘과 그림은 그대로 둡니다. · Swap palette columns");
+            ui.add_space(8.);
+            ui.weak("방향키로 선택 · Enter로 전환");
+            toggle.changed()
+        }).inner;
         let width = (ui.available_width() - ui.spacing().item_spacing.x) * 0.5;
-        let height = (ui.ctx().content_rect().height() * 0.15).clamp(75., 108.);
+        let height = (ui.ctx().content_rect().height() * 0.12).clamp(76., 104.);
         let text_height = ui.text_style_height(&egui::TextStyle::Button);
-        for row in 0..2 {
+        for (row, pair) in PRESETS.chunks(2).enumerate() {
             ui.horizontal(|ui| {
-                for index in row * 2..row * 2 + 2 {
-                    let preset = &PRESETS[index];
+                for (col, preset) in pair.iter().enumerate() {
+                    let index = row * 2 + col;
                     let selected = self.index == index;
                     let (rect, response) = ui.allocate_exact_size(
                         egui::vec2(width, height),
@@ -211,7 +277,7 @@ impl Picker {
                     );
                     let mut preview = rect.shrink2(egui::vec2(12., 9.));
                     preview.max.y -= text_height + 5.;
-                    preset.thumbnail(ui, preview, selected);
+                    preset.thumbnail(ui, preview, selected, self.mirrored);
                     ui.painter().text(
                         rect.center_bottom() - egui::vec2(0., 7.),
                         egui::Align2::CENTER_BOTTOM,
@@ -227,9 +293,24 @@ impl Picker {
                             preset.title,
                         )
                     });
-                    if selected && focus {
+                    if selected && (focus || swapped) {
                         response.request_focus();
-                        response.scroll_to_me(None);
+                        if focus {
+                            response.scroll_to_me(None);
+                        }
+                    }
+                    if selected {
+                        ui.painter().text(
+                            rect.left_bottom()
+                                + egui::vec2(15., -7. - text_height * 0.5),
+                            egui::Align2::CENTER_CENTER,
+                            crate::widgets::Icon::Check.glyph(),
+                            egui::FontId::new(
+                                10.,
+                                egui::FontFamily::Name("icons".into()),
+                            ),
+                            ui.visuals().selection.stroke.color,
+                        );
                     }
                     if response.clicked() {
                         self.index = index;
@@ -243,12 +324,29 @@ impl Picker {
                                 }));
                         ui.ctx().request_repaint();
                     }
-                    response.on_hover_text(preset.summary);
+                    response.on_hover_ui(|ui| {
+                        ui.strong(preset.title);
+                        for (side, rows, _) in preset.columns(self.mirrored) {
+                            if !rows.is_empty() {
+                                let side = if side == Location::Left {
+                                    "왼쪽"
+                                } else {
+                                    "오른쪽"
+                                };
+                                let names = rows
+                                    .iter()
+                                    .map(|(p, _)| p.title())
+                                    .collect::<Vec<_>>()
+                                    .join(" · ");
+                                ui.label(format!("{side}  {names}"));
+                            }
+                        }
+                    });
                 }
             });
         }
         ui.label(PRESETS[self.index].summary);
-        ui.weak("원래 배치로 돌아가려면 창 → 워크스페이스 → ‘직전 팔레트 배치로 전환’을 선택하세요.");
+        ui.weak("되돌리기  ·  창 → 워크스페이스 → 직전 팔레트 배치로 전환");
         switch
     }
 }

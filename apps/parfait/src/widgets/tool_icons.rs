@@ -16,6 +16,67 @@ pub(super) fn paint(
         Rect::from_min_max(point(x, y), point(x + width, y + height))
     };
     match kind {
+        Icon::WorkspacePresets
+        | Icon::RegisterWorkspace
+        | Icon::PreviousWorkspace => {
+            painter.rect_stroke(
+                rectangle(-10., -8., 20., 16.),
+                2.,
+                stroke,
+                egui::StrokeKind::Inside,
+            );
+            painter.line_segment([point(-4., -8.), point(-4., 8.)], stroke);
+            painter.line_segment([point(-9., -1.), point(-4., -1.)], stroke);
+            if kind == Icon::WorkspacePresets {
+                painter.line_segment([point(5., -8.), point(5., 8.)], stroke);
+                painter.line_segment([point(5., 2.), point(9., 2.)], stroke);
+            } else if kind == Icon::RegisterWorkspace {
+                painter.line_segment([point(3., -4.), point(3., 4.)], stroke);
+                painter.line_segment([point(-1., 0.), point(7., 0.)], stroke);
+            } else {
+                painter.add(egui::Shape::line(
+                    vec![point(2., -4.), point(-1., -1.), point(2., 2.)],
+                    stroke,
+                ));
+                painter.add(egui::Shape::line(
+                    vec![point(-1., -1.), point(6., -1.), point(6., 4.)],
+                    stroke,
+                ));
+            }
+        }
+        Icon::IllustrationWorkspace => {
+            painter.rect_stroke(
+                rectangle(-10., -8., 20., 16.),
+                2.,
+                stroke,
+                egui::StrokeKind::Inside,
+            );
+            painter.circle_filled(point(4., -3.), 2. * scale, color);
+            painter.add(egui::Shape::line(
+                vec![
+                    point(-9., 5.),
+                    point(-3., -2.),
+                    point(2., 4.),
+                    point(5., 1.),
+                    point(9., 5.),
+                ],
+                stroke,
+            ));
+        }
+        Icon::ComicWorkspace => {
+            for panel in [
+                rectangle(-9., -9., 18., 7.),
+                rectangle(-9., 0., 6., 9.),
+                rectangle(-1., 0., 10., 9.),
+            ] {
+                painter.rect_stroke(
+                    panel,
+                    1.,
+                    stroke,
+                    egui::StrokeKind::Inside,
+                );
+            }
+        }
         Icon::SelectAll | Icon::Deselect | Icon::InvertSelection => {
             // Reserve the outer corners for the marching outline. Inner marks
             // stay legible on both bright and dim surfaces.

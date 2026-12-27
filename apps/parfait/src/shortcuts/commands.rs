@@ -302,6 +302,9 @@ pub enum Command {
     PaletteWorkInfo,
     PaletteSubView,
     PaletteToolSliders,
+    IllustrationWorkspace,
+    ComicWorkspace,
+    WorkspacePresets,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -637,6 +640,9 @@ impl Command {
         Self::PaletteWorkInfo,
         Self::PaletteSubView,
         Self::PaletteToolSliders,
+        Self::IllustrationWorkspace,
+        Self::ComicWorkspace,
+        Self::WorkspacePresets,
     ];
 
     pub fn label(self) -> &'static str {
@@ -824,6 +830,9 @@ impl Command {
             Self::RegisterWorkspace => "워크스페이스 등록…",
             Self::ManageWorkspaces => "워크스페이스 관리…",
             Self::PreviousWorkspace => "직전 팔레트 배치로 전환",
+            Self::IllustrationWorkspace => "Illustration workspace…",
+            Self::ComicWorkspace => "Comics workspace…",
+            Self::WorkspacePresets => "Workspace presets…",
             Self::PaletteTools => "도구 팔레트",
             Self::PaletteBrushes => "Sub tools palette",
             Self::PaletteProperties => "Tool property palette",
@@ -1035,6 +1044,9 @@ impl Command {
             | Self::RegisterWorkspace
             | Self::ManageWorkspaces
             | Self::PreviousWorkspace
+            | Self::IllustrationWorkspace
+            | Self::ComicWorkspace
+            | Self::WorkspacePresets
             | Self::ColorSet
             | Self::ColorHistory
             | Self::IntermediateColor
@@ -1656,6 +1668,9 @@ impl Parfait {
             Command::ResetPaletteLayout
             | Command::RegisterWorkspace
             | Command::ManageWorkspaces
+            | Command::IllustrationWorkspace
+            | Command::ComicWorkspace
+            | Command::WorkspacePresets
             | Command::PreviousWorkspace => {
                 self.workspace_command(command, ctx);
             }
