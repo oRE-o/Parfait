@@ -203,6 +203,13 @@ impl Section {
                 "상단에표시할명령과순서",
             ],
             Self::Skin => &[
+                "스킨파일",
+                "스킨가져오기",
+                "스킨내보내기",
+                "pskin",
+                "skinfile",
+                "importskin",
+                "exportskin",
                 "스킨",
                 "테마",
                 "화면색상",

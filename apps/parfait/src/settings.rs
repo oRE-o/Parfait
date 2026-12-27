@@ -209,6 +209,7 @@ pub(crate) struct SettingsDialog {
     page: preferences_ui::Page,
     page_search: preferences_ui::PageSearch,
     accent_hex: Option<String>,
+    skin_exchange: preferences_ui::SkinExchange,
     keys: dialog_keys::DialogKeys,
     pub(crate) modifier_scope: Option<crate::tools::ToolCategory>,
     pub(crate) reveal_gesture: Option<Gesture>,
@@ -319,6 +320,7 @@ impl Parfait {
             page: preferences_ui::Page::Interface,
             page_search: Default::default(),
             accent_hex: None,
+            skin_exchange: Default::default(),
             keys: Default::default(),
             modifier_scope: None,
             reveal_gesture: None,
@@ -459,6 +461,10 @@ impl Parfait {
                 cancel |= no.clicked();
             });
         });
+        if crate::file_dialog::input_blocked(ctx) {
+            self.settings.dialog = Some(dialog);
+            return;
+        }
         cancel |= !open;
         if !popup_open && !egui::Popup::is_any_open(ctx) {
             accept |= apply_shortcut;

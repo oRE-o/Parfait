@@ -72,6 +72,8 @@ impl Page {
 }
 
 mod changes;
+mod exchange;
+pub(super) use exchange::SkinExchange;
 mod folder_blend;
 mod layer_names;
 mod mask;
@@ -93,12 +95,14 @@ pub(super) struct PageSearch {
 }
 
 impl SettingsDialog {
-    pub(super) fn validate_accent_input(&mut self) -> bool {
-        if self
-            .accent_hex
+    fn valid_accent(&self) -> bool {
+        self.accent_hex
             .as_deref()
-            .is_some_and(|s| crate::color_settings::parse_hex(s).is_none())
-        {
+            .is_none_or(|s| crate::color_settings::parse_hex(s).is_some())
+    }
+
+    pub(super) fn validate_accent_input(&mut self) -> bool {
+        if !self.valid_accent() {
             self.page_search.clear();
             self.page_search.reveal = Some(Section::Accent);
             self.page = Page::Interface;
@@ -487,7 +491,13 @@ impl Parfait {
                                 if changed {
                                     ui.weak("· 변경됨");
                                 }
+                                if section == Section::Skin {
+                                    exchange::buttons(ui, dialog);
+                                }
                             });
+                            if section == Section::Skin {
+                                dialog.skin_exchange.feedback(ui);
+                            }
                             let remaining =
                                 body_height - (ui.cursor().top() - top) - 20.;
                             self.preference_section(
