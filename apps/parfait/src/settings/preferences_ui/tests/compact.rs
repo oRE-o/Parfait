@@ -598,6 +598,15 @@ fn wide_preferences_fit_all_opacity_rows_and_keep_sidebar_labels_left_aligned()
         let row = target(&ctx, Id::new(("opacity_number", palette)));
         assert!(body.contains_rect(row), "{palette:?} {row:?} {body:?}");
     }
+    for command in [
+        Command::LockDockWidth,
+        Command::LockDockHeight,
+        Command::LockPalettePlacement,
+    ] {
+        assert!(
+            body.contains_rect(target(&ctx, Id::new(("dock_lock", command))))
+        );
+    }
     let (track, number) = ctx
         .data(|d| {
             d.get_temp::<(Rect, Rect)>(Id::new((
@@ -612,4 +621,41 @@ fn wide_preferences_fit_all_opacity_rows_and_keep_sidebar_labels_left_aligned()
         assert!(out.shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Text(t)
             if t.galley.text() == label && rect.contains(t.pos) && t.pos.x - rect.left() < 14.)), "{label} {rect:?}");
     }
+}
+
+#[test]
+fn dock_locks_can_be_found_changed_cancelled_and_saved_at_large_type() {
+    let (dir, mut app, ctx) = setup();
+    let original = app.options.dock_locks;
+    for save in [false, true] {
+        if save {
+            app.execute_command(Command::EditPreferences, &ctx);
+            for _ in 0..4 {
+                narrow(&mut app, &ctx, vec![]);
+            }
+        }
+        narrow(&mut app, &ctx, vec![key(Key::F)]);
+        narrow(&mut app, &ctx, vec![Event::Text("Lock Dock Width".into())]);
+        for _ in 0..3 {
+            narrow(&mut app, &ctx, vec![]);
+        }
+        tap(&mut app, &ctx, Id::new(("dock_lock", Command::LockDockWidth)));
+        let dialog = app.settings.dialog.as_ref().unwrap();
+        assert!(dialog.candidate.dock_locks.width);
+        assert_eq!(changes::changed_groups(&app, dialog).len(), 1);
+        assert_eq!(app.options.dock_locks, original);
+        tap(
+            &mut app,
+            &ctx,
+            Id::new(if save { "settings_accept" } else { "settings_cancel" }),
+        );
+        assert!(app.settings.dialog.is_none());
+        assert_eq!(app.options.dock_locks.width, save);
+    }
+    drop(app);
+    let app = Parfait::open_legacy(dir.path().into()).unwrap();
+    assert!(app.options.dock_locks.width);
+    assert!(
+        !app.options.dock_locks.height && !app.options.dock_locks.placement
+    );
 }

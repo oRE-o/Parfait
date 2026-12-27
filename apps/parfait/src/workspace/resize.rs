@@ -137,10 +137,14 @@ impl Workspace {
         ui: &mut egui::Ui,
         side: Location,
         layout: &[(Palette, Rect)],
+        locks: crate::settings::DockLocks,
     ) {
+        if locks.width && locks.height {
+            return;
+        }
         let rows = self.dock_rows(side);
         let columns = self.dock_columns(side);
-        for pair in columns.windows(2) {
+        for pair in columns.windows(2).filter(|_| !locks.width) {
             let bounds = |column: &[Palette]| {
                 layout
                     .iter()
@@ -236,7 +240,7 @@ impl Workspace {
                         .map(|placement| placement.height)
                 })
                 .reduce(f32::max);
-            if height.is_some() {
+            if height.is_some() && !locks.height {
                 let next = rows.iter().skip(row_index + 1).find(|row| {
                     column.contains(&row[0])
                         && row.iter().any(|palette| {
@@ -342,6 +346,9 @@ impl Workspace {
                         ),
                     ),
                 );
+                if locks.width {
+                    continue;
+                }
                 let first_weight = self
                     .panels
                     .iter()
@@ -600,6 +607,107 @@ mod tests {
             button: egui::PointerButton::Primary,
             modifiers: Default::default(),
         }
+    }
+
+    #[test]
+    fn dock_locks_keep_splitters_independent_and_preserve_the_rail() {
+        use crate::shortcuts::Command::*;
+        let mut f = Fixture::new();
+        let artwork = f.app.documents.active_session.document.clone();
+        f.frame(vec![]);
+        f.frame(vec![]);
+        let left = f.app.workspace.left_width;
+        let brushes = f.rect(Palette::Brushes).height();
+        f.app.execute_command(LockDockWidth, &f.ctx);
+        assert!(f.app.command_selected(LockDockWidth));
+        f.drag("Resize left dock", egui::vec2(53., 0.), true);
+        assert_eq!(f.app.workspace.left_width, left);
+        f.drag("Resize row below 보조 도구", egui::vec2(0., 35.), false);
+        assert!(
+            (f.rect(Palette::Brushes).height() - brushes - 35.).abs() < 0.1
+        );
+        f.app.execute_command(LockDockHeight, &f.ctx);
+        f.app.execute_command(LockDockWidth, &f.ctx);
+        f.drag("Resize row below 보조 도구", egui::vec2(0., -45.), true);
+        assert!(
+            (f.rect(Palette::Brushes).height() - brushes - 35.).abs() < 0.1
+        );
+        f.drag("Resize left dock", egui::vec2(22., 0.), true);
+        assert_eq!(f.app.workspace.left_width, left + 22.);
+        f.app.execute_command(LockPalettePlacement, &f.ctx);
+        f.frame(vec![]);
+        for palette in [Palette::Tools, Palette::Brushes] {
+            let start = f
+                .app
+                .workspace
+                .headers
+                .iter()
+                .find(|(p, _)| *p == palette)
+                .unwrap()
+                .1
+                .center();
+            let end = egui::pos2(520., 280.);
+            let before = f.placement(palette).location;
+            f.frame(vec![
+                egui::Event::PointerMoved(start),
+                button(start, true),
+            ]);
+            f.frame(vec![egui::Event::PointerMoved(end)]);
+            assert!(!f.app.workspace.has_drag());
+            f.frame(vec![button(end, false)]);
+            assert_eq!(f.placement(palette).location, before);
+        }
+        let collapse = f
+            .app
+            .workspace
+            .headers
+            .iter()
+            .find(|(p, _)| *p == Palette::Brushes)
+            .unwrap()
+            .1
+            .right_center()
+            + egui::vec2(10., 0.);
+        f.frame(vec![
+            egui::Event::PointerMoved(collapse),
+            button(collapse, true),
+        ]);
+        f.frame(vec![button(collapse, false)]);
+        assert!(f.placement(Palette::Brushes).collapsed);
+        assert!(
+            f.app.documents.active_session.document.same_edit_state(&artwork)
+        );
+        let expected = f.app.options.dock_locks;
+        assert!(expected.placement && expected.height && !expected.width);
+        drop(f.app);
+        let mut app = Parfait::open_legacy(f.directory.path().into()).unwrap();
+        assert_eq!(app.options.dock_locks, expected);
+        app.execute_command(ResetPaletteLayout, &f.ctx);
+        assert_eq!(app.options.dock_locks, expected);
+        app.workspace.resizing = true;
+        app.execute_command(LockDockHeight, &f.ctx);
+        assert_eq!(app.options.dock_locks, expected);
+    }
+
+    #[test]
+    fn dock_lock_skips_inner_column_resize_and_restores_after_unlock() {
+        use crate::shortcuts::Command::LockDockWidth;
+        let mut f = Fixture::new();
+        f.app.workspace.left_width = 600.;
+        f.app.workspace.dock_to(
+            Palette::Properties,
+            Palette::Brushes,
+            super::super::DockDirection::Right,
+        );
+        f.frame(vec![]);
+        f.frame(vec![]);
+        let label = "Resize between 보조 도구 and 도구 속성";
+        let before = f.placement(Palette::Brushes).width_weight;
+        f.app.execute_command(LockDockWidth, &f.ctx);
+        f.drag(label, egui::vec2(28., 0.), true);
+        assert_eq!(f.placement(Palette::Brushes).width_weight, before);
+        f.app.execute_command(LockDockWidth, &f.ctx);
+        f.drag(label, egui::vec2(28., 0.), true);
+        assert_ne!(f.placement(Palette::Brushes).width_weight, before);
     }
 
     #[test]

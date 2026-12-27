@@ -25,6 +25,7 @@ pub(super) fn paint(
     palette: Palette,
     compact: bool,
     collapsed: bool,
+    fixed: bool,
 ) {
     let v = ui.visuals();
     let active =
@@ -48,7 +49,7 @@ pub(super) fn paint(
     p.text(
         icon,
         egui::Align2::CENTER_CENTER,
-        symbol(palette),
+        if fixed && compact { Icon::Lock.glyph() } else { symbol(palette) },
         egui::FontId::new(11., egui::FontFamily::Name("icons".into())),
         if collapsed && !hot { v.weak_text_color() } else { accent },
     );
@@ -68,7 +69,7 @@ pub(super) fn paint(
             p.text(
                 drag.rect.right_center() - egui::vec2(10., 0.),
                 egui::Align2::CENTER_CENTER,
-                Icon::Grip.glyph(),
+                if fixed { Icon::Lock.glyph() } else { Icon::Grip.glyph() },
                 egui::FontId::new(9., egui::FontFamily::Name("icons".into())),
                 if hot {
                     accent
@@ -135,7 +136,7 @@ fn shared_header_double_click_folds_then_enter_restores_without_moving() {
                 if focus {
                     ui.memory_mut(|m| m.request_focus(ui.id().with("move")));
                 }
-                w.header(ui, Palette::Brushes);
+                w.header(ui, Palette::Brushes, false);
             },
         );
         out.textures_delta.clear();

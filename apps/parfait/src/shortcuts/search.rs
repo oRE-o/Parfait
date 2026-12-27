@@ -235,6 +235,14 @@ impl Command {
                 "이전배치",
                 "배치복원",
             ],
+            LockDockWidth => &["도크너비고정", "열너비잠금", "lockdockwidth"],
+            LockDockHeight => &["행높이잠금", "lockdockheight"],
+            LockPalettePlacement => &[
+                "배치잠금",
+                "도킹잠금",
+                "lockworkspace",
+                "lockpaletteplacement",
+            ],
             ResetPaletteLayout => {
                 &["resetworkspace", "작업영역초기화", "워크스페이스초기화"]
             }

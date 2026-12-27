@@ -17,9 +17,21 @@ pub(crate) mod search;
 #[cfg(test)]
 mod tests;
 
+/// Interaction preferences are independent of the active workspace.
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize,
+)]
+#[serde(default)]
+pub(crate) struct DockLocks {
+    pub width: bool,
+    pub height: bool,
+    pub placement: bool,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub(crate) struct Options {
+    pub dock_locks: DockLocks,
     pub toolbar: Vec<Command>,
     /// A separator follows its command, including after reordering.
     pub toolbar_dividers: Vec<Command>,
@@ -88,6 +100,7 @@ impl Options {
 impl Default for Options {
     fn default() -> Self {
         Self {
+            dock_locks: DockLocks::default(),
             toolbar: Self::TOOLBAR.to_vec(),
             toolbar_groups: Vec::new(),
             toolbar_dividers: Self::DIVIDERS.to_vec(),
@@ -376,6 +389,8 @@ impl Parfait {
             let picker = matches!(dialog.command, Command::EditCommandBarSettings | Command::EditQuickSettings | Command::EditToolCycleSettings);
             let height = if picker {
                 (ctx.content_rect().height() - 200.).clamp(120., 620.)
+            } else if dialog.command == Command::EditPreferences {
+                (ctx.content_rect().bottom()-ui.cursor().top()-60.).clamp(120.,720.)
             } else {
                 (ctx.content_rect().bottom()-ui.cursor().top()-60.).clamp(120.,620.)
             };

@@ -574,6 +574,9 @@ fn static_menu_catalog_is_bounded_unique_and_separates_actions_from_plans() {
                                     | Command::FitToNavigator
                                     | Command::FlipHorizontal
                                     | Command::FlipVertical
+                                    | Command::LockDockWidth
+                                    | Command::LockDockHeight
+                                    | Command::LockPalettePlacement
                                     | Command::HidePalettes
                                     | Command::EditTextInkBounds
                                     | Command::EditVectorCenters
