@@ -38,11 +38,17 @@ fn button(pos: egui::Pos2, pressed: bool) -> egui::Event {
     }
 }
 
-fn footer_click(app: &mut Parfait, ctx: &egui::Context, label: &str) {
-    let position = ctx
-        .data(|d| d.get_temp::<egui::Rect>(egui::Id::new(("flat_icon", label))))
+fn view_button_rect(
+    ctx: &egui::Context,
+    navigator: bool,
+    command: Command,
+) -> egui::Rect {
+    ctx.data(|d| d.get_temp(egui::Id::new(("view_button", navigator, command))))
         .unwrap()
-        .center();
+}
+
+fn footer_click(app: &mut Parfait, ctx: &egui::Context, command: Command) {
+    let position = view_button_rect(ctx, true, command).center();
     frame(app, ctx, vec![egui::Event::PointerMoved(position)])
         .textures_delta
         .clear();
@@ -67,7 +73,7 @@ fn navigator_automatic_fit_resizes_per_document_and_escape_restores_mode_without
     for _ in 0..3 {
         frame(&mut app, &ctx, vec![]).textures_delta.clear();
     }
-    footer_click(&mut app, &ctx, "피팅 · 창 크기 따라 맞추기");
+    footer_click(&mut app, &ctx, Command::FitToNavigator);
     assert!(app.documents.active_session.view.auto_fit);
     let zoom = app.documents.active_session.view.zoom;
     frame_size(&mut app, &ctx, egui::vec2(1200., 800.), vec![])
@@ -117,7 +123,7 @@ fn navigator_automatic_fit_resizes_per_document_and_escape_restores_mode_without
     assert!(app.documents.active_session.view.auto_fit);
     assert!(app.tools.drag == draft);
     frame(&mut app, &ctx, vec![]).textures_delta.clear();
-    footer_click(&mut app, &ctx, "100% 표시");
+    footer_click(&mut app, &ctx, Command::ActualSize);
     assert!(!app.documents.active_session.view.auto_fit);
     assert_eq!(app.documents.active_session.view.zoom, 1.);
     assert!(app.tools.drag == draft);
@@ -259,10 +265,12 @@ fn navigator_footer_commands_and_slider_preserve_center_draft_artwork_and_redo()
     let center = egui::vec2(80., 60.);
     app.documents.active_session.view.center_on(center, size);
     // Manual 1200% falls between the default 800% and 1600% steps.
-    for (label, zoom) in
-        [("내비게이터 축소", 8.), ("내비게이터 확대", 16.), ("100% 표시", 1.)]
-    {
-        footer_click(&mut app, &ctx, label);
+    for (command, zoom) in [
+        (Command::ZoomOut, 8.),
+        (Command::ZoomIn, 16.),
+        (Command::ActualSize, 1.),
+    ] {
+        footer_click(&mut app, &ctx, command);
         near(
             app.documents.active_session.view.document(
                 canvas.center(),
@@ -273,23 +281,23 @@ fn navigator_footer_commands_and_slider_preserve_center_draft_artwork_and_redo()
         );
         assert!((app.documents.active_session.view.zoom - zoom).abs() < 0.0001);
     }
-    footer_click(&mut app, &ctx, "표시 좌우 반전");
+    footer_click(&mut app, &ctx, Command::FlipHorizontal);
     assert!(app.documents.active_session.view.flip_horizontal);
-    footer_click(&mut app, &ctx, "표시 상하 반전");
+    footer_click(&mut app, &ctx, Command::FlipVertical);
     assert!(app.documents.active_session.view.flip_vertical);
-    footer_click(&mut app, &ctx, "왼쪽으로 회전");
+    footer_click(&mut app, &ctx, Command::RotateLeft);
     assert!(
         (app.documents.active_session.view.angle.to_degrees().rem_euclid(360.)
             - (360. - app.display.rotation_step))
             .abs()
             < 0.001
     );
-    footer_click(&mut app, &ctx, "오른쪽으로 회전");
+    footer_click(&mut app, &ctx, Command::RotateRight);
     assert!(app.documents.active_session.view.angle.sin().abs() < 0.0001);
     assert!(app.documents.active_session.view.angle.cos() > 0.99999);
-    footer_click(&mut app, &ctx, "표시 회전 초기화");
+    footer_click(&mut app, &ctx, Command::ResetRotation);
     assert_eq!(app.documents.active_session.view.angle, 0.);
-    footer_click(&mut app, &ctx, "전체 그림에 맞추기");
+    footer_click(&mut app, &ctx, Command::FitCanvas);
     near(app.documents.active_session.view.pan, egui::Vec2::ZERO);
     for degrees in [355_f32, 397., -355., -397., 540.] {
         let angle = degrees.to_radians();
@@ -346,9 +354,9 @@ fn navigator_footer_commands_and_slider_preserve_center_draft_artwork_and_redo()
     .textures_delta
     .clear();
     check_center(&app);
-    footer_click(&mut app, &ctx, "오른쪽으로 회전");
+    footer_click(&mut app, &ctx, Command::RotateRight);
     check_center(&app);
-    footer_click(&mut app, &ctx, "표시 회전 초기화");
+    footer_click(&mut app, &ctx, Command::ResetRotation);
     assert_eq!(app.documents.active_session.view.angle, 0.);
     check_center(&app);
 
@@ -450,36 +458,22 @@ fn navigator_compact_controls_fit_short_narrow_hosts() {
             assert!(track.top() > rect(&ctx, "navigator_zoom_slider").bottom());
             assert!(
                 number.right()
-                    < ctx
-                        .data(|d| d.get_temp::<egui::Rect>(egui::Id::new((
-                            "flat_icon",
-                            "왼쪽으로 회전"
-                        ))))
-                        .unwrap()
-                        .left()
+                    < view_button_rect(&ctx, true, Command::RotateLeft).left()
             );
-            for label in ["100% 표시", "전체 그림에 맞추기", "표시 상하 반전"]
+            for command in
+                [Command::ActualSize, Command::FitCanvas, Command::FlipVertical]
             {
-                let action = ctx
-                    .data(|d| {
-                        d.get_temp::<egui::Rect>(egui::Id::new((
-                            "flat_icon",
-                            label,
-                        )))
-                    })
-                    .unwrap();
-                assert!(measured.contains_rect(action));
+                assert!(
+                    measured
+                        .contains_rect(view_button_rect(&ctx, true, command))
+                );
             }
             if width >= 180. {
-                let action = ctx
-                    .data(|d| {
-                        d.get_temp::<egui::Rect>(egui::Id::new((
-                            "flat_icon",
-                            "피팅 · 창 크기 따라 맞추기",
-                        )))
-                    })
-                    .unwrap();
-                assert!(measured.contains_rect(action));
+                assert!(measured.contains_rect(view_button_rect(
+                    &ctx,
+                    true,
+                    Command::FitToNavigator
+                )));
             }
         }
     }
@@ -817,14 +811,7 @@ fn navigator_detached_rotation_accepts_signed_input_snap_and_reset() {
         "{angle}"
     );
     draw(&mut app, vec![button(point, false)], egui::Modifiers::SHIFT);
-    let reset = ctx
-        .data(|d| {
-            d.get_temp::<egui::Rect>(egui::Id::new((
-                "flat_icon",
-                "표시 회전 초기화",
-            )))
-        })
-        .unwrap();
+    let reset = view_button_rect(&ctx, true, Command::ResetRotation);
     click(&mut app, reset.center());
     assert_eq!(app.documents.active_session.view.angle, 0.);
 }
@@ -864,6 +851,22 @@ fn view_presets_from_both_reset_menus_are_absolute_and_keep_tab_center() {
     for _ in 0..4 {
         draw(&mut app, vec![]);
     }
+    for command in [
+        Command::ActualSize,
+        Command::FitToNavigator,
+        Command::FlipHorizontal,
+        Command::ZoomIn,
+        Command::ResetRotation,
+    ] {
+        let bottom = view_button_rect(&ctx, false, command);
+        let navigator = view_button_rect(&ctx, true, command);
+        assert!(bottom.top() > rect(&ctx, "canvas_rect").bottom());
+        assert!(!bottom.intersects(navigator));
+        let tip = app.keymap.tooltip(command);
+        assert!(tip.contains(crate::menus::menu_label(command)));
+        assert!(tip.chars().any(|c| c.is_ascii_alphabetic()), "{tip}");
+        assert!(tip.contains(app.keymap.hint(command)));
+    }
     let size = egui::vec2(320., 240.);
     let center = egui::vec2(65., 98.);
     app.display.rotation_step = 17.;
@@ -872,16 +875,12 @@ fn view_presets_from_both_reset_menus_are_absolute_and_keep_tab_center() {
     view.rotate_to(0.4);
     view.center_on(center, size);
     let zoom = view.zoom;
-    for (label, command, angle) in [
-        ("회전 초기화", Command::View90, 90.),
-        ("표시 회전 초기화", Command::View180, 180.),
-        ("회전 초기화", Command::View270, -90.),
+    for (navigator, command, angle) in [
+        (false, Command::View90, 90.),
+        (true, Command::View180, 180.),
+        (false, Command::View270, -90.),
     ] {
-        let reset = ctx
-            .data(|d| {
-                d.get_temp::<egui::Rect>(egui::Id::new(("flat_icon", label)))
-            })
-            .unwrap();
+        let reset = view_button_rect(&ctx, navigator, Command::ResetRotation);
         click(&mut app, reset.center(), PointerButton::Secondary);
         let entry = ctx
             .data(|d| {
@@ -895,7 +894,7 @@ fn view_presets_from_both_reset_menus_are_absolute_and_keep_tab_center() {
         click(&mut app, entry.center(), PointerButton::Primary);
         assert!(
             app.command_selected(command),
-            "{label} {command:?} angle {}",
+            "navigator={navigator} {command:?} angle {}",
             app.documents.active_session.view.angle_degrees()
         );
         app.execute_command(command, &ctx);

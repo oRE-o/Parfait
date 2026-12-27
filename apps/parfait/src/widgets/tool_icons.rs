@@ -94,6 +94,29 @@ pub(super) fn paint(
                 }
             }
         }
+        Icon::AutoFit => {
+            // A nested frame with live resize arrows, distinct from one-shot Fit.
+            painter.rect_stroke(
+                rectangle(-5., -4., 10., 8.),
+                0.,
+                stroke,
+                egui::StrokeKind::Inside,
+            );
+            for d in [-1., 1.] {
+                painter.line_segment(
+                    [point(5. * d, 4. * d), point(10. * d, 9. * d)],
+                    stroke,
+                );
+                painter.add(egui::Shape::line(
+                    vec![
+                        point(5. * d, 9. * d),
+                        point(10. * d, 9. * d),
+                        point(10. * d, 4. * d),
+                    ],
+                    stroke,
+                ));
+            }
+        }
         Icon::CanvasTabs | Icon::NextCanvas | Icon::PreviousCanvas => {
             painter.rect_stroke(
                 rectangle(-10., -8., 20., 16.),

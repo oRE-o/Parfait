@@ -1,5 +1,5 @@
 //! Navigate a north-up preview without editing artwork or copying its pixels.
-use crate::app::Parfait;
+use crate::{app::Parfait, shortcuts::Command, widgets};
 use eframe::egui;
 
 mod rotation;
@@ -96,11 +96,42 @@ impl Parfait {
             && (self.tools.drag.is_none() || self.has_polyline_selection())
     }
 
+    pub(crate) fn view_button(
+        &mut self,
+        ui: &mut egui::Ui,
+        command: Command,
+        side: f32,
+        navigator: bool,
+    ) {
+        let icon = crate::settings::command_icon(command)
+            .expect("view control has an icon");
+        let response = widgets::flat_icon(
+            ui,
+            icon,
+            self.command_selected(command),
+            self.keymap.tooltip(command),
+            side,
+        );
+        #[cfg(test)]
+        ui.data_mut(|data| {
+            data.insert_temp(
+                egui::Id::new(("view_button", navigator, command)),
+                response.rect,
+            )
+        });
+        if navigator {
+            self.own_navigator_control(&response);
+        }
+        if command == Command::ResetRotation {
+            self.rotation_presets(&response);
+        }
+        if response.clicked() {
+            self.execute_command(command, ui.ctx());
+            ui.ctx().request_repaint_of(egui::ViewportId::ROOT);
+        }
+    }
+
     pub(crate) fn navigator_ui(&mut self, ui: &mut egui::Ui, height: f32) {
-        use crate::{
-            shortcuts::Command,
-            widgets::{self, Icon},
-        };
         // Keep this frame's geometry stable when the popup changes its layout.
         let controls = self.display.navigator_controls;
         self.navigator_preview_ui(ui, height);
@@ -116,15 +147,21 @@ impl Parfait {
                 // Keep the four fixed actions in the narrowest palette; its menu
                 // always exposes automatic fitting too.
                 let auto_button = ui.available_width() >= 180.;
-                ui.spacing_mut().slider_width =
-                    (ui.available_width() - if auto_button {166.} else {144.}).max(12.);
+                ui.spacing_mut().slider_width = (ui.available_width()
+                    - if auto_button { 166. } else { 144. })
+                .max(12.);
                 let mut percent =
                     self.documents.active_session.view.zoom * 100.;
                 let slider = ui.add(
-                    egui::Slider::new(&mut percent, crate::canvas::View::percent_range())
-                        .logarithmic(true)
-                        .handle_shape(egui::style::HandleShape::Rect { aspect_ratio: 0.25 })
-                        .show_value(false),
+                    egui::Slider::new(
+                        &mut percent,
+                        crate::canvas::View::percent_range(),
+                    )
+                    .logarithmic(true)
+                    .handle_shape(egui::style::HandleShape::Rect {
+                        aspect_ratio: 0.25,
+                    })
+                    .show_value(false),
                 );
                 slider.widget_info(|| {
                     egui::WidgetInfo::slider(
@@ -150,7 +187,7 @@ impl Parfait {
                     info
                 });
                 let number =
-                    number.on_hover_text("확대율 · 클릭하여 직접 입력");
+                    number.on_hover_text("확대율 · Zoom · 클릭하여 직접 입력");
                 self.own_navigator_control(&slider);
                 self.own_navigator_control(&number);
                 if slider.changed() || number.changed() {
@@ -169,65 +206,30 @@ impl Parfait {
                         number.rect,
                     );
                 });
-                for (icon, command, label) in [
-                    (Icon::Minus, Command::ZoomOut, "내비게이터 축소"),
-                    (Icon::Plus, Command::ZoomIn, "내비게이터 확대"),
-                    (Icon::ActualSize, Command::ActualSize, "100% 표시"),
-                    (Icon::Fit, Command::FitCanvas, "전체 그림에 맞추기"),
+                for command in [
+                    Command::ZoomOut,
+                    Command::ZoomIn,
+                    Command::ActualSize,
+                    Command::FitCanvas,
                 ] {
-                    let selected = command == Command::ActualSize
-                        && (self.documents.active_session.view.zoom - 1.).abs()
-                            < 0.0001;
-                    let action =
-                        widgets::flat_icon(ui, icon, selected, label, 20.);
-                    self.own_navigator_control(&action);
-                    if action.clicked() {
-                        self.execute_command(command, ui.ctx());
-                    }
+                    self.view_button(ui, command, 20., true);
                 }
                 if auto_button {
-                    let action = widgets::flat_icon(ui,Icon::Maximize,
-                        self.documents.active_session.view.auto_fit,
-                        "피팅 · 창 크기 따라 맞추기",20.);
-                    self.own_navigator_control(&action);
-                    if action.clicked() {self.execute_command(Command::FitToNavigator,ui.ctx());}
-                    action.on_hover_text("피팅 · 창 크기와 팔레트 너비를 따라 전체 그림 맞추기 · 수동 확대/이동 시 해제");
+                    self.view_button(ui, Command::FitToNavigator, 20., true);
                 }
             });
             ui.horizontal(|ui| {
                 let side = if ui.available_width() < 180. { 16. } else { 20. };
                 let width = (ui.available_width() - 5. * side - 66.).max(10.);
                 self.navigator_rotation(ui, width);
-                for (icon, command, label) in [
-                    (Icon::ViewLeft, Command::RotateLeft, "왼쪽으로 회전"),
-                    (Icon::ViewRight, Command::RotateRight, "오른쪽으로 회전"),
-                    (Icon::Rotate, Command::ResetRotation, "표시 회전 초기화"),
-                    (
-                        Icon::FlipHorizontal,
-                        Command::FlipHorizontal,
-                        "표시 좌우 반전",
-                    ),
-                    (
-                        Icon::FlipVertical,
-                        Command::FlipVertical,
-                        "표시 상하 반전",
-                    ),
+                for command in [
+                    Command::RotateLeft,
+                    Command::RotateRight,
+                    Command::ResetRotation,
+                    Command::FlipHorizontal,
+                    Command::FlipVertical,
                 ] {
-                    let view = &self.documents.active_session.view;
-                    let selected = match command {
-                        Command::FlipHorizontal => view.flip_horizontal,
-                        Command::FlipVertical => view.flip_vertical,
-                        _ => false,
-                    };
-                    let action =
-                        widgets::flat_icon(ui, icon, selected, label, side);
-                    self.own_navigator_control(&action);
-                    if command == Command::ResetRotation {
-                        self.rotation_presets(&action);
-                    }
-                    if action.clicked() {
-                        self.execute_command(command, ui.ctx());
-                    }
+                    self.view_button(ui, command, side, true);
                 }
             });
         });

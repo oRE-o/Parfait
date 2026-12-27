@@ -77,6 +77,7 @@ pub(crate) fn command_icon(command: Command) -> Option<Icon> {
         Undo => Icon::Undo,
         Redo => Icon::Redo,
         FitCanvas => Icon::Fit,
+        FitToNavigator => Icon::AutoFit,
         ZoomIn => Icon::ZoomIn,
         ZoomOut => Icon::ZoomOut,
         ActualSize => Icon::ActualSize,

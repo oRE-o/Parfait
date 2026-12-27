@@ -69,7 +69,7 @@ impl Parfait {
                             .speed(1.)
                             .suffix("%")
                             .max_decimals(1),
-                    );
+                    ).on_hover_text("확대율 · Zoom · 클릭하여 직접 입력");
                     ui.spacing_mut().slider_width =
                         ((ui.available_width() - 230.) * 0.55).clamp(24., 70.);
                     let slider = ui.add(
@@ -85,22 +85,17 @@ impl Parfait {
                             crate::canvas::ViewZoom::Scale(zoom / 100.),
                         );
                     }
-                    for (icon, command, label) in [
-                        (Icon::Minus, Command::ZoomOut, "축소"),
-                        (Icon::Plus, Command::ZoomIn, "확대"),
-                        (Icon::Fit, Command::FitCanvas, "전체 보기"),
-                    ] {
-                        if widgets::flat_icon(ui, icon, false, label, 20.)
-                            .clicked()
-                        {
-                            self.execute_command(command, ui.ctx());
+                    let wide = ui.available_width() >= 510.;
+                    for command in [Command::ZoomOut,Command::ZoomIn,Command::ActualSize,Command::FitCanvas,Command::FitToNavigator] {
+                        if wide || !matches!(command,Command::ActualSize | Command::FitToNavigator) {
+                            self.view_button(ui, command, 20., false);
                         }
                     }
                     ui.separator();
                     let mut angle =
                         self.documents.active_session.view.angle_degrees();
                     let number =
-                        ui.add(crate::navigator::angle_input(&mut angle));
+                        ui.add(crate::navigator::angle_input(&mut angle)).on_hover_text("표시 회전각 · View angle · 클릭하여 직접 입력 · 드래그하여 미세 조정");
                     ui.spacing_mut().slider_width =
                         ((ui.available_width() - 72.) * 0.45).clamp(24., 65.);
                     let slider = crate::navigator::rotation_slider(
@@ -114,16 +109,10 @@ impl Parfait {
                             .view
                             .rotate_to(angle.to_radians());
                     }
-                    let reset = widgets::flat_icon(
-                        ui,
-                        Icon::Rotate,
-                        false,
-                        "회전 초기화",
-                        20.,
-                    );
-                    self.rotation_presets(&reset);
-                    if reset.clicked() {
-                        self.execute_command(Command::ResetRotation, ui.ctx());
+                    for command in [Command::RotateLeft, Command::RotateRight, Command::ResetRotation, Command::FlipHorizontal, Command::FlipVertical] {
+                        if wide || command == Command::ResetRotation {
+                            self.view_button(ui, command, 20., false);
+                        }
                     }
                     self.hidden_selection_status(ui);
                     self.canvas_label_status(ui);
