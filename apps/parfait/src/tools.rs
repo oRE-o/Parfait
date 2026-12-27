@@ -341,6 +341,7 @@ pub struct ToolSettings {
     pub secondary: [u8; 3],
     pub color_slot: u8,
     pub color_readout_rgb: bool,
+    pub(crate) slider_model: crate::color_settings::Model,
     pub(crate) recent_colors: recent_colors::Swatches,
     #[serde(deserialize_with = "recent_colors::read_sets")]
     pinned_colors: recent_colors::ColorSets,
@@ -429,6 +430,7 @@ impl Default for ToolSettings {
             secondary: [255; 3],
             color_slot: 0,
             color_readout_rgb: false,
+            slider_model: Default::default(),
             recent_colors: Default::default(),
             pinned_colors: Default::default(),
             front_color: 0,
@@ -1107,6 +1109,7 @@ impl Parfait {
                     egui::pos2(ui.max_rect().right(), bounds.bottom()),
                 ),
                 self.brush.color,
+                self.live_hsv(),
                 &mut self.tools.color_readout_rgb,
                 self.tools.color_slot < 2,
             )

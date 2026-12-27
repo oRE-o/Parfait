@@ -5,7 +5,9 @@ pub(super) fn rgb_text([r, g, b]: [u8; 3]) -> String {
     format!("R {r}  G {g}  B {b}")
 }
 pub(super) fn hsv_text(color: [u8; 3]) -> String {
-    let [h, s, v] = crate::widgets::rgb_to_hsv(color);
+    hsv_values(crate::widgets::rgb_to_hsv(color))
+}
+fn hsv_values([h, s, v]: [f32; 3]) -> String {
     format!("H {:.0}  S {:.0}  V {:.0}", h * 360., s * 100., v * 100.)
 }
 pub(super) fn hex_text([r, g, b]: [u8; 3]) -> String {
@@ -15,13 +17,14 @@ pub(super) fn show(
     ui: &mut egui::Ui,
     rect: Rect,
     color: [u8; 3],
+    hsv: [f32; 3],
     rgb: &mut bool,
     editable: bool,
 ) -> bool {
     if !rect.is_positive() {
         return false;
     }
-    let label = if *rgb { rgb_text(color) } else { hsv_text(color) };
+    let label = if *rgb { rgb_text(color) } else { hsv_values(hsv) };
     let response = ui
         .place(
             rect,
@@ -60,7 +63,7 @@ pub(super) fn show(
         for (name, value) in [
             ("HEX 색상 코드 복사", hex_text(color)),
             ("RGB 값 복사", rgb_text(color)),
-            ("HSV 값 복사", hsv_text(color)),
+            ("HSV 값 복사", hsv_values(hsv)),
         ] {
             let response = ui.button(name);
             #[cfg(test)]

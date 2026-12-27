@@ -235,6 +235,14 @@ impl Command {
                 &["resetworkspace", "작업영역초기화", "워크스페이스초기화"]
             }
             PaletteTools => &["tools", "toolbox", "도구상자"],
+            PaletteSliders => &[
+                "rgbpanel",
+                "hsvpanel",
+                "hslpanel",
+                "색상슬라이더팔레트",
+                "컬러슬라이더패널",
+                "채널슬라이더",
+            ],
             PaletteSwatches => &[
                 "swatchpalette",
                 "colorsetpanel",

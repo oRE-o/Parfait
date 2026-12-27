@@ -195,6 +195,7 @@ pub(crate) struct SettingsState {
     bar: command_bar::BarState,
     pub(crate) color_dialog: Option<crate::color_settings::Dialog>,
     pub(crate) color_sliders: Option<crate::color_settings::Sliders>,
+    pub(crate) live_inks: Option<crate::color_settings::Sliders>,
     pub(crate) swatches: Option<crate::tools::SwatchDialog>,
     pub(crate) layer_search: Option<crate::layers::LayerSearch>,
     pub(crate) mixing: Option<crate::tools::Mixing>,

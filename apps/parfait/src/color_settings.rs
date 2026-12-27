@@ -2,8 +2,9 @@
 use crate::{app::Parfait, widgets};
 use eframe::egui::{self, Color32};
 mod sliders;
-pub(crate) use sliders::Sliders;
+pub(crate) use sliders::{Model, Sliders};
 
+#[derive(Clone)]
 pub(crate) struct Dialog {
     slot: u8,
     original: [u8; 3],
