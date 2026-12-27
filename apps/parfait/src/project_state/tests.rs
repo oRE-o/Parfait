@@ -248,6 +248,47 @@ fn working_file_targets_and_symbolic_aliases_are_refused() {
     }
 }
 
+#[test]
+fn untouched_startup_tab_marks_only_after_edit_and_recovery_keeps_the_marker() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_document_tabs(dir.path().into()).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    let inspect = |app: &mut Parfait, dirty: bool| {
+        let title = app.documents.active_session.title();
+        let mut output = ctx.run_ui(Default::default(), |ui| {
+            app.menu_bar(ui);
+            app.document_tabs_ui(ui);
+            egui::CentralPanel::default()
+                .show(ui, |ui| app.canvas_menu_entries(ui));
+        });
+        let mut text = vec![];
+        for shape in &output.shapes {
+            visible_text(&shape.shape, &mut text);
+        }
+        output.textures_delta.clear();
+        assert_eq!(app.project_is_modified(), dirty);
+        let star = format!("{title} *");
+        assert_eq!(text.iter().any(|s| s == &star), dirty, "{text:?}");
+        assert!(text.iter().any(|s| s == app.project_status()));
+    };
+    assert!(app.documents.active_session.pristine());
+    assert_eq!(app.project_status(), "새 그림");
+    inspect(&mut app, false);
+    app.edit_named("Edit", |d| d.layers[1].opacity = 0.4);
+    assert_eq!(app.project_status(), "파일 저장 필요");
+    inspect(&mut app, true);
+    app.flush_document_recovery(true).unwrap();
+    drop(app);
+    let mut app = Parfait::open_document_tabs(dir.path().into()).unwrap();
+    assert_eq!(app.project_status(), "파일 저장 필요");
+    inspect(&mut app, true);
+    app.save_project_to(dir.path().join("new.parfait")).unwrap();
+    inspect(&mut app, false);
+    app.new_document_tab(Document::new(8, 12)).unwrap();
+    inspect(&mut app, true);
+}
+
 fn visible_text(shape: &egui::Shape, text: &mut Vec<String>) {
     match shape {
         egui::Shape::Text(shape) => text.push(shape.galley.text().to_owned()),
