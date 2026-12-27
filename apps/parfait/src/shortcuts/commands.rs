@@ -234,6 +234,30 @@ pub enum Command {
     SaveCopyPng,
     SaveCopyJpeg,
     SaveCopyProject,
+    ToolRotate,
+    ToolZoomIn,
+    ToolZoomOut,
+    ToolObject,
+    ToolMoveLayer,
+    ToolRectangleSelect,
+    ToolEllipseSelect,
+    ToolLasso,
+    ToolPolylineSelect,
+    ToolSelectionPen,
+    ToolSelectionEraser,
+    ToolAutoAll,
+    ToolAutoLayer,
+    ToolAutoReference,
+    ToolPickerLayer,
+    ToolFillAll,
+    ToolFillLayer,
+    ToolFillReference,
+    ToolLinearGradient,
+    ToolRadialGradient,
+    ToolLine,
+    ToolRectangle,
+    ToolEllipse,
+    ToolText,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -502,6 +526,30 @@ impl Command {
         Self::SaveCopyPng,
         Self::SaveCopyJpeg,
         Self::SaveCopyProject,
+        Self::ToolRotate,
+        Self::ToolZoomIn,
+        Self::ToolZoomOut,
+        Self::ToolObject,
+        Self::ToolMoveLayer,
+        Self::ToolRectangleSelect,
+        Self::ToolEllipseSelect,
+        Self::ToolLasso,
+        Self::ToolPolylineSelect,
+        Self::ToolSelectionPen,
+        Self::ToolSelectionEraser,
+        Self::ToolAutoAll,
+        Self::ToolAutoLayer,
+        Self::ToolAutoReference,
+        Self::ToolPickerLayer,
+        Self::ToolFillAll,
+        Self::ToolFillLayer,
+        Self::ToolFillReference,
+        Self::ToolLinearGradient,
+        Self::ToolRadialGradient,
+        Self::ToolLine,
+        Self::ToolRectangle,
+        Self::ToolEllipse,
+        Self::ToolText,
     ];
 
     pub fn label(self) -> &'static str {
@@ -682,6 +730,31 @@ impl Command {
             Self::ToolBlend => "Blend / blur / smudge",
             Self::ToolHand => "Hand",
             Self::ToolPicker => "Eyedropper",
+            Self::ToolRotate => "Rotate View Tool",
+            Self::ToolZoomIn => "Zoom In Tool",
+            Self::ToolZoomOut => "Zoom Out Tool",
+            Self::ToolObject => "Object Tool",
+            Self::ToolMoveLayer => "Move Layer Tool",
+            Self::ToolRectangleSelect => "Rectangular Marquee Tool",
+            Self::ToolEllipseSelect => "Elliptical Marquee Tool",
+            Self::ToolLasso => "Lasso Tool",
+            Self::ToolPolylineSelect => "Polygonal Lasso Tool",
+            Self::ToolSelectionPen => "Selection Pen",
+            Self::ToolSelectionEraser => "Selection Eraser",
+            Self::ToolAutoAll => "Magic Wand Tool",
+            Self::ToolAutoLayer => "Auto Select Editing Layer",
+            Self::ToolAutoReference => "Auto Select Reference Layer",
+            Self::ToolPickerLayer => "Pick Color from Layer",
+            Self::ToolFillAll => "Paint Bucket Tool",
+            Self::ToolFillLayer => "Fill Editing Layer",
+            Self::ToolFillReference => "Fill Reference Layer",
+            Self::ToolLinearGradient => "Linear Gradient Tool",
+            Self::ToolRadialGradient => "Radial Gradient Tool",
+            Self::ToolLine => "Line Tool",
+            Self::ToolRectangle => "Rectangle Tool",
+            Self::ToolEllipse => "Ellipse Tool",
+            Self::ToolText => "Type Tool",
+
             Self::BrushSmaller => "Smaller brush",
             Self::BrushLarger => "Larger brush",
             Self::SubToolDetail => "Sub tool detail",
@@ -853,6 +926,30 @@ impl Command {
             | Self::ToolEraser
             | Self::ToolBlend
             | Self::ToolHand
+            | Self::ToolRotate
+            | Self::ToolZoomIn
+            | Self::ToolZoomOut
+            | Self::ToolObject
+            | Self::ToolMoveLayer
+            | Self::ToolRectangleSelect
+            | Self::ToolEllipseSelect
+            | Self::ToolLasso
+            | Self::ToolPolylineSelect
+            | Self::ToolSelectionPen
+            | Self::ToolSelectionEraser
+            | Self::ToolAutoAll
+            | Self::ToolAutoLayer
+            | Self::ToolAutoReference
+            | Self::ToolPickerLayer
+            | Self::ToolFillAll
+            | Self::ToolFillLayer
+            | Self::ToolFillReference
+            | Self::ToolLinearGradient
+            | Self::ToolRadialGradient
+            | Self::ToolLine
+            | Self::ToolRectangle
+            | Self::ToolEllipse
+            | Self::ToolText
             | Self::ToolPicker => Category::Tools,
             Self::BrushSmaller | Self::BrushLarger | Self::SubToolDetail => {
                 Category::Options
@@ -978,6 +1075,37 @@ impl Command {
                 | Self::EditPressure
         )
     }
+    pub(crate) fn native_kind(self) -> Option<crate::tools::ToolKind> {
+        use crate::tools::ToolKind as K;
+        Some(match self {
+            Self::ToolRotate => K::Rotate,
+            Self::ToolZoomIn => K::ZoomIn,
+            Self::ToolZoomOut => K::ZoomOut,
+            Self::ToolObject => K::Object,
+            Self::ToolMoveLayer => K::MoveLayer,
+            Self::ToolRectangleSelect => K::RectangleSelect,
+            Self::ToolEllipseSelect => K::EllipseSelect,
+            Self::ToolLasso => K::Lasso,
+            Self::ToolPolylineSelect => K::PolylineSelect,
+            Self::ToolSelectionPen => K::SelectionPen,
+            Self::ToolSelectionEraser => K::SelectionEraser,
+            Self::ToolAutoAll => K::AutoAll,
+            Self::ToolAutoLayer => K::AutoLayer,
+            Self::ToolAutoReference => K::AutoReference,
+            Self::ToolPickerLayer => K::PickerLayer,
+            Self::ToolFillAll => K::FillAll,
+            Self::ToolFillLayer => K::FillLayer,
+            Self::ToolFillReference => K::FillReference,
+            Self::ToolLinearGradient => K::LinearGradient,
+            Self::ToolRadialGradient => K::RadialGradient,
+            Self::ToolLine => K::Line,
+            Self::ToolRectangle => K::Rectangle,
+            Self::ToolEllipse => K::Ellipse,
+            Self::ToolText => K::Text,
+            _ => return None,
+        })
+    }
+
     pub fn is_tool(self) -> bool {
         self.category() == Category::Tools
     }
@@ -1159,6 +1287,13 @@ impl Parfait {
         }
         if let Some(reason) = self.command_disabled_reason(command) {
             self.notice = Some(reason.into());
+            return;
+        }
+        if let Some(kind) = command.native_kind() {
+            if let Some((category, id)) = self.native_tool_target(kind) {
+                self.tools.category = category;
+                self.choose_subtool(id);
+            }
             return;
         }
         match command {
@@ -1362,7 +1497,7 @@ impl Parfait {
         Some(match self.navigation_tool {
             1 => Command::ToolHand,
             2 => Command::ToolPicker,
-            _ => match BrushGroup::of(&self.brush) {
+            0 => match BrushGroup::of(&self.brush) {
                 BrushGroup::Ink => Command::ToolInk,
                 BrushGroup::Sketch => Command::ToolSketch,
                 BrushGroup::Paint => Command::ToolPaint,
@@ -1371,6 +1506,9 @@ impl Parfait {
                 BrushGroup::Blend => Command::ToolBlend,
                 BrushGroup::Materials => return None,
             },
+            _ => {
+                return self.active_tool().map(crate::tools::ToolKind::command);
+            }
         })
     }
 

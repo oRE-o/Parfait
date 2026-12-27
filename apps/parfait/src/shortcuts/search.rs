@@ -112,6 +112,96 @@ impl Command {
                 &["brushes", "brushpresets", "브러쉬", "브러시목록"]
             }
             PaletteProperties => &["tooloptions", "도구설정", "도구옵션"],
+            ToolRotate => &["캔버스회전", "회전도구", "rotatecanvas"],
+            ToolZoomIn => &["확대도구", "돋보기", "zoomtool"],
+            ToolZoomOut => &["축소도구", "돋보기", "zoomtool"],
+            ToolObject => &["조작도구", "개체선택", "objectselection"],
+            ToolMoveLayer => &["이동도구", "레이어움직이기", "movetool"],
+            ToolRectangleSelect => &[
+                "사각형선택윤곽도구",
+                "사각선택",
+                "선택범위",
+                "rectangleselect",
+                "rectangularselection",
+            ],
+            ToolEllipseSelect => &[
+                "원형선택",
+                "원형선택윤곽도구",
+                "선택범위",
+                "ellipseselect",
+                "ellipticalselection",
+            ],
+            ToolLasso => {
+                &["자유선택", "자유형선택", "선택범위", "freehandselection"]
+            }
+            ToolPolylineSelect => &[
+                "다각형올가미도구",
+                "다각형선택",
+                "직선올가미",
+                "선택범위",
+                "polylineselection",
+            ],
+            ToolSelectionPen => &["선택브러시", "선택범위펜", "selectionbrush"],
+            ToolSelectionEraser => {
+                &["선택해제펜", "선택범위지우개", "eraseselection"]
+            }
+            ToolAutoAll => &[
+                "마술봉",
+                "마법봉",
+                "빠른선택",
+                "자동선택도구",
+                "다른레이어참조선택",
+                "autoselect",
+                "referalllayers",
+            ],
+            ToolAutoLayer => &[
+                "마술봉",
+                "편집레이어만참조선택",
+                "현재레이어선택",
+                "selectcurrentlayer",
+            ],
+            ToolAutoReference => {
+                &["마술봉", "참조레이어용선택", "참조레이어선택"]
+            }
+            ToolPickerLayer => {
+                &["편집레이어에서취득", "레이어스포이드", "samplecurrentlayer"]
+            }
+            ToolFillAll => &[
+                "페인트통도구",
+                "다른레이어참조채우기",
+                "버킷",
+                "filltool",
+                "referotherlayers",
+            ],
+            ToolFillLayer => &[
+                "페인트통",
+                "편집레이어만참조채우기",
+                "현재레이어채우기",
+                "fillcurrentlayer",
+            ],
+            ToolFillReference => &["페인트통", "참조레이어채우기"],
+            ToolLinearGradient => &[
+                "그레이디언트도구",
+                "그래디언트",
+                "직선그라데이션",
+                "gradienttool",
+            ],
+            ToolRadialGradient => &[
+                "그레이디언트도구",
+                "그래디언트",
+                "방사형그라데이션",
+                "gradienttool",
+            ],
+            ToolLine => &["선도구", "도형", "figure", "shape", "straightline"],
+            ToolRectangle => &["사각형도구", "도형", "figure", "shape"],
+            ToolEllipse => &["원형도구", "도형", "figure", "shape"],
+            ToolText => &[
+                "문자도구",
+                "글자입력",
+                "글씨쓰기",
+                "texttool",
+                "horizontaltype",
+            ],
             ToolHand => &["pan", "패닝", "손도구"],
             ToolPicker => &[
                 "eyedropper",

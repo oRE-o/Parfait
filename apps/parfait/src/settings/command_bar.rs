@@ -78,7 +78,7 @@ fn command_icon(command: Command) -> Option<Icon> {
         EditCopy => Icon::Copy,
         EditCrop => Icon::Crop,
         EditFill => Icon::Fill,
-        _ => return None,
+        _ => command.native_kind()?.icon(),
     })
 }
 

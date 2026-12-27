@@ -85,6 +85,17 @@ impl ShortcutEditor {
 }
 
 impl Parfait {
+    pub(crate) fn open_tool_shortcut(&mut self, command: Command) {
+        if self.dialog_open() {
+            return;
+        }
+        let mut editor = ShortcutEditor::new(&self.keymap);
+        editor.category = Some(Category::Tools);
+        editor.selected = command;
+        editor.query = crate::menus::menu_label(command).to_owned();
+        self.shortcut_editor = Some(editor);
+    }
+
     pub fn open_shortcut_settings(&mut self) {
         self.show_help = false;
         self.shortcut_editor = Some(ShortcutEditor::new(&self.keymap));

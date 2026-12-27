@@ -37,6 +37,30 @@ const ACTIONS: &[Command] = &[
     Command::ToolBlend,
     Command::ToolHand,
     Command::ToolPicker,
+    Command::ToolRotate,
+    Command::ToolZoomIn,
+    Command::ToolZoomOut,
+    Command::ToolObject,
+    Command::ToolMoveLayer,
+    Command::ToolRectangleSelect,
+    Command::ToolEllipseSelect,
+    Command::ToolLasso,
+    Command::ToolPolylineSelect,
+    Command::ToolSelectionPen,
+    Command::ToolSelectionEraser,
+    Command::ToolAutoAll,
+    Command::ToolAutoLayer,
+    Command::ToolAutoReference,
+    Command::ToolPickerLayer,
+    Command::ToolFillAll,
+    Command::ToolFillLayer,
+    Command::ToolFillReference,
+    Command::ToolLinearGradient,
+    Command::ToolRadialGradient,
+    Command::ToolLine,
+    Command::ToolRectangle,
+    Command::ToolEllipse,
+    Command::ToolText,
     Command::ShowQuickMenu,
     Command::CycleTools,
 ];
@@ -202,7 +226,10 @@ impl Parfait {
                         ui.label(*button);
                         egui::ComboBox::from_id_salt((&id, *button))
                             .selected_text(
-                                selected.map_or("할당 없음", Command::label),
+                                selected.map_or(
+                                    "할당 없음",
+                                    crate::menus::menu_label,
+                                ),
                             )
                             .show_ui(ui, |ui| {
                                 ui.selectable_value(
@@ -214,7 +241,7 @@ impl Parfait {
                                     ui.selectable_value(
                                         &mut selected,
                                         Some(*command),
-                                        command.label(),
+                                        crate::menus::menu_label(*command),
                                     );
                                 }
                             });
