@@ -2,6 +2,8 @@
 use super::color_readout::{hex_text, hsv_text, rgb_text};
 use crate::{app::Parfait, shortcuts::Command};
 mod mixing;
+mod sets;
+pub(super) use sets::{ColorSets, read_sets};
 mod swatches;
 mod variations;
 use eframe::egui::{self, Color32, Rect, Sense, Stroke, Ui, vec2};
@@ -109,7 +111,9 @@ impl Parfait {
             popup
         };
         let mut manage = false;
-        let pinned = &self.tools.pinned_colors.0;
+        let sets = &self.tools.pinned_colors;
+        let mut selected_set = sets.index();
+        let pinned = &sets.pins().0;
         popup
             .width(width)
             .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
@@ -130,11 +134,58 @@ impl Parfait {
                 let row = ui
                     .text_style_height(&egui::TextStyle::Button)
                     .max(ui.spacing().interact_size.y);
-                let body = (height - 2. * row - 24.).max(28.);
+                let mut body = (height - 2. * row - 24.).max(28.);
+                if sets.len() > 1 {
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 2.;
+                        let button = |ui: &mut Ui, label: &str, help: &str| {
+                            let response = ui
+                                .add_sized([24., row], egui::Button::new(label))
+                                .on_hover_text(help);
+                            #[cfg(test)]
+                            ui.data_mut(|d| {
+                                d.insert_temp(
+                                    egui::Id::new(("wheel_set", help)),
+                                    response.rect,
+                                )
+                            });
+                            response.clicked()
+                        };
+                        if button(ui, "◀", "이전 세트") {
+                            selected_set =
+                                (selected_set + sets.len() - 1) % sets.len();
+                        }
+                        let w = (ui.available_width() - 26.).max(12.);
+                        ui.add_sized(
+                            [w, row],
+                            egui::Label::new(sets.name()).truncate(),
+                        )
+                        .on_hover_text(format!(
+                            "{}  ·  {} / {}",
+                            sets.name(),
+                            sets.index() + 1,
+                            sets.len()
+                        ));
+                        if button(ui, "▶", "다음 세트") {
+                            selected_set = (selected_set + 1) % sets.len();
+                        }
+                    });
+                    body = (body - row - ui.spacing().item_spacing.y).max(28.);
+                }
                 egui::ScrollArea::vertical().max_height(body).show(ui, |ui| {
                     if !pinned.is_empty() {
                         ui.separator();
-                        ui.strong("고정 견본");
+                        if sets.len() == 1 {
+                            ui.add(
+                                egui::Label::new(
+                                    egui::RichText::new(sets.name()).strong(),
+                                )
+                                .truncate(),
+                            )
+                            .on_hover_text(
+                                format!("고정 견본 · {}", sets.name()),
+                            );
+                        }
                         if let Some(ink) =
                             grid(ui, pinned, current, "pinned_ink", 8)
                         {
@@ -189,6 +240,12 @@ impl Parfait {
                     }
                 }
             });
+        if selected_set != sets.index() {
+            self.tools.pinned_colors.select(selected_set);
+            ui.data_mut(|d| d.remove::<bool>(confirm));
+            ui.ctx().request_repaint();
+            ui.ctx().request_repaint_of(egui::ViewportId::ROOT);
+        }
         if manage {
             self.execute_command(Command::ColorSet, ui.ctx());
         }

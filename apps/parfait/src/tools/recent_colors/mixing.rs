@@ -9,7 +9,7 @@ mod sheet;
 pub(crate) use sheet::MixedSheet;
 use sheet::{H, Paper, Tool, W};
 
-const STARTERS: [Ink; 12] = [
+pub(super) const STARTERS: [Ink; 12] = [
     [27, 28, 33],
     [124, 125, 131],
     [255, 255, 255],
@@ -248,7 +248,12 @@ impl Mixing {
         });
     }
 
-    fn sources(&mut self, ui: &mut Ui, pins: &[Ink], recent: &[Ink]) {
+    fn sources(
+        &mut self,
+        ui: &mut Ui,
+        sets: &super::ColorSets,
+        recent: &[Ink],
+    ) {
         widgets::numeric_slider(
             ui,
             &mut self.diameter,
@@ -273,11 +278,11 @@ impl Mixing {
         for (label, group, colors) in [
             ("메인 · 서브", "editor_mix_inks", self.inks.as_slice()),
             ("기본색", "editor_mix_base", STARTERS.as_slice()),
-            ("고정 견본", "editor_mix_pins", pins),
+            (sets.name(), "editor_mix_pins", sets.pins().0.as_slice()),
             ("최근 색", "editor_mix_recent", recent),
         ] {
             if !colors.is_empty() {
-                ui.label(label);
+                ui.add(egui::Label::new(label).truncate()).on_hover_text(label);
                 if let Some(ink) = grid(ui, colors, Some(self.color), group, 6)
                 {
                     self.color = ink;
@@ -392,7 +397,7 @@ impl Parfait {
             )
             .show(ctx, |ui| {
                 ui.set_width(width);
-                let pins = &self.tools.pinned_colors.0;
+                let pins = &self.tools.pinned_colors;
                 let recent = &self.tools.recent_colors.0;
                 if width >= 525. {
                     ui.horizontal_top(|ui| {

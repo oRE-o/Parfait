@@ -253,7 +253,12 @@ impl ColorGrid {
         });
     }
 
-    fn controls(&mut self, ui: &mut Ui, pinned: &[Ink], recent: &[Ink]) {
+    fn controls(
+        &mut self,
+        ui: &mut Ui,
+        sets: &super::ColorSets,
+        recent: &[Ink],
+    ) {
         #[cfg(test)]
         ui.data_mut(|d| {
             d.insert_temp(
@@ -327,11 +332,15 @@ impl ColorGrid {
             }
         });
         for (group, label, colors) in [
-            ("editor_grid_pins", "고정 견본", pinned),
+            ("editor_grid_pins", sets.name(), sets.pins().0.as_slice()),
             ("editor_grid_recent", "최근 색상", recent),
         ] {
             if !colors.is_empty() {
-                ui.weak(label);
+                ui.add(
+                    egui::Label::new(egui::RichText::new(label).weak())
+                        .truncate(),
+                )
+                .on_hover_text(label);
                 if let Some(ink) =
                     grid(ui, colors, Some(self.source()), group, 8)
                 {
@@ -401,7 +410,7 @@ impl Parfait {
                 ui.set_width(width);
                 draft.toolbar(ui);
                 ui.separator();
-                let pins = &self.tools.pinned_colors.0;
+                let pins = &self.tools.pinned_colors;
                 let recent = &self.tools.recent_colors.0;
                 if width >= 452. {
                     let side = (width - 218.).min(height - 36.);

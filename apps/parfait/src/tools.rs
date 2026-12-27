@@ -342,7 +342,8 @@ pub struct ToolSettings {
     pub color_slot: u8,
     pub color_readout_rgb: bool,
     pub(crate) recent_colors: recent_colors::Swatches,
-    pinned_colors: recent_colors::Swatches,
+    #[serde(deserialize_with = "recent_colors::read_sets")]
+    pinned_colors: recent_colors::ColorSets,
     #[serde(default)]
     pub front_color: u8,
     #[serde(skip)]

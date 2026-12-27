@@ -189,6 +189,7 @@ fn run() -> anyhow::Result<()> {
                 "resize" => shortcuts::Command::EditResolution,
                 "canvas" => shortcuts::Command::EditCanvasSize,
                 "preferences" => shortcuts::Command::EditPreferences,
+                "swatches" => shortcuts::Command::ColorSet,
                 "quick-menu" => shortcuts::Command::ShowQuickMenu,
                 "command-bar" => shortcuts::Command::EditCommandBarSettings,
                 "brightness" => shortcuts::Command::EditBrightnessContrast,
