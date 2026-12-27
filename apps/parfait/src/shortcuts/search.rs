@@ -66,9 +66,15 @@ impl Command {
             EditPreferences => {
                 &["preferences", "settings", "기본설정", "환경설정"]
             }
-            EditModifierSettings => {
-                &["modifierkeysettings", "수식키", "보조키"]
-            }
+            EditModifierSettings => &[
+                "modifierkeysettings",
+                "수식키",
+                "보조키",
+                "도구별보조키",
+                "도구별수식키",
+                "toolspecificsettings",
+                "toolspecificmodifiers",
+            ],
             EditPressure => &["penpressure", "tablet", "타블렛", "태블릿"],
             EditCommandBarSettings => {
                 &["commandbar", "toolbar", "툴바", "도구모음"]

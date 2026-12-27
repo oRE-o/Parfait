@@ -82,7 +82,19 @@ impl Parfait {
                                     ui.weak("휠 확대·축소 · 마우스 휠");
                                     wheel = false;
                                 }
-                                ui.strong(heading);
+                                if matches!(hit, Hit::Gesture(_))
+                                    && self
+                                        .options
+                                        .modifier_overrides
+                                        .custom(self.tools.category)
+                                {
+                                    ui.strong(format!(
+                                        "캔버스 조작 · {}",
+                                        self.tools.category.label()
+                                    ));
+                                } else {
+                                    ui.strong(heading);
+                                }
                                 previous = Some(heading);
                             }
                             let focused = search.selected == Some(index);
@@ -91,7 +103,10 @@ impl Parfait {
                                     Hit::Gesture(gesture) => gestures::row(
                                         ui,
                                         gesture,
-                                        gesture.enabled(&self.options),
+                                        self.options.gesture(
+                                            self.tools.category,
+                                            gesture,
+                                        ),
                                         focused,
                                     ),
                                     Hit::Command(command) => {
@@ -188,6 +203,9 @@ impl Parfait {
             if let (Some(Hit::Gesture(gesture)), Some(dialog)) =
                 (selected, self.settings.dialog.as_mut())
             {
+                if self.options.modifier_overrides.custom(self.tools.category) {
+                    dialog.modifier_scope = Some(self.tools.category);
+                }
                 dialog.reveal_gesture = Some(gesture);
             }
         } else if edit_keys || selected.is_some() {

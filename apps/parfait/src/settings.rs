@@ -31,6 +31,7 @@ pub(crate) struct Options {
     pub alt_picker: bool,
     pub layer_picker: bool,
     pub middle_pan: bool,
+    pub modifier_overrides: gestures::Overrides,
     pub clipboard_read: bool,
     pub remember_recent_files: bool,
     pub show_planned_menu_items: bool,
@@ -85,6 +86,7 @@ impl Default for Options {
             alt_picker: true,
             layer_picker: true,
             middle_pan: true,
+            modifier_overrides: Default::default(),
             clipboard_read: true,
             remember_recent_files: true,
             show_planned_menu_items: false,
@@ -123,6 +125,7 @@ impl Options {
                 .font_path
                 .as_ref()
                 .is_none_or(|p| p.as_os_str().len() <= 4096)
+            && self.modifier_overrides.valid()
             && self.mask_opacity <= 100
             && self.controllers.validate()
             && self.new_canvas.validate()
@@ -153,6 +156,7 @@ pub(crate) struct SettingsDialog {
     page: preferences_ui::Page,
     page_search: preferences_ui::PageSearch,
     keys: dialog_keys::DialogKeys,
+    pub(crate) modifier_scope: Option<crate::tools::ToolCategory>,
     pub(crate) reveal_gesture: Option<Gesture>,
     mask_preview: bool,
     workspace: crate::workspace::Workspace,
@@ -236,6 +240,7 @@ impl Parfait {
             page: preferences_ui::Page::Interface,
             page_search: Default::default(),
             keys: Default::default(),
+            modifier_scope: None,
             reveal_gesture: None,
             mask_preview: !self.documents.is_empty()
                 && self.active_mask_overlay().is_some(),
@@ -302,7 +307,7 @@ impl Parfait {
             scroll.show(ui,|ui|{
                 use Command::*;
                 match dialog.command {
-                    EditModifierSettings=>dialog.candidate.gesture_controls(ui, &mut dialog.reveal_gesture, &Gesture::ALL),
+                    EditModifierSettings=>dialog.candidate.gesture_controls(ui, &mut dialog.reveal_gesture, &Gesture::ALL, &mut dialog.modifier_scope, self.tools.category),
                     EditCommandBarSettings|EditQuickSettings|EditToolCycleSettings=>{
                         command_list(ui, &mut dialog, &self.keymap, height);
                     }

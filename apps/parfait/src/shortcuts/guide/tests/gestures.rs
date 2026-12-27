@@ -222,3 +222,37 @@ fn gesture_guide_opens_the_target_toggle_and_commits_only_on_confirmation() {
     let app = Parfait::open_legacy(dir.path().into()).unwrap();
     assert!(app.options.alt_picker && !app.options.middle_pan);
 }
+
+#[test]
+fn guide_reflects_custom_pen_gesture_and_returns_to_its_override_in_narrow_window()
+ {
+    let (_dir, mut app, ctx) = setup();
+    app.tools.category = crate::tools::ToolCategory::Pen;
+    app.show_help = false;
+    app.execute_command(Command::EditModifierSettings, &ctx);
+    for _ in 0..6 {
+        narrow(&mut app, &ctx, vec![]);
+    }
+    tap(&mut app, &ctx, Id::new("gesture_current"));
+    tap(&mut app, &ctx, Id::new(("gesture_toggle", Gesture::Pan)));
+    tap(&mut app, &ctx, Id::new("settings_accept"));
+    assert!(app.options.space_pan);
+    assert!(!app.gesture_enabled(Gesture::Pan));
+    app.execute_command(Command::ShortcutGuide, &ctx);
+    for _ in 0..4 {
+        narrow(&mut app, &ctx, vec![]);
+    }
+    let out = search(&mut app, &ctx, "Pan");
+    visible(&ctx, &out, &["캔버스 조작 · 펜", "캔버스 이동", "끔"]);
+    tap(&mut app, &ctx, Id::new(("guide_gesture", Gesture::Pan)));
+    assert_eq!(
+        app.settings.dialog.as_ref().unwrap().modifier_scope,
+        Some(app.tools.category)
+    );
+    let out = narrow(&mut app, &ctx, vec![]);
+    visible(&ctx, &out, &["캔버스 이동", "공통으로", "확인"]);
+    tap(&mut app, &ctx, Id::new(("gesture_inherit", Gesture::Pan)));
+    tap(&mut app, &ctx, Id::new("settings_accept"));
+    assert!(app.gesture_enabled(Gesture::Pan));
+    assert!(!app.options.modifier_overrides.custom(app.tools.category));
+}

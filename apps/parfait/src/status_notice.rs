@@ -23,7 +23,9 @@ impl Parfait {
                         .on_hover_text(guide);
                     } else if ui.available_width() >= 24. {
                         let hint = match ui.available_width() {
-                            w if w > 260. => self.options.gesture_hint(),
+                            w if w > 260. => {
+                                self.options.gesture_hint(self.tools.category)
+                            }
                             w if w > 72. => "단축키 안내",
                             _ => "?",
                         };

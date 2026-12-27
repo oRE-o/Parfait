@@ -128,9 +128,17 @@ impl Section {
                 "numbering",
                 "keeporiginalname",
             ],
-            Self::Modifiers => {
-                &["보조키", "수식키", "modifierkeys", "option", "ctrl", "cmd"]
-            }
+            Self::Modifiers => &[
+                "보조키",
+                "수식키",
+                "도구별",
+                "도구분류",
+                "toolspecific",
+                "modifierkeys",
+                "option",
+                "ctrl",
+                "cmd",
+            ],
             Self::Pressure => &[
                 "타블렛",
                 "태블렛",
