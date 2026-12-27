@@ -31,6 +31,14 @@ fn copy_search_and_compact_options_keep_footer_visible_and_cancel() {
         ("사본 저장 JPEG", SaveCopyJpeg),
         ("Save Duplicate PSD", ExportPsd),
         ("export jpg", ExportJpeg),
+        ("export webp", ExportWebP),
+        ("export tif", ExportTiff),
+        ("export tga", ExportTarga),
+        ("export bmp", ExportBmp),
+        ("Save a Copy WebP", SaveCopyWebP),
+        ("사본 저장 TIFF", SaveCopyTiff),
+        ("TGA 사본 저장", SaveCopyTarga),
+        ("복제 저장 BMP", SaveCopyBmp),
     ] {
         assert!(CommandQuery::new(query).matches(command, &app.keymap));
         app.execute_command(command, &ctx);
@@ -38,7 +46,13 @@ fn copy_search_and_compact_options_keep_footer_visible_and_cancel() {
             frame(&mut app, vec![]);
         }
         let dialog = app.exports.dialog.as_ref().unwrap();
-        assert_eq!(dialog.copy, command != ExportJpeg);
+        assert_eq!(
+            dialog.copy,
+            !matches!(
+                command,
+                ExportJpeg | ExportWebP | ExportTiff | ExportTarga | ExportBmp
+            )
+        );
         assert_eq!(
             dialog.options.layered,
             matches!(command, ExportPsd | SaveCopyProject)
@@ -84,6 +98,10 @@ fn copy_search_and_compact_options_keep_footer_visible_and_cancel() {
             assert!(reset.right() < button("저장 위치…").left());
             let dialog = app.exports.dialog.as_mut().unwrap();
             dialog.options.include_drafts = true;
+            if let Format::Flat(flat) = &mut dialog.format {
+                flat.alpha = !flat.alpha;
+                flat.background = [19, 26, 202];
+            }
             if let Format::Jpeg(jpeg) = &mut dialog.format {
                 jpeg.quality = 17;
                 jpeg.background = [24, 30, 67];
@@ -104,6 +122,9 @@ fn copy_search_and_compact_options_keep_footer_visible_and_cancel() {
             }
             let dialog = app.exports.dialog.as_ref().unwrap();
             assert!(!dialog.options.include_drafts);
+            if let Format::Flat(flat) = dialog.format {
+                assert!(flat == Flat::new(flat.codec));
+            }
             assert_eq!(dialog.options.layered, command == ExportPsd);
             if let Format::Jpeg(jpeg) = dialog.format {
                 assert_eq!(jpeg, JpegOptions::default());
@@ -141,13 +162,24 @@ fn image_copies_keep_source_binding_unsaved_edits_and_history() {
     let before = app.documents.active_session.document.clone();
     let state = app.documents.active_session.history.state_id();
     let recent = app.recent_files.clone();
-    for (command, drafts) in
-        [(SaveCopyPng, false), (SaveCopyPng, true), (SaveCopyJpeg, true)]
-    {
+    for (command, drafts) in [
+        (SaveCopyPng, false),
+        (SaveCopyPng, true),
+        (SaveCopyJpeg, true),
+        (SaveCopyBmp, true),
+        (SaveCopyTiff, true),
+        (SaveCopyTarga, true),
+        (SaveCopyWebP, true),
+        (SaveCopyTiff, false),
+        (SaveCopyWebP, false),
+    ] {
         app.execute_command(command, &ctx);
         let mut dialog = app.exports.dialog.take().unwrap();
         assert!(dialog.copy && !dialog.options.include_drafts);
         dialog.options.include_drafts = drafts;
+        if let Format::Flat(flat) = &mut dialog.format {
+            flat.alpha = true;
+        }
         let path = dir.path().join(dialog.filename(&before.name));
         app.queue_output(
             path.clone(),
@@ -166,7 +198,7 @@ fn image_copies_keep_source_binding_unsaved_edits_and_history() {
         assert!(app.error.is_none(), "{:?}", app.error);
         assert!(app.notice.as_deref().unwrap().contains("복제 저장 완료"));
         let image = image::open(&path).unwrap();
-        if command == SaveCopyPng {
+        if command != SaveCopyJpeg {
             assert_eq!(
                 image.to_rgba8().into_raw(),
                 if drafts {

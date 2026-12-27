@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[repr(u8)]
+#[repr(u16)]
 pub enum Command {
     NewDrawing,
     OpenProject,
@@ -258,6 +258,14 @@ pub enum Command {
     ToolRectangle,
     ToolEllipse,
     ToolText,
+    SaveCopyBmp,
+    SaveCopyTiff,
+    SaveCopyTarga,
+    SaveCopyWebP,
+    ExportBmp,
+    ExportTiff,
+    ExportTarga,
+    ExportWebP,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -550,6 +558,14 @@ impl Command {
         Self::ToolRectangle,
         Self::ToolEllipse,
         Self::ToolText,
+        Self::SaveCopyBmp,
+        Self::SaveCopyTiff,
+        Self::SaveCopyTarga,
+        Self::SaveCopyWebP,
+        Self::ExportBmp,
+        Self::ExportTiff,
+        Self::ExportTarga,
+        Self::ExportWebP,
     ];
 
     pub fn label(self) -> &'static str {
@@ -570,6 +586,14 @@ impl Command {
             Self::CancelQuickMask => "퀵 마스크 취소",
             Self::FitToNavigator => "피팅 · 창 크기 따라 맞추기",
             Self::RevertProject => "저장된 상태로 되돌리기…",
+            Self::SaveCopyBmp => "BMP로 복제 저장…",
+            Self::SaveCopyTiff => "TIFF로 복제 저장…",
+            Self::SaveCopyTarga => "Targa로 복제 저장…",
+            Self::SaveCopyWebP => "WebP로 복제 저장…",
+            Self::ExportBmp => "BMP로 통합 내보내기…",
+            Self::ExportTiff => "TIFF로 통합 내보내기…",
+            Self::ExportTarga => "Targa로 통합 내보내기…",
+            Self::ExportWebP => "WebP로 통합 내보내기…",
             Self::SaveCopyProject => "Parfait 프로젝트로 복제 저장…",
             Self::SaveCopyPng => "PNG로 복제 저장…",
             Self::SaveCopyJpeg => "JPEG로 복제 저장…",
@@ -846,6 +870,14 @@ impl Command {
             | Self::OpenProject
             | Self::SaveProject
             | Self::SaveAs
+            | Self::SaveCopyBmp
+            | Self::SaveCopyTiff
+            | Self::SaveCopyTarga
+            | Self::SaveCopyWebP
+            | Self::ExportBmp
+            | Self::ExportTiff
+            | Self::ExportTarga
+            | Self::ExportWebP
             | Self::SaveCopyProject
             | Self::SaveCopyPng
             | Self::SaveCopyJpeg
@@ -1338,6 +1370,14 @@ impl Parfait {
             Command::SaveAs => self.save_project(true, ctx),
             Command::ExportPng => self.export(ctx),
             Command::ExportJpeg
+            | Command::SaveCopyBmp
+            | Command::SaveCopyTiff
+            | Command::SaveCopyTarga
+            | Command::SaveCopyWebP
+            | Command::ExportBmp
+            | Command::ExportTiff
+            | Command::ExportTarga
+            | Command::ExportWebP
             | Command::SaveCopyProject
             | Command::SaveCopyPng
             | Command::SaveCopyJpeg => self.output_dialog(command),
