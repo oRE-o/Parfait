@@ -9,22 +9,8 @@ use egui::{Color32, Rect, TextureHandle, vec2};
 use parfait_core::PixelClipboard;
 use std::sync::Arc;
 
-type PreviewKey = ([u32; 2], bool);
-struct PreviewJob {
-    key: PreviewKey,
-    result: mpsc::Receiver<egui::ColorImage>,
-}
-
-fn render_preview(
-    source: &PixelClipboard,
-    (size, nearest): PreviewKey,
-) -> egui::ColorImage {
-    let [w, h] = fit(size, [512, 320]);
-    let pixels = source
-        .shrink_samples(size, [w, h], nearest)
-        .expect("valid placement size");
-    egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &pixels)
-}
+mod preview;
+use preview::{PreviewJob, PreviewKey, Scene};
 
 pub(super) struct Placement {
     pub(super) capture_only: bool,
@@ -35,6 +21,8 @@ pub(super) struct Placement {
     origin: [u32; 2],
     percent: f64,
     drag_start: Option<[u32; 2]>,
+    scene: Arc<Scene>,
+    composite: bool,
     preview_job: Option<PreviewJob>,
     preview_failed: bool,
     pending: Option<Choice>,
@@ -67,8 +55,9 @@ impl Placement {
         target: Target,
         path: Option<PathBuf>,
         image: DecodedImage,
-        canvas: [u32; 2],
+        doc: &Document,
     ) -> Self {
+        let canvas = [doc.width, doc.height];
         let fitted = fit([image.width, image.height], canvas);
         Self {
             capture_only: false,
@@ -87,6 +76,8 @@ impl Placement {
                     .min(canvas[1] as f64 / image.height as f64)
                     .min(1.),
             drag_start: None,
+            scene: Arc::new(Scene::new(doc.clone(), target)),
+            composite: true,
             preview_job: None,
             preview_failed: false,
             pending: None,
@@ -96,14 +87,6 @@ impl Placement {
             thumbnail: None,
             keys: DialogKeys::default(),
         }
-    }
-
-    pub(super) fn waiting(&self) -> bool {
-        !self.preview_failed
-            && !self
-                .thumbnail
-                .as_ref()
-                .is_some_and(|(key, _)| *key == (self.fitted, self.nearest))
     }
 
     fn center(&mut self) {
@@ -177,72 +160,6 @@ impl Placement {
         }
     }
 
-    fn poll_preview(&mut self, ctx: &egui::Context) {
-        let Some(job) = &self.preview_job else { return };
-        match job.result.try_recv() {
-            Ok(image) => {
-                if job.key == (self.fitted, self.nearest)
-                    && self.pending.is_none()
-                {
-                    self.thumbnail = Some((
-                        job.key,
-                        ctx.load_texture(
-                            "placed_image",
-                            image,
-                            egui::TextureOptions::NEAREST,
-                        ),
-                    ));
-                }
-            }
-            Err(mpsc::TryRecvError::Empty) => {
-                ctx.request_repaint_after(std::time::Duration::from_millis(16));
-                return;
-            }
-            Err(mpsc::TryRecvError::Disconnected) => self.preview_failed = true,
-        }
-        self.preview_job = None;
-    }
-
-    fn request_preview(&mut self, ctx: &egui::Context) {
-        let key = (self.fitted, self.nearest);
-        if self.thumbnail.as_ref().is_some_and(|(k, _)| *k == key)
-            || self.preview_job.is_some()
-            || self.pending.is_some()
-            || self.preview_failed
-        {
-            return;
-        }
-        if self.source.width * self.source.height <= 16_384 {
-            let image = render_preview(&self.source, key);
-            self.thumbnail = Some((
-                key,
-                ctx.load_texture(
-                    "placed_image",
-                    image,
-                    egui::TextureOptions::NEAREST,
-                ),
-            ));
-            return;
-        }
-        // Keep at most one source reader alive, including during fast slider motion.
-        let source = Arc::clone(&self.source);
-        let (send, result) = mpsc::sync_channel(1);
-        if std::thread::Builder::new()
-            .name("parfait-placement-preview".into())
-            .spawn(move || {
-                let pixels = render_preview(&source, key);
-                drop(source);
-                let _ = send.send(pixels);
-            })
-            .is_ok()
-        {
-            self.preview_job = Some(PreviewJob { key, result });
-            ctx.request_repaint_after(std::time::Duration::from_millis(16));
-        } else {
-            self.preview_failed = true;
-        }
-    }
-
     fn preview(&mut self, ui: &mut egui::Ui) {
         let [cw, ch] = self.canvas;
         let [w, h] = self.fitted;
@@ -297,8 +214,13 @@ impl Placement {
         ui.data_mut(|d| {
             d.insert_temp(egui::Id::new("placement_canvas"), canvas)
         });
+        let cursor = if response.dragged() {
+            egui::CursorIcon::Grabbing
+        } else {
+            egui::CursorIcon::Grab
+        };
         response
-            .on_hover_cursor(egui::CursorIcon::Grab)
+            .on_hover_and_drag_cursor(cursor)
             .on_hover_text("드래그하여 이동 · 클릭한 곳에 중심 배치");
         self.request_preview(ui.ctx());
         let p = ui.painter_at(rect);
@@ -317,21 +239,26 @@ impl Placement {
                 );
             }
         }
-        if let Some((_, texture)) = &self.thumbnail {
+        if let Some(texture) = self.texture() {
             p.image(
                 texture.id(),
-                layer,
+                if self.composite { canvas } else { layer },
                 Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1., 1.)),
-                if self.waiting() || self.preview_failed {
+                if self.preview_failed {
                     Color32::from_white_alpha(128)
                 } else {
                     Color32::WHITE
                 },
             );
         }
-        if self.waiting() || self.preview_failed {
+        if self.preview_failed || self.texture().is_none() {
+            let notice = Rect::from_center_size(
+                rect.center(),
+                vec2(rect.width().min(172.), 24.),
+            );
+            p.rect_filled(notice, 4., Color32::from_black_alpha(190));
             p.text(
-                canvas.center(),
+                rect.center(),
                 egui::Align2::CENTER_CENTER,
                 if self.preview_failed {
                     "미리보기를 만들지 못했습니다"
@@ -342,6 +269,12 @@ impl Placement {
                 Color32::WHITE,
             );
         }
+        p.rect_stroke(
+            layer.expand(1.),
+            0.,
+            (1., Color32::from_black_alpha(145)),
+            egui::StrokeKind::Outside,
+        );
         p.rect_stroke(
             layer,
             0.,
@@ -518,6 +451,41 @@ impl Placement {
 
     fn body(&mut self, ui: &mut egui::Ui, can_open: bool) -> bool {
         let open = self.details(ui, can_open);
+        ui.horizontal(|ui| {
+            let before = self.composite;
+            for (value, label, hint) in [
+                (
+                    true,
+                    "합성 결과",
+                    "현재 레이어 순서와 마스크를 적용한 결과를 봅니다.",
+                ),
+                (
+                    false,
+                    "이미지만",
+                    "가져올 그림을 투명 배경 위에서 확인합니다.",
+                ),
+            ] {
+                let response =
+                    ui.selectable_value(&mut self.composite, value, label);
+                #[cfg(test)]
+                ui.data_mut(|d| {
+                    d.insert_temp(
+                        egui::Id::new(("placement_mode", value)),
+                        response.rect,
+                    )
+                });
+                response.on_hover_text(hint);
+            }
+            if before != self.composite {
+                self.preview_failed = false;
+            }
+            let destination = self.scene.destination();
+            ui.add(
+                egui::Label::new(egui::RichText::new(&destination).weak())
+                    .truncate(),
+            )
+            .on_hover_text(destination);
+        });
         self.preview(ui);
         let [cw, ch] = self.canvas;
         let [w, h] = self.fitted;

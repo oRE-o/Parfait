@@ -636,7 +636,14 @@ fn placement_frame(
     ctx: &egui::Context,
     events: Vec<egui::Event>,
 ) {
-    let mut out = ctx.run_ui(
+    placement_output(app, ctx, events).textures_delta.clear();
+}
+fn placement_output(
+    app: &mut Parfait,
+    ctx: &egui::Context,
+    events: Vec<egui::Event>,
+) -> egui::FullOutput {
+    ctx.run_ui(
         egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(
                 egui::Pos2::ZERO,
@@ -646,8 +653,7 @@ fn placement_frame(
             ..Default::default()
         },
         |ui| app.image_import_ui(ui.ctx()),
-    );
-    out.textures_delta.clear();
+    )
 }
 
 #[test]
@@ -1020,4 +1026,109 @@ fn small_layer_placement_align_nudge_preserves_exact_transparent_pixels_and_undo
     app.undo();
     assert!(app.documents.active_session.document.same_edit_state(&original));
     assert_eq!(std::fs::read(file).unwrap(), bytes);
+}
+
+#[test]
+fn placement_composite_follows_import_target_and_toggles_without_edits() {
+    use egui::{ColorImage, Event, Key, Modifiers};
+    let (dir, mut app) = app();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    let path = dir.path().join("glaze.png");
+    let source = png(&path, 4, 2);
+    let doc = &mut app.documents.active_session.document;
+    doc.add_layer();
+    doc.layers[2].pixels = std::sync::Arc::new([40, 180, 100, 160].repeat(64));
+    doc.layers[2].blend_mode = parfait_core::BlendMode::Multiply;
+    assert!(doc.create_layer_mask(2, 128));
+    doc.active = 1;
+    app.queue_import_command(path, Command::PlaceImageLayer).unwrap();
+    app.documents.active_session.document.active = 2;
+    let before = app.documents.active_session.document.clone();
+    drain(&mut app);
+    let expect = |origin| {
+        let mut result = before.clone();
+        result.active = 1;
+        assert!(result.import_raster_layer_at(
+            "glaze".into(),
+            4,
+            2,
+            &source,
+            origin
+        ));
+        ColorImage::from_rgba_unmultiplied([8, 8], &result.composite())
+    };
+    let check = |mut frame: egui::FullOutput, expected: ColorImage| {
+        let matched =
+            frame.textures_delta.set.values().flatten().any(|update| {
+                let egui::ImageData::Color(image) = &update.image;
+                image.size == expected.size && image.pixels == expected.pixels
+            });
+        frame.textures_delta.clear();
+        assert!(
+            matched,
+            "unexpected placement texture for {:?}",
+            expected.size
+        );
+    };
+    check(placement_output(&mut app, &ctx, vec![]), expect([2, 3]));
+    let mode = |app: &mut Parfait, composite| {
+        for _ in 0..3 {
+            placement_frame(app, &ctx, vec![]);
+        }
+        let rect = ctx
+            .data(|d| {
+                d.get_temp::<egui::Rect>(egui::Id::new((
+                    "placement_mode",
+                    composite,
+                )))
+            })
+            .unwrap();
+        assert!(ctx.content_rect().contains_rect(rect));
+        let pos = rect.center();
+        let click = |pressed| {
+            vec![
+                Event::PointerMoved(pos),
+                Event::PointerButton {
+                    pos,
+                    pressed,
+                    button: egui::PointerButton::Primary,
+                    modifiers: Modifiers::NONE,
+                },
+            ]
+        };
+        placement_frame(app, &ctx, click(true));
+        placement_output(app, &ctx, click(false))
+    };
+    check(
+        mode(&mut app, false),
+        ColorImage::from_rgba_unmultiplied([4, 2], &source),
+    );
+    placement_frame(
+        &mut app,
+        &ctx,
+        vec![placement_key(Key::ArrowLeft, Modifiers::NONE)],
+    );
+    check(mode(&mut app, true), expect([1, 3]));
+    check(
+        placement_output(
+            &mut app,
+            &ctx,
+            vec![placement_key(Key::ArrowDown, Modifiers::NONE)],
+        ),
+        expect([1, 4]),
+    );
+    assert_eq!(app.documents.active_session.document, before);
+    placement_frame(
+        &mut app,
+        &ctx,
+        vec![placement_key(Key::Enter, Modifiers::COMMAND)],
+    );
+    let doc = &app.documents.active_session.document;
+    assert_eq!(doc.active, 2);
+    assert_eq!(
+        ColorImage::from_rgba_unmultiplied([8, 8], &doc.composite()).pixels,
+        expect([1, 4]).pixels
+    );
+    assert_eq!(app.image_import.reserved_bytes(), 0);
 }

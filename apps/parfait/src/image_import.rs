@@ -296,12 +296,8 @@ impl Parfait {
         let target = self.image_layer_target()?;
         let doc = &self.documents.active_session.document;
         let image = decode(&path)?;
-        let mut preview = placement::Placement::new(
-            target,
-            Some(path),
-            image,
-            [doc.width, doc.height],
-        );
+        let mut preview =
+            placement::Placement::new(target, Some(path), image, doc);
         preview.capture_only = true;
         self.image_import.placement = Some(preview);
         Ok(())
@@ -389,7 +385,7 @@ impl Parfait {
                 job.target,
                 job.path,
                 result.unwrap(),
-                [session.document.width, session.document.height],
+                &session.document,
             ));
             return;
         }
