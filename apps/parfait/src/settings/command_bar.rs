@@ -1,4 +1,5 @@
 //! Direct command bar reordering. Only a completed drop changes preferences.
+use super::command_row::{CommandRow, command_icon};
 use super::{Command, Parfait, SettingsState, egui};
 use crate::widgets::{self, Icon};
 use egui::{Event, Key, PointerButton, Pos2, Rect, Ui};
@@ -38,92 +39,6 @@ const MOVE_HINT: &str = if cfg!(target_os = "macos") {
 } else {
     "Ctrl을 누른 채 드래그하여 순서 변경"
 };
-
-pub(super) fn command_icon(command: Command) -> Option<Icon> {
-    use Command::*;
-    if let Some(palette) = command.palette() {
-        return Some(palette.icon());
-    }
-    Some(match command {
-        ColorSettings => Icon::Palette,
-        ToolPicker => Icon::Picker,
-        SaveAs => Icon::SaveAs,
-        ExportPng => Icon::Export("PNG"),
-        ExportJpeg => Icon::Export("JPG"),
-        ExportBmp => Icon::Export("BMP"),
-        ExportTiff => Icon::Export("TIF"),
-        ExportTarga => Icon::Export("TGA"),
-        ExportWebP => Icon::Export("WebP"),
-        ExportPsd => Icon::Export("PSD"),
-        ImportImage => Icon::Import,
-        NewLayerFolder => Icon::FolderPlus,
-        DuplicateLayer => Icon::Copy,
-        RenameLayer => Icon::Rename,
-        MoveLayerUp => Icon::Up,
-        MoveLayerDown => Icon::Down,
-        SearchLayers => Icon::Search,
-        SelectAll => Icon::SelectAll,
-        Deselect => Icon::Deselect,
-        InvertSelection => Icon::InvertSelection,
-        LayerSelectionAdd => Icon::SelectionAdd,
-        LayerSelectionSubtract => Icon::SelectionSubtract,
-        LayerSelectionIntersect => Icon::SelectionIntersect,
-        DrawingGrid => Icon::Grid,
-        RulerBar => Icon::Ruler,
-        DisplaySettings => Icon::Display,
-        EditPreferences => Icon::Preferences,
-        EditControllerSettings => Icon::Controller,
-        EditPrivacySettings => Icon::Shield,
-        EditCommandBarSettings => Icon::Settings,
-        ShowCommandBar => Icon::Bar,
-        ShortcutSettings => Icon::Keyboard,
-        ShortcutGuide => Icon::Guide,
-        ManageWorkspaces => Icon::Windows,
-        About => Icon::Information,
-        ColorHistory => Icon::Clock,
-        ColorMixing => Icon::Mix,
-        ShowQuickMenu => Icon::Quick,
-        EditTransformApply => Icon::Check,
-        EditTransformCancel => Icon::Close,
-        CloseCanvas => Icon::Close,
-        NewDrawing => Icon::Plus,
-        NewFromClipboard | EditPaste => Icon::Clipboard,
-        OpenProject => Icon::Folder,
-        SaveProject => Icon::Save,
-        Undo => Icon::Undo,
-        Redo => Icon::Redo,
-        FitCanvas => Icon::Fit,
-        ZoomIn => Icon::ZoomIn,
-        ZoomOut => Icon::ZoomOut,
-        ActualSize => Icon::ActualSize,
-        FlipHorizontal => Icon::FlipHorizontal,
-        FlipVertical => Icon::FlipVertical,
-        ResetRotation => Icon::Rotate,
-        ToolInk => Icon::Pen,
-        ToolSketch => Icon::Pencil,
-        ToolPaint => Icon::Brush,
-        ToolAirbrush => Icon::Airbrush,
-        ToolBlend => Icon::Blend,
-        ToolEraser => Icon::Eraser,
-        ToolHand => Icon::Hand,
-        NewLayer => Icon::NewLayer,
-        NewTextLayer => Icon::Text,
-        NewVectorLayer => Icon::Vector,
-        DeleteLayer => Icon::Trash,
-        LayerVisibility => Icon::Eye,
-        LayerLock => Icon::Lock,
-        LayerClipping => Icon::Clipping,
-        LayerAlphaLock => Icon::AlphaLock,
-        LayerReference => Icon::Reference,
-        MergeLayerDown => Icon::Merge,
-        TransferLayerDown => Icon::Transfer,
-        EditCut => Icon::Cut,
-        EditCopy => Icon::Copy,
-        EditCrop => Icon::Crop,
-        EditFill => Icon::Fill,
-        _ => command.native_kind()?.icon(),
-    })
-}
 
 // The visible positions used by hit testing, drag and drop are blocks,
 // while the preferences editor still operates on individual commands.
@@ -421,17 +336,22 @@ impl Parfait {
                     for (i, &command) in block.iter().enumerate() {
                         let reason = self.command_disabled_reason(command);
                         let item = ui
-                            .add_enabled(
-                                reason.is_none(),
-                                egui::Button::new(self.keymap.label(command))
-                                    .shortcut_text(self.keymap.hint(command))
-                                    .min_size(egui::vec2(
-                                        ui.available_width(),
-                                        25.,
-                                    ))
-                                    .selected(self.command_selected(command))
-                                    .truncate(),
-                            )
+                            .add_enabled_ui(reason.is_none(), |ui| {
+                                let height = (ui.text_style_height(
+                                    &egui::TextStyle::Button,
+                                ) + 6.)
+                                    .max(25.);
+                                CommandRow::new(
+                                    &self.keymap,
+                                    command,
+                                    self.command_selected(command),
+                                )
+                                .button(
+                                    ui,
+                                    egui::vec2(ui.available_width(), height),
+                                )
+                            })
+                            .inner
                             .on_hover_text(
                                 self.command_tooltip(command).as_ref(),
                             );

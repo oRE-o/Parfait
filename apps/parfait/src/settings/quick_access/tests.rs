@@ -1,6 +1,6 @@
 use super::*;
 use crate::workspace::{Location, Palette};
-use egui::{Context, Event, Id, ViewportId};
+use egui::{Context, Event, Id, Rect, ViewportId};
 use parfait_core::Document;
 
 fn frame(

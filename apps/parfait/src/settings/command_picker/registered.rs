@@ -1,5 +1,9 @@
 //! Selection and edits live only as long as the settings draft.
 use super::{Command, List, Options, action, egui};
+use crate::{
+    settings::command_row::{CommandRow, Purpose},
+    widgets::Icon,
+};
 use egui::{Key, PointerButton, Rect, Ui};
 
 #[derive(Default)]
@@ -377,7 +381,7 @@ impl Registered {
         let joined = list.groups.as_deref().is_some_and(|groups| {
             groups.iter().any(|g| g.iter().skip(1).any(|&c| c == command))
         });
-        draw_name(ui, name, label, selected, joined);
+        draw_name(ui, name, list.map, command, selected, joined);
         if list.groups.is_some() {
             let hint = if joined {
                 "여기서 묶음 나누기"
@@ -500,7 +504,7 @@ impl Registered {
                 );
             }
         }
-        if action(ui, command, list.map, "↑", "위로 이동", index > 0, row)
+        if action(ui, command, list.map, Icon::Up, "위로 이동", index > 0, row)
         {
             edit = Some(Edit::Move(index, index - 1));
         }
@@ -508,7 +512,7 @@ impl Registered {
             ui,
             command,
             list.map,
-            "↓",
+            Icon::Down,
             "아래로 이동",
             index + 1 < count,
             row,
@@ -519,7 +523,7 @@ impl Registered {
             ui,
             command,
             list.map,
-            "×",
+            Icon::Close,
             "등록 해제",
             !list.tools || count > 1,
             row,
@@ -614,7 +618,8 @@ impl Registered {
 fn draw_name(
     ui: &Ui,
     response: egui::Response,
-    label: &str,
+    map: &crate::shortcuts::Keymap,
+    command: Command,
     selected: bool,
     joined: bool,
 ) {
@@ -623,7 +628,7 @@ fn draw_name(
             egui::WidgetType::Button,
             ui.is_enabled(),
             selected,
-            label,
+            map.label(command),
         )
     });
     let rect = response.rect;
@@ -652,23 +657,16 @@ fn draw_name(
         } else {
             0.
         };
-        let mut job = egui::text::LayoutJob::simple_singleline(
-            label.into(),
-            egui::TextStyle::Body.resolve(ui.style()),
-            color,
-        );
-        job.wrap = egui::text::TextWrapping::truncate_at_width(
-            (rect.width() - 22. - indent).max(1.),
-        );
-        let galley = ui.painter().layout_job(job);
-        ui.painter().galley(
-            rect.left_center()
-                + egui::vec2(18. + indent, -galley.size().y / 2.),
-            galley,
-            color,
-        );
+        let mut item = CommandRow::new(map, command, selected);
+        item.purpose = Purpose::Registered;
+        let mut content = rect;
+        content.min.x += 14. + indent;
+        if content.width() > 0. {
+            item.paint(ui, content);
+        }
     }
-    response
-        .on_hover_cursor(egui::CursorIcon::Grab)
-        .on_hover_text(format!("{label} · 드래그로 순서 변경"));
+    response.on_hover_cursor(egui::CursorIcon::Grab).on_hover_text(format!(
+        "{} · 드래그로 순서 변경",
+        map.tooltip(command)
+    ));
 }

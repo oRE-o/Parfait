@@ -21,7 +21,7 @@ fn action(
     ui: &mut egui::Ui,
     command: Command,
     map: &Keymap,
-    text: &str,
+    icon: crate::widgets::Icon,
     label: &str,
     enabled: bool,
     height: f32,
@@ -30,7 +30,10 @@ fn action(
     let response = ui
         .add_enabled(
             enabled,
-            egui::Button::new(text).min_size(egui::vec2(25., height)),
+            egui::Button::new(egui::RichText::new(icon.glyph()).font(
+                egui::FontId::new(12., egui::FontFamily::Name("icons".into())),
+            ))
+            .min_size(egui::vec2(height, height)),
         )
         .on_hover_text(&hint)
         .on_disabled_hover_text(match label {

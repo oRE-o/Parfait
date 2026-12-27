@@ -5,7 +5,7 @@ use crate::widgets::Icon;
 impl Palette {
     pub(crate) fn icon(self) -> Icon {
         match self {
-            Self::Brushes => Icon::Pen,
+            Self::Brushes => Icon::PenPresets,
             Self::Properties => Icon::Properties,
             Self::Sizes => Icon::Sizes,
             Self::Color => Icon::Palette,

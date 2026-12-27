@@ -196,14 +196,12 @@ impl Parfait {
                                 let reason = entries[i].disabled;
                                 let response = ui
                                     .add_enabled_ui(reason.is_none(), |ui| {
-                                        super::quick_access::command_button(
-                                            ui,
-                                            egui::vec2(w, row),
+                                        super::command_row::CommandRow::new(
+                                            &self.keymap,
                                             command,
                                             current == i,
-                                            self.keymap.button_label(command),
-                                            self.keymap.hint(command),
                                         )
+                                        .button(ui, egui::vec2(w, row))
                                     })
                                     .inner
                                     .on_hover_text(

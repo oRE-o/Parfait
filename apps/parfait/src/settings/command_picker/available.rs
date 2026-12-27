@@ -1,4 +1,5 @@
 use super::{Command, Keymap, egui};
+use crate::settings::command_row::{CommandRow, Purpose};
 use crate::{
     settings::search::{self, Navigation, SearchInput},
     shortcuts::{Category, CommandQuery},
@@ -205,35 +206,13 @@ impl Available {
                 for index in range {
                     let command = self.candidates[index];
                     let selected = self.selected == Some(index);
-                    let label = format!("＋ {}", map.label(command));
-                    let shortcut = map.summary(command);
-                    let width = ui.available_width();
-                    let fits = !shortcut.is_empty()
-                        && ui
-                            .painter()
-                            .layout_no_wrap(
-                                format!("{label}   {shortcut}"),
-                                egui::TextStyle::Button.resolve(ui.style()),
-                                ui.visuals().text_color(),
-                            )
-                            .size()
-                            .x
-                            + 24.
-                            <= width;
-                    let mut button = egui::Button::new(label)
-                        .selected(selected)
-                        .truncate()
-                        .min_size(egui::vec2(width, row));
-                    if fits {
-                        button = button.shortcut_text(shortcut);
-                    }
-                    let response = ui
-                        .push_id(command, |ui| ui.add_enabled(enabled, button))
-                        .inner
-                        .on_hover_text(format!(
-                            "{} 추가",
-                            map.tooltip(command)
-                        ));
+                    let mut item=CommandRow::new(map,command,selected);
+                    item.purpose=Purpose::Add;
+                    let response=ui.push_id(command,|ui|ui.add_enabled_ui(enabled,|ui|{
+                        item.button(ui,egui::vec2(ui.available_width(),row))
+                    }).inner).inner
+                        .on_hover_text(format!("{} 추가",map.tooltip(command)))
+                        .on_disabled_hover_text(format!("{} · 등록한 명령을 하나 지우면 추가할 수 있습니다.",map.tooltip(command)));
                     #[cfg(test)]
                     ui.data_mut(|d| {
                         d.insert_temp(
