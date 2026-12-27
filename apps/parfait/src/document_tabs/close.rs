@@ -1,4 +1,5 @@
 use super::*;
+use crate::widgets::{self, Icon};
 impl Parfait {
     pub(crate) fn tab_close_dialog_open(&self) -> bool {
         self.tabs.close_prompt.is_some() || self.tabs.close_after_save.is_some()
@@ -69,8 +70,12 @@ impl Parfait {
                 if !prompt {
                     egui::Modal::new(egui::Id::new("closing_canvas_save"))
                         .show(ctx, |ui| {
-                            ui.label("파일 저장이 끝나면 그림을 닫습니다.");
-                            if ui.button("닫기 취소").clicked() {
+                            ui.set_width((ctx.content_rect().width()-48.).clamp(1.,360.));
+                            let session=self.documents.get_by_key(key).unwrap();
+                            ui.add(egui::Label::new(egui::RichText::new(session.title()).strong()).truncate());
+                            ui.label("저장이 끝나면 이 그림을 닫습니다.");
+                            ui.weak("닫기를 취소해도 파일 저장은 계속됩니다.");
+                            if widgets::labeled_action(ui,Icon::Undo,"닫기 취소","저장은 계속하고 탭을 유지합니다 · Keep open · Esc",false,true).clicked() {
                                 self.tabs.close_after_save = None;
                             }
                         });
@@ -94,15 +99,27 @@ impl Parfait {
         let mut choice = None;
         let response = egui::Modal::new(egui::Id::new("close_canvas_prompt"))
             .show(ctx, |ui| {
-                ui.set_max_width(380.);
-                ui.heading("그림 닫기");
-                ui.label(format!("‘{title}’의 변경 내용을 저장할까요?"));
-                ui.horizontal(|ui| {
-                    for (i, label) in ["저장하고 닫기", "저장 안 함", "취소"]
-                        .iter()
-                        .enumerate()
-                    {
-                        let button = ui.button(*label);
+                ui.set_width((ctx.content_rect().width()-48.).clamp(1.,390.));
+                ui.heading("변경 내용을 저장할까요?");
+                ui.separator();
+                let name=title.replace(char::is_control, " ");
+                ui.add(egui::Label::new(egui::RichText::new(&name).strong()).truncate()).on_hover_text(&name);
+                if let Some(path)=&session.project {
+                    let path=crate::ui_text::display_name(&path.to_string_lossy()).replace(char::is_control, " ");
+                    ui.add(egui::Label::new(egui::RichText::new(&path).weak()).truncate()).on_hover_text(path);
+                    ui.label("저장하지 않고 닫으면 마지막 저장 이후의 변경 내용이 사라집니다.");
+                } else {
+                    ui.label("아직 파일로 저장하지 않은 그림입니다. 저장하지 않고 닫으면 그림이 사라집니다.");
+                }
+                ui.separator();
+                let actions=[
+                    (Icon::Save, "저장하고 닫기", "저장에 성공하면 이 그림을 닫습니다 · Save and close"),
+                    (Icon::Close, "저장 안 함", "변경 내용을 버리고 이 그림만 닫습니다 · Discard changes"),
+                    (Icon::Undo, "취소", "그림을 계속 편집합니다 · Cancel · Esc"),
+                ];
+                ui.horizontal_wrapped(|ui| {
+                    for (i,(icon,label,hint)) in actions.into_iter().enumerate() {
+                        let button = widgets::labeled_action(ui,icon,label,hint,i==0,true);
                         #[cfg(test)]
                         ui.data_mut(|d| {
                             d.insert_temp(
@@ -122,6 +139,9 @@ impl Parfait {
             })
         {
             choice = Some(2);
+        }
+        if choice.is_some() {
+            self.tabs.input_barrier = true;
         }
         match choice {
             Some(0) => self.save_closing_canvas(id, ctx),
@@ -143,7 +163,7 @@ mod tests {
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(
                     egui::Pos2::ZERO,
-                    egui::vec2(960., 640.),
+                    egui::vec2(410., 520.),
                 )),
                 events,
                 ..Default::default()
@@ -189,13 +209,33 @@ mod tests {
         doc.layers[1].pixels =
             std::sync::Arc::new([80, 100, 120, 255].repeat(16));
         let b = app.new_document_tab(doc).unwrap();
+        app.documents.get_mut(b).unwrap().document.name =
+            "그림 이름이 긴 경우 ".repeat(40);
         let before = app.documents.get(b).unwrap().document.clone();
         let ctx = egui::Context::default();
         crate::theme::apply(&ctx);
+        app.options.font_size = 24.;
+        app.apply_font_options(&ctx).unwrap();
         assert!(!app.request_tab_close(b));
         for _ in 0..3 {
             frame(&mut app, &ctx, vec![]);
         }
+        let buttons: Vec<_> = (0..3usize)
+            .map(|i| {
+                ctx.data(|d| {
+                    d.get_temp::<egui::Rect>(egui::Id::new((
+                        "close_canvas_choice",
+                        i,
+                    )))
+                })
+                .unwrap()
+            })
+            .collect();
+        assert!(
+            buttons.iter().all(|r| ctx.content_rect().contains_rect(*r)),
+            "{buttons:?}"
+        );
+        assert!(buttons.windows(2).all(|pair| !pair[0].intersects(pair[1])));
         click(&mut app, &ctx, 2);
         assert_eq!(app.documents.get(b).unwrap().document, before);
         assert!(!app.tab_close_dialog_open());

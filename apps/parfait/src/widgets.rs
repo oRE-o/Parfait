@@ -335,6 +335,10 @@ pub(crate) fn labeled_action(
             format!("{label} · {hint}"),
         )
     });
+    #[cfg(test)]
+    ui.data_mut(|d| {
+        d.insert_temp(egui::Id::new(("action_button", label)), response.rect)
+    });
     response.on_hover_text(hint)
 }
 
