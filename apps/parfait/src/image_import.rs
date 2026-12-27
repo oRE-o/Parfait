@@ -23,7 +23,12 @@ const IMPORT_RESERVATION: u64 = 320 * 1024 * 1024;
 #[derive(Clone, Copy)]
 enum Target {
     New,
-    Layer { key: SessionKey, state: EditStateId, layer: LayerId },
+    Layer {
+        key: SessionKey,
+        state: EditStateId,
+        layer: LayerId,
+        origin: Option<[u32; 2]>,
+    },
 }
 struct DecodedImage {
     name: String,
@@ -49,6 +54,14 @@ impl ImageImport {
             IMPORT_RESERVATION
         } else {
             0
+        }
+    }
+    pub(crate) fn preview_pending(&self) -> bool {
+        self.placement.as_ref().is_some_and(placement::Placement::waiting)
+    }
+    pub(crate) fn dismiss_capture_preview(&mut self) {
+        if self.placement.as_ref().is_some_and(|p| p.capture_only) {
+            self.placement = None;
         }
     }
     pub fn clipboard_busy(&self) -> bool {
@@ -253,6 +266,47 @@ impl Parfait {
         }
         None
     }
+    fn image_layer_target(&self) -> anyhow::Result<Target> {
+        let key =
+            self.documents.active_key().context("열린 그림이 없습니다.")?;
+        let session = self.documents.get_by_key(key).unwrap();
+        Ok(Target::Layer {
+            origin: None,
+            key,
+            state: session.history.state_id(),
+            layer: session.document.layers[session.document.active].id,
+        })
+    }
+
+    /// Synchronous startup for isolated screenshot checks. Never enqueue an edit.
+    pub(crate) fn preview_layer_file(
+        &mut self,
+        path: PathBuf,
+    ) -> anyhow::Result<()> {
+        if let Some(reason) = self.image_import_reason(true) {
+            anyhow::bail!(reason);
+        }
+        ensure!(
+            self.can_reserve_pixel_headroom(IMPORT_RESERVATION),
+            "Insufficient image preview memory"
+        );
+        let target = self.image_layer_target()?;
+        let doc = &self.documents.active_session.document;
+        let image = decode(&path)?;
+        ensure!(
+            image.width > doc.width || image.height > doc.height,
+            "--preview-layer needs an image larger than the canvas"
+        );
+        let mut preview = placement::Placement::new(
+            target,
+            Some(path),
+            image,
+            [doc.width, doc.height],
+        );
+        preview.capture_only = true;
+        self.image_import.placement = Some(preview);
+        Ok(())
+    }
     pub(crate) fn queue_image_import(
         &mut self,
         path: PathBuf,
@@ -263,18 +317,8 @@ impl Parfait {
         }
         self.finish_stroke();
         self.finish_layer_edit();
-        let target = if as_layer {
-            let key =
-                self.documents.active_key().context("열린 그림이 없습니다.")?;
-            let session = self.documents.get_by_key(key).unwrap();
-            Target::Layer {
-                key,
-                state: session.history.state_id(),
-                layer: session.document.layers[session.document.active].id,
-            }
-        } else {
-            Target::New
-        };
+        let target =
+            if as_layer { self.image_layer_target()? } else { Target::New };
         ensure!(
             self.can_reserve_pixel_headroom(IMPORT_RESERVATION),
             "이미지를 가져올 메모리 여유가 없습니다."
@@ -315,7 +359,7 @@ impl Parfait {
         {
             return;
         }
-        if let Target::Layer { key, state, layer } = job.target
+        if let Target::Layer { key, state, layer, origin: None } = job.target
             && let Ok(image) = &result
             && let Some(session) = self.documents.get_by_key(key)
             && session.history.state_id() == state
@@ -392,7 +436,7 @@ impl Parfait {
                 .context("이미지 픽셀 자료가 올바르지 않습니다.")?;
                 self.new_document_tab(doc)?;
             }
-            Target::Layer { key, state, layer } => {
+            Target::Layer { key, state, layer, origin } => {
                 let session = self
                     .documents
                     .get_by_key(key)
@@ -428,11 +472,15 @@ impl Parfait {
                     anyhow::bail!(reason);
                 }
                 ensure!(
-                    candidate.import_raster_layer(
+                    candidate.import_raster_layer_at(
                         image.name,
                         image.width,
                         image.height,
-                        &image.pixels
+                        &image.pixels,
+                        origin.unwrap_or([
+                            (doc.width - image.width) / 2,
+                            (doc.height - image.height) / 2
+                        ])
                     ),
                     "레이어를 추가할 수 없습니다."
                 );

@@ -146,6 +146,12 @@ fn run() -> anyhow::Result<()> {
         once.or_else(|| args.windows(2).find(|p| p[0] == "--screenshot")).map(
             |p| diagnostics::Capture::new(PathBuf::from(&p[1]), once.is_some()),
         );
+    // Preview a local image in an isolated QA session. Never confirm placement.
+    if once.is_some()
+        && let Some(pair) = args.windows(2).find(|p| p[0] == "--preview-layer")
+    {
+        app.preview_layer_file(PathBuf::from(&pair[1]))?;
+    }
     if args.iter().any(|arg| arg == "--calibrate-pressure") {
         app.calibration_dialog =
             Some(calibration::CalibrationDialog::new(app.calibration.clone()));

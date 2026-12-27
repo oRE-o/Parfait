@@ -92,6 +92,7 @@ fn layer_import_is_one_undoable_edit_and_does_not_touch_other_tab() {
     let image_pixels = png(&path, 1, 1);
     let owner = app.documents.get(key.document_id).unwrap();
     let target = Target::Layer {
+        origin: None,
         key,
         state: owner.history.state_id(),
         layer: owner.document.layers[owner.document.active].id,
@@ -171,6 +172,7 @@ fn invalid_files_oversized_layer_cancel_and_stale_target_leave_artwork_and_redo_
     assert!(app.documents.active_session.history.can_redo());
     let key = app.documents.active_key().unwrap();
     let target = Target::Layer {
+        origin: None,
         key,
         state: app.documents.active_session.history.state_id(),
         layer: app.documents.active_session.document.layers[1].id,
@@ -767,4 +769,145 @@ fn oversized_layer_can_open_at_full_size_without_changing_original() {
     assert_eq!((doc.width, doc.height), (5, 17));
     assert_eq!(*doc.layers[1].pixels, pixels);
     assert_eq!(app.image_import.reserved_bytes(), 0);
+}
+
+#[test]
+fn layer_preview_places_pixel_art_at_a_clamped_click_and_undo_restores_canvas()
+{
+    let (dir, mut app) = app();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    let before = app.documents.active_session.document.clone();
+    let path = dir.path().join("pixels.png");
+    let blue = [0, 40, 200, 255];
+    let pixels: Vec<u8> = (0..128)
+        .flat_map(|i| {
+            if i % 4 == 2 && (i / 16) % 4 == 2 { blue } else { [255, 0, 0, 0] }
+        })
+        .collect();
+    image::save_buffer_with_format(
+        &path,
+        &pixels,
+        16,
+        8,
+        image::ColorType::Rgba8,
+        ImageFormat::Png,
+    )
+    .unwrap();
+    app.queue_image_import(path, true).unwrap();
+    drain(&mut app);
+    app.image_import.placement.as_mut().unwrap().resize(25.);
+    for _ in 0..5 {
+        placement_frame(&mut app, &ctx, vec![]);
+    }
+    for id in ["placement_pixel", "placement_canvas"] {
+        let rect =
+            ctx.data(|d| d.get_temp::<egui::Rect>(egui::Id::new(id))).unwrap();
+        let pos = if id == "placement_canvas" {
+            rect.right_bottom() - egui::vec2(2., 2.)
+        } else {
+            rect.center()
+        };
+        for pressed in [true, false] {
+            placement_frame(
+                &mut app,
+                &ctx,
+                vec![
+                    egui::Event::PointerMoved(pos),
+                    egui::Event::PointerButton {
+                        pos,
+                        button: egui::PointerButton::Primary,
+                        pressed,
+                        modifiers: egui::Modifiers::NONE,
+                    },
+                ],
+            );
+        }
+    }
+    assert_eq!(app.documents.active_session.document, before);
+    placement_frame(
+        &mut app,
+        &ctx,
+        vec![placement_key(egui::Key::Enter, egui::Modifiers::COMMAND)],
+    );
+    drain(&mut app);
+    assert!(app.error.is_none(), "{:?}", app.error);
+    assert_eq!(app.image_import.reserved_bytes(), 0);
+    let doc = &app.documents.active_session.document;
+    for (i, pixel) in doc.layers[doc.active].pixels.chunks_exact(4).enumerate()
+    {
+        assert_eq!(
+            pixel,
+            if i % 8 >= 4 && i / 8 >= 6 { blue } else { [0; 4] },
+            "pixel {i}"
+        );
+    }
+    app.undo();
+    assert!(app.documents.active_session.document.same_edit_state(&before));
+}
+
+#[test]
+fn async_preview_ignores_obsolete_scale_and_releases_source_on_cancel() {
+    let (dir, mut app) = app();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    let path = dir.path().join("large.png");
+    png(&path, 512, 256);
+    let before = app.documents.active_session.document.clone();
+    app.queue_image_import(path, true).unwrap();
+    drain(&mut app);
+    placement_frame(&mut app, &ctx, vec![]);
+    app.image_import.placement.as_mut().unwrap().resize(0.75);
+    assert!(app.image_import.preview_pending());
+    let deadline =
+        std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while app.image_import.preview_pending() {
+        assert!(std::time::Instant::now() < deadline);
+        assert_ne!(app.image_import.reserved_bytes(), 0);
+        placement_frame(&mut app, &ctx, vec![]);
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    app.image_import.placement.as_mut().unwrap().resize(1.);
+    placement_frame(
+        &mut app,
+        &ctx,
+        vec![placement_key(egui::Key::Escape, egui::Modifiers::NONE)],
+    );
+    while app.image_import.placement.is_some() {
+        assert!(std::time::Instant::now() < deadline);
+        placement_frame(&mut app, &ctx, vec![]);
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    assert_eq!(app.image_import.reserved_bytes(), 0);
+    assert_eq!(app.documents.active_session.document, before);
+}
+
+#[test]
+fn capture_mode_never_inserts_a_layer_or_cancels_an_interactive_preview() {
+    let (dir, mut app) = app();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    let before = app.documents.active_session.document.clone();
+    let path = dir.path().join("capture.png");
+    png(&path, 8, 8);
+    assert!(app.preview_layer_file(path.clone()).is_err());
+    assert!(!app.dialog_open());
+    png(&path, 16, 8);
+    app.preview_layer_file(path.clone()).unwrap();
+    for _ in 0..4 {
+        placement_frame(&mut app, &ctx, vec![]);
+    }
+    placement_frame(
+        &mut app,
+        &ctx,
+        vec![placement_key(egui::Key::Enter, egui::Modifiers::COMMAND)],
+    );
+    assert!(app.image_import.placement.is_some());
+    app.image_import.dismiss_capture_preview();
+    assert_eq!(app.image_import.reserved_bytes(), 0);
+    assert_eq!(app.documents.active_session.document, before);
+    app.queue_image_import(path, true).unwrap();
+    drain(&mut app);
+    app.image_import.dismiss_capture_preview();
+    assert!(app.image_import.placement.is_some());
 }
