@@ -1,5 +1,5 @@
 //! Paired foreground and selection colors for the application chrome only.
-use super::{Color32, Skin, egui};
+use super::{Brightness, Color32, Skin, egui};
 use serde::{Deserialize, Serialize};
 
 #[derive(
@@ -117,12 +117,13 @@ fn custom_pair(rgb: [u8; 3]) -> (Color32, Color32) {
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) struct Appearance {
     pub skin: Skin,
+    pub brightness: Brightness,
     pub accent: Accent,
 }
 
 impl Appearance {
     pub(crate) fn visuals(self) -> egui::Visuals {
-        let mut v = self.skin.visuals();
+        let mut v = self.skin.at_brightness(self.brightness);
         if self.accent == Accent::Auto {
             return v;
         }
@@ -152,8 +153,12 @@ impl Appearance {
 }
 
 pub(crate) fn classic_defaults(ui: &egui::Ui) -> bool {
-    ui.data(|d| d.get_temp::<Appearance>(egui::Id::new("parfait_appearance")))
-        == Some(Appearance { skin: Skin::Classic, accent: Accent::Auto })
+    matches!(
+        ui.data(
+            |d| d.get_temp::<Appearance>(egui::Id::new("parfait_appearance"))
+        ),
+        Some(Appearance { skin: Skin::Classic, accent: Accent::Auto, .. })
+    )
 }
 
 #[cfg(test)]
@@ -166,6 +171,64 @@ mod tests {
     }
 
     #[test]
+    fn brightness_preserves_classic_and_surface_hierarchy_and_contrast() {
+        for skin in Skin::ALL {
+            for accent in Accent::ALL.into_iter().chain([
+                Accent::Custom([0; 3]),
+                Accent::Custom([255; 3]),
+                Accent::Custom([23, 5, 210]),
+            ]) {
+                let normal =
+                    Appearance { skin, accent, ..Default::default() }.visuals();
+                let mut last = 0.;
+                for brightness in Brightness::ALL {
+                    let v = Appearance { skin, accent, brightness }.visuals();
+                    if skin == Skin::Classic {
+                        assert_eq!(normal, v);
+                        continue;
+                    }
+                    assert!(luminance(v.panel_fill) > last);
+                    last = luminance(v.panel_fill);
+                    assert_eq!(v.selection, normal.selection);
+                    let layers = [
+                        v.extreme_bg_color,
+                        v.panel_fill,
+                        v.faint_bg_color,
+                        v.widgets.inactive.bg_fill,
+                        v.widgets.hovered.bg_fill,
+                    ];
+                    assert!(
+                        layers
+                            .windows(2)
+                            .all(|w| luminance(w[0]) < luminance(w[1]))
+                    );
+                    let contrast =
+                        |a, b| (luminance(a) + 0.05) / (luminance(b) + 0.05);
+                    for bg in layers
+                        .into_iter()
+                        .chain([v.window_fill, v.selection.bg_fill])
+                    {
+                        assert!(contrast(v.text_color(), bg) >= 4.5);
+                        if bg != v.widgets.hovered.bg_fill
+                            && bg != v.widgets.inactive.bg_fill
+                        {
+                            for fg in
+                                [v.selection.stroke.color, v.weak_text_color()]
+                            {
+                                assert!(
+                                    contrast(fg, bg) >= 4.5,
+                                    "{skin:?} {brightness:?} {accent:?} {fg:?} {bg:?} {}",
+                                    contrast(fg, bg)
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn custom_accent_keeps_input_and_contrast_on_each_skin() {
         for skin in Skin::ALL {
             for r in [0, 16, 73, 128, 204, 255] {
@@ -173,7 +236,9 @@ mod tests {
                     for b in [0, 50, 127, 175, 255] {
                         let rgb = [r, g, b];
                         let accent = Accent::Custom(rgb);
-                        let visuals = Appearance { skin, accent }.visuals();
+                        let visuals =
+                            Appearance { skin, accent, ..Default::default() }
+                                .visuals();
                         assert_eq!(accent.input_rgb(skin), rgb);
                         let (ink, fill) = accent.colors(skin);
                         assert_eq!(visuals.selection.stroke.color, ink);
@@ -210,7 +275,8 @@ mod tests {
         for skin in Skin::ALL {
             let base = skin.visuals();
             for accent in Accent::ALL {
-                let v = Appearance { skin, accent }.visuals();
+                let v =
+                    Appearance { skin, accent, ..Default::default() }.visuals();
                 if accent == Accent::Auto {
                     assert_eq!(v, base);
                     continue;

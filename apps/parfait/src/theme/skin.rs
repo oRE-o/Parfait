@@ -14,6 +14,43 @@ pub(crate) enum Skin {
     Classic,
 }
 
+/// Adjust neutral surfaces together, without shifting selection or ink colors.
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize,
+)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Brightness {
+    Dim,
+    #[default]
+    Normal,
+    Bright,
+}
+
+impl Brightness {
+    pub(crate) const ALL: [Self; 3] = [Self::Dim, Self::Normal, Self::Bright];
+
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Self::Dim => "어둡게",
+            Self::Normal => "기본",
+            Self::Bright => "밝게",
+        }
+    }
+
+    fn surface(self, c: Color32, lift: i8) -> Color32 {
+        // Keep some separation between dark buttons and hovers. On the
+        // bright end, lift controls less than panels to retain text contrast.
+        let offset = match self {
+            Self::Dim => -15,
+            Self::Normal => return c,
+            Self::Bright => lift,
+        };
+        let [r, g, b, _] =
+            c.to_array().map(|x| x.saturating_add_signed(offset));
+        Color32::from_rgb(r, g, b)
+    }
+}
+
 impl Skin {
     pub(crate) const ALL: [Self; 4] =
         [Self::Graphite, Self::Lagoon, Self::Plum, Self::Classic];
@@ -28,6 +65,10 @@ impl Skin {
     }
 
     pub(crate) fn visuals(self) -> egui::Visuals {
+        self.at_brightness(Brightness::Normal)
+    }
+
+    pub(super) fn at_brightness(self, brightness: Brightness) -> egui::Visuals {
         // Base, panel, raised surface, button, hover, line, selection and accent.
         let colors = match self {
             Self::Classic => return super::classic(),
@@ -48,6 +89,12 @@ impl Skin {
             colors.map(|n: u32| {
                 Color32::from_rgb((n >> 16) as u8, (n >> 8) as u8, n as u8)
             });
+        let base = brightness.surface(base, 18);
+        let panel = brightness.surface(panel, 18);
+        let raised = brightness.surface(raised, 17);
+        let button = brightness.surface(button, 14);
+        let hover = brightness.surface(hover, 12);
+        let line = brightness.surface(line, 14);
         let mut v = egui::Visuals::dark();
         let text = Color32::from_rgb(231, 234, 242);
         let muted = Color32::from_rgb(181, 188, 202);

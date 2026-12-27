@@ -46,7 +46,7 @@
 - [x] **회전 프리셋** — 표시 → 회전 / 반전의 90°·180°·270°를 실제 보기 명령에 연결한다. 화면 중심, 반전, 탭 상태와 원본 픽셀을 보존하며 문서 자체를 돌리는 명령과 구분한다.
 - [x] **안내선** — 캔버스 가장자리·중심선 스냅과 표식을 독립적으로 켤 수 있게 한다. 그리드와 우선순위가 충돌하지 않도록 가까운 후보를 미리 보여 주고 도형·선택·임시 해제를 검증한다.
 - [x] **도움말과 앱 정보** — 첫 실행 안내와 중복되는지 확인하고 로고·도움말의 경로를 정리한다. 버전·플랫폼과 로컬 설정 경로를 구분하고, 개인 파일 경로 없이 문제 보고용 기본 정보만 복사할 수 있게 한다.
-- [ ] **화면 명도** — 그래파이트·라군·자두의 바탕과 패널 밝기를 바꾸고 스킨별로 글자와 강조색 대비를 확인한다. 클래식 원색과 캔버스는 보존한다. 미리보기·기본값·취소, 이전 설정과 .pskin 호환을 확인한다.
+- [x] **화면 명도** — 그래파이트·라군·자두의 바탕과 패널 밝기를 바꾸고 스킨별로 글자와 강조색 대비를 확인한다. 클래식 원색과 캔버스는 보존한다. 미리보기·기본값·취소, 이전 설정과 .pskin 호환을 확인한다.
 - [ ] **퀵 액세스** — 창 메뉴에서 고정하거나 분리한 팔레트로 자주 쓰는 명령을 실행한다. 기존 퀵 메뉴의 순서·편집과 공유하고, 브러시·단축키, 실행 불가 사유, 다른 문서와 독립 창의 입력을 확인한다.
 - [ ] **정렬과 분포** — 기존 정렬 명령을 한 곳에서 고르는 팔레트를 검토한다. 정렬 기준과 선택 개수를 보여 주고 실행 조건, 유효하지 않은 선택, 실행 취소를 확인한다.
 - [ ] **작업 정보** — 캔버스 좌표와 크기·확대율, 선택 영역을 읽을 수 있게 한다. 매 프레임 합성하거나 원본 픽셀을 복사하지 않는다. 회전·반전과 문서 전환을 점검한다.
@@ -580,3 +580,10 @@ cargo test --offline --locked -j 1 -p parfait --bin parfait -- \
 - 로고와 도움말 → Parfait 정보에서 같은 [정보 창](../apps/parfait/src/settings/about.rs)을 연다. 열린 그림이 없어도 앱 정보와 오픈소스 라이선스를 확인할 수 있다. 시작 안내는 작업 환경을 고르는 별도 경로로 유지했다. 명령 검색에서 버전 정보, 시스템 정보, 문제 보고, version, bug report를 지원한다.
 - 복사할 내용은 앱 버전, OS와 CPU 아키텍처, 설정 형식, 스킨, UI 글자 크기다. 기본 정보 복사를 눌러야 클립보드 쓰기를 요청한다. 클립보드 쓰기를 끄면 버튼도 비활성화한다. 로컬 설정 경로는 따로 펼치며 복사 내용에서 제외하고 창을 다시 열면 접힌다.
 - macOS에서 `cargo test --offline --locked -j 1 -p parfait --bin parfait -- about_ start_guide_ static_menu_catalog every_menu_opens empty_workspace_keeps localized_menu_commands application_mark_opens compact_preferences_all_categories --test-threads=1` 10건 통과. 빈 작업 화면, 두 메뉴 진입, 410×520pt에서 글자 24pt, Esc, 경로 펼치기, 클립보드 허용·차단 시 egui 출력과 원본 보존을 확인했다. 실제 OS 클립보드에는 쓰지 않았다. 별도 프로필에서 `--edit about --screenshot-once`로 [자두 스킨 화면](images/about-2026-12-27.png)과 정상 종료 표시 1을 확인했다.
+
+### 화면 명도
+
+- 환경설정 → 인터페이스 → UI 스킨 → 패널 밝기에서 어둡게·기본·밝게를 고른다. 그래파이트·라군·자두의 미리보기와 실제 도구, 제목줄, 팔레트, 대화상자에 반영된다. 클래식은 원색을 유지하고 다른 스킨으로 돌아가면 이전 밝기를 쓴다. ‘변경 전으로’와 ‘기본값으로’는 스킨과 밝기를 함께 되돌리며 강조색은 별도로 유지한다. ‘패널 밝기’, ‘화면 명도’, ‘UI brightness’로 검색할 수 있다.
+- [설정](../apps/parfait/src/settings.rs) 버전 73은 이전 설정에 기본 밝기를 쓴다. [스킨 파일](../apps/parfait/src/settings/preferences_ui/exchange.rs)은 기본 밝기일 때 이전 앱도 읽을 수 있는 v1을 유지한다. 다른 밝기는 v2에 `brightness`를 추가한다. 예를 들어 `{"version":2,"skin":"plum","accent":"auto","brightness":"dim"}`이다. v1에 밝기가 섞이거나 v2에서 누락되면 거절한다. 4 KiB 제한과 덮어쓰기 방지는 그대로다.
+- macOS에서 `cargo test --offline --locked -j 1 -p parfait --bin parfait -- brightness_ compact_preferences skin_file skin_exchange theme::accent custom_accent accent_samples accent_missing theme_skin wide_preferences_fit dock_locks_can preference_changes settings_apply_failure settings_drafts_cancel legacy_cache_upgrades --test-threads=1` 24건 통과. [대비 검사](../apps/parfait/src/theme/accent.rs)에서 현대 스킨 3종 × 밝기 3단계 × 강조색 11종의 일반 글자와 강조색이 패널·창·선택 배경에서 명암비 4.5 이상이고 클래식은 모든 밝기에서 같은 값이었다. 410×520pt에 글꼴 24pt 모의 입력으로 미리보기·취소, 문서·잉크·캔버스 보존, 파일 가져오기 취소와 재실행을 확인했다. 설정 저장 실패 후 재시도도 통과했다.
+- 별도 프로필로 `--edit preferences --screenshot-once`를 실행해 [밝은 그래파이트와 민트 강조색](images/skin-brightness-2026-12-27.png)에서 전체 불투명도 행이 보이고 정상 종료 표시가 1임을 확인했다. 흰 바탕의 라이트 테마와 타 플랫폼 실기 확인은 남았다.
