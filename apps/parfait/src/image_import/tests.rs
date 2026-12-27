@@ -526,3 +526,82 @@ fn clipboard_cancel_retains_one_worker_reservation_and_discards_late_results() {
         assert!(app.documents.active_session.history.can_redo());
     }
 }
+
+#[test]
+fn tiff_straightens_associated_alpha_before_orientation_and_rejects_multiple_images()
+ {
+    use tiff::{
+        encoder::{TiffEncoder, colortype::RGB8},
+        tags::{ExtraSamples, Tag},
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("mask.tif");
+    let mut bytes = Cursor::new(Vec::new());
+    let mut writer = TiffEncoder::new(&mut bytes).unwrap();
+    let mut frame = writer.new_image::<RGB8>(2, 1).unwrap();
+    frame.encoder().write_tag(Tag::Orientation, 6u16).unwrap();
+    frame.extra_samples(&[ExtraSamples::AssociatedAlpha]).unwrap();
+    frame.write_data(&[64, 32, 16, 128, 1, 2, 3, 255]).unwrap();
+    drop(writer);
+    std::fs::write(&path, bytes.get_ref()).unwrap();
+    let image = decode(&path).unwrap();
+    assert_eq!((image.width, image.height), (1, 2));
+    assert_eq!(image.pixels, [128, 64, 32, 128, 1, 2, 3, 255]);
+    let mut bytes = Cursor::new(Vec::new());
+    let mut writer = TiffEncoder::new(&mut bytes).unwrap();
+    for value in [1, 2] {
+        writer.write_image::<RGB8>(1, 1, &[value; 3]).unwrap();
+    }
+    drop(writer);
+    std::fs::write(&path, bytes.into_inner()).unwrap();
+    assert!(decode(&path).err().unwrap().to_string().contains("여러 페이지"));
+}
+
+#[test]
+fn malformed_or_animated_input_never_replaces_art_or_history() {
+    let (dir, mut app) = app();
+    let before = app.documents.active_session.document.clone();
+    let recent = app.recent_files.clone();
+    let mut webp = b"RIFF\x16\0\0\0WEBPVP8X\x0a\0\0\0".to_vec();
+    webp.extend_from_slice(&[2, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    let broken = b"RIFF\x0c\0\0\0WEBPEXIF\xff\xff\xff\xff".to_vec();
+    let mut tga = vec![0u8; 18];
+    tga[2] = 10;
+    tga[12] = 1;
+    tga[14] = 1;
+    tga[16] = 24;
+    tga.extend_from_slice(&[0x81, 10, 20, 30]);
+    for (name, bytes, reason) in [
+        ("animation.webp", webp, "애니메이션"),
+        ("short.webp", broken, "WebP"),
+        ("overrun.tga", tga, "Targa"),
+        ("bad.tga", vec![0; 18], "Targa"),
+    ] {
+        let path = dir.path().join(name);
+        std::fs::write(&path, bytes).unwrap();
+        app.queue_image_import(path, false).unwrap();
+        drain(&mut app);
+        assert!(app.error.take().unwrap().contains(reason));
+        assert_eq!(app.documents.tab_order.len(), 1);
+        assert_eq!(app.documents.active_session.document, before);
+        assert_eq!(app.recent_files, recent);
+    }
+    for (ext, format) in [
+        ("webp", ImageFormat::WebP),
+        ("tga", ImageFormat::Tga),
+        ("bmp", ImageFormat::Bmp),
+        ("tif", ImageFormat::Tiff),
+    ] {
+        let path = dir.path().join(format!("wide.{ext}"));
+        image::save_buffer_with_format(
+            &path,
+            &[123; 4097 * 3],
+            4097,
+            1,
+            image::ColorType::Rgb8,
+            format,
+        )
+        .unwrap();
+        assert!(decode(&path).is_err());
+    }
+}

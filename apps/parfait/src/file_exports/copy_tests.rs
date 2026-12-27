@@ -250,3 +250,67 @@ fn cancel_after_file_commit_reports_completed_copy() {
     assert!(app.exports.pending.is_none());
     assert_eq!(image::open(&path).unwrap().width(), 2);
 }
+
+#[test]
+fn flat_exports_open_with_alpha_and_insert_as_one_undoable_layer() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open(dir.path().join("profile")).unwrap();
+    let ctx = egui::Context::default();
+    let mut doc = Document::new(2, 2);
+    doc.layers[0].visible = false;
+    doc.layers[1].pixels = Arc::new(vec![
+        122, 14, 41, 127, 90, 128, 245, 255, 0, 0, 0, 0, 255, 249, 3, 254,
+    ]);
+    let expected = doc.composite_for_export();
+    app.documents.active_session.document = doc;
+    for (cmd, ext) in [
+        (ExportTiff, "TIFF"),
+        (ExportBmp, "BMP"),
+        (ExportTarga, "TGA"),
+        (ExportWebP, "WebP"),
+    ] {
+        let path = dir.path().join(format!("견본.{ext}"));
+        let before = app.documents.active_session.document.clone();
+        app.execute_command(cmd, &ctx);
+        let mut dialog = app.exports.dialog.take().unwrap();
+        let Format::Flat(ref mut flat) = dialog.format else { panic!() };
+        flat.alpha = true;
+        app.queue_export(path.clone(), dialog.format, dialog.options, &ctx)
+            .unwrap();
+        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        while app.exports.pending.is_some() {
+            assert!(std::time::Instant::now() < deadline);
+            app.poll_exports(&ctx);
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        assert!(app.error.is_none(), "{:?}", app.error);
+        let saved = std::fs::read(&path).unwrap();
+        let recent = app.recent_files.clone();
+        app.queue_image_import(path.clone(), true).unwrap();
+        while app.image_import.reserved_bytes() != 0 {
+            assert!(std::time::Instant::now() < deadline);
+            app.poll_image_import();
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        assert!(app.error.is_none(), "{:?}", app.error);
+        assert_eq!(app.recent_files, recent);
+        let doc = &app.documents.active_session.document;
+        assert_eq!(doc.layers.len(), before.layers.len() + 1);
+        assert_eq!(*doc.layers[doc.active].pixels, expected);
+        app.undo();
+        assert!(app.documents.active_session.document.same_edit_state(&before));
+        app.queue_artwork_files(vec![path.clone()]).unwrap();
+        app.poll_artwork_opens(&ctx);
+        while app.image_import.reserved_bytes() != 0 {
+            assert!(std::time::Instant::now() < deadline);
+            app.poll_image_import();
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        assert!(app.error.is_none(), "{:?}", app.error);
+        assert_ne!(app.recent_files, recent);
+        let session = &app.documents.active_session;
+        assert!(session.project.is_none() && session.modified());
+        assert_eq!(*session.document.layers[1].pixels, expected);
+        assert_eq!(std::fs::read(path).unwrap(), saved);
+    }
+}

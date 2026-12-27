@@ -27,9 +27,14 @@ impl Kind {
         {
             Some("parfait") => Ok(Self::Project),
             Some("psd") => Ok(Self::Psd),
-            Some("png" | "jpg" | "jpeg") => Ok(Self::Image),
+            Some(ext) if crate::image_import::EXTENSIONS.contains(&ext) => {
+                Ok(Self::Image)
+            }
             _ => {
-                anyhow::bail!("Parfait, PSD, PNG, JPEG 파일을 열 수 있습니다.")
+                anyhow::bail!(
+                    "Parfait · PSD · {} 파일을 열 수 있습니다.",
+                    crate::image_import::FILTER
+                )
             }
         }
     }
