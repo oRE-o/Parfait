@@ -40,3 +40,19 @@ macOS에서 아래 26건이 통과했다. 2×2 반투명 견본을 네 형식 �
 ```sh
 cargo test --locked --offline -j 1 -p parfait --bin parfait -- file_opens:: image_import:: recent_files:: file_exports::copy_tests:: file_exports::flat:: --test-threads=1
 ```
+
+## 큰 이미지의 레이어 배치
+
+[Photoshop의 파일 배치](https://helpx.adobe.com/photoshop/desktop/create-open-import-images/import-files/place-a-file-in-photoshop.html)와 [CLIP STUDIO PAINT의 이미지 가져오기](https://help.clip-studio.com/en-us/manual_en/210_file/Import_image_file_to_canvas.htm)를 참고했다.
+
+파일 → 가져오기 → 이미지를 레이어로…에서 한 변이라도 캔버스를 넘는 경우에만 배치 창을 연다. 기존 크기가 맞으면 그대로 삽입한다. 입력 파일 크기와 해상도 제한은 유지한다.
+
+- 바둑판 위의 축소판으로 캔버스 안에서 차지할 위치와 여백을 보여 준다. 배치 전후 픽셀 크기를 표기한다. 축소판은 위치 확인용이며 보간 결과의 픽셀 단위 미리보기는 제공하지 않는다.
+- ‘부드럽게’는 각 픽셀이 덮는 면적과 투명도에 따라 색을 섞는다. ‘픽셀 아트’는 원본에서 가장 가까운 픽셀을 고른다. Ctrl/Cmd+Enter로 배치하며 Esc로 취소한다. 원본 크기를 유지하려면 새 탭을 고른다.
+- 디코딩한 픽셀을 보관하므로 대기 중 원본 파일이 바뀌어도 다시 읽지 않는다. 작업자가 축소를 마친 뒤 대상 탭과 편집 상태를 재검사한다. 원본 경로와 캔버스 크기는 바뀌지 않는다. 임의 위치 이동이나 회전은 배치 후 변형 도구를 사용한다.
+
+```sh
+cargo test --locked --offline -j 1 -p parfait --bin parfait -- file_opens:: image_import:: flat_exports_open_with_alpha --test-threads=1
+```
+
+macOS에서 관련 검사 21건을 통과했다. egui 모의 화면 410×520에서 글꼴 크기 24와 창·버튼 경계, 단축키로 16×8을 8×4로 배치하는 동작과 위아래 여백, 원본 변경 후 배치, 실행 취소·다시 실행을 확인했다. Esc로 취소한 후 메모리 예약과 다시 실행 기록도 확인했다. 별도 포인터 입력으로 5×17 원본을 새 탭에 열어 픽셀과 이전 그림을 대조했다. 투명한 빨강과 불투명한 파랑을 섞을 때 붉은 테두리가 생기지 않는지와 홀수 배율의 영역 평균도 검사했다.
