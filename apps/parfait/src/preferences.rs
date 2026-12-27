@@ -1,6 +1,6 @@
 use crate::{app::Parfait, brushes::Preset, workspace::Workspace};
 use serde::{Deserialize, Serialize};
-pub(crate) const VERSION: u32 = 60;
+pub(crate) const VERSION: u32 = 61;
 
 #[derive(Serialize, Deserialize)]
 pub struct Preferences {
@@ -80,7 +80,11 @@ impl Preferences {
         (1..=VERSION).contains(&self.version)
             && self.recent_files.validate()
             && self.tools.validate()
-            && self.options.validate()
+            && self.options.validate_with_presets(if self.version >= 61 {
+                self.presets.len()
+            } else {
+                0
+            })
             && self.keymap.validate()
             && self.keymap.valid_presets(self.presets.len())
             && self.display.validate()

@@ -47,11 +47,7 @@ impl Parfait {
                     if let Some(Hit::Command(command)) =
                         search.selected.map(|index| results[index])
                     {
-                        if matches!(command, Command::BrushPreset(_)) {
-                            selected = Some(Hit::Command(command));
-                        } else {
-                            quick = Some(command);
-                        }
+                        quick = Some(command);
                     }
                 } else if enter {
                     selected = search.selected.map(|index| results[index]);
@@ -205,9 +201,7 @@ impl Parfait {
             return;
         }
         self.show_help &= open;
-        if let Some(command) =
-            quick.filter(|c| !matches!(c, Command::BrushPreset(_)))
-        {
+        if let Some(command) = quick {
             self.guide_search.pending = Some(command);
             ctx.memory_mut(|m| m.stop_text_input());
             ctx.request_repaint();

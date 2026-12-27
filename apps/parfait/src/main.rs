@@ -78,6 +78,10 @@ use std::path::PathBuf;
 fn main() {
     if let Err(err) = run() {
         eprintln!("Parfait: {err:#}");
+        // Unattended captures cannot dismiss a native error before app startup.
+        if std::env::args().any(|arg| arg == "--screenshot-once") {
+            std::process::exit(1);
+        }
         rfd::MessageDialog::new()
             .set_title("Parfait could not open")
             .set_description(format!("{err:#}"))
@@ -179,6 +183,8 @@ fn run() -> anyhow::Result<()> {
                 "resize" => shortcuts::Command::EditResolution,
                 "canvas" => shortcuts::Command::EditCanvasSize,
                 "preferences" => shortcuts::Command::EditPreferences,
+                "quick-menu" => shortcuts::Command::ShowQuickMenu,
+                "command-bar" => shortcuts::Command::EditCommandBarSettings,
                 "brightness" => shortcuts::Command::EditBrightnessContrast,
                 "posterize" => shortcuts::Command::EditPosterize,
                 "threshold" => shortcuts::Command::EditThreshold,

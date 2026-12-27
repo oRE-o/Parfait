@@ -1,6 +1,6 @@
 //! Modal shortcuts use the same command guards and names as the menu bar.
 use super::{Command, Parfait, egui};
-use crate::{menus::menu_label, widgets};
+use crate::widgets;
 use egui::{Event, Id, Key};
 
 #[derive(Clone, Copy)]
@@ -198,9 +198,10 @@ impl Parfait {
                                     .add_enabled_ui(reason.is_none(), |ui| {
                                         ui.add_sized(
                                             [w, row],
-                                            egui::Button::new(menu_label(
-                                                command,
-                                            ))
+                                            egui::Button::new(
+                                                self.keymap
+                                                    .button_label(command),
+                                            )
                                             .selected(current == i)
                                             .truncate(),
                                         )
@@ -212,7 +213,7 @@ impl Parfait {
                                 let response = if let Some(reason) = reason {
                                     response.on_disabled_hover_text(format!(
                                         "{}\n{reason}",
-                                        menu_label(command)
+                                        self.keymap.label(command)
                                     ))
                                 } else {
                                     response
@@ -233,7 +234,7 @@ impl Parfait {
                 let description = entries[current]
                     .command
                     .map(|command| {
-                        let name = menu_label(command);
+                        let name = self.keymap.label(command);
                         let key = self.keymap.summary(command);
                         if key.is_empty() {
                             name.to_owned()

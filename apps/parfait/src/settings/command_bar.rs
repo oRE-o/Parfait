@@ -159,7 +159,7 @@ impl Parfait {
                 })
                 .inner
             } else {
-                let label = crate::menus::menu_label(command);
+                let label = self.keymap.button_label(command);
                 let font = egui::TextStyle::Button.resolve(ui.style());
                 let size = ui
                     .painter()

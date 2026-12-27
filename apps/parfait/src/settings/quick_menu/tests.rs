@@ -193,3 +193,15 @@ fn wide_quick_menu_keeps_long_labels_inside_their_columns() {
     assert!((first.width() - target(&ctx, 2).0.width()).abs() < 1.);
     assert!(first.bottom() < target(&ctx, 3).0.top());
 }
+
+#[test]
+fn brush_button_switches_category_and_keeps_current_ink() {
+    let (_dir, mut app, ctx) = setup(vec![BrushPreset(1), BrushPreset(2)]);
+    let artwork = app.documents.active_session.document.clone();
+    app.brush.color = [7, 22, 99];
+    click(&mut app, &ctx, 0);
+    assert!(!app.settings.quick_open);
+    assert_eq!(app.tip_name, "Soft airbrush");
+    assert_eq!(app.brush.color, [7, 22, 99]);
+    assert_eq!(app.documents.active_session.document, artwork);
+}

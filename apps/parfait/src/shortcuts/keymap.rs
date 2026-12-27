@@ -283,7 +283,7 @@ impl Keymap {
             preset_labels: Vec::new(),
         }
     }
-    pub(super) fn commands(&self) -> impl Iterator<Item = Command> {
+    pub(crate) fn commands(&self) -> impl Iterator<Item = Command> {
         Command::ALL.iter().copied().chain(
             (0..self.preset_labels.len())
                 .map(|i| Command::BrushPreset(i as u8)),
@@ -298,6 +298,16 @@ impl Keymap {
             crate::menus::menu_label(command)
         }
     }
+    /// Narrow buttons should lead with the actual brush name.
+    pub(crate) fn button_label(&self, command: Command) -> &str {
+        let label = self.label(command);
+        if matches!(command, Command::BrushPreset(_)) {
+            label.strip_prefix("브러시 · ").unwrap_or(label)
+        } else {
+            label
+        }
+    }
+
     pub(crate) fn set_presets(&mut self, presets: &[crate::brushes::Preset]) {
         self.preset_labels = presets
             .iter()
@@ -322,17 +332,8 @@ impl Keymap {
         index: usize,
         presets: &[crate::brushes::Preset],
     ) {
-        self.bindings.retain_mut(|binding| {
-            if let Command::BrushPreset(i) = &mut binding.command {
-                if usize::from(*i) == index {
-                    return false;
-                }
-                if usize::from(*i) > index {
-                    *i -= 1;
-                }
-            }
-            true
-        });
+        self.bindings
+            .retain_mut(|binding| binding.command.after_preset_removal(index));
         self.set_presets(presets);
     }
     pub(crate) fn valid_presets(&self, len: usize) -> bool {

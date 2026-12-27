@@ -184,3 +184,21 @@ fn guide_quick_limit_ime_and_save_failures_are_non_destructive() {
     assert_eq!(app.options.quick.last(), Some(&EditResolution));
     assert!(app.show_help && app.shortcut_editor.is_none());
 }
+
+#[test]
+fn guide_quick_registers_brush_without_activating_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+    let ctx = Context::default();
+    crate::theme::apply(&ctx);
+    app.execute_command(ShortcutGuide, &ctx);
+    settle(&mut app, &ctx);
+    narrow(&mut app, &ctx, vec![Event::Text("점선 펜".into())]);
+    settle(&mut app, &ctx);
+    key(&mut app, &ctx, Key::Enter, true);
+    assert_eq!(app.guide_search.pending, Some(BrushPreset(2)));
+    key(&mut app, &ctx, Key::Enter, false);
+    assert_eq!(app.options.quick.last(), Some(&BrushPreset(2)));
+    assert_eq!(app.tip_name, "Round pen");
+    assert!(app.shortcut_editor.is_none());
+}

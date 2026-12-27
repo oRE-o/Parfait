@@ -679,6 +679,36 @@ impl Parfait {
                                 self.open_tool_shortcut(shortcut);
                                 ui.close();
                             }
+                            for (quick, registered, label) in [
+                                (
+                                    true,
+                                    self.options.quick.contains(&shortcut),
+                                    "퀵 메뉴",
+                                ),
+                                (
+                                    false,
+                                    self.options.toolbar.contains(&shortcut),
+                                    "커맨드 바",
+                                ),
+                            ] {
+                                let verb = if registered {
+                                    "등록 위치 보기"
+                                } else {
+                                    "등록"
+                                };
+                                if ui
+                                    .button(format!("{label} {verb}…"))
+                                    .clicked()
+                                {
+                                    self.edit_brush_registration(
+                                        shortcut,
+                                        quick,
+                                        ui.ctx(),
+                                    );
+                                    ui.close();
+                                }
+                            }
+                            ui.separator();
                             ui.menu_button("다른 분류로 이동", |ui| {
                                 for category in crate::tools::ToolCategory::ALL
                                 {
@@ -723,15 +753,35 @@ impl Parfait {
                     });
                 }
                 if let Some(index) = remove {
-                    let name = self.presets.remove(index).name;
-                    self.brush_library.previews.remove(index);
-                    self.palette_shortcuts.forget_pending_presets();
-                    self.keymap.remove_preset(index, &self.presets);
-                    self.tools.assignments.retain(|(n, _)| *n != name);
+                    self.delete_brush_preset(index);
                 }
             });
         self.subtool_add_menu(ui);
     }
+    pub(crate) fn delete_brush_preset(&mut self, index: usize) {
+        // Other windows can still have a draft or a pending command by slot.
+        if self.dialog_open()
+            || self.settings.reordering_bar()
+            || index >= self.presets.len()
+        {
+            return;
+        }
+        let name = self.presets.remove(index).name;
+        if index < self.brush_library.previews.len() {
+            self.brush_library.previews.remove(index);
+        }
+        self.palette_shortcuts.forget_pending_presets();
+        self.keymap.remove_preset(index, &self.presets);
+        for commands in [
+            &mut self.options.toolbar,
+            &mut self.options.toolbar_dividers,
+            &mut self.options.quick,
+        ] {
+            commands.retain_mut(|c| c.after_preset_removal(index));
+        }
+        self.tools.assignments.retain(|(n, _)| *n != name);
+    }
+
     fn brush_library_menu(&mut self, ui: &mut egui::Ui) {
         let menu = ui
             .scope(|ui| {

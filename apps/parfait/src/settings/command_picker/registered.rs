@@ -321,19 +321,36 @@ impl Registered {
                 (rect, name.enabled(), ui.clip_rect()),
             )
         });
-        draw_name(ui, name, command, selected);
+        let label = list.map.button_label(command);
+        draw_name(ui, name, label, selected);
         if let Some(dividers) = list.dividers.as_deref() {
             let active = dividers.contains(&command);
-            let hint = format!(
-                "{} 뒤 구분선 · Space",
-                crate::menus::menu_label(command)
-            );
+            let hint = format!("{} 뒤 구분선 · Space", label);
             let response = ui
                 .add_sized(
                     [button_width, row],
-                    egui::Button::new("│").selected(active),
+                    egui::Button::new("").selected(active),
                 )
                 .on_hover_text(&hint);
+            let center = response.rect.center();
+            let color = ui
+                .style()
+                .interact_selectable(&response, active)
+                .fg_stroke
+                .color;
+            let painter = ui.painter();
+            for dy in [-4., 4.] {
+                painter.hline(
+                    center.x - 4. ..=center.x + 4.,
+                    center.y + dy,
+                    egui::Stroke::new(1., color.gamma_multiply(0.55)),
+                );
+            }
+            painter.hline(
+                center.x - 7. ..=center.x + 7.,
+                center.y,
+                egui::Stroke::new(1.6, color),
+            );
             response.widget_info(|| {
                 egui::WidgetInfo::selected(
                     egui::WidgetType::Button,
@@ -360,15 +377,30 @@ impl Registered {
                 );
             }
         }
-        if action(ui, command, "↑", "위로 이동", index > 0, row) {
+        if action(ui, command, list.map, "↑", "위로 이동", index > 0, row)
+        {
             edit = Some(Edit::Move(index, index - 1));
         }
-        if action(ui, command, "↓", "아래로 이동", index + 1 < count, row)
-        {
+        if action(
+            ui,
+            command,
+            list.map,
+            "↓",
+            "아래로 이동",
+            index + 1 < count,
+            row,
+        ) {
             edit = Some(Edit::Move(index, index + 1));
         }
-        if action(ui, command, "×", "등록 해제", !list.tools || count > 1, row)
-        {
+        if action(
+            ui,
+            command,
+            list.map,
+            "×",
+            "등록 해제",
+            !list.tools || count > 1,
+            row,
+        ) {
             edit = Some(Edit::Remove(index));
         }
         edit
@@ -456,13 +488,7 @@ impl Registered {
     }
 }
 
-fn draw_name(
-    ui: &Ui,
-    response: egui::Response,
-    command: Command,
-    selected: bool,
-) {
-    let label = crate::menus::menu_label(command);
+fn draw_name(ui: &Ui, response: egui::Response, label: &str, selected: bool) {
     response.widget_info(|| {
         egui::WidgetInfo::selected(
             egui::WidgetType::Button,

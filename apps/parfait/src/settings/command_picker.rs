@@ -6,6 +6,7 @@ pub(super) use registered::Registered;
 use crate::shortcuts::Keymap;
 
 struct List<'a> {
+    map: &'a Keymap,
     items: &'a mut Vec<Command>,
     defaults: &'static [Command],
     dividers: Option<&'a mut Vec<Command>>,
@@ -18,12 +19,13 @@ pub(super) use available::{Available, search_id};
 fn action(
     ui: &mut egui::Ui,
     command: Command,
+    map: &Keymap,
     text: &str,
     label: &str,
     enabled: bool,
     height: f32,
 ) -> bool {
-    let hint = format!("{} {label}", crate::menus::menu_label(command));
+    let hint = format!("{} {label}", map.button_label(command));
     let response = ui
         .add_enabled(
             enabled,
@@ -52,32 +54,55 @@ fn action(
     response.clicked()
 }
 
+fn command_items<'a>(
+    command: Command,
+    candidate: &'a mut Options,
+    map: &'a Keymap,
+) -> List<'a> {
+    let (items, defaults) = match command {
+        Command::EditQuickSettings => (&mut candidate.quick, Options::QUICK),
+        Command::EditToolCycleSettings => {
+            (&mut candidate.cycle, Options::CYCLE)
+        }
+        _ => (&mut candidate.toolbar, Options::TOOLBAR),
+    };
+    let tools = command == Command::EditToolCycleSettings;
+    List {
+        map,
+        items,
+        defaults,
+        tools,
+        dividers: matches!(
+            command,
+            Command::EditCommandBarSettings | Command::EditPreferences
+        )
+        .then_some(&mut candidate.toolbar_dividers),
+    }
+}
+
+impl SettingsDialog {
+    pub(super) fn preselect_brush(&mut self, command: Command, map: &Keymap) {
+        let list = command_items(self.command, &mut self.candidate, map);
+        if list.items.contains(&command) {
+            self.registered.select(command, true);
+        } else if list.items.len() < 16 {
+            self.registered.remember(&list);
+            list.items.push(command);
+            self.registered.select(command, false);
+        }
+        // Keep the brush easy to find even if a full list needs a free slot.
+        self.filter = map.label(command).to_owned();
+    }
+}
+
 pub(super) fn command_list(
     ui: &mut egui::Ui,
     dialog: &mut SettingsDialog,
     map: &Keymap,
     height: f32,
 ) {
-    let (items, defaults) = match dialog.command {
-        Command::EditQuickSettings => {
-            (&mut dialog.candidate.quick, Options::QUICK)
-        }
-        Command::EditToolCycleSettings => {
-            (&mut dialog.candidate.cycle, Options::CYCLE)
-        }
-        _ => (&mut dialog.candidate.toolbar, Options::TOOLBAR),
-    };
-    let tools = dialog.command == Command::EditToolCycleSettings;
-    let mut list = List {
-        items,
-        defaults,
-        tools,
-        dividers: matches!(
-            dialog.command,
-            Command::EditCommandBarSettings | Command::EditPreferences
-        )
-        .then_some(&mut dialog.candidate.toolbar_dividers),
-    };
+    let mut list = command_items(dialog.command, &mut dialog.candidate, map);
+    let tools = list.tools;
     let filter = &mut dialog.filter;
     let registered = &mut dialog.registered;
     let trigger = match dialog.command {
@@ -98,7 +123,7 @@ pub(super) fn command_list(
             height < row * 10. + 48. || ui.available_width() < row * 12.;
         let labels = if compact { 3. } else { 4. }
             + if trigger.is_some() { 1. } else { 0. };
-        let space = (height - labels * row - 44.).clamp(2. * row + 4., 360.);
+        let space = (height - labels * row - 44.).clamp(2. * row + 4., 520.);
         let registered_height = (space * 0.5).floor();
         registered.show(ui, &mut list, row, registered_height, compact);
         ui.add_space(4.);
