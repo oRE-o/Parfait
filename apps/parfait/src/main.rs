@@ -166,6 +166,9 @@ fn run() -> anyhow::Result<()> {
     if args.iter().any(|arg| arg == "--brush-details") {
         app.brush_details.open = true;
     }
+    if once.is_some() && args.iter().any(|arg| arg == "--brush-test") {
+        app.brush_details.open_scratchpad();
+    }
     if args.iter().any(|arg| arg == "--stroke-settings") {
         app.brush_details.open_stroke_settings();
     }
