@@ -624,7 +624,7 @@ const WINDOW: &[MenuItem] = &[
     Separator,
     Toggle(Command::PaletteLayers),
     Action(Command::SearchLayers),
-    Planned("레이어 속성"),
+    Toggle(Command::PaletteLayerProperties),
     Toggle(Command::PaletteNavigator),
     Toggle(Command::PaletteSubView),
     Toggle(Command::PaletteHistory),

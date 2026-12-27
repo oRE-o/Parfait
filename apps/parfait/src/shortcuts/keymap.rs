@@ -397,7 +397,12 @@ impl Keymap {
                     | Command::EditCanvasFlipX | Command::EditCanvasFlipY => {
                         tooltip.push_str(&format!(" · {}\n그림 전체와 모든 레이어를 변경합니다.", command.label()));
                     }
-                    Command::BrushLarger | Command::BrushSmaller => tooltip.push_str(&format!(" · {}",command.label())),
+                    Command::MoveLayerUp | Command::MoveLayerDown | Command::TransferLayerDown
+                    | Command::LayerDetails | Command::LayerLock | Command::LayerDraft
+                    | Command::LayerVisibility | Command::LayerAlphaLock | Command::LayerClipping
+                    | Command::LayerReference | Command::LayerMaskRevealAll | Command::LayerMaskEnabled
+                    | Command::ShowMaskArea | Command::PaletteLayerProperties
+                    | Command::BrushLarger | Command::BrushSmaller => tooltip.push_str(&format!(" · {}",command.label())),
                     _ => {}
                 }
                 if matches!(command, Command::IllustrationWorkspace | Command::ComicWorkspace | Command::WorkspacePresets) {

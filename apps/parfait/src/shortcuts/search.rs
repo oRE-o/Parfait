@@ -300,6 +300,9 @@ impl Command {
                 &["resetworkspace", "작업영역초기화", "워크스페이스초기화"]
             }
             PaletteTools => &["tools", "toolbox", "도구상자"],
+            PaletteLayerProperties => {
+                &["layerinspector", "레이어속성창", "레이어속성팔레트"]
+            }
             PaletteToolSliders => &[
                 "brushsize",
                 "brushopacity",

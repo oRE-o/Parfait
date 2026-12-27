@@ -290,6 +290,7 @@ impl Parfait {
                 | Palette::Navigator
                 | Palette::Alignment
                 | Palette::WorkInfo
+                | Palette::LayerProperties
         ) {
             let key = self.documents.active_session.key;
             ui.push_id(("document_palette", key), |ui| {
@@ -311,6 +312,7 @@ impl Parfait {
             Palette::Tools => self.tool_icons_ui(ui),
             Palette::QuickAccess => self.quick_access_ui(ui, body_height, None),
             Palette::Alignment => self.alignment_panel(ui),
+            Palette::LayerProperties => self.layer_properties(ui),
             Palette::WorkInfo => self.work_info_panel(ui),
             Palette::SubView => self.reference_panel(ui, body_height),
             Palette::ToolSliders => self.tool_sliders(ui, body_height),
@@ -462,68 +464,33 @@ impl Parfait {
                     );
                 });
                 ui.horizontal_wrapped(|ui| {
-                    for (icon, command, selected) in [
-                        (
-                            Icon::Clipping,
-                            Command::LayerClipping,
-                            self.documents.active_session.document.layers
-                                [active]
-                                .clipped,
-                        ),
-                        (
-                            Icon::Reference,
-                            Command::LayerReference,
-                            self.documents.active_session.document.layers
-                                [active]
-                                .reference,
-                        ),
-                        (
-                            Icon::Pencil,
-                            Command::LayerDraft,
-                            self.documents.active_session.document.layers
-                                [active]
-                                .draft,
-                        ),
-                        (
-                            Icon::Lock,
-                            Command::LayerLock,
-                            self.documents.active_session.document.layers
-                                [active]
-                                .locked,
-                        ),
-                        (
-                            Icon::AlphaLock,
-                            Command::LayerAlphaLock,
-                            self.documents.active_session.document.layers
-                                [active]
-                                .alpha_locked,
-                        ),
-                    ] {
-                        let reason = self.command_disabled_reason(command);
-                        let response = ui
-                            .add_enabled_ui(reason.is_none(), |ui| {
-                                widgets::flat_icon(
-                                    ui,
-                                    icon,
-                                    selected,
-                                    self.keymap.tooltip(command),
-                                    22.,
-                                )
-                            })
-                            .inner;
-                        #[cfg(test)]
-                        ui.data_mut(|data| {
-                            data.insert_temp(
-                                egui::Id::new(("layer_property", command)),
-                                response.rect,
-                            )
-                        });
-                        if response.clicked() {
-                            self.execute_command(command, ui.ctx());
-                        }
-                        if let Some(reason) = reason {
-                            response.on_disabled_hover_text(reason);
-                        }
+                    self.layer_flag_buttons(ui);
+                    self.layer_command_icon(
+                        ui,
+                        Icon::Settings,
+                        Command::LayerDetails,
+                    );
+                    // Keep the pair together. Narrow columns retain both in More.
+                    if ui.available_size_before_wrap().x >= 48. {
+                        self.layer_command_icon(
+                            ui,
+                            Icon::Up,
+                            Command::MoveLayerUp,
+                        );
+                        self.layer_command_icon(
+                            ui,
+                            Icon::Down,
+                            Command::MoveLayerDown,
+                        );
+                    }
+                    if ui.available_size_before_wrap().x >= 24.
+                        && ui.available_width() >= 216.
+                    {
+                        self.layer_command_icon(
+                            ui,
+                            Icon::Transfer,
+                            Command::TransferLayerDown,
+                        );
                     }
                 });
                 ui.horizontal_wrapped(|ui| {
@@ -832,6 +799,7 @@ mod tests {
             Palette::WorkInfo,
             Palette::SubView,
             Palette::ToolSliders,
+            Palette::LayerProperties,
             Palette::Navigator,
             Palette::Layers,
             Palette::History,
@@ -886,7 +854,7 @@ mod tests {
                     let clipping: egui::Rect = ctx
                         .data(|data| {
                             data.get_temp(egui::Id::new((
-                                "layer_property",
+                                "layer_command",
                                 Command::LayerClipping,
                             )))
                         })
@@ -894,7 +862,7 @@ mod tests {
                     let reference: egui::Rect = ctx
                         .data(|data| {
                             data.get_temp(egui::Id::new((
-                                "layer_property",
+                                "layer_command",
                                 Command::LayerReference,
                             )))
                         })
