@@ -155,7 +155,51 @@ pub(super) fn paint(
                 );
             }
         }
-        Icon::SelectAll | Icon::Deselect | Icon::InvertSelection => {
+        Icon::ScaleRotate => {
+            // A rotation arrow above a resizable box. No vector path nodes.
+            painter.rect_stroke(
+                rectangle(-8., -2., 13., 11.),
+                0.,
+                stroke,
+                egui::StrokeKind::Inside,
+            );
+            painter.rect_filled(rectangle(2., 6., 5., 5.), 0., color);
+            painter.add(egui::Shape::line(
+                vec![
+                    point(-6., -5.),
+                    point(-3., -8.),
+                    point(2., -9.),
+                    point(6., -7.),
+                    point(9., -3.),
+                ],
+                stroke,
+            ));
+            painter.add(egui::Shape::line(
+                vec![point(9., -8.), point(9., -3.), point(4., -3.)],
+                stroke,
+            ));
+        }
+        Icon::Feather => {
+            for i in 0..5 {
+                let x = i as f32 * 4. - 8.;
+                for y in [-6., -2., 2., 6.] {
+                    painter.circle_filled(
+                        point(x, y),
+                        scale * (1.9 - i as f32 * 0.34),
+                        color,
+                    );
+                }
+            }
+        }
+        Icon::SelectAll
+        | Icon::Deselect
+        | Icon::InvertSelection
+        | Icon::GrowSelection
+        | Icon::ShrinkSelection
+        | Icon::InsideBorder
+        | Icon::SaveSelection
+        | Icon::ClearTarget
+        | Icon::ClearOutside => {
             // Reserve the outer corners for the marching outline. Inner marks
             // stay legible on both bright and dim surfaces.
             for start in [-8., -2., 4.] {
@@ -171,6 +215,64 @@ pub(super) fn paint(
                 }
             }
             match kind {
+                Icon::GrowSelection | Icon::ShrinkSelection => {
+                    let bold = Stroke::new(1.8 * scale, color);
+                    painter.line_segment([point(-4., 0.), point(4., 0.)], bold);
+                    if kind == Icon::GrowSelection {
+                        painter.line_segment(
+                            [point(0., -4.), point(0., 4.)],
+                            bold,
+                        );
+                    }
+                }
+                Icon::ClearTarget | Icon::ClearOutside => {
+                    let cross = |x: f32, y: f32, r: f32| {
+                        for dy in [-r, r] {
+                            painter.line_segment(
+                                [point(x - r, y - dy), point(x + r, y + dy)],
+                                stroke,
+                            );
+                        }
+                    };
+                    if kind == Icon::ClearTarget {
+                        cross(0., 0., 4.);
+                    } else {
+                        painter.rect_stroke(
+                            rectangle(-2.5, -2.5, 5., 5.),
+                            0.,
+                            stroke,
+                            egui::StrokeKind::Inside,
+                        );
+                        for (x, y) in
+                            [(-5., -5.), (5., 5.), (-5., 5.), (5., -5.)]
+                        {
+                            cross(x, y, 1.4);
+                        }
+                    }
+                }
+                Icon::InsideBorder => {
+                    painter.rect_stroke(
+                        rectangle(-5., -5., 10., 10.),
+                        0.,
+                        Stroke::new(2.4 * scale, color),
+                        egui::StrokeKind::Inside,
+                    );
+                }
+                Icon::SaveSelection => {
+                    painter.add(egui::Shape::closed_line(
+                        vec![
+                            point(-6., -1.),
+                            point(0., -4.),
+                            point(6., -1.),
+                            point(0., 2.),
+                        ],
+                        stroke,
+                    ));
+                    painter.add(egui::Shape::line(
+                        vec![point(-6., 2.), point(0., 5.), point(6., 2.)],
+                        stroke,
+                    ));
+                }
                 Icon::SelectAll => {
                     painter.rect_filled(
                         rectangle(-5., -5., 10., 10.),

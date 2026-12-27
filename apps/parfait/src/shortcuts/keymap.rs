@@ -399,7 +399,19 @@ impl Keymap {
                     }
                     Command::LayerMaskOutsideSelection => tooltip.push_str(&format!(" · {}\n선택한 부분을 남기고 바깥을 가립니다. 선택이 없으면 모두 표시합니다.",command.label())),
                     Command::LayerMaskSelection => tooltip.push_str(&format!(" · {}\n선택한 부분을 가리고 바깥을 남깁니다. 선택이 없으면 모두 표시합니다.",command.label())),
-                    Command::LayerMaskHideAll | Command::LayerSelectionCreate
+                    Command::ExpandSelection => tooltip.push_str(" · Expand selection"),
+                    Command::ShrinkSelection => tooltip.push_str(" · Contract selection"),
+                    Command::FeatherSelection => tooltip.push_str(" · Feather selection"),
+                    Command::EditBorder => tooltip.push_str(" · Stroke selection"),
+                    Command::SaveSelectionLayer => tooltip.push_str(" · Save selection as layer"),
+                    Command::EditClearOutside => tooltip.push_str(" · Clear outside selection"),
+                    Command::EditTransformScaleRotate => tooltip.push_str(" · Scale and rotate"),
+                    Command::EditCrop => tooltip.push_str(" · Crop to selection"),
+                    Command::EditCut => tooltip.push_str(" · Cut"),
+                    Command::EditCopy => tooltip.push_str(" · Copy"),
+                    Command::EditFill => tooltip.push_str(" · Fill"),
+                    Command::Deselect | Command::InvertSelection | Command::ClearEditingTarget
+                    | Command::LayerMaskHideAll | Command::LayerSelectionCreate
                     | Command::MoveLayerUp | Command::MoveLayerDown | Command::TransferLayerDown
                     | Command::LayerDetails | Command::LayerLock | Command::LayerDraft
                     | Command::LayerVisibility | Command::LayerAlphaLock | Command::LayerClipping

@@ -614,7 +614,16 @@ impl Command {
             EditColorBalance => &["colorbalance", "색상균형"],
             EditInvert => &["invert", "색상반전"],
             SelectColorGamut => &["colorrange", "색상범위"],
-            FeatherSelection => &["feather", "페더"],
+            FeatherSelection => &["featherselection", "페더"],
+            ExpandSelection => &["expandselection", "growselection"],
+            ShrinkSelection => &["contractselection", "shrinkselection"],
+            SaveSelectionLayer => &["saveselectionaslayer"],
+            EditTransformScaleRotate => &["scaleandrotate", "크기회전변형"],
+            EditBorder => &["strokeselection", "insideborder"],
+            EditClearOutside => &["clearoutsideselection", "선택밖지우기"],
+            EditCut => &["cut"],
+            EditCopy => &["copy"],
+            EditFill => &["fill"],
             LayerAlphaLock => {
                 &["locktransparentpixels", "알파잠금", "투명도잠금"]
             }

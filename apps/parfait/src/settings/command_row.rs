@@ -6,7 +6,7 @@ use crate::{
 };
 use egui::{Rect, Ui, vec2};
 
-pub(super) fn command_icon(command: Command) -> Option<Icon> {
+pub(crate) fn command_icon(command: Command) -> Option<Icon> {
     use Command::*;
     if let Some(palette) = command.palette() {
         return Some(palette.icon());
@@ -32,6 +32,14 @@ pub(super) fn command_icon(command: Command) -> Option<Icon> {
         SelectAll => Icon::SelectAll,
         Deselect => Icon::Deselect,
         InvertSelection => Icon::InvertSelection,
+        ExpandSelection => Icon::GrowSelection,
+        ShrinkSelection => Icon::ShrinkSelection,
+        ClearEditingTarget => Icon::ClearTarget,
+        EditClearOutside => Icon::ClearOutside,
+        EditTransformScaleRotate => Icon::ScaleRotate,
+        FeatherSelection => Icon::Feather,
+        EditBorder => Icon::InsideBorder,
+        SaveSelectionLayer => Icon::SaveSelection,
         LayerSelectionAdd => Icon::SelectionAdd,
         LayerSelectionSubtract => Icon::SelectionSubtract,
         LayerSelectionIntersect => Icon::SelectionIntersect,
@@ -126,11 +134,11 @@ pub(super) enum Purpose {
     Registered,
 }
 
-pub(super) struct CommandRow<'a> {
+pub(crate) struct CommandRow<'a> {
     map: &'a Keymap,
     command: Command,
     selected: bool,
-    pub purpose: Purpose,
+    pub(super) purpose: Purpose,
 }
 
 impl<'a> CommandRow<'a> {

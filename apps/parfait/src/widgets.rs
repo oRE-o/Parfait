@@ -52,6 +52,14 @@ pub enum Icon {
     SelectAll,
     Deselect,
     InvertSelection,
+    GrowSelection,
+    ShrinkSelection,
+    ClearTarget,
+    ClearOutside,
+    ScaleRotate,
+    Feather,
+    InsideBorder,
+    SaveSelection,
     ColorChannels,
     ColorValue,
     QuickMenu,
@@ -236,6 +244,14 @@ impl Icon {
             | Icon::SelectAll
             | Icon::Deselect
             | Icon::InvertSelection
+            | Icon::GrowSelection
+            | Icon::ShrinkSelection
+            | Icon::ClearTarget
+            | Icon::ClearOutside
+            | Icon::ScaleRotate
+            | Icon::Feather
+            | Icon::InsideBorder
+            | Icon::SaveSelection
             | Icon::Transfer
             | Icon::Merge
             | Icon::AlphaLock
