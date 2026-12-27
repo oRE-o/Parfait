@@ -427,3 +427,100 @@ fn live_panel_migrates_v63_swatch_layouts_and_preserves_detached_bounds() {
     assert!(app.workspace.same_preferences(&windowed));
     assert!(app.command_selected(Command::PaletteSliders));
 }
+
+#[test]
+fn template_picker_previews_then_switches_preserving_named_and_detached_layouts()
+ {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    let original = app.documents.active_session.document.clone();
+    let keys = app.keymap.clone();
+    app.workspace.relocate(
+        Palette::Color,
+        Location::Window,
+        None,
+        egui::pos2(45., 80.),
+    );
+    let panel = app
+        .workspace
+        .panels
+        .iter_mut()
+        .find(|p| p.palette == Palette::Color)
+        .unwrap();
+    panel.window_rect = Some([45., 80., 255., 340.]);
+    panel.inactive_opacity = 0.45;
+    let prior = app.workspace.snapshot();
+    app.execute_command(Command::ManageWorkspaces, &ctx);
+    click(&mut app, &ctx, "채색");
+    assert!(app.workspace.same_preferences(&prior));
+    click(&mut app, &ctx, "취소");
+    assert!(app.workspace.same_preferences(&prior));
+    register(&mut app, &ctx, "나의 팔레트");
+    let library = app.layouts.library.clone();
+    app.execute_command(Command::ManageWorkspaces, &ctx);
+    click(&mut app, &ctx, "추천 배치");
+    click(&mut app, &ctx, "채색");
+    click(&mut app, &ctx, "전환");
+    assert!(app.layouts.dialog.is_none());
+    assert!(app.layouts.library == library);
+    assert_eq!(
+        app.workspace.dock_columns(Location::Right),
+        [vec![Palette::Sliders, Palette::Swatches, Palette::Layers]]
+    );
+    let panel = app
+        .workspace
+        .panels
+        .iter()
+        .find(|p| p.palette == Palette::Color)
+        .unwrap();
+    assert_eq!(panel.inactive_opacity, 0.45);
+    assert_eq!(panel.window_rect, Some([45., 80., 255., 340.]));
+    assert_eq!(panel.location, Location::Left);
+    assert!(app.workspace.validate());
+    let paint = app.workspace.snapshot();
+    app.execute_command(Command::PreviousWorkspace, &ctx);
+    assert!(app.workspace.same_preferences(&prior));
+    app.execute_command(Command::PreviousWorkspace, &ctx);
+    assert!(app.workspace.same_preferences(&paint));
+    assert!(app.documents.active_session.document.same_edit_state(&original));
+    assert!(app.keymap == keys);
+    drop(app);
+    let app = Parfait::open_legacy(dir.path().into()).unwrap();
+    assert!(app.workspace.same_preferences(&paint));
+    assert!(app.layouts.library == library);
+}
+
+#[test]
+fn template_keyboard_and_double_click_work_with_no_personal_entries() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    app.execute_command(Command::ManageWorkspaces, &ctx);
+    for _ in 0..3 {
+        frame(&mut app, &ctx, vec![]);
+    }
+    frame(&mut app, &ctx, vec![key(Key::End)]);
+    frame(&mut app, &ctx, vec![key(Key::Enter)]);
+    assert!(app.layouts.dialog.is_none());
+    assert!(app.workspace.dock_columns(Location::Left).is_empty());
+    // The current template is already selected when opening the picker again.
+    app.execute_command(Command::ManageWorkspaces, &ctx);
+    click(&mut app, &ctx, "전환");
+    assert!(app.workspace.dock_columns(Location::Left).is_empty());
+    assert_eq!(
+        app.workspace.dock_columns(Location::Right),
+        [vec![Palette::Brushes, Palette::Layers]]
+    );
+    app.execute_command(Command::ManageWorkspaces, &ctx);
+    click(&mut app, &ctx, "레이어 편집");
+    click(&mut app, &ctx, "레이어 편집");
+    assert!(app.layouts.dialog.is_none());
+    assert_eq!(
+        app.workspace.dock_columns(Location::Right),
+        [vec![Palette::Layers, Palette::History]]
+    );
+    assert!(app.layouts.library.0.is_empty());
+}

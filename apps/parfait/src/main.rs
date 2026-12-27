@@ -197,6 +197,9 @@ fn run() -> anyhow::Result<()> {
                     shortcuts::Command::PaletteSwatches
                 }
                 "quick-menu" => shortcuts::Command::ShowQuickMenu,
+                "workspaces" if once.is_some() => {
+                    shortcuts::Command::ManageWorkspaces
+                }
                 "command-bar" => shortcuts::Command::EditCommandBarSettings,
                 "brightness" => shortcuts::Command::EditBrightnessContrast,
                 "posterize" => shortcuts::Command::EditPosterize,

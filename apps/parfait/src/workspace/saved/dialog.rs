@@ -5,6 +5,8 @@ use egui::{Key, Modifiers};
 pub(crate) struct Dialog {
     command: Command,
     draft: Library,
+    templates: bool,
+    picker: presets::Picker,
     selected: usize,
     name: String,
     focus: bool,
@@ -43,6 +45,8 @@ impl Dialog {
         Self {
             command,
             draft: library.clone(),
+            templates: !register && library.0.is_empty(),
+            picker: presets::Picker::new(current),
             selected,
             name: if register {
                 String::new()
@@ -336,7 +340,12 @@ impl Dialog {
         }
     }
 
-    fn ui(&mut self, ctx: &egui::Context, current: &Workspace) -> Action {
+    fn ui(
+        &mut self,
+        ctx: &egui::Context,
+        current: &Workspace,
+        saved: &Library,
+    ) -> Action {
         let register = self.command == Command::RegisterWorkspace;
         let mut action = Action::Keep;
         let mut open = true;
@@ -368,7 +377,9 @@ impl Dialog {
                 return Action::Cancel;
             }
         }
-        if !register && !ime {
+        if self.templates && !ime {
+            self.focus_row |= self.picker.navigate(ctx);
+        } else if !register && !ime {
             self.navigate(ctx);
             if self.editing_name()
                 && ctx.text_edit_focused()
@@ -398,10 +409,30 @@ impl Dialog {
             .open(&mut open)
             .show(ctx, |ui| {
                 ui.set_width(width);
+                if !register {
+                    ui.horizontal_wrapped(|ui| {
+                        let can_switch = !ime && !self.editing_name()
+                            && self.confirm.is_none() && &self.draft == saved;
+                        let mine = ui.selectable_label(!self.templates, format!("내 배치  {}", self.draft.0.len()));
+                        if mine.clicked() && self.templates && can_switch {
+                            self.templates = false;
+                            self.focus_row = true;
+                            self.reveal = true;
+                        }
+                        let tab = ui.add_enabled(can_switch,
+                            egui::Button::selectable(self.templates,"추천 배치"))
+                            .on_disabled_hover_text("내 배치 변경을 저장하거나 취소한 뒤 선택하세요.");
+                        if tab.clicked() && !self.templates {
+                            self.templates = true;
+                            self.focus_row = true;
+                        }
+                    });
+                    ui.separator();
+                }
                 let available = (ctx.content_rect().bottom()
                     - ui.cursor().top() - 70.).max(120.);
                 egui::ScrollArea::vertical()
-                    .id_salt("workspace_details")
+                    .id_salt(("workspace_details",self.templates))
                     .max_height(available)
                     .auto_shrink([false, true])
                     .show(ui, |ui| {
@@ -412,6 +443,11 @@ impl Dialog {
                             ui.weak(format!(
                                 "{count} / {LIMIT}개 등록됨 · 그림과 단축키는 유지됩니다."
                             ));
+                        } else if self.templates {
+                            let focus = std::mem::take(&mut self.focus_row);
+                            if self.picker.show(ui, focus) && !ime {
+                                action = Action::Switch;
+                            }
                         } else {
                             ui.label("↑ ↓ 선택 · F2 이름 변경 · Enter 또는 두 번 눌러 전환");
                             self.manager(ui, current, ime, &mut action);
@@ -430,10 +466,11 @@ impl Dialog {
                         }).inner.clicked()
                     };
                     let cancel = action_button(ui, "취소", 76.).clicked();
-                    let switch = !register && button(
-                        ui, "전환", ready && !self.draft.0.is_empty(),
-                    );
-                    let save = button(
+                    let switch = !register && ui.add_enabled_ui(
+                        ready && (self.templates || !self.draft.0.is_empty()),
+                        |ui| crate::widgets::primary_button(ui, "전환", 76.)
+                    ).inner.clicked();
+                    let save = !self.templates && button(
                         ui, if register { "등록" } else { "저장" }, ready,
                     );
                     if cancel {
@@ -470,13 +507,18 @@ impl Parfait {
         let Some(mut dialog) = self.layouts.dialog.take() else {
             return;
         };
-        let action = dialog.ui(ctx, &self.workspace);
+        let action = dialog.ui(ctx, &self.workspace, &self.layouts.library);
         match action {
             Action::Cancel => return,
             Action::Keep => {}
             Action::Save | Action::Switch => {
-                let switch = matches!(action, Action::Switch)
-                    .then(|| dialog.draft.0[dialog.selected].layout.clone());
+                let switch = matches!(action, Action::Switch).then(|| {
+                    if dialog.templates {
+                        dialog.picker.layout(&self.workspace)
+                    } else {
+                        dialog.draft.0[dialog.selected].layout.clone()
+                    }
+                });
                 if self.commit_layouts(ctx, dialog.draft.clone(), switch) {
                     return;
                 }
