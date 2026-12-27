@@ -629,7 +629,7 @@ const WINDOW: &[MenuItem] = &[
     Planned("서브 뷰"),
     Toggle(Command::PaletteHistory),
     Planned("오토 액션"),
-    Planned("정보"),
+    Toggle(Command::PaletteWorkInfo),
     Planned("아이템 뱅크"),
     Toggle(Command::PaletteAlignment),
     Group(

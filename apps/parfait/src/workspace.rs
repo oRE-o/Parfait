@@ -98,9 +98,10 @@ pub enum Palette {
     Sliders,
     QuickAccess,
     Alignment,
+    WorkInfo,
 }
 impl Palette {
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 13] = [
         Self::Brushes,
         Self::Properties,
         Self::Sizes,
@@ -113,6 +114,7 @@ impl Palette {
         Self::Sliders,
         Self::QuickAccess,
         Self::Alignment,
+        Self::WorkInfo,
     ];
     pub fn title(self) -> &'static str {
         match self {
@@ -122,6 +124,7 @@ impl Palette {
             Self::Color => "컬러 휠",
             Self::QuickAccess => "퀵 액세스",
             Self::Alignment => "정렬 / 분포",
+            Self::WorkInfo => "작업 정보",
             Self::Sliders => "컬러 슬라이더",
             Self::Swatches => "색상 견본",
             Self::Navigator => "내비게이터",
@@ -283,6 +286,7 @@ impl Default for Workspace {
                             | Palette::Sliders
                             | Palette::QuickAccess
                             | Palette::Alignment
+                            | Palette::WorkInfo
                     ),
                     collapsed: p == Palette::Sizes,
                     row: None,
@@ -293,7 +297,7 @@ impl Default for Workspace {
                     scroll_offset: 0.,
                     height: [
                         250., 265., 115., 190., 190., 400., 200., 300., 190.,
-                        182., 236., 272.,
+                        182., 236., 272., 224.,
                     ][i],
                     width_weight: 1.,
                     rect: [
@@ -351,6 +355,7 @@ impl Workspace {
             (64, Palette::Sliders),
             (74, Palette::QuickAccess),
             (75, Palette::Alignment),
+            (76, Palette::WorkInfo),
         ] {
             if version < since
                 && !self.panels.iter().any(|p| p.palette == panel)
@@ -2537,6 +2542,7 @@ mod tests {
             Palette::Sliders,
             Palette::QuickAccess,
             Palette::Alignment,
+            Palette::WorkInfo,
         ] {
             let dir = tempfile::tempdir().unwrap();
             let mut app =

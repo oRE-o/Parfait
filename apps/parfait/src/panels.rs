@@ -289,6 +289,7 @@ impl Parfait {
                 | Palette::History
                 | Palette::Navigator
                 | Palette::Alignment
+                | Palette::WorkInfo
         ) {
             let key = self.documents.active_session.key;
             ui.push_id(("document_palette", key), |ui| {
@@ -310,6 +311,7 @@ impl Parfait {
             Palette::Tools => self.tool_icons_ui(ui),
             Palette::QuickAccess => self.quick_access_ui(ui, body_height, None),
             Palette::Alignment => self.alignment_panel(ui),
+            Palette::WorkInfo => self.work_info_panel(ui),
             Palette::History => self.history_palette(ui, body_height),
             Palette::Brushes => self.brush_library_ui(ui, body_height),
             Palette::Properties => self.brush_properties_ui(ui, body_height),
@@ -825,6 +827,7 @@ mod tests {
             Palette::Sliders,
             Palette::QuickAccess,
             Palette::Alignment,
+            Palette::WorkInfo,
             Palette::Navigator,
             Palette::Layers,
             Palette::History,
