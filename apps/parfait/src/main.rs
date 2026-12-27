@@ -87,6 +87,14 @@ fn main() {
 }
 fn run() -> anyhow::Result<()> {
     let args: Vec<_> = std::env::args().collect();
+    // Unattended UI checks must explicitly choose a separate profile.
+    let once = args.windows(2).find(|p| p[0] == "--screenshot-once");
+    if once.is_some() {
+        anyhow::ensure!(
+            args.windows(2).any(|p| p[0] == "--data-dir"),
+            "--screenshot-once requires --data-dir"
+        );
+    }
     let mut dir = args
         .windows(2)
         .find(|p| p[0] == "--data-dir")
@@ -101,9 +109,18 @@ fn run() -> anyhow::Result<()> {
                 })
                 .join("Parfait")
         });
+    if let Some(capture) = once {
+        anyhow::ensure!(
+            !dir.join("session.sqlite").try_exists()?
+                && !dir.join("recovery.parfait").try_exists()?
+                && !std::path::Path::new(&capture[1]).try_exists()?,
+            "Use a fresh QA profile and a new screenshot path"
+        );
+    }
     let mut app = loop {
         match app::Parfait::open(dir.clone()) {
             Ok(app) => break app,
+            Err(error) if once.is_some() => return Err(error),
             Err(error) => {
                 let retry=rfd::MessageDialog::new().set_title("Recovery folder unavailable")
                     .set_description(format!("{error:#}\n\nThe existing files are preserved. Choose another recovery folder to open originals manually?"))
@@ -121,10 +138,10 @@ fn run() -> anyhow::Result<()> {
             }
         }
     };
-    app.capture = args
-        .windows(2)
-        .find(|p| p[0] == "--screenshot")
-        .map(|p| diagnostics::Capture::new(PathBuf::from(&p[1])));
+    app.capture =
+        once.or_else(|| args.windows(2).find(|p| p[0] == "--screenshot")).map(
+            |p| diagnostics::Capture::new(PathBuf::from(&p[1]), once.is_some()),
+        );
     if args.iter().any(|arg| arg == "--calibrate-pressure") {
         app.calibration_dialog =
             Some(calibration::CalibrationDialog::new(app.calibration.clone()));

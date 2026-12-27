@@ -196,7 +196,7 @@ impl ExportDialog {
                     crate::widgets::action_button(ui, "취소", cancel_width)
                         .on_hover_text("Esc")
                         .clicked();
-                accept = crate::widgets::action_button(
+                accept = crate::widgets::primary_button(
                     ui,
                     "저장 위치…",
                     (line * 5.)

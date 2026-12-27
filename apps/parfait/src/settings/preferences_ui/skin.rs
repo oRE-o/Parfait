@@ -1,9 +1,14 @@
-use crate::theme::Skin;
+use crate::theme::{Accent, Appearance, Skin};
 use eframe::egui::{
     self, Align2, FontId, Pos2, Rect, Sense, Stroke, StrokeKind, Ui, vec2,
 };
 
-pub(super) fn controls(ui: &mut Ui, draft: &mut Skin, original: Skin) {
+pub(super) fn controls(
+    ui: &mut Ui,
+    draft: &mut Skin,
+    original: Skin,
+    accent: Accent,
+) {
     let width = ui.available_width();
     let font = egui::TextStyle::Button.resolve(ui.style());
     let min = (font.size * 5. + 32.).max(106.);
@@ -20,7 +25,13 @@ pub(super) fn controls(ui: &mut Ui, draft: &mut Skin, original: Skin) {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = gap;
             for &skin in row {
-                if sample(ui, skin, *draft == skin, cell, &font) {
+                if sample(
+                    ui,
+                    Appearance { skin, accent },
+                    *draft == skin,
+                    cell,
+                    &font,
+                ) {
                     *draft = skin;
                 }
             }
@@ -51,11 +62,12 @@ pub(super) fn controls(ui: &mut Ui, draft: &mut Skin, original: Skin) {
 
 fn sample(
     ui: &mut Ui,
-    skin: Skin,
+    appearance: Appearance,
     selected: bool,
     width: f32,
     font: &FontId,
 ) -> bool {
+    let skin = appearance.skin;
     let preview = if width >= 108. { 46. } else { 32. };
     let text_h = ui.text_style_height(&egui::TextStyle::Button) + 10.;
     let (rect, response) =
@@ -72,7 +84,7 @@ fn sample(
     ui.data_mut(|d| d.insert_temp(egui::Id::new(("skin_sample", skin)), rect));
     if ui.is_rect_visible(rect) {
         let paint = ui.painter_at(rect);
-        let v = skin.visuals();
+        let v = appearance.visuals();
         let active = selected || response.has_focus() || response.hovered();
         let border = if active {
             v.selection.stroke.color
@@ -146,4 +158,113 @@ fn sample(
     response
         .on_hover_text(format!("{} 스킨 미리보기 · 확인으로 저장", skin.name()))
         .clicked()
+}
+
+pub(super) fn accents(
+    ui: &mut Ui,
+    skin: Skin,
+    draft: &mut Accent,
+    original: Accent,
+) {
+    let width = ui.available_width();
+    let gap = 5.;
+    let side = ((width - 7. * gap) / 8.).clamp(29., 38.);
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing.x = gap;
+        for accent in Accent::ALL {
+            let selected = *draft == accent;
+            let (rect, response) =
+                ui.allocate_exact_size(vec2(side, 30.), Sense::click());
+            response.widget_info(|| {
+                egui::WidgetInfo::selected(
+                    egui::WidgetType::RadioButton,
+                    ui.is_enabled(),
+                    selected,
+                    accent.label(),
+                )
+            });
+            #[cfg(test)]
+            ui.data_mut(|d| {
+                d.insert_temp(egui::Id::new(("accent_sample", accent)), rect)
+            });
+            if ui.is_rect_visible(rect) {
+                let (ink, fill) = accent.colors(skin);
+                let paint = ui.painter_at(rect);
+                let active = response.has_focus() || response.hovered();
+                let outline =
+                    if active { ui.visuals().strong_text_color() } else { ink };
+                if selected || active {
+                    paint.rect_stroke(
+                        rect,
+                        6.,
+                        Stroke::new(if selected { 2. } else { 1. }, outline),
+                        StrokeKind::Inside,
+                    );
+                }
+                let swatch = rect.shrink(3.);
+                paint.rect_filled(swatch, 4., fill);
+                let bar = Rect::from_min_max(
+                    swatch.min + vec2(3., 3.),
+                    swatch.right_top() + vec2(-3., 7.),
+                );
+                paint.rect_filled(bar, 2., ink);
+                let c = swatch.center() + vec2(0., 3.);
+                if selected {
+                    paint.text(
+                        c,
+                        Align2::CENTER_CENTER,
+                        crate::widgets::Icon::Check.glyph(),
+                        FontId::new(
+                            12.,
+                            egui::FontFamily::Name("icons".into()),
+                        ),
+                        ink,
+                    );
+                } else if accent == Accent::Auto {
+                    paint.text(
+                        c,
+                        Align2::CENTER_CENTER,
+                        "A",
+                        FontId::proportional(12.),
+                        ink,
+                    );
+                }
+            }
+            if response
+                .on_hover_text(if accent == Accent::Auto {
+                    "스킨 기본 · 스킨을 바꾸면 강조색도 바뀝니다."
+                } else {
+                    accent.label()
+                })
+                .clicked()
+            {
+                *draft = accent;
+            }
+        }
+        ui.colored_label(draft.colors(skin).0, draft.label());
+    });
+    ui.horizontal_wrapped(|ui| {
+        let revert = ui
+            .add_enabled(*draft != original, egui::Button::new("변경 전으로"));
+        let reset = ui.add_enabled(
+            *draft != Accent::Auto,
+            egui::Button::new("스킨 기본색"),
+        );
+        #[cfg(test)]
+        ui.data_mut(|d| {
+            d.insert_temp(egui::Id::new("accent_revert"), revert.rect);
+            d.insert_temp(egui::Id::new("accent_reset"), reset.rect);
+        });
+        if revert.clicked() {
+            *draft = original;
+        }
+        if reset.clicked() {
+            *draft = Accent::Auto;
+        }
+        if *draft == Accent::Auto {
+            ui.weak("선택한 스킨의 강조색을 사용합니다.");
+        } else {
+            ui.weak("스킨을 바꿔도 이 강조색을 유지합니다.");
+        }
+    });
 }

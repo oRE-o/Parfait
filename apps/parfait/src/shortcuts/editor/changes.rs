@@ -139,16 +139,19 @@ impl ShortcutEditor {
             width.min((available - 30.) / 6.)
         };
         widgets::action_row(ui, |ui| {
+            let apply = ui
+                .add_enabled_ui(idle && self.draft.validate(), |ui| {
+                    widgets::primary_button(ui, "적용 후 닫기", width)
+                })
+                .inner;
+            let help = "현재 단축키를 저장합니다.";
+            if apply.on_hover_text(help).on_disabled_hover_text(help).clicked()
+            {
+                outcome = Outcome::Apply;
+            }
             let mut button = |enabled, label: &str, help: &str| {
                 actions(ui, enabled, label, help, width)
             };
-            if button(
-                idle && self.draft.validate(),
-                "적용 후 닫기",
-                "현재 단축키를 저장합니다.",
-            ) {
-                outcome = Outcome::Apply;
-            }
             if button(true, "취소", "편집한 내용을 저장하지 않고 닫습니다.")
             {
                 outcome = Outcome::Cancel;

@@ -1,5 +1,7 @@
 use eframe::egui::{self, Color32};
+mod accent;
 mod skin;
+pub(crate) use accent::{Accent, Appearance, classic_defaults};
 pub(crate) use skin::Skin;
 
 const ACCENT: Color32 = Color32::from_rgb(179, 194, 214);
@@ -57,8 +59,8 @@ fn classic() -> egui::Visuals {
 
 pub fn apply(ctx: &egui::Context) {
     ctx.options_mut(|o| o.zoom_with_keyboard = false);
+    Appearance::default().install(ctx);
     let mut style = (*ctx.style_of(egui::Theme::Dark)).clone();
-    style.visuals = Skin::default().visuals();
     style.spacing.item_spacing = egui::vec2(4., 4.);
     style.spacing.button_padding = egui::vec2(5., 2.);
     style.spacing.interact_size = egui::vec2(20., 20.);
@@ -197,9 +199,5 @@ mod tests {
 
 /// Custom painters retain their original neutral tones in the square Classic skin.
 pub(crate) fn tone(ui: &egui::Ui, classic: u8, modern: Color32) -> Color32 {
-    if ui.visuals().window_corner_radius == egui::CornerRadius::ZERO {
-        Color32::from_gray(classic)
-    } else {
-        modern
-    }
+    if classic_defaults(ui) { Color32::from_gray(classic) } else { modern }
 }

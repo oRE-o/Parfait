@@ -789,10 +789,18 @@ impl Parfait {
             self.persist_preferences(false);
         }
         if !self.image_edit_preview_pending()
-            && let Some(capture) = &mut self.capture
-            && let Err(error) = capture.update(&ctx)
+            && let Some(mut capture) = self.capture.take()
         {
-            self.error = Some(format!("Screenshot failed: {error}"));
+            match capture.update(&ctx) {
+                Ok(false) => self.capture = Some(capture),
+                Ok(true) if capture.close_after_save => {
+                    self.request_close(&ctx)
+                }
+                Ok(true) => {}
+                Err(error) => {
+                    self.error = Some(format!("Screenshot failed: {error}"))
+                }
+            }
         }
         if ctx.input(|i| i.viewport().close_requested())
             && self.exports.pending.is_some()

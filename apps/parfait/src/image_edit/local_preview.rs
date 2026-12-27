@@ -633,7 +633,7 @@ impl Parfait {
             ui.vertical(|ui| {
                 ui.set_width(100.);
                 let ready = (!matches!(&operation, Operation::ColorGamut(options) if options.point.is_none())) && (!draft.command.is_selection_edit() || draft.local_preview.cached.as_ref().is_some_and(|(op,_)| Some(op)==draft.local_operation(self).as_ref()));
-                let ok=ui.add_enabled_ui(ready, |ui| crate::widgets::action_button(ui,"확인",100.)).inner;
+                let ok=ui.add_enabled_ui(ready, |ui| crate::widgets::primary_button(ui,"확인",100.)).inner;
                 let no=crate::widgets::action_button(ui,"취소",100.);
                 #[cfg(test)] ui.data_mut(|d|{d.insert_temp(egui::Id::new("image_edit_accept"),ok.rect);d.insert_temp(egui::Id::new("image_edit_cancel"),no.rect);});
                 confirm=ok.clicked(); cancel=no.clicked();

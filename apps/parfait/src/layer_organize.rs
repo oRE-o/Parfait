@@ -226,7 +226,7 @@ impl Parfait {
                     let accept = ui
                         .add_enabled_ui(
                             dialog.error().is_none() && !dialog.composing,
-                            |ui| widgets::action_button(ui, "확인", 80.),
+                            |ui| widgets::primary_button(ui, "확인", 80.),
                         )
                         .inner;
                     let decline = widgets::action_button(ui, "취소", 80.);

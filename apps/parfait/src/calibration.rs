@@ -187,7 +187,7 @@ impl Parfait {
             ui.separator();
             widgets::action_row(ui, |ui| {
                 ui.add_enabled_ui(dialog.draft.validate(), |ui| {
-                    apply = widgets::action_button(ui, "Apply & close", 110.).clicked();
+                    apply = widgets::primary_button(ui, "Apply & close", 110.).clicked();
                 });
                 let close = widgets::action_button(ui, "Cancel / close", 110.)
                     .on_hover_text("Close without applying changes (Escape)");

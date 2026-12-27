@@ -291,12 +291,18 @@ fn settings_apply_failure_restores_active_options_fonts_and_retains_retryable_dr
     app.settings.dialog.as_mut().unwrap().candidate.font_size = 18.;
     app.settings.dialog.as_mut().unwrap().candidate.remember_recent_files =
         false;
+    app.settings.dialog.as_mut().unwrap().candidate.accent =
+        crate::theme::Accent::Rose;
     let path = dir.path().join("preferences.sqlite");
     let backup = dir.path().join("preferences.saved");
     std::fs::rename(&path, &backup).unwrap();
     std::fs::create_dir(&path).unwrap();
     accept(&mut app, &ctx);
     assert_eq!(app.options, before);
+    assert_eq!(
+        app.settings.dialog.as_ref().unwrap().candidate.accent,
+        crate::theme::Accent::Rose
+    );
     assert_eq!(app.recent_files, recent);
     assert!(app.settings.dialog.as_ref().unwrap().error.is_some());
     assert_eq!(
@@ -315,6 +321,7 @@ fn settings_apply_failure_restores_active_options_fonts_and_retains_retryable_dr
     drop(app);
     let reopened = Parfait::open_legacy(dir.path().to_owned()).unwrap();
     assert_eq!(reopened.options.font_size, 18.);
+    assert_eq!(reopened.options.accent, crate::theme::Accent::Rose);
     assert!(!reopened.options.remember_recent_files);
     assert_eq!(
         reopened.recent_files,

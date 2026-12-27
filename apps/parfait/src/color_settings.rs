@@ -290,7 +290,7 @@ impl Parfait {
             widgets::action_row(ui, |ui| {
                 accept = ui
                     .add_enabled_ui(dialog.valid(), |ui| {
-                        widgets::action_button(ui, "색상 적용", 80.)
+                        widgets::primary_button(ui, "색상 적용", 80.)
                     })
                     .inner
                     .clicked();

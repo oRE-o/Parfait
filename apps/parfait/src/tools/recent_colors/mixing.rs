@@ -434,7 +434,7 @@ impl Parfait {
                 draft.preview(ui);
                 widgets::action_row(ui, |ui| {
                     cancel = widgets::action_button(ui, "취소", 64.).clicked();
-                    let apply = widgets::action_button(ui, "색상 적용", 100.);
+                    let apply = widgets::primary_button(ui, "색상 적용", 100.);
                     let hint = "혼합판 유지 · Cmd/Ctrl + Enter";
                     accept |= apply.on_hover_text(hint).clicked();
                 });

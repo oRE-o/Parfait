@@ -47,10 +47,15 @@ pub(crate) struct Options {
     pub font_path: Option<PathBuf>,
     pub font_size: f32,
     pub skin: crate::theme::Skin,
+    pub accent: crate::theme::Accent,
     pub controllers: ControllerOptions,
     pub new_canvas: crate::new_drawing::Defaults,
 }
 impl Options {
+    fn appearance(&self) -> crate::theme::Appearance {
+        crate::theme::Appearance { skin: self.skin, accent: self.accent }
+    }
+
     pub const SPRING_DELAY: u32 = 300;
     pub const SPRING_RANGE: std::ops::RangeInclusive<u32> = 100..=2000;
     const DIVIDERS: &[Command] = &[Command::SaveProject, Command::Redo];
@@ -107,6 +112,7 @@ impl Default for Options {
             font_path: None,
             font_size: 12.,
             skin: Default::default(),
+            accent: Default::default(),
             controllers: Default::default(),
             new_canvas: Default::default(),
         }
@@ -200,7 +206,7 @@ impl Parfait {
         &mut self,
         ctx: &egui::Context,
     ) -> anyhow::Result<()> {
-        self.options.skin.install(ctx);
+        self.options.appearance().install(ctx);
         apply_font(ctx, &self.options)
     }
     pub(crate) fn execute_settings(
@@ -260,20 +266,23 @@ impl Parfait {
             zoom_editor: Default::default(),
         });
     }
-    fn preview_skin(&self) -> crate::theme::Skin {
+    fn preview_appearance(&self) -> crate::theme::Appearance {
         self.settings
             .dialog
             .as_ref()
             .filter(|d| d.command == Command::EditPreferences)
-            .map_or(self.options.skin, |d| d.candidate.skin)
+            .map_or_else(
+                || self.options.appearance(),
+                |d| d.candidate.appearance(),
+            )
     }
 
     pub(crate) fn settings_ui(&mut self, ctx: &egui::Context) {
-        let previous = self.preview_skin();
+        let previous = self.preview_appearance();
         self.settings_contents(ctx);
-        let skin = self.preview_skin();
-        if skin != previous {
-            skin.install(ctx);
+        let appearance = self.preview_appearance();
+        if appearance != previous {
+            appearance.install(ctx);
         }
     }
 
@@ -364,7 +373,7 @@ impl Parfait {
             ui.separator();
             crate::widgets::action_row(ui, |ui| {
                 let no = crate::widgets::action_button(ui, "취소", 80.).on_hover_text("변경 취소 · Esc");
-                let ok = crate::widgets::action_button(ui, "확인", 80.).on_hover_text(format!("설정 적용 · {}", dialog_keys::APPLY));
+                let ok = crate::widgets::primary_button(ui, "확인", 80.).on_hover_text(format!("설정 적용 · {}", dialog_keys::APPLY));
                 if ui.available_width() > ui.text_style_height(&egui::TextStyle::Button) * 5.8 {
                     ui.weak(dialog_keys::APPLY);
                 }
