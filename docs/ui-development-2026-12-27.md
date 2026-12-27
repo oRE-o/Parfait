@@ -59,8 +59,10 @@
 - [x] **레이어 속성 접근** — 선택 레이어의 편집 가능한 설정을 찾기 쉽게 하고 마스크·잠금·여러 레이어 선택과 작업 취소를 점검한다.
 - [x] **선택 런처 아이콘** — 선택 해제와 창 닫기, 선택 반전과 레이어 전송, 변형과 벡터 레이어를 서로 구별한다. 선택 런처와 설정, 커맨드 바, 퀵 메뉴의 아이콘과 설명을 공유한다. 스킨별 바탕·경계·비활성 대비와 좁은 캔버스, 단축키·순서 복원을 확인한다.
 - [x] **선택 런처 사용자화** — 기존 11개 동작의 순서·표시를 지키면서 선택 안팎 마스크와 자주 쓰는 선택 명령을 직접 넣을 수 있게 한다. 숨긴 항목, 순서 이동, 취소·초기화와 이전 설정 읽기를 점검한다.
-- [ ] **변형 런처** — 변형 중 확인·취소와 필요한 조작을 그림 가까이에서 접근하도록 한다. 표시 메뉴에서 켜고 끄며 기존 변형 편집기와 같은 적용 경로를 사용한다. 좁은 화면, 키보드 취소와 캔버스 포인터 충돌을 확인한다.
+- [x] **변형 런처** — 변형 중 확인·취소와 필요한 조작을 그림 가까이에서 접근하도록 한다. 표시 메뉴에서 켜고 끄며 기존 변형 편집기와 같은 적용 경로를 사용한다. 좁은 화면, 키보드 취소와 캔버스 포인터 충돌을 확인한다.
 - [ ] **배치 파일 접근** — 현재 창 → 워크스페이스에서 배치 파일 가져오기와 내보내기까지의 단계를 줄인다. 기존 관리 창의 미리보기·이름 충돌·취소·새 파일 보호 규칙을 재사용한다.
+- [ ] **변형 설정 창** — 숫자 설정 창이 우측 상단 핸들을 가릴 수 있다. 첫 배치와 접기, 큰 글꼴의 수치 입력과 적용 버튼을 개선한다. 사용자가 직접 옮긴 위치를 보존한다.
+- [ ] **문서 탭과 보기** — 표시·창 메뉴에서 실제로 조절할 수 있는 탭과 탐색 UI를 점검하고 작은 아이콘과 한영 설명을 통일한다. 변경 전후 탭 전환과 캔버스 중심, 저장 상태를 확인한다.
 - [ ] **마감** — 남은 구현과 타블렛, 다중 모니터, PSD 왕복 등 별도 장비·앱 검증을 구분한다. 최종 코드와 원격 커밋을 확인하고 인계를 갱신한다.
 
 ## 검증 기록
@@ -671,3 +673,8 @@ cargo test --offline --locked -j 1 -p parfait --bin parfait -- \
 
 - [선택 런처](../apps/parfait/src/selection_launcher.rs), 커맨드 바, 퀵 메뉴, 등록 행에서 [공통 아이콘](../apps/parfait/src/settings/command_row.rs)과 한영 설명·지정 단축키를 사용한다. 선택 해제·반전·확장·축소는 점선과 내부 도형으로, 변형은 회전 화살표와 크기 핸들로 구분한다. 실행할 수 없는 항목은 이유를 함께 표시한다. 스킨에 따라 창 배경·경계·그림자와 손잡이 색이 바뀐다.
 - 147pt 너비에서 비활성 버튼이 줄바꿈을 방해하는 현상을 재현했다. 한 행에 들어갈 버튼 수를 먼저 계산하고 전체 높이를 기준으로 하단 위치를 맞췄다. macOS에서 `cargo test --offline --locked -j 1 -p parfait --bin parfait -- selection_launcher display_settings_roundtrip command_bar quick_access quick_menu command_picker work_info shortcut_search --test-threads=1` 49건 통과. 네 스킨과 명도 세 단계에서 16개 버튼의 배치·중복, 글자와 창 바탕 대비를 점검했다. 별도 프로필에서 `--edit selection-launcher --screenshot-once`로 [그래파이트 실행 화면](images/selection-launcher-2026-12-27.png)과 정상 종료 표시 1을 확인했다. 실제 타블렛·화면 읽기 프로그램, 모든 스킨의 비활성 아이콘 실기 대비와 Windows·Linux 화면은 미확인이다.
+
+### 변형 런처
+
+- 표시 → 변형 런처에서 켜고 끄며 설정 v81에 저장한다. 초기값은 켜짐이다. [런처](../apps/parfait/src/image_edit/transform_canvas/launcher.rs)는 캔버스에 표시된 변형 대상 주위에서 조작점과 숫자 설정 창을 피한다. 드래그 중이거나 공간이 부족하면 숨긴다. 초기화는 열린 변형의 시작값을 복원한다. 취소와 확인은 기존 편집기의 적용 경로를 사용한다.
+- macOS에서 `cargo test --offline --locked -j 1 -p parfait --bin parfait -- transform_canvas transform_dialog display_settings_roundtrip static_menu_catalog localized_menu_commands command_catalog_and_preferences --test-threads=1` 15건 통과. [모의 입력 검사](../apps/parfait/src/image_edit/transform_canvas/tests.rs)로 드래그 후 초기화·취소, 적용과 한 번의 실행 취소, 설정 재시작, 메시·핀·마스크, 미리보기 예약 해제를 검증했다. 별도 프로필에서 `--transform scale --transform-selection --screenshot-once`로 [라군 실행 화면](images/transform-launcher-2026-12-27.png)과 정상 종료 표시 1을 확인했다. 기본 숫자 설정 창이 우측 상단 조작점을 덮는 경우가 남아 작업표에 추가했다. 다른 OS·실제 펜은 미확인이다.

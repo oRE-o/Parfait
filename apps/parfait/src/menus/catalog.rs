@@ -437,7 +437,7 @@ pub(super) const VIEW: &[MenuItem] = &[
     Toggle(Command::SelectionEdges),
     MenuItem::SelectionLauncher(false),
     MenuItem::SelectionLauncher(true),
-    Planned("변형 런처"),
+    Toggle(Command::TransformLauncher),
     Planned("텍스트 런처"),
     Planned("오브젝트 런처"),
     Separator,

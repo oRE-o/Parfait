@@ -299,6 +299,8 @@ fn run() -> anyhow::Result<()> {
     if once.is_some() && args.iter().any(|s| s == "--launcher-settings") {
         app.selection_launcher.settings_open = true;
     }
+    let preview_selection =
+        once.is_some() && args.iter().any(|s| s == "--transform-selection");
     let preview_layouts =
         once.is_some() && args.iter().any(|s| s == "--workspace-files");
     if once.is_some() && args.iter().any(|s| s == "--shortcut-files") {
@@ -340,7 +342,9 @@ fn run() -> anyhow::Result<()> {
                 }
             }
             if let Some(command) = transform_command.or(edit_command) {
-                if command == shortcuts::Command::SelectionEdges {
+                if command == shortcuts::Command::SelectionEdges
+                    || (preview_selection && command.is_raster_transform())
+                {
                     app.execute_command(
                         shortcuts::Command::SelectAll,
                         &cc.egui_ctx,

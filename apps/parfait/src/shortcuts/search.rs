@@ -30,6 +30,7 @@ impl Command {
                 "toolbar",
                 "hidecommandbar",
             ],
+            TransformLauncher => &["변형확인", "변형도구모음", "transformbar"],
             SelectionEdges => &[
                 "marchingants",
                 "selectionboundary",

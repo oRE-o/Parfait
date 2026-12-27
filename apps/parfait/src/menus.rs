@@ -363,6 +363,7 @@ impl Parfait {
             Command::SnapCanvasEdges => self.display.grid.snap_edges,
             Command::SnapCanvasCenter => self.display.grid.snap_center,
             Command::ShowSnapGuides => self.display.grid.show_guides,
+            Command::TransformLauncher => self.display.transform_launcher,
             Command::SelectionEdges => {
                 !self.documents.active_session.view.hide_selection_edges
             }
@@ -521,6 +522,7 @@ pub(crate) fn menu_label(command: Command) -> &'static str {
         Command::SnapCanvasCenter => "캔버스 중심선에 스냅",
         Command::ShowSnapGuides => "스냅 중 안내선 표시",
         Command::SelectionEdges => "선택 범위 경계선",
+        Command::TransformLauncher => "변형 런처",
         Command::GridSettings => "그리드 / 눈금자 설정…",
         Command::RulerBar => "눈금자",
         Command::PixelGrid => "픽셀 격자 (800% 이상)",

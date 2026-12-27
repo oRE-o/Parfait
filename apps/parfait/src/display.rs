@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct DisplaySettings {
+    pub transform_launcher: bool,
     pub selection_launcher: crate::selection_launcher::Options,
     pub rulers: bool,
     pub pixel_grid: bool,
@@ -150,6 +151,7 @@ mod tests {
 impl Default for DisplaySettings {
     fn default() -> Self {
         Self {
+            transform_launcher: true,
             selection_launcher: Default::default(),
             rulers: true,
             pixel_grid: false,

@@ -399,6 +399,9 @@ impl Keymap {
                     }
                     Command::LayerMaskOutsideSelection => tooltip.push_str(&format!(" · {}\n선택한 부분을 남기고 바깥을 가립니다. 선택이 없으면 모두 표시합니다.",command.label())),
                     Command::LayerMaskSelection => tooltip.push_str(&format!(" · {}\n선택한 부분을 가리고 바깥을 남깁니다. 선택이 없으면 모두 표시합니다.",command.label())),
+                    Command::TransformLauncher => tooltip.push_str(" · Transform launcher\n변형 중 캔버스에 확인·취소·초기화 버튼을 표시합니다."),
+                    Command::EditTransformApply => tooltip.push_str(" · Apply transform · Enter"),
+                    Command::EditTransformCancel => tooltip.push_str(" · Cancel transform · Esc"),
                     Command::ExpandSelection => tooltip.push_str(" · Expand selection"),
                     Command::ShrinkSelection => tooltip.push_str(" · Contract selection"),
                     Command::FeatherSelection => tooltip.push_str(" · Feather selection"),

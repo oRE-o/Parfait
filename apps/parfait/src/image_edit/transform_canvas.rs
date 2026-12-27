@@ -8,6 +8,7 @@ use std::{
     },
     time::Duration,
 };
+mod launcher;
 #[cfg(test)]
 mod tests;
 #[derive(Default)]
@@ -275,12 +276,12 @@ impl Parfait {
                 doc.transform_bounds(doc.active)
             };
         }
-        self.transform_handles(ctx, &mut draft);
+        let geometry = self.transform_handles(ctx, &mut draft);
         let mut confirm = false;
         let mut cancel = false;
         let mut open = true;
         let before = draft.transform.clone();
-        crate::editor_window::window(ctx,draft.command,315.).open(&mut open)
+        let window = crate::editor_window::window(ctx,draft.command,315.).open(&mut open)
             .show(ctx,|ui|{
                 egui::ScrollArea::vertical().max_height((ctx.content_rect().height()-210.).clamp(140.,520.)).show(ui,|ui|{
                     draft.transform_controls(ui);
@@ -296,6 +297,32 @@ impl Parfait {
                     confirm|=apply.clicked();cancel|=discard.clicked();
                 });
             });
+        if self.display.transform_launcher
+            && let (Some(canvas), Some((target, handles)), Some(window)) =
+                (self.image_edit.canvas_rect, geometry, window)
+            && draft.transform_canvas.drag.is_none()
+        {
+            match launcher::show(
+                ctx,
+                &self.keymap,
+                canvas,
+                target,
+                window.response.rect,
+                &handles,
+            ) {
+                Some(launcher::Action::Apply) => confirm = true,
+                Some(launcher::Action::Cancel) => cancel = true,
+                Some(launcher::Action::Reset) => {
+                    draft.transform =
+                        EditDialog::new(self, draft.command).transform;
+                    draft.transform_canvas.selected = 0;
+                    draft.transform_canvas.selected_nodes.clear();
+                    draft.transform_canvas.requested = None;
+                    draft.error = None;
+                }
+                None => {}
+            }
+        }
         if before != draft.transform {
             draft.transform_canvas.requested = None;
         }
@@ -334,12 +361,9 @@ impl Parfait {
         &mut self,
         ctx: &egui::Context,
         draft: &mut EditDialog,
-    ) {
-        let (Some(rect), Some(bounds)) =
-            (self.image_edit.canvas_rect, draft.transform_canvas.bounds)
-        else {
-            return;
-        };
+    ) -> Option<(egui::Rect, Vec<(Handle, egui::Pos2)>)> {
+        let (rect, bounds) =
+            (self.image_edit.canvas_rect?, draft.transform_canvas.bounds?);
         let session = &self.documents.active_session;
         let size = egui::vec2(
             session.document.width as f32,
@@ -432,6 +456,15 @@ impl Parfait {
                     point + egui::vec2(0., -24.),
                 ));
             }
+        }
+        let mut target = egui::Rect::NOTHING;
+        if draft.transform.kind == WarpKind::Pins {
+            for p in [[0., 0.], [1., 0.], [1., 1.], [0., 1.]] {
+                target.extend_with(to_screen(normalized(p)));
+            }
+        }
+        for (_, p) in &handles {
+            target.extend_with(*p);
         }
         let overlay = |ui: &mut egui::Ui| {
             ui.set_clip_rect(rect);
@@ -736,6 +769,7 @@ impl Parfait {
             .movable(false)
             .constrain(false)
             .show(ctx, overlay);
+        target.is_finite().then_some((target, handles))
     }
 }
 fn add_pin(

@@ -306,6 +306,7 @@ pub enum Command {
     ComicWorkspace,
     WorkspacePresets,
     PaletteLayerProperties,
+    TransformLauncher,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -645,6 +646,7 @@ impl Command {
         Self::ComicWorkspace,
         Self::WorkspacePresets,
         Self::PaletteLayerProperties,
+        Self::TransformLauncher,
     ];
 
     pub fn label(self) -> &'static str {
@@ -819,6 +821,7 @@ impl Command {
             Self::SnapCanvasCenter => "Snap to canvas center",
             Self::ShowSnapGuides => "Show snap guides",
             Self::SelectionEdges => "Show selection edges",
+            Self::TransformLauncher => "Transform launcher",
             Self::RulerBar => "Ruler bar",
             Self::PixelGrid => "Pixel grid (8×+)",
             Self::DisplaySettings => "Display settings…",
@@ -1628,6 +1631,9 @@ impl Parfait {
             Command::SnapCanvasEdges => self.display.grid.snap_edges ^= true,
             Command::SnapCanvasCenter => self.display.grid.snap_center ^= true,
             Command::ShowSnapGuides => self.display.grid.show_guides ^= true,
+            Command::TransformLauncher => {
+                self.display.transform_launcher ^= true
+            }
             Command::SelectionEdges => {
                 self.documents.active_session.view.hide_selection_edges ^= true
             }
