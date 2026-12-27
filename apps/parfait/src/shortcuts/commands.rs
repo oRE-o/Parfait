@@ -287,6 +287,7 @@ pub enum Command {
     PlaceImageLayer,
     DrawingGrid,
     GridSettings,
+    SnapGrid,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -607,6 +608,7 @@ impl Command {
         Self::PlaceImageLayer,
         Self::DrawingGrid,
         Self::GridSettings,
+        Self::SnapGrid,
     ];
 
     pub fn label(self) -> &'static str {
@@ -773,6 +775,7 @@ impl Command {
             Self::FlipVertical => "Flip vertical",
             Self::DrawingGrid => "Show drawing grid",
             Self::GridSettings => "Grid and ruler settings…",
+            Self::SnapGrid => "Snap to grid",
             Self::RulerBar => "Ruler bar",
             Self::PixelGrid => "Pixel grid (8×+)",
             Self::DisplaySettings => "Display settings…",
@@ -1537,7 +1540,8 @@ impl Parfait {
             Command::FlipVertical => {
                 self.view_command(ViewCommand::FlipVertical)
             }
-            Command::DrawingGrid => self.display.grid.visible ^= true,
+            Command::DrawingGrid => self.display.grid.toggle_visible(),
+            Command::SnapGrid => self.display.grid.toggle_snap(),
             Command::GridSettings => self.open_grid_settings(ctx),
             Command::RulerBar => self.display.rulers = !self.display.rulers,
             Command::PixelGrid => {

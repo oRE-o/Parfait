@@ -570,6 +570,7 @@ fn static_menu_catalog_is_bounded_unique_and_separates_actions_from_plans() {
                                     | Command::CanvasPaletteColor
                                     | Command::RulerBar
                                     | Command::DrawingGrid
+                                    | Command::SnapGrid
                                     | Command::PixelGrid
                                     | Command::QuickMask
                                     | Command::FitToNavigator

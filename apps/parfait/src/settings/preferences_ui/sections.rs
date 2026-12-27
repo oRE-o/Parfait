@@ -344,6 +344,10 @@ impl Section {
             Self::Grid => &[
                 "grid",
                 "drawinggrid",
+                "snap",
+                "snaptogrid",
+                "스냅",
+                "그리드에스냅",
                 "gridspacing",
                 "subdivisions",
                 "분할수",
