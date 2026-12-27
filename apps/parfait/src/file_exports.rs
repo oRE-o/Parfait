@@ -139,6 +139,20 @@ fn atomic_write(
     }
     Ok(())
 }
+/// Small, synchronous exports chosen in a native Save dialog. A suffix added
+/// after the picker returns must never replace a file the user did not select.
+pub(crate) fn write_small_export(
+    path: &Path,
+    bytes: &[u8],
+    exact_target: bool,
+) -> anyhow::Result<()> {
+    let expected = if exact_target { Fingerprint::read(path)? } else { None };
+    atomic_write(path, expected, &AtomicBool::new(false), |file| {
+        file.write_all(bytes)?;
+        Ok(())
+    })
+}
+
 struct CancelWriter<'a, W> {
     inner: W,
     cancel: &'a AtomicBool,

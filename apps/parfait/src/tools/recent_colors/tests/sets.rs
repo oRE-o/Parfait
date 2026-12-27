@@ -195,6 +195,20 @@ fn large_type_long_set_names_keep_actions_visible() {
             );
             x = r.right();
         }
+        let mut previous = 0.;
+        for label in ["가져오기…", "내보내기…"] {
+            let (r, enabled) = ctx
+                .data(|d| d.get_temp::<(Rect, bool)>(manage(label)))
+                .unwrap();
+            assert!(
+                enabled
+                    && screen.contains_rect(r)
+                    && r.left() >= previous
+                    && r.top() >= combo.bottom(),
+                "{label} {r:?}"
+            );
+            previous = r.right();
+        }
         let mut left = screen.right();
         for label in ["취소", "저장", "색상 사용"] {
             let rect = rect(action(label));

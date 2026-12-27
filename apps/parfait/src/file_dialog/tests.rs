@@ -11,7 +11,7 @@ struct Backend {
 fn backend_id() -> Id {
     Id::new("test_native_picker_backend")
 }
-fn mock(ctx: &Context, answers: Vec<Option<Vec<PathBuf>>>) {
+pub(crate) fn mock(ctx: &Context, answers: Vec<Option<Vec<PathBuf>>>) {
     ctx.data_mut(|d| {
         d.insert_temp(
             backend_id(),
@@ -33,7 +33,7 @@ pub(super) fn answer(ctx: &Context, kind: Kind) -> Option<Vec<PathBuf>> {
         selected
     })
 }
-fn calls(ctx: &Context) -> Vec<Kind> {
+pub(crate) fn calls(ctx: &Context) -> Vec<Kind> {
     ctx.data(|d| d.get_temp::<Backend>(backend_id())).unwrap().calls
 }
 fn keys(key: egui::Key, shift: bool) -> Vec<egui::Event> {

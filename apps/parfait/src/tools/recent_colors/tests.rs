@@ -659,6 +659,7 @@ fn color_grid_short_and_narrow_viewports_keep_actions_inside() {
     }
 }
 
+mod gpl;
 mod mixing;
 mod panel;
 mod sets;

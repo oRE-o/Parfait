@@ -1,10 +1,12 @@
 use super::*;
+use crate::file_dialog::GuardedDialog;
 use crate::tools::recent_colors::sets::{MAX_SETS, NAME_LEN};
 use egui::{Event, ImeEvent, Modifiers};
 
 #[derive(Default)]
 pub(super) struct Manager {
     rename: Option<String>,
+    notice: Option<String>,
     focus: bool,
     composing: bool,
     confirm: bool,
@@ -20,6 +22,7 @@ impl SwatchDialog {
     }
 
     fn start_rename(&mut self) {
+        self.manager.notice = None;
         self.manager.rename = Some(self.draft.name().to_owned());
         self.manager.focus = true;
         self.error = None;
@@ -146,6 +149,87 @@ impl SwatchDialog {
         }
     }
 
+    pub(super) fn has_message(&self) -> bool {
+        self.error.is_some() || self.manager.notice.is_some()
+    }
+
+    fn exchange_ui(&mut self, ui: &mut Ui) {
+        let ready = self.manager.rename.is_none() && !self.manager.confirm;
+        let buttons = ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 5.;
+            let width = ((ui.available_width() - 10.) / 2.).min(124.);
+            let action = |ui: &mut Ui, label: &'static str, enabled, help: &str, why: &str| {
+                let r = ui.add_enabled(ready && enabled, egui::Button::new(label)
+                    .min_size(egui::vec2(width, 24.)).truncate())
+                    .on_hover_text(help)
+                    .on_disabled_hover_text(if ready { why } else { "이름 변경이나 삭제를 먼저 마쳐 주세요." });
+                #[cfg(test)]
+                ui.data_mut(|d| d.insert_temp(egui::Id::new(("set_action", label)), (r.rect, r.enabled())));
+                r.clicked()
+            };
+            let import = action(ui, "가져오기…", self.draft.len() < MAX_SETS,
+                "GIMP Palette (.gpl) · RGB 순서대로 새 세트를 만듭니다. 24색을 채우거나 같은 색이 나오면 다음 세트로 나눕니다. 개별 색 이름과 열 수는 가져오지 않습니다.",
+                "세트가 가득 찼습니다. 최대 16개까지 저장할 수 있습니다.");
+            let export = action(ui, "내보내기…", !self.draft.pins().0.is_empty(),
+                "현재 세트의 초안을 .gpl 파일로 즉시 저장합니다. 편집을 취소해도 파일은 유지됩니다.",
+                "먼저 견본을 추가하세요.");
+            ui.add(egui::Label::new(egui::RichText::new("GIMP · .gpl").weak()).truncate());
+            (import, export)
+        }).inner;
+        if !buttons.0 && !buttons.1 {
+            return;
+        }
+        let picker =
+            rfd::FileDialog::new().add_filter("GIMP Palette", &["gpl"]);
+        let result = if buttons.0 {
+            let Some(path) =
+                picker.set_title("견본 가져오기").guarded(ui.ctx()).pick_file()
+            else {
+                return;
+            };
+            self.draft.import_gpl(&path).map(|(colors, sets)| {
+                self.reset_selection();
+                self.use_color = self.draft.pins().0.first().copied();
+                format!(
+                    "{colors}색 · {sets}세트 추가 예정 · 저장하면 적용됩니다."
+                )
+            })
+        } else {
+            let filename: String = self
+                .draft
+                .name()
+                .chars()
+                .map(|c| {
+                    if c.is_alphanumeric() || matches!(c, '-' | '_' | ' ') {
+                        c
+                    } else {
+                        '_'
+                    }
+                })
+                .collect();
+            let Some(path) = picker
+                .set_title("현재 세트 내보내기")
+                .set_file_name(format!("Parfait-{filename}.gpl"))
+                .guarded(ui.ctx())
+                .save_file()
+            else {
+                return;
+            };
+            self.draft.export_gpl(&path).map(|()| {
+                format!(
+                    "{}색을 .gpl 파일에 저장했습니다.",
+                    self.draft.pins().0.len()
+                )
+            })
+        };
+        self.error = None;
+        self.manager.notice = None;
+        match result {
+            Ok(message) => self.manager.notice = Some(message),
+            Err(error) => self.error = Some(error.to_string()),
+        }
+    }
+
     pub(super) fn manager_ui(&mut self, ui: &mut Ui) {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 4.;
@@ -201,6 +285,7 @@ impl SwatchDialog {
                 self.manager.confirm = true;
             }
         });
+        self.exchange_ui(ui);
         if let Some(error) = &self.error {
             ui.add(
                 egui::Label::new(
@@ -210,6 +295,8 @@ impl SwatchDialog {
                 .truncate(),
             )
             .on_hover_text(error);
+        } else if let Some(notice) = &self.manager.notice {
+            ui.add(egui::Label::new(notice).truncate()).on_hover_text(notice);
         }
     }
 }
