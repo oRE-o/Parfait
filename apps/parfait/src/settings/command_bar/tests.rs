@@ -579,3 +579,74 @@ fn command_bar_visibility_preserves_center_and_order_and_ignores_drag() {
     );
     assert_eq!(restored.options.toolbar_groups, options.toolbar_groups);
 }
+
+#[test]
+fn palette_shortcuts_share_header_icons_and_command_glyphs_are_bundled() {
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    let mut out = ctx.run_ui(Default::default(), |ui| {
+        let font =
+            egui::FontId::new(14., egui::FontFamily::Name("icons".into()));
+        ui.ctx().fonts_mut(|fonts| {
+            let mut uv = |s: &str| {
+                fonts
+                    .layout_no_wrap(
+                        s.into(),
+                        font.clone(),
+                        egui::Color32::WHITE,
+                    )
+                    .rows[0]
+                    .glyphs[0]
+                    .uv_rect
+            };
+            let missing = uv("\u{10ffff}");
+            for &cmd in Command::ALL {
+                if let Some(palette) = cmd.palette() {
+                    assert_eq!(command_icon(cmd), Some(palette.icon()));
+                }
+                if let Some(icon) = command_icon(cmd)
+                    && !icon.glyph().is_empty()
+                {
+                    assert_ne!(uv(icon.glyph()), missing, "{cmd:?}");
+                }
+            }
+        });
+    });
+    out.textures_delta.clear();
+}
+
+#[test]
+fn compact_commands_retain_distinct_selection_and_format_buttons() {
+    let (_dir, mut app, ctx) = setup(720.);
+    app.options.toolbar = vec![
+        SelectAll,
+        Deselect,
+        InvertSelection,
+        ExportPng,
+        ExportJpeg,
+        ExportPsd,
+        EditPreferences,
+        ShortcutSettings,
+        NewLayerFolder,
+        PaletteWorkInfo,
+    ];
+    frame(&mut app, &ctx, 720., vec![]);
+    let mut seen = std::collections::HashSet::new();
+    for &cmd in &app.options.toolbar {
+        assert!(seen.insert(command_icon(cmd).unwrap()));
+        assert_eq!(rect(&ctx, cmd).width(), 25.);
+    }
+    let p = rect(&ctx, SelectAll).center();
+    frame(&mut app, &ctx, 720., vec![PointerMoved(p), button(p, true, false)]);
+    frame(&mut app, &ctx, 720., vec![button(p, false, false)]);
+    assert!(app.documents.active_session.document.selection.is_some());
+    // Select All dispatches at the end of the bar pass. Allow the next
+    // pass to register the newly enabled Deselect hit target.
+    frame(&mut app, &ctx, 720., vec![]);
+    assert!(app.command_disabled_reason(Deselect).is_none());
+    let p = rect(&ctx, Deselect).center();
+    frame(&mut app, &ctx, 720., vec![PointerMoved(p)]);
+    frame(&mut app, &ctx, 720., vec![PointerMoved(p), button(p, true, false)]);
+    frame(&mut app, &ctx, 720., vec![button(p, false, false)]);
+    assert!(app.documents.active_session.document.selection.is_none());
+}

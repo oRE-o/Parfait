@@ -4,8 +4,40 @@ use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke, Vec2};
 pub(crate) mod dialog_keys;
 mod tool_icons;
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Icon {
+    Export(&'static str),
+    Properties,
+    Sizes,
+    Palette,
+    Navigator,
+    Layers,
+    Swatches,
+    History,
+    Quick,
+    Alignment,
+    Information,
+    Tools,
+    Preferences,
+    Keyboard,
+    Grid,
+    Ruler,
+    FolderPlus,
+    Rename,
+    SaveAs,
+    Import,
+    Display,
+    Clock,
+    Mix,
+    Controller,
+    Shield,
+    Bar,
+    Guide,
+    Windows,
+    SelectAll,
+    Deselect,
+    InvertSelection,
+    ColorChannels,
     Grip,
     Pen,
     Pencil,
@@ -79,12 +111,40 @@ pub enum Icon {
 impl Icon {
     pub fn glyph(self) -> &'static str {
         match self {
+            Icon::Properties => "\u{f1de}",
+            Icon::Sizes => "\u{f192}",
+            Icon::Palette => "\u{f53f}",
+            Icon::Navigator => "\u{f14e}",
+            Icon::Layers => "\u{f5fd}",
+            Icon::Swatches => "\u{f5c3}",
+            Icon::History => "\u{f1da}",
+            Icon::Quick => "\u{f0e7}",
+            Icon::Alignment => "\u{f036}",
+            Icon::Information => "\u{f05a}",
+            Icon::Tools => "\u{f7d9}",
+            Icon::ColorChannels => "\u{f550}",
+            Icon::Preferences => "\u{f013}",
+            Icon::Keyboard => "\u{f11c}",
+            Icon::Grid => "\u{f00a}",
+            Icon::Ruler => "\u{f545}",
+            Icon::FolderPlus => "\u{f65e}",
+            Icon::Rename => "\u{f304}",
+            Icon::SaveAs => "\u{f56e}",
+            Icon::Import => "\u{f56f}",
+            Icon::Display => "\u{f390}",
+            Icon::Clock => "\u{f017}",
+            Icon::Mix => "\u{f5c7}",
+            Icon::Controller => "\u{f11b}",
+            Icon::Shield => "\u{f3ed}",
+            Icon::Bar => "\u{f0c9}",
+            Icon::Guide => "\u{f02d}",
+            Icon::Windows => "\u{f009}",
             Icon::Cut => "\u{f0c4}",
             Icon::Crop => "\u{f125}",
             Icon::Text => "\u{f031}",
             Icon::Vector => "\u{f5cb}",
             Icon::Move => "\u{f0b2}",
-            Icon::Select => "\u{f0c8}",
+            Icon::Select => "",
             Icon::Magic => "\u{e2ca}",
             Icon::Fill => "\u{f576}",
             Icon::Gradient => "\u{f042}",
@@ -129,7 +189,11 @@ impl Icon {
             Icon::Material => "\u{f03e}",
             Icon::Settings => "\u{f0ad}",
             Icon::Blend => "\u{f043}",
-            Icon::Transfer
+            Icon::Export(_)
+            | Icon::SelectAll
+            | Icon::Deselect
+            | Icon::InvertSelection
+            | Icon::Transfer
             | Icon::Merge
             | Icon::AlphaLock
             | Icon::Clipping

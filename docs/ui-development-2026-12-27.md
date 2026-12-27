@@ -50,7 +50,8 @@
 - [x] **퀵 액세스** — 창 메뉴에서 고정하거나 분리한 팔레트로 자주 쓰는 명령을 실행한다. 기존 퀵 메뉴의 순서·편집과 공유하고, 브러시·단축키, 실행 불가 사유, 다른 문서와 독립 창의 입력을 확인한다.
 - [x] **정렬과 분포** — 기존 정렬 명령을 한 곳에서 고르는 팔레트를 검토한다. 정렬 기준과 선택 개수를 보여 주고 실행 조건, 유효하지 않은 선택, 실행 취소를 확인한다.
 - [x] **작업 정보** — 캔버스 좌표와 크기·확대율, 선택 영역을 읽을 수 있게 한다. 매 프레임 합성하거나 원본 픽셀을 복사하지 않는다. 회전·반전과 문서 전환을 점검한다.
-- [ ] **공통 아이콘** — 팔레트 머리글, 커맨드 바와 퀵 액세스에서 동일한 기능을 같은 아이콘으로 표시한다. 설정·내보내기·선택 명령 등 자주 쓰는 글자 버튼을 점검하고 접근성 이름, 도구 설명과 작은 크기에서의 구별을 확인한다.
+- [x] **공통 아이콘** — 팔레트 머리글, 커맨드 바와 퀵 액세스에서 동일한 기능을 같은 아이콘으로 표시한다. 설정·내보내기·선택 명령 등 자주 쓰는 글자 버튼을 점검하고 접근성 이름, 도구 설명과 작은 크기에서의 구별을 확인한다.
+- [ ] **아이콘과 설정 목록** — 커맨드 바와 퀵 메뉴 설정에서 등록 전후 같은 아이콘을 보여 주고 좁은 창·큰 글꼴에서 이름과 단축키가 충돌하지 않게 한다. 색상 슬라이더와 정렬, 팔레트와 동작이 비슷하게 보이는 경우를 검토한다.
 - [ ] **참조 그림** — 서브 뷰에서 로컬 이미지를 열고 확대·이동·색 추출을 할 수 있게 한다. 작업물이나 최근 파일과 분리하고 이미지 크기와 메모리 사용을 제한한다.
 - [ ] **마감** — 남은 구현과 타블렛, 다중 모니터, PSD 왕복 등 별도 장비·앱 검증을 구분한다. 최종 코드와 원격 커밋을 확인하고 인계를 갱신한다.
 
@@ -607,3 +608,9 @@ cargo test --offline --locked -j 1 -p parfait --bin parfait -- \
 - 창 → 작업 정보에서 [팔레트](../apps/parfait/src/work_info.rs)를 연다. 좌측 상단 (0, 0) 기준 포인터 좌표, 활성 레이어의 원본 RGB·알파, 캔버스 크기, 확대율, 회전·반전, 선택 사각형의 크기와 시작점을 표시한다. 픽셀은 레이어 마스크·불투명도·다른 레이어와의 합성 전 값이다. 폴더나 캔버스 밖처럼 읽을 수 없는 위치에는 ‘—’를 쓴다.
 - 캔버스의 역변환과 [선택 런처의 경계 캐시](../apps/parfait/src/selection_launcher.rs)를 공유한다. 새 마스크를 그리는 동안 이전 경계를 숨긴다. 팔레트가 표시될 때 한 픽셀만 읽고 정보가 달라질 때만 추가 그리기를 요청한다. 환경 설정 v76에서는 기본 숨김이며 배치 파일 v4로 저장하고 v1~3을 읽는다.
 - macOS에서 `cargo test --offline --locked -j 1 -p parfait --bin parfait -- work_info selection_launcher alignment:: palette_shortcuts localized_menu_commands static_menu_catalog history_migration_tests swatch_panel_upgrades live_panel_migrates workspace_file_preview layout_files_drop palette_contents_fit_narrow palette_symbols header_context_menu_opens wide_preferences_fit compact_preferences_all_categories palette_opacity --test-threads=1` 26건 통과. 모의 입력과 좌표 계산으로 반전 네 조합과 네 각도, 확대·이동, 원본 색상, 포인터 이탈, 부분·전체 선택, 탭 전환, 180~420pt 폭, 이전 배치를 확인했다. 별도 프로필에서 `--edit work-info --screenshot-once`로 [밝은 그래파이트의 작업 정보](images/work-info-2026-12-27.png)와 정상 종료 표시 1을 확인했다. 분리 창에서 실제 펜 호버와 다중 모니터 확인은 남았다.
+
+### 공통 아이콘
+
+- [팔레트 13종](../apps/parfait/src/workspace/header.rs)과 창 메뉴의 전환 명령은 같은 아이콘을 사용한다. [커맨드 바](../apps/parfait/src/settings/command_bar.rs)에 등록한 선택·레이어·보기·설정 등 자주 쓰는 명령은 25pt 버튼으로 표시한다. [전체 선택·해제·반전](../apps/parfait/src/widgets/tool_icons.rs)은 점선 안쪽의 채움·사선·반쪽 채움으로 구별한다. 내보내기 화살표에 파일 형식을 표기하며 PSD 통합 내보내기는 레이어 보존과 혼동하지 않게 이름을 유지한다.
+- 퀵 메뉴와 퀵 액세스는 [같은 버튼](../apps/parfait/src/settings/quick_access.rs)으로 아이콘, 이름, 여유가 있을 때 단축키를 표시한다. 접근성 이름, 설명과 비활성 사유를 유지한다. 등록 항목과 순서는 바꾸지 않는다.
+- macOS에서 `cargo test --offline --locked -j 1 -p parfait --bin parfait -- command_bar command_picker quick_access quick_menu palette_symbols shared_header tool_icons palette_contents_fit_narrow --test-threads=1` 42건 통과. 번들 글꼴 누락, 팔레트별 아이콘 구분, 전체 선택과 해제 클릭, 가로폭·줄바꿈, 드래그, 퀵 메뉴 키보드 이동과 취소를 확인했다. 별도 프로필의 커맨드 바와 퀵 액세스에 각각 16개를 등록해 `--edit quick-access --screenshot-once`로 [어두운 라군 실행 화면](images/shared-icons-2026-12-27.png)과 정상 종료 표시 1을 확인했다. 다른 스킨·플랫폼의 실기 대비와 화면 읽기 프로그램 검증은 남았다.
