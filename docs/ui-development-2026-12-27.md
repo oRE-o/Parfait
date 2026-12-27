@@ -45,7 +45,12 @@
 - [x] **커맨드 바 표시** — 창 메뉴에서 커맨드 바를 숨기고 되돌린다. 아이콘과 그룹·구분선, 기존 키 설정을 그대로 두고, 숨긴 상태에서도 설정에 들어갈 경로를 남긴다. 캔버스 중심과 드래그 중 입력을 확인한다.
 - [x] **회전 프리셋** — 표시 → 회전 / 반전의 90°·180°·270°를 실제 보기 명령에 연결한다. 화면 중심, 반전, 탭 상태와 원본 픽셀을 보존하며 문서 자체를 돌리는 명령과 구분한다.
 - [x] **안내선** — 캔버스 가장자리·중심선 스냅과 표식을 독립적으로 켤 수 있게 한다. 그리드와 우선순위가 충돌하지 않도록 가까운 후보를 미리 보여 주고 도형·선택·임시 해제를 검증한다.
-- [ ] **도움말과 앱 정보** — 첫 실행 안내와 중복되는지 확인하고 로고·도움말의 경로를 정리한다. 버전·플랫폼과 로컬 설정 경로를 구분하고, 개인 파일 경로 없이 문제 보고용 기본 정보만 복사할 수 있게 한다.
+- [x] **도움말과 앱 정보** — 첫 실행 안내와 중복되는지 확인하고 로고·도움말의 경로를 정리한다. 버전·플랫폼과 로컬 설정 경로를 구분하고, 개인 파일 경로 없이 문제 보고용 기본 정보만 복사할 수 있게 한다.
+- [ ] **화면 명도** — 그래파이트·라군·자두의 바탕과 패널 밝기를 바꾸고 스킨별로 글자와 강조색 대비를 확인한다. 클래식 원색과 캔버스는 보존한다. 미리보기·기본값·취소, 이전 설정과 .pskin 호환을 확인한다.
+- [ ] **퀵 액세스** — 창 메뉴에서 고정하거나 분리한 팔레트로 자주 쓰는 명령을 실행한다. 기존 퀵 메뉴의 순서·편집과 공유하고, 브러시·단축키, 실행 불가 사유, 다른 문서와 독립 창의 입력을 확인한다.
+- [ ] **정렬과 분포** — 기존 정렬 명령을 한 곳에서 고르는 팔레트를 검토한다. 정렬 기준과 선택 개수를 보여 주고 실행 조건, 유효하지 않은 선택, 실행 취소를 확인한다.
+- [ ] **작업 정보** — 캔버스 좌표와 크기·확대율, 선택 영역을 읽을 수 있게 한다. 매 프레임 합성하거나 원본 픽셀을 복사하지 않는다. 회전·반전과 문서 전환을 점검한다.
+- [ ] **참조 그림** — 서브 뷰에서 로컬 이미지를 열고 확대·이동·색 추출을 할 수 있게 한다. 작업물이나 최근 파일과 분리하고 이미지 크기와 메모리 사용을 제한한다.
 - [ ] **마감** — 남은 구현과 타블렛, 다중 모니터, PSD 왕복 등 별도 장비·앱 검증을 구분한다. 최종 코드와 원격 커밋을 확인하고 인계를 갱신한다.
 
 ## 검증 기록
@@ -569,3 +574,9 @@ cargo test --offline --locked -j 1 -p parfait --bin parfait -- \
 - 표시 → 스냅과 환경 설정 → 그리드 / 눈금자에서 캔버스 가장자리, 중심선, 스냅 중 안내선을 각각 바꾼다. 캔버스 스냅은 기본 꺼짐이고 그리드를 꺼도 유지된다. 설정 버전 72. 직선·사각형·타원과 사각형·타원·꺾은선 선택에만 적용한다.
 - [좌표 계산과 표시](../apps/parfait/src/display/grid/snap.rs)는 화면 9pt 이내에서 그리드 교차점과 캔버스 후보 중 가까운 곳을 고르고 동률이면 캔버스를 우선한다. 모서리가 범위 밖이면 더 가까운 축만 맞춘다. Cmd/Ctrl로 일시 해제한다. 안내선을 꺼도 스냅은 그대로다.
 - macOS에서 `cargo test --offline --locked -j 1 -p parfait --bin parfait -- display:: canvas::polyline_tests view_commands_and_display grid_draft static_menu_catalog compact_preferences_all_categories status_notice display_settings_roundtrip canvas_picker_and_temporary_alt_sample selection_brush_canvas_modes --test-threads=1` 20건 통과. 모서리 처리 보완 뒤 `cargo test --offline --locked -j 1 -p parfait --bin parfait -- display::grid::snap canvas_guides_work --test-threads=1` 3건 재통과. 회전·반전 상태 직선과 꺾은선 선택 드래그, 410×520pt 24pt 글꼴 설정창은 합성 입력으로 확인했다. 별도 프로필에서 빌드 후 `--edit grid --screenshot-once`로 [설정 화면](images/canvas-guides-2026-12-27.png) 및 정상 종료 표시 1 확인. 실제 펜·다중 화면은 남았다.
+
+### 도움말과 앱 정보
+
+- 로고와 도움말 → Parfait 정보에서 같은 [정보 창](../apps/parfait/src/settings/about.rs)을 연다. 열린 그림이 없어도 앱 정보와 오픈소스 라이선스를 확인할 수 있다. 시작 안내는 작업 환경을 고르는 별도 경로로 유지했다. 명령 검색에서 버전 정보, 시스템 정보, 문제 보고, version, bug report를 지원한다.
+- 복사할 내용은 앱 버전, OS와 CPU 아키텍처, 설정 형식, 스킨, UI 글자 크기다. 기본 정보 복사를 눌러야 클립보드 쓰기를 요청한다. 클립보드 쓰기를 끄면 버튼도 비활성화한다. 로컬 설정 경로는 따로 펼치며 복사 내용에서 제외하고 창을 다시 열면 접힌다.
+- macOS에서 `cargo test --offline --locked -j 1 -p parfait --bin parfait -- about_ start_guide_ static_menu_catalog every_menu_opens empty_workspace_keeps localized_menu_commands application_mark_opens compact_preferences_all_categories --test-threads=1` 10건 통과. 빈 작업 화면, 두 메뉴 진입, 410×520pt에서 글자 24pt, Esc, 경로 펼치기, 클립보드 허용·차단 시 egui 출력과 원본 보존을 확인했다. 실제 OS 클립보드에는 쓰지 않았다. 별도 프로필에서 `--edit about --screenshot-once`로 [자두 스킨 화면](images/about-2026-12-27.png)과 정상 종료 표시 1을 확인했다.
