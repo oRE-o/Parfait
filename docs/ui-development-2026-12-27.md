@@ -42,7 +42,7 @@
 - [x] **스냅** — 도형·선택의 시작점과 끝점을 그리드 교차점에 맞춘다. 자유 그리기, 필압과 임시 도구는 그대로 유지한다. 화면에 스냅 지점과 잠시 해제하는 방법을 알려 준다.
 - [x] **선택 경계 표시** — 선택을 유지한 채 외곽선만 잠시 숨긴다. 탭마다 상태를 구별하고 사용자에게 선택이 남아 있음을 알린다.
 - [x] **브러시 관리** — 프리셋 이름을 변경해도 즐겨찾기·도구 분류·단축키·퀵 메뉴를 유지한다. 다른 이름으로 저장과 이름 변경을 구분한다. 같은 이름, 길이, 취소, 재시작을 검증한다.
-- [ ] **커맨드 바 표시** — 창 메뉴에서 커맨드 바를 숨기고 되돌린다. 아이콘과 그룹·구분선, 기존 키 설정을 그대로 두고, 숨긴 상태에서도 설정에 들어갈 경로를 남긴다. 캔버스 중심과 드래그 중 입력을 확인한다.
+- [x] **커맨드 바 표시** — 창 메뉴에서 커맨드 바를 숨기고 되돌린다. 아이콘과 그룹·구분선, 기존 키 설정을 그대로 두고, 숨긴 상태에서도 설정에 들어갈 경로를 남긴다. 캔버스 중심과 드래그 중 입력을 확인한다.
 - [ ] **회전 프리셋** — 표시 → 회전 / 반전의 90°·180°·270°를 실제 보기 명령에 연결한다. 화면 중심, 반전, 탭 상태와 원본 픽셀을 보존하며 문서 자체를 돌리는 명령과 구분한다.
 - [ ] **안내선** — 캔버스 가장자리·중심선 스냅과 표식을 독립적으로 켤 수 있게 한다. 그리드와 우선순위가 충돌하지 않도록 가까운 후보를 미리 보여 주고 도형·선택·임시 해제를 검증한다.
 - [ ] **도움말과 앱 정보** — 첫 실행 안내와 중복되는지 확인하고 로고·도움말의 경로를 정리한다. 버전·플랫폼과 로컬 설정 경로를 구분하고, 개인 파일 경로 없이 문제 보고용 기본 정보만 복사할 수 있게 한다.
@@ -547,3 +547,11 @@ cargo test --offline --locked -j 1 -p parfait --bin parfait -- \
 - [이름 편집 창](../apps/parfait/src/brushes/naming.rs)은 획과 분류, 기존 이름을 보여 준다. 새 이름은 32자 이내로 입력한다. 같은 이름과 기본 한영 표시 이름, 공백과 대소문자만 다른 중복을 검사한다. 별도 초안을 쓰며 입력 중 Esc로 돌아간다. 키와 메뉴는 기존 자리에서 표시 이름만 갱신하고 분류와 최근 사용 도구는 새 이름을 기억한다. 저장 실패 시 원래 상태와 입력한 초안을 보존한다.
 - macOS에서 `cargo test --offline --locked -j 1 -p parfait --bin parfait -- brushes::naming:: manage_menu_keeps finder_ brush_editor_search guide_quick_registers_brush bar_button_selects_exact_preset tool_switch_restores favorites_filters compact_library_category --test-threads=1` 12건 통과. [재시작·저장 실패 검사](../apps/parfait/src/brushes/naming/tests.rs)에서 즐겨찾기, 이동 분류, 키와 커맨드 바 묶음, 퀵 메뉴, 원본·사본과 64개 한도를 검증했다. 410×520 pt, 글꼴 24 pt에서 한글 조합과 동시 Enter, 취소를 모의 입력했다. 실제 OS 입력기별 동작은 남았다.
 - [자두 스킨 실행 화면](images/brush-rename-2026-12-27.png)은 별도 프로필에서 `--brush-rename --screenshot-once`로 확인했다. 견본과 입력란 전체 선택, 기존 이름일 때 비활성인 확인 버튼과 정상 종료 표시 1을 확인했다.
+
+### 커맨드 바 표시
+
+창 → **커맨드 바**에서 표시를 전환한다. 바의 빈 곳을 우클릭해 숨기거나, 로고 → 커맨드 바 설정과 환경설정 → 커맨드에서 ‘커맨드 바 표시’를 선택한다. 창 메뉴의 전환은 즉시 저장하고 설정 창의 변경은 확인을 거친다. 설정 버전 71에서 이전 프로필의 바는 그대로 보인다.
+
+- [바를 숨길 때](../apps/parfait/src/settings/command_bar.rs) 도구와 단축키, 명령 순서·묶음·구분선을 유지한다. 그리기, 캔버스 조작과 바 재배치 도중 직접 전환을 막는다. 수동 확대에서 뷰 중앙의 문서 좌표, 각도와 배율을 유지하고 자동 피팅에서는 사용 가능한 영역에 다시 맞춘다.
+- macOS에서 `cargo test --offline --locked -j 1 -p parfait --bin parfait -- settings::command_bar:: settings::command_picker:: command_bar_settings_stays static_menu_catalog compact_preferences_all_categories view_commands_and_display brushes::naming:: --test-threads=1` 33건 중 32건이 처음 통과했다. 새 모의 화면 검사에서 텍스처 변경 내역을 비우지 않은 문제를 고친 뒤 `cargo test --offline --locked -j 1 -p parfait --bin parfait -- command_bar_visibility localized_menu_commands --test-threads=1` 3건 통과. [버전 70 복원과 드래그](../apps/parfait/src/settings/command_bar/tests.rs), [설정 초안 취소·확인·재시작](../apps/parfait/src/settings/command_picker/tests.rs), 빈 바 설정과 메뉴를 검사했다.
+- [커맨드 바를 숨긴 실행 화면](images/command-bar-hidden-2026-12-27.png)은 별도 프로필에서 `--edit command-bar --screenshot-once`로 확인했다. 표시 체크박스, 그대로 남은 여섯 명령과 구분선, 문서 탭 위치와 정상 종료 표시 1을 확인했다.
