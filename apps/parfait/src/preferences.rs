@@ -1,6 +1,6 @@
 use crate::{app::Parfait, brushes::Preset, workspace::Workspace};
 use serde::{Deserialize, Serialize};
-pub(crate) const VERSION: u32 = 57;
+pub(crate) const VERSION: u32 = 58;
 
 #[derive(Serialize, Deserialize)]
 pub struct Preferences {
@@ -82,6 +82,7 @@ impl Preferences {
             && self.tools.validate()
             && self.options.validate()
             && self.keymap.validate()
+            && self.keymap.valid_presets(self.presets.len())
             && self.display.validate()
             && self.calibration.validate()
             && self.workspace.validate()
@@ -161,7 +162,6 @@ impl Parfait {
                 self.calibration = pref.calibration.clone();
                 self.display = pref.display;
                 self.keymap = pref.keymap.clone();
-                self.keymap.refresh();
                 self.workspace = pref.workspace.clone();
                 self.layouts.library = pref.workspaces.clone();
                 self.presets = pref.presets.clone();
@@ -174,6 +174,7 @@ impl Parfait {
             }
             Ok(())
         })();
+        self.keymap.set_presets(&self.presets);
         if let Err(e) = result {
             self.preferences_read_failed = true;
             self.error = Some(format!(

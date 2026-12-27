@@ -137,7 +137,9 @@ struct Hint {
 pub struct Keymap {
     bindings: Vec<Binding>,
     #[serde(skip)]
-    hints: Vec<Hint>,
+    hints: std::collections::HashMap<Command, Hint>,
+    #[serde(skip)]
+    preset_labels: Vec<String>,
 }
 impl PartialEq for Keymap {
     fn eq(&self, other: &Self) -> bool {
@@ -248,7 +250,11 @@ impl Default for Keymap {
                 },
             });
         }
-        let mut keymap = Self { bindings, hints: Vec::new() };
+        let mut keymap = Self {
+            bindings,
+            hints: Default::default(),
+            preset_labels: Vec::new(),
+        };
         keymap.refresh();
         keymap
     }
@@ -271,7 +277,64 @@ impl Keymap {
         }
     }
     pub fn preferences(&self) -> Self {
-        Self { bindings: self.bindings.clone(), hints: Vec::new() }
+        Self {
+            bindings: self.bindings.clone(),
+            hints: Default::default(),
+            preset_labels: Vec::new(),
+        }
+    }
+    pub(super) fn commands(&self) -> impl Iterator<Item = Command> {
+        Command::ALL.iter().copied().chain(
+            (0..self.preset_labels.len())
+                .map(|i| Command::BrushPreset(i as u8)),
+        )
+    }
+    pub(crate) fn label(&self, command: Command) -> &str {
+        if let Command::BrushPreset(i) = command
+            && let Some(label) = self.preset_labels.get(usize::from(i))
+        {
+            label
+        } else {
+            crate::menus::menu_label(command)
+        }
+    }
+    pub(crate) fn set_presets(&mut self, presets: &[crate::brushes::Preset]) {
+        self.preset_labels = presets
+            .iter()
+            .take(64)
+            .map(|p| {
+                format!("브러시 · {}", crate::ui_text::display_name(&p.name))
+            })
+            .collect();
+        self.refresh();
+    }
+    pub(super) fn copy_labels(&mut self, other: &Self) {
+        self.preset_labels.clone_from(&other.preset_labels);
+        self.refresh();
+    }
+    pub(crate) fn remove_preset(
+        &mut self,
+        index: usize,
+        presets: &[crate::brushes::Preset],
+    ) {
+        self.bindings.retain_mut(|binding| {
+            if let Command::BrushPreset(i) = &mut binding.command {
+                if usize::from(*i) == index {
+                    return false;
+                }
+                if usize::from(*i) > index {
+                    *i -= 1;
+                }
+            }
+            true
+        });
+        self.set_presets(presets);
+    }
+    pub(crate) fn valid_presets(&self, len: usize) -> bool {
+        self.bindings.iter().all(|binding| match binding.command {
+            Command::BrushPreset(i) => usize::from(i) < len,
+            _ => true,
+        })
     }
     pub fn chords(&self, command: Command) -> impl Iterator<Item = Chord> + '_ {
         self.bindings
@@ -280,16 +343,14 @@ impl Keymap {
             .map(|binding| binding.chord)
     }
     pub fn hint(&self, command: Command) -> &str {
-        self.hints.get(command as usize).map_or("", |hint| hint.keys.as_str())
+        self.hints.get(&command).map_or("", |hint| hint.keys.as_str())
     }
     pub fn summary(&self, command: Command) -> &str {
-        self.hints
-            .get(command as usize)
-            .map_or("", |hint| hint.summary.as_str())
+        self.hints.get(&command).map_or("", |hint| hint.summary.as_str())
     }
     pub fn tooltip(&self, command: Command) -> &str {
         self.hints
-            .get(command as usize)
+            .get(&command)
             .map_or(crate::menus::menu_label(command), |hint| {
                 hint.tooltip.as_str()
             })
@@ -298,7 +359,7 @@ impl Keymap {
     pub fn refresh(&mut self) {
         self.bindings.sort_by_key(|binding| {
             (
-                binding.command as usize,
+                binding.command,
                 binding.chord.key,
                 binding.chord.primary,
                 binding.chord.control,
@@ -306,9 +367,7 @@ impl Keymap {
                 binding.chord.alt,
             )
         });
-        self.hints = Command::ALL
-            .iter()
-            .map(|&command| {
+        self.hints = self.commands().map(|command| {
                 let labels: Vec<_> = self.chords(command).map(Chord::label).collect();
                 let summary = match labels.as_slice() {
                     [] => String::new(),
@@ -317,9 +376,9 @@ impl Keymap {
                 };
                 let keys = labels.join(" / ");
                 let mut tooltip = if keys.is_empty() {
-                    crate::menus::menu_label(command).into()
+                    self.label(command).into()
                 } else {
-                    format!("{} · {keys}", crate::menus::menu_label(command))
+                    format!("{} · {keys}", self.label(command))
                 };
                 if command == Command::Reselect {
                     tooltip.push_str("\n이 그림에서 마지막으로 해제한 선택 범위를 복원합니다. 캔버스 크기가 바뀌거나 그림을 다시 열면 기억을 비웁니다.");
@@ -363,17 +422,15 @@ impl Keymap {
                 if command == Command::BrightnessToOpacity {
                     tooltip.push_str("\n활성 원본 전체에서 흰색은 투명하게, 어두운 부분은 검정 선으로 변환합니다.\n기존 알파에 역휘도를 곱하며 마스크는 유지합니다. 선택 영역 제한은 아직 지원하지 않습니다.");
                 }
-                Hint {
-                    keys,
-                    summary,
-                    tooltip,
-                }
+                (command, Hint { keys, summary, tooltip })
             })
             .collect();
     }
 
     pub fn validate(&self) -> bool {
-        if self.bindings.len() > Command::ALL.len() * 4 {
+        if self.bindings.len() > (Command::ALL.len() + 64) * 4
+            || !self.valid_presets(64)
+        {
             return false;
         }
         for (index, binding) in self.bindings.iter().enumerate() {
@@ -567,7 +624,7 @@ mod tests {
         let map = Keymap::default();
         assert!(map.validate());
         for (index, &command) in Command::ALL.iter().enumerate() {
-            assert_eq!(command as usize, index);
+            assert_eq!(map.commands().nth(index), Some(command));
             let keys = map
                 .chords(command)
                 .map(Chord::label)

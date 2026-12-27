@@ -656,3 +656,38 @@ fn selected_reset_preserves_other_commands_and_undo_restores_displaced_keys() {
 }
 
 mod compact;
+
+#[test]
+fn brush_editor_search_conflicts_cancel_and_persistent_assignment() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    app.tip_name = "작은 잉크 펜".into();
+    app.save_current_preset();
+    let index = app.presets.len() - 1;
+    let command = Command::BrushPreset(index as u8);
+    let chord = Chord::new(Key::F8, false, false, false);
+    let undo = Chord::new(Key::Z, true, false, false);
+    for save in [false, true] {
+        app.open_tool_shortcut(command);
+        let editor = app.shortcut_editor.as_mut().unwrap();
+        assert_eq!(editor.filtered_commands(), [command]);
+        assert!(editor.query.contains("작은 잉크 펜"));
+        assert!(editor.draft.assign(command, None, undo, false).is_err());
+        assert_eq!(editor.draft.resolve(undo, None), Some(Command::Undo));
+        editor.draft.assign(command, None, chord, false).unwrap();
+        editor.query = "작은잉크".into();
+        assert_eq!(editor.filtered_commands(), [command]);
+        action(&mut app, &ctx, if save { "적용 후 닫기" } else { "취소" });
+        assert_eq!(app.keymap.resolve(chord, None), save.then_some(command));
+    }
+    drop(app);
+    let app = Parfait::open_legacy(dir.path().into()).unwrap();
+    assert!(!app.preferences_read_failed);
+    assert_eq!(app.keymap.resolve(chord, None), Some(command));
+    assert!(app.keymap.valid_presets(index + 1));
+    assert!(!app.keymap.valid_presets(index));
+    assert!(app.keymap.tooltip(command).contains("작은 잉크 펜"));
+    assert!(app.keymap.tooltip(command).contains("F8"));
+}

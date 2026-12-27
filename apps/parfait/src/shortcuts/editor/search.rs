@@ -22,9 +22,8 @@ impl AssignmentFilter {
 impl ShortcutEditor {
     pub(super) fn filtered_commands(&self) -> Vec<Command> {
         let query = Query::new(&self.query);
-        Command::ALL
-            .iter()
-            .copied()
+        self.draft
+            .commands()
             .filter(|command| {
                 if self
                     .category

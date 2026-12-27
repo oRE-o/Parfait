@@ -125,10 +125,8 @@ impl Parfait {
             }
             let command = press
                 .and_then(|key| {
-                    self.keymap.resolve(
-                        Chord::from_event(key.key, key.modifiers),
-                        self.active_tool_command(),
-                    )
+                    let chord = Chord::from_event(key.key, key.modifiers);
+                    self.keymap.resolve(chord, self.active_shortcut_tool(chord))
                 })
                 .or_else(|| {
                     clipboard.and_then(|clipboard| {

@@ -10,6 +10,19 @@ pub(super) fn row(
     height: f32,
     quick: &[Command],
 ) -> (egui::Response, bool) {
+    if matches!(command, Command::BrushPreset(_)) {
+        return (
+            command_row(
+                ui,
+                map.label(command),
+                map.hint(command),
+                selected,
+                height,
+                ui.available_width(),
+            ),
+            false,
+        );
+    }
     let registered = quick.contains(&command);
     let available = registered || command != Command::ShowQuickMenu;
     let side = height.max(26.);
@@ -22,7 +35,7 @@ pub(super) fn row(
                 |ui| {
                     command_row(
                         ui,
-                        command,
+                        map.label(command),
                         map.hint(command),
                         selected,
                         height,

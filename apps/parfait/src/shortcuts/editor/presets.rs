@@ -108,7 +108,7 @@ impl Row {
             let other = owners
                 .iter()
                 .copied()
-                .map(menu_label)
+                .map(|cmd| map.label(cmd))
                 .collect::<Vec<_>>()
                 .join(", ");
             (State::Cycle, format!("순환 · {other}"))

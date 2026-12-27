@@ -18,6 +18,15 @@ struct Pending {
     tool: Option<ToolPress>,
 }
 
+impl PaletteShortcuts {
+    // A pending slot can point to a different brush once the list shrinks.
+    pub(crate) fn forget_pending_presets(&mut self) {
+        self.pending.retain(|request| {
+            !matches!(request.command, Command::BrushPreset(_))
+        });
+    }
+}
+
 impl Parfait {
     pub(crate) fn capture_palette_shortcuts(&mut self, ctx: &egui::Context) {
         if ctx.viewport_id() == egui::ViewportId::ROOT {
