@@ -65,7 +65,9 @@
 - [x] **문서 탭과 보기** — 표시·창 메뉴에서 실제로 조절할 수 있는 탭과 탐색 UI를 점검하고 작은 아이콘과 한영 설명을 통일한다. 변경 전후 탭 전환과 캔버스 중심, 저장 상태를 확인한다.
 - [x] **보기 도구 통일** — 내비게이터와 하단 조정 바, 커맨드 바에서 확대·축소·맞춤·회전·반전 아이콘과 한영 설명을 공유한다. 선택 상태와 단축키, 작은 폭의 조작을 확인한다.
 - [x] **캔버스 스크롤 바** — 표시 메뉴의 미구현 스크롤 바를 선택적으로 켜고 확대된 그림을 양방향으로 이동한다. 회전·반전 화면과 펜 입력 경계, 자동 맞춤 및 화면 중심 보존을 확인한다.
-- [ ] **새 그림 창** — 이름과 규격, 배경 설정을 작은 창과 큰 글꼴에서 확인하고 가로세로 전환, 미리보기와 확인·취소 경로를 개선한다.
+- [x] **새 그림 창** — 이름과 규격, 배경 설정을 작은 창과 큰 글꼴에서 확인하고 가로세로 전환, 미리보기와 확인·취소 경로를 개선한다.
+- [ ] **최근 파일** — 최근 사용 파일의 형식과 경로를 식별하고 파일 자체를 건드리지 않고 한 항목만 목록에서 지운다. 개인정보 설정과 저장 실패 시 복원을 확인한다.
+- [ ] **복구 대기 항목** — 복구할 그림의 식별과 재시도·원본 찾기·이번만 건너뛰기 동작을 작고 읽기 쉬운 한영 UI로 정돈한다. 저장·복구 경로의 기존 보호 규칙을 확인한다.
 - [ ] **마감** — 남은 구현과 타블렛, 다중 모니터, PSD 왕복 등 별도 장비·앱 검증을 구분한다. 최종 코드와 원격 커밋을 확인하고 인계를 갱신한다.
 
 ## 검증 기록
@@ -711,3 +713,9 @@ macOS에서 `cargo test --offline --locked -j 1 -p parfait --bin parfait -- navi
 표시 → 스크롤 바 또는 환경 설정의 캔버스 표시에서 켠다. 기본값은 꺼짐이며 설정 v83에 저장한다. 눈금자와 겹치지 않게 아래·오른쪽 14pt를 확보하고, 작업 영역 한 변이 100pt 미만이면 생략한다. 회전한 그림의 가로·세로 범위에 맞춰 화면 축으로 이동한다. 이동 중 Esc는 시작 위치와 자동 맞춤을 복원한다. 사용자가 그리는 동안에는 스크롤 조작이 펜을 가로채지 않는다.
 
 macOS에서 `cargo test --offline --locked -j 1 -p parfait --bin parfait -- canvas::scrollbars menu_actions_and_settings_footer automatic_fit_tracks_bounds coordinate_roundtrip pan_moves_painted grid_draft_preview display_settings_roundtrip static_menu_catalog localized_menu_commands command_catalog_and_preferences palette_shortcuts_share_header --test-threads=1` **11건 통과**. 모의 입력으로 90도 회전하고 좌우를 반전한 보기의 가로·세로 드래그, 막대에서 캔버스로 이동 후 놓기, Esc와 자동 맞춤 복구, 화면 중심과 원본·실행 취소 보존을 확인했다. [라군 스킨 실행 화면](images/canvas-scrollbars-2026-12-27.png)은 별도 프로필에서 `--screenshot-once`로 확인했다. 정상 종료 표시 1. 실물 타블렛의 가장자리 입력은 별도 확인이 필요하다.
+
+### 새 그림 창
+
+프리셋 옆에서 현재 그림의 픽셀 크기를 가져오고, 너비와 높이 옆에서 서로 교환하거나 비율을 잠근다. 비율은 잠근 시점 기준으로 계산해 반올림 누적을 피한다. 정사각·세로 SNS와 UHD 규격을 추가했다. 용지 색과 투명을 구분하고 좁은 화면에서는 미리보기가 위로 이동한다. Cmd/Ctrl+Enter로 확정하며 한글 입력 조합 중 Enter는 생성으로 처리하지 않는다. 취소하면 기존 크기와 용지 설정을 유지한다.
+
+macOS에서 `cargo test --offline --locked -j 1 -p parfait --bin parfait -- new_drawing::tests multi_document_admission_and_last_close native_palette_drag_blocks palette_shortcuts_share_header --test-threads=1` **5건 통과**. 410×520pt와 글꼴 24pt 조합에서 모의 입력으로 교환·비율·현재 그림 크기·한글 조합과 취소를 확인했다. 메모리 한도, 마지막 탭을 닫은 뒤 Enter 확인, 투명 문서 생성과 복구도 검사했다. [별도 프로필 실행 화면](images/new-canvas-2026-12-27.png)은 `--edit new-drawing --screenshot-once`로 확인했다. 정상 종료 표시 1. 실물 한글 입력기별 확인은 남았다.
