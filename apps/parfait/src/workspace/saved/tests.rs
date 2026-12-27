@@ -36,6 +36,7 @@ fn point(shape: &egui::Shape, label: &str) -> Option<Pos2> {
     }
 }
 
+#[track_caller]
 fn click(app: &mut Parfait, ctx: &egui::Context, label: &str) {
     for _ in 0..2 {
         frame(app, ctx, vec![]);
@@ -47,7 +48,7 @@ fn click(app: &mut Parfait, ctx: &egui::Context, label: &str) {
         .find_map(|s| {
             point(&s.shape, label).filter(|p| s.clip_rect.contains(*p))
         })
-        .unwrap_or_else(|| panic!("missing {label}"));
+        .expect(&format!("missing {label}"));
     assert!(ctx.content_rect().contains(pos));
     frame(app, ctx, vec![Event::PointerMoved(pos)]);
     for pressed in [true, false] {
@@ -634,4 +635,75 @@ fn workspace_dialog_compact_footer_and_draft_controls_across_skins() {
             app.layouts.dialog = None;
         }
     }
+}
+
+#[test]
+fn workspace_file_preview_cancel_add_save_and_restart_are_separate() {
+    use crate::file_dialog::{
+        Kind,
+        tests::{calls, mock},
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    let document = app.documents.active_session.document.clone();
+    let source = app.workspace.snapshot();
+    let path = dir.path().join("my.playout");
+    mock(
+        &ctx,
+        vec![
+            Some(vec![path.clone()]),
+            None,
+            Some(vec![path.clone()]),
+            Some(vec![path.clone()]),
+            Some(vec![path]),
+        ],
+    );
+    app.execute_command(Command::ManageWorkspaces, &ctx);
+    click(&mut app, &ctx, "파일…");
+    click(&mut app, &ctx, "내보내기…");
+    click(&mut app, &ctx, "돌아가기");
+    click(&mut app, &ctx, "취소");
+    app.workspace.left_width = 333.;
+    let active = app.workspace.snapshot();
+    register(&mut app, &ctx, "현재 화면");
+    assert_eq!(app.layouts.library.0.len(), 1);
+    app.execute_command(Command::ManageWorkspaces, &ctx);
+    click(&mut app, &ctx, "파일…");
+    click(&mut app, &ctx, "가져오기…");
+    click(&mut app, &ctx, "가져오기…");
+    // The native picker drains the first returning frame, including Escape.
+    for _ in 0..3 {
+        frame(&mut app, &ctx, vec![]);
+    }
+    frame(&mut app, &ctx, vec![key(Key::Escape)]);
+    assert!(app.layouts.dialog.is_some());
+    assert_eq!(app.layouts.library.0.len(), 1);
+    click(&mut app, &ctx, "파일…");
+    click(&mut app, &ctx, "가져오기…");
+    click(&mut app, &ctx, "내 배치에 추가");
+    click(&mut app, &ctx, "취소");
+    assert_eq!(app.layouts.library.0.len(), 1);
+    assert!(app.workspace.same_preferences(&active));
+    app.execute_command(Command::ManageWorkspaces, &ctx);
+    click(&mut app, &ctx, "파일…");
+    click(&mut app, &ctx, "가져오기…");
+    click(&mut app, &ctx, "내 배치에 추가");
+    assert_eq!(app.layouts.library.0.len(), 1);
+    click(&mut app, &ctx, "저장");
+    assert_eq!(
+        calls(&ctx),
+        [Kind::Save, Kind::File, Kind::File, Kind::File, Kind::File]
+    );
+    assert_eq!(app.layouts.library.0.len(), 2);
+    assert_eq!(app.layouts.library.0[1].name, "현재 화면 2");
+    assert!(app.layouts.library.0[1].layout.same_preferences(&source));
+    assert!(app.layouts.library.0[0].layout.same_preferences(&active));
+    assert!(app.workspace.same_preferences(&active));
+    assert_eq!(app.documents.active_session.document, document);
+    drop(app);
+    let restored = Parfait::open_legacy(dir.path().into()).unwrap();
+    assert!(restored.layouts.library.0[1].layout.same_preferences(&source));
+    assert!(restored.workspace.same_preferences(&active));
 }
