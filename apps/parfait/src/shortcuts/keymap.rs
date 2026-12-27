@@ -1,3 +1,4 @@
+pub(super) mod exchange;
 use super::Command;
 use eframe::egui::{self, Key};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};

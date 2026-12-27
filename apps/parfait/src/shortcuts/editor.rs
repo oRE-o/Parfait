@@ -1,6 +1,7 @@
 use super::{Category, Chord, Command, Keymap};
 use crate::{app::Parfait, widgets};
 mod changes;
+mod exchange;
 mod navigation;
 mod presets;
 mod search;
@@ -18,6 +19,7 @@ pub struct ShortcutEditor {
     defaults: Keymap,
     previous: Option<changes::Snapshot>,
     presets: Option<presets::Preview>,
+    exchange: Option<exchange::Exchange>,
     focus_search: bool,
     reset_scroll: bool,
     row_id: Option<egui::Id>,
@@ -50,6 +52,7 @@ impl ShortcutEditor {
             defaults,
             previous: None,
             presets: None,
+            exchange: None,
             focus_search: true,
             reset_scroll: true,
             row_id: None,
@@ -58,6 +61,9 @@ impl ShortcutEditor {
             capture: None,
             message: None,
         }
+    }
+    pub(crate) fn show_exchange(&mut self) {
+        self.exchange = Some(exchange::Exchange::default());
     }
     pub(crate) fn show_tool_presets(&mut self) {
         self.presets = Some(presets::Preview::new(&self.draft, &self.defaults));
@@ -113,7 +119,8 @@ impl Parfait {
         let Some(mut editor) = self.shortcut_editor.take() else {
             return;
         };
-        match editor.ui(ctx, &self.keymap, self.error.is_none()) {
+        match editor.ui(ctx, &self.keymap, &self.presets, self.error.is_none())
+        {
             Outcome::Cancel => {}
             Outcome::Keep => self.shortcut_editor = Some(editor),
             Outcome::Apply => {

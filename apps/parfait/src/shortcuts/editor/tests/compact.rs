@@ -358,3 +358,84 @@ fn shortcut_review_distinguishes_unsaved_and_custom_keys_across_skins() {
     button(&mut app, &ctx, "취소");
     assert!(app.keymap == baseline);
 }
+
+#[test]
+fn portable_file_preview_cancel_undo_export_and_reload() {
+    use crate::file_dialog::{
+        Kind,
+        tests::{calls, mock},
+    };
+    let (dir, mut app, ctx) = setup();
+    let document = app.documents.active_session.document.clone();
+    let before = app.keymap.clone();
+    let mut source = before.clone();
+    let f8 = Chord::new(Key::F8, false, false, false);
+    source.assign(Command::BrushPreset(0), None, f8, false).unwrap();
+    let file = dir.path().join("in.pkeys");
+    source.export_file(file.clone(), &app.presets).unwrap();
+    let out = dir.path().join("out.pkeys");
+    mock(
+        &ctx,
+        vec![
+            Some(vec![file.clone()]),
+            None,
+            Some(vec![file.clone()]),
+            Some(vec![out.clone()]),
+            Some(vec![file]),
+        ],
+    );
+    let open = |app: &mut Parfait| {
+        for _ in 0..4 {
+            narrow(app, &ctx, vec![]);
+        }
+        tap(app, &ctx, Id::new("shortcut_files"));
+        for _ in 0..4 {
+            narrow(app, &ctx, vec![]);
+        }
+    };
+    open(&mut app);
+    let frame = narrow(&mut app, &ctx, vec![]);
+    visible(
+        &ctx,
+        &frame,
+        &["가져오기…", "초안 내보내기…", "돌아가기", "초안 교체"],
+    );
+    button(&mut app, &ctx, "가져오기…");
+    button(&mut app, &ctx, "가져오기…");
+    let frame = narrow(&mut app, &ctx, vec![]);
+    visible(&ctx, &frame, &["변경 1개", "전체 보기", "초안 교체"]);
+    assert!(app.shortcut_editor.as_ref().unwrap().draft == before);
+    press(&mut app, &ctx, Key::Escape, Modifiers::NONE);
+    assert!(app.shortcut_editor.as_ref().unwrap().exchange.is_none());
+    assert!(app.shortcut_editor.as_ref().unwrap().draft == before);
+    open(&mut app);
+    button(&mut app, &ctx, "가져오기…");
+    button(&mut app, &ctx, "초안 교체");
+    assert!(app.shortcut_editor.as_ref().unwrap().draft == source);
+    assert!(app.keymap == before);
+    open(&mut app);
+    button(&mut app, &ctx, "초안 내보내기…");
+    assert!(Keymap::import_file(&out, &app.presets).unwrap() == source);
+    button(&mut app, &ctx, "돌아가기");
+    for _ in 0..3 {
+        narrow(&mut app, &ctx, vec![]);
+    }
+    button(&mut app, &ctx, "되돌리기");
+    assert!(app.shortcut_editor.as_ref().unwrap().draft == before);
+    open(&mut app);
+    button(&mut app, &ctx, "가져오기…");
+    button(&mut app, &ctx, "초안 교체");
+    for _ in 0..3 {
+        narrow(&mut app, &ctx, vec![]);
+    }
+    button(&mut app, &ctx, "적용 후 닫기");
+    assert_eq!(
+        calls(&ctx),
+        [Kind::File, Kind::File, Kind::File, Kind::Save, Kind::File]
+    );
+    assert!(app.keymap == source);
+    assert_eq!(app.documents.active_session.document, document);
+    drop(app);
+    let restored = Parfait::open_legacy(dir.path().into()).unwrap();
+    assert!(restored.keymap == source);
+}
