@@ -328,6 +328,10 @@ fn switching_psd_output_preserves_drafts_only_in_layered_file_and_reset_restores
         *doc = Document::new(5, 3);
         doc.layers[1].draft = true;
         doc.layers[1].pixels = Arc::new([80, 20, 25, 255].repeat(15));
+        doc.set_selection(Some(parfait_core::MaskCoverage::Uniform(113)));
+        doc.save_selection_layer("hidden area".into()).unwrap();
+        doc.layers[doc.active].visible = false;
+        doc.active = 1;
     });
     let before = app.documents.active_session.document.clone();
     let screen = Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(410., 520.));
@@ -368,12 +372,22 @@ fn switching_psd_output_preserves_drafts_only_in_layered_file_and_reset_restores
         app.psd_export_dialog(!layered);
         click(&mut app, Id::new(("psd_mode", layered)));
         assert_eq!(app.exports.dialog.as_ref().unwrap().copy, layered);
+        click(&mut app, Id::new("psd_channels"));
+        assert!(matches!(
+            app.exports.dialog.as_ref().unwrap().format,
+            Format::Psd(psd::SelectionChannels::Omit)
+        ));
         click(&mut app, Id::new(("action_button", "초기화")));
         assert_eq!(
             app.exports.dialog.as_ref().unwrap().options.layered,
             !layered
         );
         click(&mut app, Id::new(("psd_mode", layered)));
+        assert!(matches!(
+            app.exports.dialog.as_ref().unwrap().format,
+            Format::Psd(psd::SelectionChannels::Preserve)
+        ));
+        click(&mut app, Id::new("psd_channels"));
         let path = dir.path().join(format!("output-{layered}.psd"));
         crate::file_dialog::tests::mock(&ctx, vec![Some(vec![path.clone()])]);
         click(&mut app, Id::new(("action_button", "저장 위치…")));
@@ -390,7 +404,9 @@ fn switching_psd_output_preserves_drafts_only_in_layered_file_and_reset_restores
             imported.merged.as_ref().unwrap().composite(),
             before.composite_for_export()
         );
+        assert!(!imported.merged.unwrap().has_selection_layers());
         let result = imported.layered.unwrap();
+        assert!(!result.has_selection_layers());
         if layered {
             assert!(!result.layers[1].visible);
             assert_eq!(result.layers[1].pixels, before.layers[1].pixels);

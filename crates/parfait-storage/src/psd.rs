@@ -144,7 +144,18 @@ fn extra(doc: &Document, record: Record) -> Result<Vec<u8>> {
     Ok(data)
 }
 
-fn selections(doc: &Document) -> Vec<&Layer> {
+/// Additional named alpha planes only. Composite transparency is always retained.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SelectionChannels {
+    #[default]
+    Preserve,
+    Omit,
+}
+
+fn selections(doc: &Document, channels: SelectionChannels) -> Vec<&Layer> {
+    if channels == SelectionChannels::Omit {
+        return Vec::new();
+    }
     // Match the palette's top-to-bottom order, including hidden saved regions.
     doc.layers.iter().rev().filter(|layer| layer.kind.is_selection()).collect()
 }
@@ -193,16 +204,24 @@ fn selection_resources(layers: &[&Layer]) -> Result<Vec<u8>> {
 
 /// Validate and bound uncompressed size before creating an output file.
 pub fn estimated_bytes(doc: &Document, options: Options) -> Result<u64> {
+    estimated_bytes_with_channels(doc, options, SelectionChannels::Preserve)
+}
+
+pub fn estimated_bytes_with_channels(
+    doc: &Document,
+    options: Options,
+    channels: SelectionChannels,
+) -> Result<u64> {
     ensure!(doc.validate(), "Cannot export an invalid document");
     if let Some(projected) = doc.persistable_projection() {
-        return estimated_bytes(&projected, options);
+        return estimated_bytes_with_channels(&projected, options, channels);
     }
-    let selections = selections(doc);
+    let selections = selections(doc, channels);
     let saved_bytes = selection_resources(&selections)?.len() as u64
         + u64::from(doc.width)
             * u64::from(doc.height)
             * selections.len() as u64;
-    if !options.layered || selections.len() == doc.layers.len() {
+    if !options.layered || doc.layers.iter().all(|l| l.kind.is_selection()) {
         let size = u64::from(doc.width) * u64::from(doc.height) * 8
             + 1024
             + saved_bytes;
@@ -255,10 +274,26 @@ pub fn write(
     options: Options,
     cancelled: impl Fn() -> bool,
 ) -> Result<()> {
+    write_with_channels(doc, w, options, SelectionChannels::Preserve, cancelled)
+}
+
+pub fn write_with_channels(
+    doc: &Document,
+    w: &mut impl Write,
+    options: Options,
+    channels: SelectionChannels,
+    cancelled: impl Fn() -> bool,
+) -> Result<()> {
     let projection = doc.persistable_projection();
     let doc = projection.as_ref().unwrap_or(doc);
-    estimated_bytes(doc, options)?;
-    write_with_selections(doc, w, options, &selections(doc), &cancelled)
+    estimated_bytes_with_channels(doc, options, channels)?;
+    write_with_selections(
+        doc,
+        w,
+        options,
+        &selections(doc, channels),
+        &cancelled,
+    )
 }
 
 fn write_with_selections(
@@ -591,6 +626,29 @@ mod tests {
                 data.len() as u64 <= estimated_bytes(&doc, options).unwrap()
             );
             assert_eq!(&data[data.len() - 5..], &[255, 255, 255, 0, 203]);
+            let mut without = Vec::new();
+            write_with_channels(
+                &doc,
+                &mut without,
+                options,
+                SelectionChannels::Omit,
+                || false,
+            )
+            .unwrap();
+            assert!(
+                without.len() as u64
+                    <= estimated_bytes_with_channels(
+                        &doc,
+                        options,
+                        SelectionChannels::Omit
+                    )
+                    .unwrap()
+            );
+            assert_eq!(
+                u16::from_be_bytes(without[12..14].try_into().unwrap()),
+                4
+            );
+            assert_eq!(&without[without.len() - 4..], &[255, 255, 255, 0]);
             assert_eq!(
                 read(&mut Cursor::new(data), || false)
                     .unwrap()
@@ -613,6 +671,16 @@ mod tests {
         data.clear();
         assert!(write(&doc, &mut data, Options::default(), || false).is_err());
         assert!(data.is_empty());
+        write_with_channels(
+            &doc,
+            &mut data,
+            Options::default(),
+            SelectionChannels::Omit,
+            || false,
+        )
+        .unwrap();
+        assert_eq!(u16::from_be_bytes(data[12..14].try_into().unwrap()), 4);
+        assert_eq!(selections(&doc, SelectionChannels::Preserve).len(), 53);
     }
 
     #[test]

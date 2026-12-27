@@ -31,7 +31,7 @@ pub(crate) enum Format {
     Project,
     Png,
     Flat(Flat),
-    Psd,
+    Psd(psd::SelectionChannels),
     Jpeg(JpegOptions),
 }
 impl Format {
@@ -40,7 +40,7 @@ impl Format {
             Self::Project => "parfait",
             Self::Png => "png",
             Self::Flat(flat) => flat.codec.extensions()[0],
-            Self::Psd => "psd",
+            Self::Psd(_) => "psd",
             Self::Jpeg(_) => "jpg",
         }
     }
@@ -49,7 +49,7 @@ impl Format {
             Self::Project => "Parfait",
             Self::Png => "PNG",
             Self::Flat(flat) => flat.codec.label(),
-            Self::Psd => "PSD",
+            Self::Psd(_) => "PSD",
             Self::Jpeg(_) => "JPEG",
         }
     }
@@ -185,9 +185,13 @@ fn write_output(
             BufWriter::new(CancelWriter { inner: file, cancel: &stop });
         match format {
             Format::Project => unreachable!("handled before image output"),
-            Format::Psd => psd::write(&source, &mut writer, options, || {
-                stop.load(Ordering::Acquire)
-            })?,
+            Format::Psd(channels) => psd::write_with_channels(
+                &source,
+                &mut writer,
+                options,
+                channels,
+                || stop.load(Ordering::Acquire),
+            )?,
             Format::Png | Format::Flat(_) => {
                 anyhow::ensure!(
                     !stop.load(Ordering::Acquire),
@@ -238,7 +242,7 @@ impl Parfait {
                 copy: layered,
                 initial_layered: layered,
                 options: psd::Options { layered, include_drafts: false },
-                format: Format::Psd,
+                format: Format::Psd(psd::SelectionChannels::Preserve),
             });
         }
     }
@@ -281,8 +285,8 @@ impl Parfait {
             "열린 작업 파일을 덮어쓸 수 없습니다. 다른 이름을 선택해 주세요."
         );
         let document = &self.documents.active_session.document;
-        if format == Format::Psd {
-            psd::estimated_bytes(document, options)?;
+        if let Format::Psd(channels) = format {
+            psd::estimated_bytes_with_channels(document, options, channels)?;
         }
         if let Format::Jpeg(options) = format {
             options.validate()?;
