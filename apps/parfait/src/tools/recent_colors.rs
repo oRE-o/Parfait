@@ -2,6 +2,7 @@
 use super::color_readout::{hex_text, hsv_text, rgb_text};
 use crate::{app::Parfait, shortcuts::Command};
 mod mixing;
+mod panel;
 mod sets;
 pub(super) use sets::{ColorSets, read_sets};
 mod swatches;

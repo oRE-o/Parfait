@@ -610,6 +610,7 @@ const WINDOW: &[MenuItem] = &[
     Action(Command::SubToolDetail),
     Separator,
     Toggle(Command::PaletteColor),
+    Toggle(Command::PaletteSwatches),
     Action(Command::ColorSlider),
     Action(Command::ColorSet),
     Action(Command::IntermediateColor),

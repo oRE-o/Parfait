@@ -18,7 +18,10 @@
 - [x] **브러시 등록** — 개별 브러시를 퀵 메뉴·커맨드 바에서 고른다. 복제·이동·앞 항목 삭제와 설정 취소 후 같은 브러시가 실행되고 잘못된 연결은 남지 않아야 한다.
 - [x] **이미지 배치** — 큰 이미지를 가져올 때 배율과 위치를 입력하고 보간 결과를 미리 본다. 원본 파일과 실행 취소, 투명 경계, 탭 전환과 메모리 상한을 확인한다.
 - [x] **컬러 세트** — 고정 견본을 여러 세트로 저장하고 컬러 휠에서 전환한다. 기존 프로필의 견본과 최근 색을 유지한다.
-- [ ] **색과 작업 공간** — 견본 팔레트 도킹과 배치 전환을 살핀다. 다른 문서나 워크스페이스로 전환해도 잉크와 기록이 섞이지 않게 한다.
+- [x] **색과 작업 공간** — 견본 팔레트 도킹과 배치 전환을 살핀다. 다른 문서나 워크스페이스로 전환해도 잉크와 기록이 섞이지 않게 한다.
+- [ ] **견본 파일 교환** — 로컬 GIMP Palette 파일에서 RGB 순서를 보존해 새 세트로 가져오고 선택한 세트를 내보낸다. 기존 견본 보호, 큰 파일 제한과 취소를 확인한다.
+- [ ] **색상 조절** — 컬러 슬라이더를 작업 화면에 고정하고 메인·서브 전환, 컬러 휠과 수치 동기화, 좁은 창의 가독성을 확인한다.
+- [ ] **커맨드 바** — 자주 쓰는 명령을 한 버튼에 묶어 팝업으로 열 수 있게 한다. 설정 취소, 단축키와 기존 등록 순서를 지킨다.
 - [ ] **마감** — 남은 구현과 타블렛, 다중 모니터, PSD 왕복 등 별도 장비·앱 검증을 구분한다. 최종 코드와 원격 커밋을 확인하고 인계를 갱신한다.
 
 ## 검증 기록
@@ -179,4 +182,22 @@ cargo test --locked --offline -j 1 -p parfait --bin parfait -- \
   preferences::tests::cached_preferences_cover --test-threads=1
 ```
 
-다음은 [작업 공간](../apps/parfait/src/workspace.rs)에 표시 여부를 선택할 수 있는 견본 팔레트를 추가하는 작업이다. 기존 ‘컬러 세트’ 편집 명령을 보존하고, 이전 프로필과 [저장한 배치](../apps/parfait/src/workspace/saved.rs)에서 기본 숨김으로 시작해 배치가 바뀌지 않도록 한다. 도킹·분리·다시 열기, 좁은 열의 격자, 메인·서브·투명색과 최근 색, 캔버스와 실행 취소 기록을 확인한다. 파일로 세트를 교환하는 기능도 남아 있다.
+### 색과 작업 공간
+
+**창 → 색상 견본**을 켜면 레이어 아래에 [견본 팔레트](../apps/parfait/src/tools/recent_colors/panel.rs)가 열린다. 제목줄을 끌어 옮기거나 우클릭해 별도 창으로 분리한다. 세트를 바꿔도 사용 중인 잉크는 그대로다. ＋는 현재 색을 끝에 추가하고 연필은 기존 ‘컬러 세트’ 편집 창을 연다. 중복색·투명색을 추가하거나 24색을 초과할 수 없다.
+
+견본이나 최근 색을 클릭하면 현재 칸에 적용한다. 투명색을 쓰던 중에는 마지막 메인·서브 칸으로 돌아간다. Option 또는 Alt를 누르고 클릭하면 반대쪽 칸에만 적용한다. 색을 고르는 동작은 최근 사용 순서와 문서 편집 기록을 바꾸지 않는다.
+
+[설정 버전 63](../apps/parfait/src/preferences.rs)은 현재 화면과 저장된 모든 워크스페이스의 끝에 숨긴 팔레트를 추가한다. 기존 창과 열 순서를 보존한다. [자두·민트 실행 화면](images/docked-swatches-2026-12-27.png)은 macOS 별도 프로필에 버전 62와 예시 세트를 넣고 `--edit swatch-panel`과 `--screenshot-once`로 촬영했다. 2880×1840에서 오른쪽 아래에 고정 견본 8열 3행과 최근 색 5개가 보인다. 정상 종료 값은 1이었다.
+
+[팔레트 입력과 문서 탭](../apps/parfait/src/tools/recent_colors/tests/panel.rs), [배치 이전·전환·재시작](../apps/parfait/src/workspace/saved/tests.rs), 메뉴, 제목줄과 기존 세트 관련 검사 20건이 통과했다. 글꼴 24와 40자 이름으로 폭 180·230·340·600에서 6·8·12·24열로 바뀌는지 확인했다. 분리 창의 클릭과 단축 조합은 egui 모의 입력이다. 실제 다중 모니터에서 창을 옮기고 펜으로 선택하는 확인은 남았다.
+
+```sh
+cargo test --offline --locked -j 1 -p parfait --bin parfait -- \
+  swatch_panel preferences::history_migration_tests workspace::saved::tests \
+  workspace::header:: workspace::tests::header_context_menu_opens \
+  palette_contents_fit_narrow static_menu_catalog localized_menu_commands_reuse \
+  tools::recent_colors::tests::sets:: --test-threads=1
+```
+
+다음은 [컬러 세트 관리](../apps/parfait/src/tools/recent_colors/swatches/manager.rs)에 로컬 견본 파일 교환을 추가하는 작업이다. 가져온 색은 확인 전까지 초안으로 유지한다. 이름 충돌, 중복색과 한도 초과 시 누락이나 덮어쓰기가 없도록 처리하고 파일 왕복과 잘못된 입력을 검사한다.

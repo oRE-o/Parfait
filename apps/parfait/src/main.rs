@@ -190,6 +190,9 @@ fn run() -> anyhow::Result<()> {
                 "canvas" => shortcuts::Command::EditCanvasSize,
                 "preferences" => shortcuts::Command::EditPreferences,
                 "swatches" => shortcuts::Command::ColorSet,
+                "swatch-panel" if once.is_some() => {
+                    shortcuts::Command::PaletteSwatches
+                }
                 "quick-menu" => shortcuts::Command::ShowQuickMenu,
                 "command-bar" => shortcuts::Command::EditCommandBarSettings,
                 "brightness" => shortcuts::Command::EditBrightnessContrast,

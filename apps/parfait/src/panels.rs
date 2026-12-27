@@ -364,6 +364,7 @@ impl Parfait {
                         }
                     });
             }
+            Palette::Swatches => self.swatch_palette_ui(ui, body_height),
             Palette::Color => {
                 let before = self.brush.color;
                 ui.vertical_centered(|ui| {
@@ -831,6 +832,7 @@ mod tests {
             Palette::Properties,
             Palette::Sizes,
             Palette::Color,
+            Palette::Swatches,
             Palette::Navigator,
             Palette::Layers,
             Palette::History,

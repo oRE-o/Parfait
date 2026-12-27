@@ -427,6 +427,16 @@ fn localized_menu_commands_reuse_transactions_and_view_window_toggles() {
         !visible
     );
     escape(&mut app, &ctx);
+    for visible in [true, false] {
+        open(&mut app, &ctx, TopMenu::Window);
+        let target =
+            reveal(&mut app, &ctx, root_path(TopMenu::Window), |ctx| {
+                rect(ctx, ("command_toggle", Command::PaletteSwatches))
+            });
+        click(&mut app, &ctx, target);
+        assert_eq!(app.command_selected(Command::PaletteSwatches), visible);
+        escape(&mut app, &ctx);
+    }
     open(&mut app, &ctx, TopMenu::View);
     let rulers = app.display.rulers;
     let target = reveal(&mut app, &ctx, root_path(TopMenu::View), |ctx| {
