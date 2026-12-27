@@ -41,6 +41,8 @@ impl Section {
                 a.autosave_delay_ms != b.autosave_delay_ms
             }
             Self::BrushCursor => old.brush_cursor != new.brush_cursor,
+            Self::LayerDensity => a.layer_density != b.layer_density,
+            Self::SubtoolDensity => a.subtool_density != b.subtool_density,
             Self::CopyName => a.copy_naming != b.copy_naming,
             Self::FolderBlend => a.folder_through != b.folder_through,
             Self::Mask => {

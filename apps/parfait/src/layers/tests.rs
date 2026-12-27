@@ -1109,3 +1109,72 @@ fn copy_naming_routes_preserve_selection_colors_buffers_and_history() {
         }
     }
 }
+
+#[test]
+fn list_density_preserves_mask_name_selection_and_drag_targets() {
+    use crate::settings::Density;
+    for density in [Density::Compact, Density::Standard, Density::Large] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+        app.options.layer_density = density;
+        let ctx = egui::Context::default();
+        let mut time = 0.;
+        setup(&mut app, &ctx, &mut time);
+        assert!(
+            app.documents.active_session.document.create_layer_mask(2, 255)
+        );
+        frame(&mut app, &ctx, vec![], &mut time);
+        let before = app.documents.active_session.document.clone();
+        let target = |mask| {
+            ctx.data(|d| {
+                d.get_temp::<Rect>(egui::Id::new((
+                    "layer_target",
+                    2usize,
+                    mask,
+                )))
+                .unwrap()
+            })
+        };
+        let info = row(&ctx, "layer_row", 2);
+        assert_eq!(info.height(), density.layer_height());
+        assert!(target(false).right() < target(true).left());
+        assert!(target(true).right() < info.left());
+        assert!(info.width() >= 36.);
+        assert!(info.contains_rect(row(&ctx, "layer_label", 2)));
+        assert_eq!(info.height(), row(&ctx, "layer_check", 2).height());
+        for mask in [true, false] {
+            let pos = target(mask).center();
+            for pressed in [true, false] {
+                frame(
+                    &mut app,
+                    &ctx,
+                    vec![
+                        egui::Event::PointerMoved(pos),
+                        pointer(pos, pressed, Default::default()),
+                    ],
+                    &mut time,
+                );
+            }
+            assert_eq!(app.editing_layer_mask(), mask);
+        }
+        let start = info.center();
+        let end =
+            row(&ctx, "layer_row", 0).center_bottom() - egui::vec2(0., 2.);
+        frame(
+            &mut app,
+            &ctx,
+            vec![
+                egui::Event::PointerMoved(start),
+                pointer(start, true, Default::default()),
+                egui::Event::PointerMoved(end),
+                pointer(end, false, Default::default()),
+            ],
+            &mut time,
+        );
+        assert_eq!(
+            app.documents.active_session.document.layers[0].id,
+            before.layers[2].id
+        );
+        assert!(app.documents.active_session.document.layers[0].mask.is_some());
+    }
+}

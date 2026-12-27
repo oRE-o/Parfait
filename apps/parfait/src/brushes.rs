@@ -584,8 +584,10 @@ impl Parfait {
                 let cell_width =
                     (width - 2. * (columns - 1) as f32) / columns as f32;
                 let rows = indices.len().div_ceil(columns);
+                let height =
+                    self.preview_options().subtool_density.subtool_height(true);
                 let (grid, _) = ui.allocate_exact_size(
-                    egui::vec2(width, rows as f32 * 41.),
+                    egui::vec2(width, rows as f32 * (height + 1.)),
                     egui::Sense::hover(),
                 );
                 for (cell, index) in indices.into_iter().enumerate() {
@@ -594,9 +596,9 @@ impl Parfait {
                             grid.min
                                 + egui::vec2(
                                     (cell % columns) as f32 * (cell_width + 2.),
-                                    (cell / columns) as f32 * 41.,
+                                    (cell / columns) as f32 * (height + 1.),
                                 ),
-                            egui::vec2(cell_width, 40.),
+                            egui::vec2(cell_width, height),
                         );
                         if ui.is_rect_visible(rect)
                             && !ui.input(|i| i.pointer.any_down())
@@ -799,6 +801,11 @@ impl Parfait {
                     ),
                     |ui| {
                         ui.strong("보조 도구 관리");
+                        if ui.button("보조 도구 목록 크기…").clicked()
+                        {
+                            self.open_subtool_density(ui.ctx());
+                            ui.close();
+                        }
                         if let Some(preset) = self
                             .presets
                             .iter_mut()
@@ -1276,6 +1283,35 @@ mod tests {
         ];
         library_frame(app, ctx, 210., events);
         library_frame(app, ctx, 210., vec![]);
+    }
+
+    #[test]
+    fn list_density_resizes_brush_targets_without_stretching_columns() {
+        use crate::settings::Density;
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx);
+        for (density, height) in [
+            (Density::Compact, 32.),
+            (Density::Standard, 40.),
+            (Density::Large, 56.),
+        ] {
+            app.options.subtool_density = density;
+            for width in [190., 320.] {
+                library_frame(&mut app, &ctx, width, vec![]);
+                let first = library_target(&app, "Round pen");
+                let next = library_target(&app, "Dotted pen");
+                assert_eq!(first.height(), height);
+                assert!(first.width() <= 240.);
+                assert!(!first.intersects(next));
+                if width > 240. {
+                    assert_eq!(first.top(), next.top());
+                } else {
+                    assert_eq!(next.top() - first.top(), height + 1.);
+                }
+            }
+        }
     }
 
     #[test]
