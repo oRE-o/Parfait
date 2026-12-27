@@ -208,6 +208,7 @@ pub(crate) struct SettingsDialog {
     error: Option<String>,
     page: preferences_ui::Page,
     page_search: preferences_ui::PageSearch,
+    accent_hex: Option<String>,
     keys: dialog_keys::DialogKeys,
     pub(crate) modifier_scope: Option<crate::tools::ToolCategory>,
     pub(crate) reveal_gesture: Option<Gesture>,
@@ -317,6 +318,7 @@ impl Parfait {
             error: None,
             page: preferences_ui::Page::Interface,
             page_search: Default::default(),
+            accent_hex: None,
             keys: Default::default(),
             modifier_scope: None,
             reveal_gesture: None,
@@ -470,6 +472,10 @@ impl Parfait {
         }
         if accept {
             ctx.request_repaint();
+            if !dialog.validate_accent_input() {
+                self.settings.dialog = Some(dialog);
+                return;
+            }
             if !dialog.candidate.validate_with_presets(self.presets.len())
                 || !dialog.display.validate()
                 || !dialog.calibration.validate()

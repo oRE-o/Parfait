@@ -92,6 +92,22 @@ pub(super) struct PageSearch {
     reveal: Option<Section>,
 }
 
+impl SettingsDialog {
+    pub(super) fn validate_accent_input(&mut self) -> bool {
+        if self
+            .accent_hex
+            .as_deref()
+            .is_some_and(|s| crate::color_settings::parse_hex(s).is_none())
+        {
+            self.page_search.clear();
+            self.page_search.reveal = Some(Section::Accent);
+            self.page = Page::Interface;
+            return false;
+        }
+        true
+    }
+}
+
 struct SectionList {
     sections: Vec<Section>,
     filtered: bool,
@@ -608,6 +624,7 @@ impl Parfait {
                 dialog.candidate.skin,
                 &mut dialog.candidate.accent,
                 self.options.accent,
+                &mut dialog.accent_hex,
             ),
             Section::Appearance => {
                 ui.horizontal_wrapped(|ui| {

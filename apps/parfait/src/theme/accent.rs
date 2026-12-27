@@ -16,6 +16,7 @@ pub(crate) enum Accent {
     Rose,
     Violet,
     Silver,
+    Custom([u8; 3]),
 }
 
 impl Accent {
@@ -40,6 +41,16 @@ impl Accent {
             Self::Rose => "장미",
             Self::Violet => "보라",
             Self::Silver => "은빛",
+            Self::Custom(_) => "직접 지정",
+        }
+    }
+
+    pub(crate) fn input_rgb(self, skin: Skin) -> [u8; 3] {
+        if let Self::Custom(rgb) = self {
+            rgb
+        } else {
+            let [r, g, b, _] = self.colors(skin).0.to_array();
+            [r, g, b]
         }
     }
 
@@ -49,6 +60,7 @@ impl Accent {
                 let s = skin.visuals().selection;
                 return (s.stroke.color, s.bg_fill);
             }
+            Self::Custom(rgb) => return custom_pair(rgb),
             Self::Blue => (0x96ceff, 0x244668),
             Self::Mint => (0x84eacb, 0x174d45),
             Self::Amber => (0xffd176, 0x56401a),
@@ -62,6 +74,44 @@ impl Accent {
         };
         (rgb(ink), rgb(fill))
     }
+}
+
+// Use the same pair on all four dark skins. Preserve the requested sRGB
+// separately so copy, undo and file exchange never accumulate corrections.
+fn custom_pair(rgb: [u8; 3]) -> (Color32, Color32) {
+    let mix = |target: u8, amount: u32| {
+        let [r, g, b] = rgb.map(|v| {
+            ((u32::from(v) * (255 - amount) + u32::from(target) * amount + 127)
+                / 255) as u8
+        });
+        Color32::from_rgb(r, g, b)
+    };
+    let luminance = |c: Color32| {
+        let [r, g, b, _] = egui::Rgba::from(c).to_array();
+        0.2126 * r + 0.7152 * g + 0.0722 * b
+    };
+    // Find the least tint satisfying the target, including 8-bit rounding.
+    let adjust = |target, acceptable: &dyn Fn(f32) -> bool| {
+        let mut low = 0;
+        let mut high = 255;
+        while low < high {
+            let mid = (low + high) / 2;
+            if acceptable(luminance(mix(target, mid))) {
+                high = mid;
+            } else {
+                low = mid + 1;
+            }
+        }
+        mix(target, low)
+    };
+    let ink = adjust(255, &|l| l >= 0.48);
+    // A dark selection tinted with the original hue, even for very dark inks.
+    let fill = if luminance(mix(0, 0)) > 0.060 {
+        adjust(0, &|l| l <= 0.060)
+    } else {
+        adjust(255, &|l| l >= 0.060)
+    };
+    (ink, fill)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
@@ -113,6 +163,46 @@ mod tests {
     fn luminance(color: Color32) -> f32 {
         let [r, g, b, _] = egui::Rgba::from(color).to_array();
         r * 0.2126 + g * 0.7152 + b * 0.0722
+    }
+
+    #[test]
+    fn custom_accent_keeps_input_and_contrast_on_each_skin() {
+        for skin in Skin::ALL {
+            for r in [0, 16, 73, 128, 204, 255] {
+                for g in [0, 25, 64, 130, 170, 242, 255] {
+                    for b in [0, 50, 127, 175, 255] {
+                        let rgb = [r, g, b];
+                        let accent = Accent::Custom(rgb);
+                        let visuals = Appearance { skin, accent }.visuals();
+                        assert_eq!(accent.input_rgb(skin), rgb);
+                        let (ink, fill) = accent.colors(skin);
+                        assert_eq!(visuals.selection.stroke.color, ink);
+                        assert_eq!(visuals.selection.bg_fill, fill);
+                        for bg in
+                            [fill, visuals.panel_fill, visuals.window_fill]
+                        {
+                            for fg in [ink, visuals.text_color()] {
+                                assert!(
+                                    (luminance(fg) + 0.05)
+                                        / (luminance(bg) + 0.05)
+                                        >= 4.5,
+                                    "{skin:?} {rgb:?} {bg:?} {fg:?}"
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        let color = Accent::Custom([120, 243, 221]);
+        assert_eq!(
+            color.colors(Skin::Plum).0,
+            Color32::from_rgb(120, 243, 221)
+        );
+        assert_ne!(
+            Accent::Custom([0; 3]).colors(Skin::Classic).0,
+            Color32::BLACK
+        );
     }
 
     #[test]
