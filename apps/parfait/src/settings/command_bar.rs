@@ -82,6 +82,23 @@ fn command_icon(command: Command) -> Option<Icon> {
     })
 }
 
+// The visible positions used by hit testing, drag and drop are blocks,
+// while the preferences editor still operates on individual commands.
+fn blocks(options: &super::Options) -> impl Iterator<Item = &[Command]> {
+    let mut remaining = options.toolbar.as_slice();
+    std::iter::from_fn(move || {
+        let first = remaining.first()?;
+        let len = options
+            .toolbar_groups
+            .iter()
+            .find(|g| g.first() == Some(first) && remaining.starts_with(g))
+            .map_or(1, Vec::len);
+        let (block, rest) = remaining.split_at(len);
+        remaining = rest;
+        Some(block)
+    })
+}
+
 impl Parfait {
     pub fn top_panel(&mut self, ui: &mut Ui) {
         egui::Panel::top("command_bar").show(ui, |ui| {
@@ -144,11 +161,22 @@ impl Parfait {
         let max_label_width = (ui.max_rect().width() * 0.38)
             .clamp(75., 170.)
             .min(ui.max_rect().width().max(1.));
-        for &command in &self.options.toolbar {
-            let icon = command_icon(command);
-            let reason = self.command_disabled_reason(command);
-            let selected = self.command_selected(command);
-            let response = if let Some(icon) = icon {
+        let mut previous_end = None;
+        for block in blocks(&self.options) {
+            let command = block[0];
+            let grouped = block.len() > 1;
+            let reason = if grouped {
+                None
+            } else {
+                self.command_disabled_reason(command)
+            };
+            let selected = block.iter().any(|&c| self.command_selected(c));
+            let response = if grouped {
+                let (response, choice) =
+                    self.group_button(ui, block, selected, max_label_width);
+                click = choice.or(click);
+                response
+            } else if let Some(icon) = command_icon(command) {
                 ui.add_enabled_ui(reason.is_none(), |ui| {
                     widgets::icon(
                         ui,
@@ -208,7 +236,8 @@ impl Parfait {
             });
             // A row break already separates commands. Paint in the gap only
             // when both neighbors are on the same row, never as a wrap item.
-            if let Some(&(previous, rect)) = buttons.last()
+            if let Some(&(_, rect)) = buttons.last()
+                && let Some(previous) = previous_end
                 && self.options.toolbar_dividers.contains(&previous)
                 && rect.right() < response.rect.left()
                 && rect.y_range().intersects(response.rect.y_range())
@@ -232,8 +261,9 @@ impl Parfait {
                     response.rect,
                 )
             });
+            previous_end = block.last().copied();
             buttons.push((command, response.rect));
-            if response.clicked() {
+            if !grouped && response.clicked() {
                 click = Some(command);
             }
             if let Some(reason) = reason {
@@ -274,6 +304,109 @@ impl Parfait {
         (buttons, click)
     }
 
+    fn group_button(
+        &self,
+        ui: &mut Ui,
+        block: &[Command],
+        selected: bool,
+        max_width: f32,
+    ) -> (egui::Response, Option<Command>) {
+        // Anchor the label and popup to the first entry, even as tools change.
+        let label = self.keymap.button_label(block[0]);
+        let font = egui::TextStyle::Button.resolve(ui.style());
+        let galley = ui.painter().layout_no_wrap(
+            label.into(),
+            font,
+            ui.visuals().text_color(),
+        );
+        let size = egui::vec2(
+            (galley.size().x + 32.).min(max_width),
+            (galley.size().y + 6.).max(25.),
+        );
+        let response = ui
+            .allocate_ui_with_layout(
+                size,
+                egui::Layout::centered_and_justified(
+                    egui::Direction::LeftToRight,
+                ),
+                |ui| {
+                    ui.spacing_mut().button_padding.x = 6.;
+                    ui.add(
+                        egui::Button::new(label)
+                            .shortcut_text(
+                                egui::RichText::new("\u{f0d7}").family(
+                                    egui::FontFamily::Name("icons".into()),
+                                ),
+                            )
+                            .selected(selected)
+                            .truncate(),
+                    )
+                },
+            )
+            .inner
+            .on_hover_text(format!("{label} · 명령 {}개", block.len()));
+        let mut choice = None;
+        let screen = ui.ctx().content_rect();
+        let width = (screen.width() - 32.).clamp(100., 284.);
+        let mut popup = egui::Popup::menu(&response)
+            .id(ui.id().with(("bar_group", block[0])))
+            .width(width)
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
+        // The drag recognizer runs after layout. A pen may send both edges
+        // in one frame, with the modifier already released on pointer-up.
+        if self.settings.reordering_bar() || !ui.is_enabled() ||
+            (response.clicked() && ui.input(|i| i.events.iter().any(|event| matches!(event,
+                Event::PointerButton { button: PointerButton::Primary, pressed: true, modifiers, .. }
+                    if modifiers.command || modifiers.ctrl)))) {
+            popup = popup.open_memory(None);
+        }
+        popup.show(|ui| {
+            ui.set_width(width);
+            ui.spacing_mut().item_spacing.y = 3.;
+            egui::ScrollArea::vertical()
+                .max_height((screen.height() - 96.).max(60.))
+                .show(ui, |ui| {
+                    for (i, &command) in block.iter().enumerate() {
+                        let reason = self.command_disabled_reason(command);
+                        let item = ui
+                            .add_enabled(
+                                reason.is_none(),
+                                egui::Button::new(self.keymap.label(command))
+                                    .shortcut_text(self.keymap.hint(command))
+                                    .min_size(egui::vec2(
+                                        ui.available_width(),
+                                        25.,
+                                    ))
+                                    .selected(self.command_selected(command))
+                                    .truncate(),
+                            )
+                            .on_hover_text(
+                                self.command_tooltip(command).as_ref(),
+                            );
+                        #[cfg(test)]
+                        ui.data_mut(|d| {
+                            d.insert_temp(
+                                egui::Id::new(("bar_group_item", command)),
+                                (item.rect, item.enabled()),
+                            )
+                        });
+                        if let Some(reason) = reason {
+                            item.on_disabled_hover_text(reason);
+                        } else if item.clicked() {
+                            choice = Some(command);
+                            ui.close();
+                        }
+                        if i + 1 < block.len()
+                            && self.options.toolbar_dividers.contains(&command)
+                        {
+                            ui.separator();
+                        }
+                    }
+                });
+        });
+        (response, choice)
+    }
+
     fn reorder_bar(&mut self, from: usize, to: usize) {
         if from == to {
             return;
@@ -285,17 +418,18 @@ impl Parfait {
             );
             return;
         }
-        let items = &mut self.options.toolbar;
-        let moved = items.remove(from);
-        items.insert(to, moved);
+        let mut order: Vec<_> = blocks(&self.options).collect();
+        let moved = order.remove(from);
+        order.insert(to, moved);
+        let updated = order.concat();
+        let before = std::mem::replace(&mut self.options.toolbar, updated);
         self.persist_preferences(true);
         if !self
             .preferences_saved
             .as_ref()
             .is_some_and(|saved| saved.matches(self))
         {
-            self.options.toolbar.remove(to);
-            self.options.toolbar.insert(from, moved);
+            self.options.toolbar = before;
             self.error.get_or_insert_with(|| {
                 "커맨드 바 순서를 저장하지 못해 원래 순서로 복원했습니다."
                     .into()

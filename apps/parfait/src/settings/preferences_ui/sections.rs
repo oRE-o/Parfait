@@ -188,6 +188,11 @@ impl Section {
             ],
             Self::Toolbar => &[
                 "commandbar",
+                "명령묶음",
+                "그룹",
+                "팝업",
+                "popup",
+                "group",
                 "툴바",
                 "toolbar",
                 "도구모음",

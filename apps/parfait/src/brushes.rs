@@ -779,6 +779,10 @@ impl Parfait {
         ] {
             commands.retain_mut(|c| c.after_preset_removal(index));
         }
+        self.options.toolbar_groups.retain_mut(|group| {
+            group.retain_mut(|c| c.after_preset_removal(index));
+            group.len() >= 2
+        });
         self.tools.assignments.retain(|(n, _)| *n != name);
     }
 
