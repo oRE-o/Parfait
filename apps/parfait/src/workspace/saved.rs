@@ -155,6 +155,7 @@ impl Parfait {
             | Command::ComicWorkspace
             | Command::WorkspacePresets
             | Command::RegisterWorkspace
+            | Command::WorkspaceFiles
             | Command::ManageWorkspaces => {
                 self.layouts.dialog = Some(Dialog::new(
                     command,

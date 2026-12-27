@@ -812,3 +812,40 @@ fn workspace_shortcuts_preview_swap_and_restore_without_overwriting_personal_lay
     assert!(app.workspace.same_preferences(&flipped));
     assert!(app.layouts.library.0[0].layout.same_preferences(&original));
 }
+
+#[test]
+fn direct_workspace_files_export_and_preview_are_cancelable() {
+    use crate::file_dialog::{
+        Kind,
+        tests::{calls, mock},
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    let path = dir.path().join("pen.playout");
+    mock(&ctx, vec![Some(vec![path.clone()]), Some(vec![path])]);
+    register(&mut app, &ctx, "선화");
+    app.workspace.left_width = 333.;
+    let active = app.workspace.snapshot();
+    app.execute_command(Command::WorkspaceFiles, &ctx);
+    click(&mut app, &ctx, "선택한 내 배치");
+    click(&mut app, &ctx, "내보내기…");
+    click(&mut app, &ctx, "닫기");
+    assert!(!app.dialog_open());
+    app.execute_command(Command::WorkspaceFiles, &ctx);
+    frame(&mut app, &ctx, vec![key(Key::Escape)]);
+    assert!(!app.dialog_open());
+    app.execute_command(Command::WorkspaceFiles, &ctx);
+    click(&mut app, &ctx, "가져오기…");
+    click(&mut app, &ctx, "내 배치에 추가");
+    click(&mut app, &ctx, "저장");
+    assert_eq!(calls(&ctx), [Kind::Save, Kind::File]);
+    assert_eq!(app.layouts.library.0[1].name, "선화 2");
+    assert!(
+        app.layouts.library.0[1]
+            .layout
+            .same_preferences(&app.layouts.library.0[0].layout)
+    );
+    assert!(app.workspace.same_preferences(&active));
+}

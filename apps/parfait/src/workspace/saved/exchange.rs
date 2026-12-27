@@ -154,12 +154,15 @@ impl LayoutFile {
 pub(super) struct Exchange {
     incoming: Option<Entry>,
     selected_only: bool,
+    source: Option<usize>,
+    direct: bool,
     feedback: Option<Result<&'static str>>,
     reset_scroll: bool,
 }
 pub(super) enum Action {
     Keep,
     Back,
+    Cancel,
     Add(Box<Entry>),
 }
 
@@ -182,8 +185,39 @@ fn unique(library: &Library, name: &str) -> String {
     unreachable!("more distinct names than library entries")
 }
 
+fn file_button(
+    ui: &mut egui::Ui,
+    label: &str,
+    icon: widgets::Icon,
+    width: f32,
+) -> egui::Response {
+    let response = widgets::action_button(ui, label, width);
+    let slot = egui::Rect::from_center_size(
+        response.rect.left_center() + egui::vec2(17., 0.),
+        egui::Vec2::splat(22.),
+    );
+    widgets::paint_flat_icon(ui, slot, icon, false, 21.);
+    response
+}
+
 impl Exchange {
-    fn read(&mut self, path: &Path, library: &Library, screen: egui::Rect) {
+    pub(super) fn direct() -> Self {
+        Self { direct: true, ..Default::default() }
+    }
+
+    fn close(&self) -> Action {
+        if self.direct { Action::Cancel } else { Action::Back }
+    }
+
+    pub(super) fn read(
+        &mut self,
+        path: &Path,
+        library: &Library,
+        screen: egui::Rect,
+    ) {
+        if library.0.len() >= LIMIT {
+            return;
+        }
         self.incoming = None;
         self.reset_scroll = true;
         self.feedback = match LayoutFile::read(path, screen) {
@@ -203,8 +237,8 @@ impl Exchange {
         library: &Library,
         index: usize,
     ) {
-        let selected = library.0.get(index);
-        if let Some(entry) = selected {
+        let source = self.source.get_or_insert(index);
+        if let Some(entry) = library.0.get(*source) {
             ui.horizontal_wrapped(|ui| {
                 if ui
                     .selectable_label(!self.selected_only, "현재 화면")
@@ -221,12 +255,21 @@ impl Exchange {
                 }
             });
         }
+        if self.selected_only && library.0.len() > 1 {
+            egui::ComboBox::from_id_salt("layout_export_source")
+                .width(ui.available_width())
+                .truncate()
+                .show_index(ui, source, library.0.len(), |i| {
+                    library.0[i].name.clone()
+                });
+        }
+        let selected = library.0.get(*source);
         let (name, layout) = selected
             .filter(|_| self.selected_only)
             .map_or(("현재 화면", current), |entry| {
                 (entry.name.as_str(), &entry.layout)
             });
-        if selected.is_none() || self.selected_only {
+        if selected.is_none() || (self.selected_only && library.0.len() == 1) {
             ui.add(
                 egui::Label::new(egui::RichText::new(name).strong()).truncate(),
             )
@@ -234,8 +277,8 @@ impl Exchange {
         }
         layout.layout_preview(ui);
         let width = ui.available_width();
-        if widgets::action_button(ui, "내보내기…", width)
-            .on_hover_text("위 배치 하나를 새 .playout 파일로 저장합니다.")
+        if file_button(ui, "내보내기…", widgets::Icon::SaveAs, width)
+            .on_hover_text("배치 내보내기 · Export workspace\n위 배치 하나를 새 .playout 파일로 저장합니다.")
             .clicked()
             && let Some(path) = picker()
                 .set_title("배치 내보내기")
@@ -253,7 +296,7 @@ impl Exchange {
         let full = library.0.len() >= LIMIT;
         let load = ui
             .add_enabled_ui(!full, |ui| {
-                widgets::action_button(ui, "가져오기…", width)
+                file_button(ui, "가져오기…", widgets::Icon::Import, width).on_hover_text("배치 가져오기 · Import workspace\n.playout 파일을 선택해 미리 봅니다.")
             })
             .inner;
         if load.clicked()
@@ -289,7 +332,7 @@ impl Exchange {
             ui.label("‘내 배치에 추가’ 후 관리 창에서 저장하거나 전환하세요.");
         } else {
             ui.weak(
-                "가져올 배치를 미리 보고 내 배치에 새 이름으로 추가합니다.",
+                "이 창을 닫고 작업 화면에 .playout 파일을 놓아도 미리 볼 수 있습니다.",
             );
         }
         ui.weak("독립 창은 앱 안의 분리 팔레트로 엽니다. 모니터 좌표, 그림, 스킨과 단축키는 포함하지 않습니다.");
@@ -305,7 +348,7 @@ impl Exchange {
         if ctx.input_mut(|i| {
             i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)
         }) {
-            return Action::Back;
+            return self.close();
         }
         let screen = ctx.content_rect();
         let width = (screen.width() - 42.).clamp(250., 490.);
@@ -342,7 +385,12 @@ impl Exchange {
                 ui.separator();
                 widgets::action_row(ui, |ui| {
                     let w = ((width - 6.) / 2.).min(180.);
-                    back = widgets::action_button(ui, "돌아가기", w).clicked();
+                    back = widgets::action_button(
+                        ui,
+                        if self.direct { "닫기" } else { "돌아가기" },
+                        w,
+                    )
+                    .clicked();
                     add = ui
                         .add_enabled_ui(
                             self.incoming.is_some() && library.0.len() < LIMIT,
@@ -355,7 +403,7 @@ impl Exchange {
                 });
             });
         if !open || back {
-            return Action::Back;
+            return self.close();
         }
         if add && let Some(entry) = self.incoming.take() {
             return Action::Add(Box::new(entry));

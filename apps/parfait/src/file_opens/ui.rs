@@ -60,7 +60,15 @@ impl Parfait {
                     });
                 });
         }
-        let count = ctx.input(|i| i.raw.hovered_files.len());
+        let (count, layout) = ctx.input(|i| {
+            let files = &i.raw.hovered_files;
+            (
+                files.len(),
+                files
+                    .iter()
+                    .any(|file| file.path.as_deref().is_some_and(is_layout)),
+            )
+        });
         if count == 0 {
             return;
         }
@@ -80,7 +88,11 @@ impl Parfait {
             egui::StrokeKind::Inside,
         );
         let allowed = !self.dialog_open() && self.tabs.enabled;
-        let headline = if allowed {
+        let headline = if layout {
+            self.layout_drop_reason(count)
+                .unwrap_or("워크스페이스 배치 미리 보기")
+                .into()
+        } else if allowed {
             format!("{count}개 파일을 새 탭으로 열기")
         } else {
             "현재 편집 창을 마친 뒤 파일을 놓아 주세요".into()
@@ -95,7 +107,11 @@ impl Parfait {
         };
         let title = wrap(headline, 20., Color32::WHITE);
         let hint = wrap(
-            format!("Parfait · PSD · {}", crate::image_import::FILTER),
+            if layout {
+                ".playout · Workspace files".into()
+            } else {
+                format!("Parfait · PSD · {}", crate::image_import::FILTER)
+            },
             13.,
             Color32::LIGHT_GRAY,
         );

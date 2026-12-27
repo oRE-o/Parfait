@@ -991,6 +991,7 @@ fn named_workspace_submenu_switches_and_preserves_the_previous_layout() {
         Command::IllustrationWorkspace,
         Command::ComicWorkspace,
         Command::WorkspacePresets,
+        Command::WorkspaceFiles,
     ] {
         let before = app.workspace.clone();
         let path = open_layouts(&mut app);

@@ -249,6 +249,15 @@ impl Command {
                 "배치저장",
                 "워크스페이스저장",
             ],
+            WorkspaceFiles => &[
+                "importworkspace",
+                "exportworkspace",
+                "workspacefile",
+                "playout",
+                "배치파일",
+                "작업공간가져오기",
+                "작업공간내보내기",
+            ],
             ManageWorkspaces => &[
                 "manageworkspaces",
                 "switchworkspace",

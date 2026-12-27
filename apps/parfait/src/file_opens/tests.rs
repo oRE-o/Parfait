@@ -102,6 +102,7 @@ fn dropped_files_validate_together_respect_dialogs_and_bound_memory_without_disc
     let path = directory.path().join("image.png");
     image(&path, image::ImageFormat::Png);
     let ctx = egui::Context::default();
+    let layout = directory.path().join("layout.PLAYOUT");
     let drop = |app: &mut Parfait, paths: Vec<PathBuf>| {
         let mut output = ctx.run_ui(
             egui::RawInput {
@@ -118,6 +119,14 @@ fn dropped_files_validate_together_respect_dialogs_and_bound_memory_without_disc
         );
         output.textures_delta.clear();
     };
+    drop(&mut app, vec![layout.clone(), path.clone()]);
+    assert!(app.notice.as_deref().unwrap().contains("하나만"));
+    assert!(!app.dialog_open() && app.file_opens.pending.is_empty());
+    drop(&mut app, vec![layout.clone()]);
+    assert!(app.layouts.dialog.is_some() && app.file_opens.pending.is_empty());
+    drop(&mut app, vec![layout]);
+    assert!(app.notice.as_deref().unwrap().contains("편집 창"));
+    app.layouts.dialog = None;
     drop(
         &mut app,
         vec![path.clone(), directory.path().join("unsupported.svg")],
