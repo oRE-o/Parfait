@@ -94,6 +94,45 @@ pub(super) fn paint(
                 }
             }
         }
+        Icon::SwapDimensions => {
+            for d in [-1., 1.] {
+                painter.add(egui::Shape::line(
+                    vec![
+                        point(-8. * d, -1. * d),
+                        point(-8. * d, -6. * d),
+                        point(8. * d, -6. * d),
+                    ],
+                    stroke,
+                ));
+                painter.add(egui::Shape::line(
+                    vec![
+                        point(4. * d, -10. * d),
+                        point(8. * d, -6. * d),
+                        point(4. * d, -2. * d),
+                    ],
+                    stroke,
+                ));
+            }
+        }
+        Icon::MatchCanvas => {
+            painter.rect_stroke(
+                rectangle(-10., -8., 20., 16.),
+                1.,
+                stroke,
+                egui::StrokeKind::Inside,
+            );
+            painter.line_segment([point(-6., 0.), point(6., 0.)], stroke);
+            for d in [-1., 1.] {
+                painter.add(egui::Shape::line(
+                    vec![
+                        point(3. * d, -3.),
+                        point(6. * d, 0.),
+                        point(3. * d, 3.),
+                    ],
+                    stroke,
+                ));
+            }
+        }
         Icon::Scrollbars => {
             painter.rect_stroke(
                 rectangle(-10., -9., 14., 13.),

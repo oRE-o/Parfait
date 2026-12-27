@@ -1,5 +1,11 @@
 //! A small, pen-friendly creation form. No pixels are allocated until confirmation.
-use crate::app::Parfait;
+use crate::{
+    app::Parfait,
+    widgets::{
+        self, Icon,
+        dialog_keys::{APPLY, DialogKeys},
+    },
+};
 use eframe::egui::{self, Color32, Rect};
 use parfait_core::{Document, LayerKind};
 use serde::{Deserialize, Serialize};
@@ -29,14 +35,20 @@ pub(crate) struct NewDrawing {
     candidate: Defaults,
     paper_color: [u8; 3],
     focus_name: bool,
+    ratio: Option<[u32; 2]>,
+    keys: DialogKeys,
+    composing: bool,
     error: Option<String>,
 }
-const PRESETS: [(&str, u32, u32); 5] = [
+const PRESETS: [(&str, u32, u32); 8] = [
     ("기본", 1024, 768),
     ("정사각", 2048, 2048),
     ("가로 화면", 1920, 1080),
     ("세로 화면", 1080, 1920),
     ("A4 비율", 2480, 3508),
+    ("정사각 · SNS", 1080, 1080),
+    ("세로 · SNS", 1080, 1350),
+    ("UHD", 3840, 2160),
 ];
 impl Parfait {
     pub(crate) fn request_new_drawing(&mut self) {
@@ -57,6 +69,9 @@ impl Parfait {
             paper_color: candidate.paper.unwrap_or([255; 3]),
             candidate,
             focus_name: true,
+            ratio: None,
+            keys: Default::default(),
+            composing: false,
             error: None,
         });
     }
@@ -106,144 +121,117 @@ impl Parfait {
         let Some(mut draft) = self.new_drawing.take() else {
             return;
         };
+        let screen = ctx.content_rect();
+        let width = (screen.width() - 48.).clamp(254., 600.);
+        let current = self.documents.active_key().map(|_| {
+            let doc = &self.documents.active_session.document;
+            [doc.width, doc.height]
+        });
         let mut open = true;
-        let mut accept = false;
+        let popup = egui::Popup::is_any_open(ctx);
+        let mut ime = draft.composing;
+        ctx.input(|input| {
+            for event in &input.events {
+                match event {
+                    egui::Event::Ime(egui::ImeEvent::Preedit {
+                        text, ..
+                    }) => {
+                        ime = true;
+                        draft.composing = !text.is_empty();
+                    }
+                    egui::Event::Ime(egui::ImeEvent::Commit(_)) => {
+                        draft.composing = false;
+                        ime = true;
+                    }
+                    _ => {}
+                }
+            }
+        });
+        let mut accept = draft.keys.apply_shortcut(ctx);
         let mut cancel = false;
         egui::Window::new("새 그림")
             .id(egui::Id::new("new_drawing"))
             .open(&mut open)
             .collapsible(false)
             .resizable(false)
-            .default_width(600.)
-            .default_pos(ctx.content_rect().center() - egui::vec2(300., 180.))
-            .constrain_to(ctx.content_rect().shrink(8.))
+            .default_width(width)
+            .default_pos(screen.center() - egui::vec2(width + 16., 348.) * 0.5)
+            .constrain_to(screen.shrink(6.))
             .show(ctx, |ui| {
-                ui.set_width(600.);
-                ui.horizontal_top(|ui| {
-                    let (rect, _) = ui.allocate_exact_size(
-                        egui::vec2(210., 250.),
-                        egui::Sense::hover(),
-                    );
-                    let painter = ui.painter();
-                    painter.rect_filled(rect, 2., Color32::from_gray(43));
-                    painter.text(
-                        rect.center_top() + egui::vec2(0., 12.),
-                        egui::Align2::CENTER_TOP,
-                        "미리보기",
-                        egui::FontId::proportional(11.),
-                        Color32::from_gray(165),
-                    );
-                    let width = draft.candidate.width.max(1) as f32;
-                    let height = draft.candidate.height.max(1) as f32;
-                    let zoom = ((rect.width() - 40.) / width)
-                        .min((rect.height() - 70.) / height);
-                    let canvas = Rect::from_center_size(
-                        rect.center(), egui::vec2(width, height) * zoom,
-                    );
-                    if let Some(color) = draft.candidate.paper {
-                        painter.rect_filled(canvas, 0., Color32::from_rgb(
-                            color[0], color[1], color[2],
-                        ));
-                    } else {
-                        for y in 0..(canvas.height() / 10.).ceil() as usize {
-                            for x in 0..(canvas.width() / 10.).ceil() as usize {
-                                let cell = Rect::from_min_size(
-                                    canvas.min + egui::vec2(x as f32 * 10., y as f32 * 10.),
-                                    egui::vec2(10., 10.),
-                                ).intersect(canvas);
-                                painter.rect_filled(cell, 0., Color32::from_gray(
-                                    if (x + y) % 2 == 0 { 235 } else { 218 },
-                                ));
-                            }
-                        }
-                    }
-                    painter.rect_stroke(
-                        canvas, 0., egui::Stroke::new(1., Color32::from_gray(135)),
-                        egui::StrokeKind::Outside,
-                    );
-                    painter.text(
-                        rect.center_bottom() - egui::vec2(0., 12.),
-                        egui::Align2::CENTER_BOTTOM,
-                        format!("{} × {} px", draft.candidate.width, draft.candidate.height),
-                        egui::FontId::proportional(11.), Color32::LIGHT_GRAY,
-                    );
-                    ui.add_space(12.);
-                    ui.vertical(|ui| {
-                        ui.set_width(366.);
-                        ui.spacing_mut().item_spacing.y = 10.;
-                        ui.label("그림 이름");
-                        let name = ui.add(
-                            egui::TextEdit::singleline(&mut draft.name)
-                                .char_limit(128).desired_width(f32::INFINITY),
-                        );
-                        if draft.focus_name {
-                            name.request_focus();
-                            draft.focus_name = false;
-                        }
-                        accept |= name.lost_focus()
-                            && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                        ui.horizontal(|ui| {
-                            ui.label("프리셋");
-                            let label = PRESETS.iter().find(|(_, width, height)| {
-                                *width == draft.candidate.width && *height == draft.candidate.height
-                            }).map_or("사용자 지정", |(name, _, _)| *name);
-                            egui::ComboBox::from_id_salt("canvas_preset")
-                                .selected_text(label).width(245.)
-                                .show_ui(ui, |ui| {
-                                    for (name, width, height) in PRESETS {
-                                        if ui.selectable_label(
-                                            draft.candidate.width == width && draft.candidate.height == height,
-                                            format!("{name}   {width} × {height}"),
-                                        ).clicked() {
-                                            draft.candidate.width = width;
-                                            draft.candidate.height = height;
-                                            ui.close();
-                                        }
-                                    }
+                ui.set_width(width);
+                let tall = ui.text_style_height(&egui::TextStyle::Body) > 22.;
+                let max_height = (screen.height()
+                    - if tall { 150. } else { 124. })
+                .max(110.);
+                egui::ScrollArea::vertical()
+                    .max_height(max_height)
+                    .auto_shrink([false, true])
+                    .show(ui, |ui| {
+                        let before = draft.candidate;
+                        if ui.available_width() >= 530. {
+                            ui.horizontal_top(|ui| {
+                                let w = (ui.available_width() * 0.35).min(206.);
+                                draft.preview(
+                                    ui,
+                                    egui::vec2(
+                                        w,
+                                        if tall { 320. } else { 245. },
+                                    ),
+                                );
+                                ui.add_space(9.);
+                                ui.vertical(|ui| {
+                                    accept |= draft.fields(
+                                        ui,
+                                        current,
+                                        !popup && !ime,
+                                    )
                                 });
-                        });
-                        ui.separator();
-                        egui::Grid::new("new_canvas_dimensions")
-                            .spacing(egui::vec2(12., 10.))
-                            .show(ui, |ui| {
-                                ui.label("너비");
-                                ui.add(egui::DragValue::new(&mut draft.candidate.width)
-                                    .range(1..=4096).suffix(" px"));
-                                if ui.button("가로 ↔ 세로").clicked() {
-                                    std::mem::swap(&mut draft.candidate.width, &mut draft.candidate.height);
-                                }
-                                ui.end_row();
-                                ui.label("높이");
-                                ui.add(egui::DragValue::new(&mut draft.candidate.height)
-                                    .range(1..=4096).suffix(" px"));
-                                ui.end_row();
                             });
-                        ui.horizontal(|ui| {
-                            let mut paper = draft.candidate.paper.is_some();
-                            ui.checkbox(&mut paper, "용지 색");
-                            ui.add_enabled_ui(paper, |ui| {
-                                ui.color_edit_button_srgb(&mut draft.paper_color);
-                            });
-                            draft.candidate.paper = paper.then_some(draft.paper_color);
-                            if !paper { ui.weak("투명 배경"); }
-                        });
-                        ui.weak(format!("새 그림 픽셀 메모리  {:.1} MiB",
-                            draft.candidate.bytes() as f64 / (1024. * 1024.)));
+                        } else {
+                            draft.preview(
+                                ui,
+                                egui::vec2(ui.available_width(), 98.),
+                            );
+                            accept |= draft.fields(ui, current, !popup && !ime);
+                        }
+                        if draft.candidate != before {
+                            draft.error = None;
+                        }
+                        if let Some(error) = &draft.error {
+                            ui.colored_label(
+                                ui.visuals().error_fg_color,
+                                error,
+                            );
+                        }
                     });
-                });
-                if let Some(error) = &draft.error {
-                    ui.colored_label(Color32::LIGHT_RED, error);
-                }
                 ui.separator();
-                crate::widgets::action_row(ui, |ui| {
-                    let button = ui.add_sized([100., 24.], egui::Button::new(
-                        egui::RichText::new("만들기").color(Color32::WHITE),
-                    ).fill(ui.visuals().selection.bg_fill));
-                    accept |= button.clicked();
-                    cancel = crate::widgets::action_button(ui, "취소", 80.).clicked();
+                widgets::action_row(ui, |ui| {
+                    let w = ((width - 42.) / 2.).min(106.);
+                    cancel = widgets::action_button(ui, "취소", w)
+                        .on_hover_text("취소 · Cancel · Esc")
+                        .clicked();
+                    accept |= widgets::primary_button(ui, "만들기", w)
+                        .on_hover_text(format!(
+                            "새 그림 만들기 · Create · {APPLY}"
+                        ))
+                        .clicked();
+                    if widgets::flat_icon(
+                        ui,
+                        Icon::Rotate,
+                        false,
+                        "크기와 용지 초기화 · Reset size and paper",
+                        24.,
+                    )
+                    .clicked()
+                    {
+                        draft.ratio = None;
+                        draft.candidate = Defaults::default();
+                        draft.paper_color = [255; 3];
+                        draft.error = None;
+                    }
                 });
             });
-        if !egui::Popup::is_any_open(ctx) {
+        if !popup && !ime && !egui::Popup::is_any_open(ctx) {
             cancel |= ctx.input_mut(|i| {
                 i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)
             });
@@ -266,9 +254,329 @@ impl Parfait {
     }
 }
 
+impl NewDrawing {
+    fn size(&self) -> [u32; 2] {
+        [self.candidate.width, self.candidate.height]
+    }
+    fn set_size(&mut self, size: [u32; 2]) {
+        [self.candidate.width, self.candidate.height] = size;
+        if self.ratio.is_some() {
+            self.ratio = Some(size);
+        }
+    }
+    fn change_dimension(&mut self, axis: usize, value: u32) {
+        let mut size = self.size();
+        size[axis] = value.clamp(1, 4096);
+        if let Some(ratio) = self.ratio {
+            let other = 1 - axis;
+            let scaled = |n: u32, a: u32, b: u32| (n * b + a / 2) / a;
+            let derived = scaled(size[axis], ratio[axis], ratio[other]);
+            size[other] = derived.clamp(1, 4096);
+            if derived != size[other] {
+                size[axis] = scaled(size[other], ratio[other], ratio[axis])
+                    .clamp(1, 4096);
+            }
+        }
+        [self.candidate.width, self.candidate.height] = size;
+    }
+
+    fn fields(
+        &mut self,
+        ui: &mut egui::Ui,
+        current: Option<[u32; 2]>,
+        accept_enter: bool,
+    ) -> bool {
+        ui.spacing_mut().item_spacing.y = 7.;
+        let large = ui.text_style_height(&egui::TextStyle::Body) > 22.;
+        ui.label("그림 이름");
+        let name = ui.add(
+            egui::TextEdit::singleline(&mut self.name)
+                .char_limit(128)
+                .desired_width(f32::INFINITY),
+        );
+        if self.focus_name {
+            name.request_focus();
+            self.focus_name = false;
+        }
+        let accept = accept_enter
+            && name.lost_focus()
+            && ui.input(|i| i.key_pressed(egui::Key::Enter));
+        let size = self.size();
+        let preset = PRESETS
+            .iter()
+            .find(|&&(_, w, h)| [w, h] == size)
+            .map_or("사용자 지정", |p| p.0);
+        ui.horizontal(|ui| {
+            ui.label("프리셋");
+            egui::ComboBox::from_id_salt("canvas_preset")
+                .width((ui.available_width() - 34.).max(85.))
+                .truncate()
+                .selected_text(preset)
+                .show_ui(ui, |ui| {
+                    for (name, w, h) in PRESETS {
+                        if ui
+                            .selectable_label(
+                                [w, h] == size,
+                                format!("{name}   {w} × {h}"),
+                            )
+                            .clicked()
+                        {
+                            self.set_size([w, h]);
+                            ui.close();
+                        }
+                    }
+                });
+            let match_canvas = ui
+                .add_enabled_ui(current.is_some(), |ui| {
+                    widgets::flat_icon(
+                        ui,
+                        Icon::MatchCanvas,
+                        false,
+                        "현재 그림 크기 사용 · Match canvas size",
+                        25.,
+                    )
+                })
+                .inner;
+            if match_canvas.clicked()
+                && let Some(size) = current
+            {
+                self.set_size(size);
+            }
+        });
+        ui.separator();
+        for (axis, label) in ["너비", "높이"].into_iter().enumerate() {
+            ui.horizontal(|ui| {
+                ui.add_sized(
+                    [if large { 64. } else { 52. }, 24.],
+                    egui::Label::new(label),
+                );
+                let mut value = self.size()[axis];
+                let field = ui.add_sized(
+                    [(ui.available_width() - 40.).clamp(90., 172.), 24.],
+                    egui::DragValue::new(&mut value)
+                        .range(1..=4096)
+                        .suffix(" px"),
+                );
+                if field.changed() {
+                    self.change_dimension(axis, value);
+                }
+                if axis == 0 {
+                    if widgets::flat_icon(
+                        ui,
+                        Icon::SwapDimensions,
+                        false,
+                        "너비와 높이 교환 · Swap width and height",
+                        25.,
+                    )
+                    .clicked()
+                    {
+                        self.set_size([
+                            self.candidate.height,
+                            self.candidate.width,
+                        ]);
+                    }
+                } else {
+                    let locked = self.ratio.is_some();
+                    if widgets::flat_icon(
+                        ui,
+                        if locked { Icon::Lock } else { Icon::Unlock },
+                        locked,
+                        "가로세로 비율 유지 · Lock aspect ratio",
+                        25.,
+                    )
+                    .clicked()
+                    {
+                        self.ratio = (!locked).then(|| self.size());
+                    }
+                }
+            });
+        }
+        ui.separator();
+        ui.horizontal_wrapped(|ui| {
+            let mut paper = self.candidate.paper.is_some();
+            if ui.selectable_label(paper, "용지 색").clicked() {
+                paper = true;
+            }
+            if ui.selectable_label(!paper, "투명").clicked() {
+                paper = false;
+            }
+            ui.add_enabled_ui(paper, |ui| {
+                ui.color_edit_button_srgb(&mut self.paper_color)
+                    .on_hover_text("용지 색 · Paper color")
+            });
+            self.candidate.paper = paper.then_some(self.paper_color);
+        });
+        ui.weak(format!(
+            "픽셀 메모리  {:.1} MiB",
+            self.candidate.bytes() as f64 / (1024. * 1024.)
+        ));
+        accept
+    }
+    fn preview(&self, ui: &mut egui::Ui, size: egui::Vec2) {
+        let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+        let painter = ui.painter();
+        painter.rect_filled(
+            rect,
+            ui.visuals().menu_corner_radius,
+            ui.visuals().extreme_bg_color,
+        );
+        let [w, h] = self.size();
+        let dims = egui::vec2(w as f32, h as f32);
+        let zoom =
+            ((rect.width() - 32.) / dims.x).min((rect.height() - 50.) / dims.y);
+        let canvas = Rect::from_center_size(
+            rect.center() - egui::vec2(0., 9.),
+            (dims * zoom).max(egui::Vec2::splat(1.)),
+        );
+        if let Some([r, g, b]) = self.candidate.paper {
+            painter.rect_filled(canvas, 0., Color32::from_rgb(r, g, b));
+        } else {
+            for y in 0..(canvas.height() / 9.).ceil() as usize {
+                for x in 0..(canvas.width() / 9.).ceil() as usize {
+                    let cell = Rect::from_min_size(
+                        canvas.min + egui::vec2(x as f32, y as f32) * 9.,
+                        egui::Vec2::splat(9.),
+                    )
+                    .intersect(canvas);
+                    painter.rect_filled(
+                        cell,
+                        0.,
+                        Color32::from_gray(if (x + y) % 2 == 0 {
+                            235
+                        } else {
+                            205
+                        }),
+                    );
+                }
+            }
+        }
+        painter.rect_stroke(
+            canvas,
+            0.,
+            egui::Stroke::new(1., ui.visuals().weak_text_color()),
+            egui::StrokeKind::Outside,
+        );
+        painter.text(
+            rect.center_bottom() - egui::vec2(0., 10.),
+            egui::Align2::CENTER_BOTTOM,
+            format!("{w} × {h} px"),
+            egui::FontId::proportional(13.),
+            ui.visuals().text_color(),
+        );
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn compact_canvas_form_handles_ratio_swaps_and_composition_without_creating()
+     {
+        use egui::{Event, Key, Pos2};
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = Parfait::open_document_tabs(dir.path().into()).unwrap();
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx);
+        app.options.font_size = 24.;
+        app.apply_font_options(&ctx).unwrap();
+        let screen = Rect::from_min_size(Pos2::ZERO, egui::vec2(410., 520.));
+        let frame = |app: &mut Parfait, events| {
+            let mut out = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(screen),
+                    events,
+                    ..Default::default()
+                },
+                |ui| app.new_drawing_ui(ui.ctx()),
+            );
+            out.textures_delta.clear();
+        };
+        let original = app.options.new_canvas;
+        let count = app.documents.tab_order.len();
+        app.request_new_drawing();
+        for _ in 0..5 {
+            frame(&mut app, vec![]);
+        }
+        for name in ["만들기", "취소"] {
+            let r = ctx
+                .data(|d| {
+                    d.get_temp::<Rect>(egui::Id::new(("action_button", name)))
+                })
+                .unwrap();
+            assert!(screen.contains_rect(r), "{name} {r:?}");
+        }
+        let key = |key| Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Default::default(),
+        };
+        frame(
+            &mut app,
+            vec![
+                Event::Ime(egui::ImeEvent::Preedit {
+                    text: "한".into(),
+                    active_range_chars: None,
+                }),
+                key(Key::Enter),
+            ],
+        );
+        assert!(app.new_drawing.is_some());
+        frame(
+            &mut app,
+            vec![
+                Event::Ime(egui::ImeEvent::Commit("한글".into())),
+                key(Key::Enter),
+            ],
+        );
+        assert!(app.new_drawing.is_some());
+        let click = |app: &mut Parfait, label: &str| {
+            let r = ctx
+                .data(|d| {
+                    d.get_temp::<Rect>(egui::Id::new(("flat_icon", label)))
+                })
+                .unwrap();
+            assert!(screen.contains_rect(r), "{label} {r:?}");
+            let pos = r.center();
+            for pressed in [true, false] {
+                frame(
+                    app,
+                    vec![
+                        Event::PointerMoved(pos),
+                        Event::PointerButton {
+                            pos,
+                            pressed,
+                            button: egui::PointerButton::Primary,
+                            modifiers: Default::default(),
+                        },
+                    ],
+                );
+            }
+        };
+        click(&mut app, "가로세로 비율 유지 · Lock aspect ratio");
+        let draft = app.new_drawing.as_mut().unwrap();
+        draft.change_dimension(0, 400);
+        assert_eq!(draft.size(), [400, 300]);
+        draft.change_dimension(1, 4096);
+        assert_eq!(draft.size(), [4096, 3072]);
+        click(&mut app, "너비와 높이 교환 · Swap width and height");
+        let draft = app.new_drawing.as_mut().unwrap();
+        assert_eq!(draft.size(), [3072, 4096]);
+        draft.change_dimension(1, 800);
+        assert_eq!(draft.size(), [600, 800]);
+        click(&mut app, "현재 그림 크기 사용 · Match canvas size");
+        let doc = &app.documents.active_session.document;
+        assert_eq!(
+            app.new_drawing.as_ref().unwrap().size(),
+            [doc.width, doc.height]
+        );
+        frame(&mut app, vec![key(Key::Escape)]);
+        assert!(app.new_drawing.is_none());
+        assert_eq!(app.options.new_canvas, original);
+        assert_eq!(app.documents.tab_order.len(), count);
+    }
+
     #[test]
     fn creation_form_cancel_and_preflight_preserve_existing_document_then_recover_custom_canvas()
      {

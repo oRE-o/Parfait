@@ -48,6 +48,8 @@ pub enum Icon {
     WorkspaceFiles,
     CanvasTabs,
     Scrollbars,
+    SwapDimensions,
+    MatchCanvas,
     PreviousCanvas,
     NextCanvas,
     IllustrationWorkspace,
@@ -250,6 +252,8 @@ impl Icon {
             | Icon::AutoFit
             | Icon::CanvasTabs
             | Icon::Scrollbars
+            | Icon::SwapDimensions
+            | Icon::MatchCanvas
             | Icon::NextCanvas
             | Icon::PreviousCanvas
             | Icon::IllustrationWorkspace
