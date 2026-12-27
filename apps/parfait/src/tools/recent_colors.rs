@@ -2,6 +2,8 @@
 use super::color_readout::{hex_text, hsv_text, rgb_text};
 use crate::{app::Parfait, shortcuts::Command};
 mod mixing;
+mod sets;
+pub(super) use sets::{ColorSets, read_sets};
 mod swatches;
 mod variations;
 use eframe::egui::{self, Color32, Rect, Sense, Stroke, Ui, vec2};
@@ -109,7 +111,8 @@ impl Parfait {
             popup
         };
         let mut manage = false;
-        let pinned = &self.tools.pinned_colors.0;
+        let sets = &self.tools.pinned_colors;
+        let pinned = &sets.pins().0;
         popup
             .width(width)
             .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
@@ -134,7 +137,13 @@ impl Parfait {
                 egui::ScrollArea::vertical().max_height(body).show(ui, |ui| {
                     if !pinned.is_empty() {
                         ui.separator();
-                        ui.strong("고정 견본");
+                        ui.add(
+                            egui::Label::new(
+                                egui::RichText::new(sets.name()).strong(),
+                            )
+                            .truncate(),
+                        )
+                        .on_hover_text(format!("고정 견본 · {}", sets.name()));
                         if let Some(ink) =
                             grid(ui, pinned, current, "pinned_ink", 8)
                         {

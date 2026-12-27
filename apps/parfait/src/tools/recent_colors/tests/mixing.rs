@@ -68,7 +68,9 @@ fn mixing_palette_samples_blends_and_restores_without_document_edits() {
     app.tools.secondary = GOLD;
     app.tools.front_color = 1;
     app.tools.color_slot = 2;
-    app.tools.pinned_colors.record(BLUE);
+    app.tools.pinned_colors.pins_mut().record(GOLD);
+    app.tools.pinned_colors.add(false);
+    app.tools.pinned_colors.pins_mut().record(BLUE);
     app.tools.recent_colors.record(RED);
     let doc = app.documents.active_session.document.clone();
     let history = app.documents.active_session.history.state_id();
@@ -144,7 +146,7 @@ fn mixing_palette_samples_blends_and_restores_without_document_edits() {
     assert!(!app.dialog_open());
     assert_eq!((app.tools.color_slot, app.tools.secondary), (1, BLUE));
     assert_eq!(app.tools.recent_colors.inks(), [RED]);
-    assert_eq!(app.tools.pinned_colors.inks(), [BLUE]);
+    assert_eq!(app.tools.pinned_colors.pins().inks(), [BLUE]);
     assert_eq!(app.documents.active_session.document, doc);
     assert_eq!(app.documents.active_session.history.state_id(), history);
 }

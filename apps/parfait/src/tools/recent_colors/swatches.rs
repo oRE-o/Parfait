@@ -1,11 +1,13 @@
 //! Edits remain local to this window until Save or Use.
-use super::{Command, Ink, LIMIT, Parfait, Swatches, grid, hex_text, tile};
+mod manager;
+use super::{ColorSets, Command, Ink, LIMIT, Parfait, grid, hex_text, tile};
 use crate::widgets::{self, Icon};
 use eframe::egui::{self, Key, Ui};
 
 pub(crate) struct SwatchDialog {
     history_first: bool,
-    draft: Swatches,
+    draft: ColorSets,
+    manager: manager::Manager,
     source: Option<Ink>,
     selected: Option<usize>,
     use_color: Option<Ink>,
@@ -22,11 +24,12 @@ impl Parfait {
         let current = (self.tools.color_slot < 2).then_some(self.brush.color);
         let recent = self.tools.recent_colors.0.first().copied();
         let draft = self.tools.pinned_colors.clone();
-        let selected = (!draft.0.is_empty()).then_some(0);
+        let selected = (!draft.pins().0.is_empty()).then_some(0);
         let source =
             if history_first { recent.or(current) } else { current.or(recent) };
         self.settings.swatches = Some(SwatchDialog {
             history_first,
+            manager: Default::default(),
             selected,
             source,
             draft,
@@ -43,34 +46,11 @@ impl Parfait {
     pub(crate) fn swatches_ui(&mut self, ctx: &egui::Context) {
         let Some(mut dialog) = self.settings.swatches.take() else { return };
         let mut open = true;
-        let mut cancel = false;
-        // Handle the dialog shortcut before a focused button can treat
-        // Command+Enter as a click (especially Delete or Cancel).
-        let mut save = ctx.input_mut(|i| {
-            let mut save = false;
-            i.events.retain(|event| {
-                if let egui::Event::Key {
-                    key: Key::Enter,
-                    pressed: true,
-                    modifiers,
-                    repeat,
-                    ..
-                } = event
-                    && modifiers.command
-                    && !modifiers.alt
-                    && !modifiers.shift
-                {
-                    save |= !repeat;
-                    return false;
-                }
-                true
-            });
-            save
-        });
+        let (mut cancel, mut save) = dialog.keys(ctx);
         let mut apply = None;
         let bounds = ctx.content_rect();
         let width = (bounds.width() - 48.).clamp(260., 396.);
-        let height = (bounds.height() - 170.).clamp(110., 448.);
+        let height = (bounds.height() - 230.).clamp(88., 414.);
         let title = if dialog.history_first {
             "컬러 히스토리"
         } else {
@@ -86,11 +66,20 @@ impl Parfait {
             )
             .show(ctx, |ui| {
                 ui.set_width(width);
+                dialog.manager_ui(ui);
+                ui.separator();
                 let current =
                     (self.tools.color_slot < 2).then_some(self.brush.color);
-                egui::ScrollArea::vertical().max_height(height).show(
-                    ui,
-                    |ui| {
+                let body_height = height
+                    - if dialog.error.is_some() {
+                        ui.text_style_height(&egui::TextStyle::Body)
+                            + ui.spacing().item_spacing.y
+                    } else {
+                        0.
+                    };
+                egui::ScrollArea::vertical()
+                    .max_height(body_height.max(60.))
+                    .show(ui, |ui| {
                         if dialog.history_first {
                             dialog.source_ui(
                                 ui,
@@ -108,11 +97,7 @@ impl Parfait {
                                 &self.tools.recent_colors.0,
                             );
                         }
-                        if let Some(error) = &dialog.error {
-                            ui.colored_label(egui::Color32::LIGHT_RED, error);
-                        }
-                    },
-                );
+                    });
                 ui.separator();
                 let target = dialog.use_color.or_else(|| {
                     if dialog.history_first {
@@ -120,7 +105,7 @@ impl Parfait {
                     } else {
                         dialog
                             .selected
-                            .map(|i| dialog.draft.0[i])
+                            .map(|i| dialog.draft.pins().0[i])
                             .or(dialog.source)
                     }
                 });
@@ -141,20 +126,31 @@ impl Parfait {
                             egui::Color32::from_rgb(r, g, b),
                         );
                         ui.label(hex_text([r, g, b]));
-                        ui.weak(format!("→ {name} 컬러"));
+                        ui.add(
+                            egui::Label::new(
+                                egui::RichText::new(format!("→ {name} 컬러"))
+                                    .weak(),
+                            )
+                            .truncate(),
+                        );
                     } else {
                         ui.weak("사용할 색상을 선택하세요.");
                     }
                 });
                 widgets::action_row(ui, |ui| {
-                    cancel = widgets::action_button(ui, "취소", 64.).clicked();
-                    save |= widgets::action_button(ui, "저장", 64.)
+                    cancel |= widgets::action_button(ui, "취소", 64.).clicked();
+                    save |= ui
+                        .add_enabled_ui(dialog.can_apply(), |ui| {
+                            widgets::action_button(ui, "저장", 64.)
+                        })
+                        .inner
                         .on_hover_text("견본만 저장 · Ctrl/Cmd + Enter")
                         .clicked();
                     if ui
-                        .add_enabled_ui(target.is_some(), |ui| {
-                            widgets::action_button(ui, "색상 사용", 98.)
-                        })
+                        .add_enabled_ui(
+                            target.is_some() && dialog.can_apply(),
+                            |ui| widgets::primary_button(ui, "색상 사용", 108.),
+                        )
                         .inner
                         .on_hover_text(
                             "견본을 저장하고 선택한 색상을 사용합니다",
@@ -165,10 +161,10 @@ impl Parfait {
                     }
                 });
             });
-        if !open || cancel || ctx.input(|i| i.key_pressed(Key::Escape)) {
+        if !open || cancel {
             return;
         }
-        if save || apply.is_some() {
+        if (save || apply.is_some()) && dialog.prepare_save() {
             if self.tools.pinned_colors != dialog.draft {
                 let old = std::mem::replace(
                     &mut self.tools.pinned_colors,
@@ -237,10 +233,23 @@ impl SwatchDialog {
     }
 
     fn pinned_ui(&mut self, ui: &mut Ui) {
-        let pins = &mut self.draft.0;
+        let pins = &mut self.draft.pins_mut().0;
         ui.strong(format!("고정 견본   {} / {LIMIT}", pins.len()));
         if pins.is_empty() {
-            ui.weak("현재 색이나 최근 색을 선택하고 + 를 누르세요.");
+            ui.horizontal_wrapped(|ui| {
+                let starter = ui.button("기본색 12개 넣기");
+                #[cfg(test)]
+                ui.data_mut(|d| {
+                    d.insert_temp(egui::Id::new("set_starter"), starter.rect)
+                });
+                if starter.clicked() {
+                    pins.extend(super::mixing::STARTERS);
+                    self.selected = Some(0);
+                    self.use_color = Some(pins[0]);
+                    ui.ctx().request_repaint();
+                }
+                ui.weak("또는 + 로 선택한 색을 추가하세요.");
+            });
         } else if let Some(ink) =
             grid(ui, pins, self.selected.map(|i| pins[i]), "editor_pinned", 12)
         {

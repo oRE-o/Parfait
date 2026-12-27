@@ -356,6 +356,10 @@ impl Command {
             ToolPaint => &["brushtool", "브러쉬도구", "브러시도구"],
             ColorSet => &[
                 "swatches",
+                "swatchgroup",
+                "colorpalette",
+                "견본세트",
+                "견본관리",
                 "colorset",
                 "색상견본",
                 "고정색상",

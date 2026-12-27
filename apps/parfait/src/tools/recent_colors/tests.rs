@@ -215,7 +215,7 @@ fn detached_wheel_picks_active_or_other_color_without_changing_artwork_or_layout
         assert_eq!(app.tools.color_slot, 1);
         assert_eq!(app.brush.color, app.tools.recent_colors.inks()[9]);
         assert_eq!(app.tools.recent_colors.inks()[..2], [BLUE, RED]);
-        app.tools.pinned_colors.0 = vec![GOLD];
+        app.tools.pinned_colors.pins_mut().0 = vec![GOLD];
         click(&mut app, show, Modifiers::NONE);
         frame(&mut app, vec![], Modifiers::NONE);
         frame(&mut app, vec![], Modifiers::NONE);
@@ -223,7 +223,7 @@ fn detached_wheel_picks_active_or_other_color_without_changing_artwork_or_layout
         assert_eq!(app.tools.recent_colors.inks().len(), LIMIT);
         click(&mut app, clear, Modifiers::NONE);
         assert!(app.tools.recent_colors.inks().is_empty());
-        assert_eq!(app.tools.pinned_colors.0, [GOLD]);
+        assert_eq!(app.tools.pinned_colors.pins().0, [GOLD]);
         click(&mut app, show, Modifiers::NONE);
         click(
             &mut app,
@@ -244,8 +244,8 @@ fn detached_wheel_picks_active_or_other_color_without_changing_artwork_or_layout
         );
         click_editor(&mut app, &ctx, egui::Id::new(("action_button", "취소")));
         assert!(!app.dialog_open());
-        assert_eq!(app.tools.pinned_colors.0, [GOLD]);
-        app.tools.pinned_colors.0.clear();
+        assert_eq!(app.tools.pinned_colors.pins().0, [GOLD]);
+        app.tools.pinned_colors.pins_mut().0.clear();
         assert_eq!(app.documents.active_session.document, doc);
         assert_eq!(app.documents.active_session.history.state_id(), state);
     }
@@ -336,7 +336,7 @@ fn swatch_editor_add_replace_reorder_delete_cancel_and_reopen() {
     click(&mut app, pin(1));
     click(&mut app, recent(0));
     click(&mut app, action("선택한 견본 교체"));
-    assert!(app.tools.pinned_colors.0.is_empty());
+    assert!(app.tools.pinned_colors.pins().0.is_empty());
     // egui derives repeat from its key-down set. A held key from a
     // different chord must not apply a draft until released and pressed again.
     for (pressed, modifiers, stays_open) in [
@@ -360,7 +360,7 @@ fn swatch_editor_add_replace_reorder_delete_cancel_and_reopen() {
         assert_eq!(app.dialog_open(), stays_open);
     }
     assert!(!app.dialog_open());
-    assert_eq!(app.tools.pinned_colors.0, [RED, BLUE]);
+    assert_eq!(app.tools.pinned_colors.pins().0, [RED, BLUE]);
     assert_eq!(app.brush.color, GOLD);
     open_editor(&mut app, &ctx, cmd);
     click(&mut app, action("견본 삭제"));
@@ -376,7 +376,7 @@ fn swatch_editor_add_replace_reorder_delete_cancel_and_reopen() {
         }],
     );
     assert!(!app.dialog_open());
-    assert_eq!(app.tools.pinned_colors.0, [RED, BLUE]);
+    assert_eq!(app.tools.pinned_colors.pins().0, [RED, BLUE]);
     open_editor(&mut app, &ctx, Command::ColorHistory);
     click(&mut app, recent(1));
     click(&mut app, button("색상 사용"));
@@ -390,11 +390,11 @@ fn swatch_editor_add_replace_reorder_delete_cancel_and_reopen() {
     assert_eq!(app.keymap.resolve(key, None), Some(cmd));
     assert!(app.options.toolbar.contains(&cmd));
     assert!(app.options.quick.contains(&Command::ColorHistory));
-    assert_eq!(app.tools.pinned_colors.0, [RED, BLUE]);
+    assert_eq!(app.tools.pinned_colors.pins().0, [RED, BLUE]);
     open_editor(&mut app, &ctx, cmd);
     click(&mut app, action("견본 삭제"));
     click(&mut app, button("저장"));
-    assert_eq!(app.tools.pinned_colors.0, [BLUE]);
+    assert_eq!(app.tools.pinned_colors.pins().0, [BLUE]);
     assert_eq!(app.tools.recent_colors.0, [BLUE, RED]);
 }
 
@@ -411,7 +411,8 @@ fn swatch_editor_protects_old_preferences_and_retains_draft_for_retry() {
     parfait_storage::save_preferences(&path, &file.to_string()).unwrap();
     app.restore_preferences();
     assert!(
-        !app.preferences_read_failed && app.tools.pinned_colors.0.is_empty()
+        !app.preferences_read_failed
+            && app.tools.pinned_colors.pins().0.is_empty()
     );
     assert_eq!(app.tools.recent_colors.0, [BLUE]);
     let before = app.brush.color;
@@ -422,12 +423,13 @@ fn swatch_editor_protects_old_preferences_and_retains_draft_for_retry() {
     click_editor(&mut app, &ctx, use_color);
     assert_eq!(app.brush.color, before);
     assert!(
-        app.tools.pinned_colors.0.is_empty() && app.settings.swatches.is_some()
+        app.tools.pinned_colors.pins().0.is_empty()
+            && app.settings.swatches.is_some()
     );
     app.preferences_read_failed = false;
     click_editor(&mut app, &ctx, use_color);
     assert_eq!(app.brush.color, BLUE);
-    assert_eq!(app.tools.pinned_colors.0, [BLUE]);
+    assert_eq!(app.tools.pinned_colors.pins().0, [BLUE]);
     file["version"] = 47.into();
     file["tools"]["pinned_colors"] = serde_json::json!([GOLD, GOLD]);
     parfait_storage::save_preferences(&path, &file.to_string()).unwrap();
@@ -471,7 +473,9 @@ fn intermediate_corners_size_keyboard_target_reset_and_cancel() {
     app.tools.primary = GOLD;
     app.tools.secondary = BLUE;
     app.brush.color = GOLD;
-    app.tools.pinned_colors.0 = vec![RED];
+    app.tools.pinned_colors.pins_mut().record(GOLD);
+    app.tools.pinned_colors.add(false);
+    app.tools.pinned_colors.pins_mut().0 = vec![RED];
     app.tools.recent_colors.record(BLUE);
     let before = app.documents.active_session.document.clone();
     let state = app.documents.active_session.history.state_id();
@@ -525,7 +529,7 @@ fn intermediate_corners_size_keyboard_target_reset_and_cancel() {
         (app.brush.color, app.tools.primary, app.tools.secondary),
         (BLUE, BLUE, BLUE)
     );
-    assert_eq!(app.tools.pinned_colors.0, [RED]);
+    assert_eq!(app.tools.pinned_colors.pins().0, [RED]);
     assert_eq!(app.tools.recent_colors.0, [BLUE]);
     assert_eq!(app.documents.active_session.document, before);
     assert_eq!(app.documents.active_session.history.state_id(), state);
@@ -593,7 +597,7 @@ fn color_grid_short_and_narrow_viewports_keep_actions_inside() {
     app.options.font_size = 24.;
     app.apply_font_options(&ctx).unwrap();
     for i in 0..24 {
-        app.tools.pinned_colors.0.push([i, 1, 3]);
+        app.tools.pinned_colors.pins_mut().0.push([i, 1, 3]);
         app.tools.recent_colors.record([0, i, 3]);
     }
     for (cmd, size) in [
@@ -631,3 +635,4 @@ fn color_grid_short_and_narrow_viewports_keep_actions_inside() {
 }
 
 mod mixing;
+mod sets;
