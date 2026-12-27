@@ -5,7 +5,18 @@ use crate::{
 use eframe::egui;
 use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    Hash,
+    PartialOrd,
+    Ord,
+    Serialize,
+    Deserialize,
+)]
 #[serde(rename_all = "snake_case")]
 #[repr(u16)]
 pub enum Command {
@@ -266,6 +277,8 @@ pub enum Command {
     ExportTiff,
     ExportTarga,
     ExportWebP,
+    /// Index in the user's local preset library. Never serialized in a brush file.
+    BrushPreset(u8),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -306,8 +319,8 @@ impl Category {
 }
 
 impl Command {
-    // Keep discriminant order: cached hints index by the stable command ID.
-    // Menus define their own visual order. Append new commands here and above.
+    // Static actions only. Brush shortcuts append the current library at runtime.
+    // Keep declaration order stable for shared key cycling.
     pub const ALL: &[Self] = &[
         Self::NewDrawing,
         Self::OpenProject,
@@ -746,6 +759,7 @@ impl Command {
             Self::PaletteNavigator => "Navigator palette",
             Self::PaletteLayers => "Layers palette",
             Self::PaletteHistory => "History palette",
+            Self::BrushPreset(_) => "Brush preset",
             Self::ToolInk => "Ink / pen",
             Self::ToolSketch => "Sketch / pencil",
             Self::ToolPaint => "Paint / marker",
@@ -950,7 +964,8 @@ impl Command {
             | Self::PaletteNavigator
             | Self::PaletteLayers
             | Self::PaletteHistory => Category::Window,
-            Self::ToolInk
+            Self::BrushPreset(_)
+            | Self::ToolInk
             | Self::ColorSettings
             | Self::ToolSketch
             | Self::ToolPaint
@@ -1489,6 +1504,22 @@ impl Parfait {
             | Command::PreviousWorkspace => {
                 self.workspace_command(command, ctx);
             }
+            Command::BrushPreset(index) => {
+                let index = usize::from(index);
+                if let Some(preset) = self.presets.get(index) {
+                    self.tools.category = self.tools.preset_category(preset);
+                    self.brush_library.group =
+                        Some(BrushGroup::of(&preset.brush));
+                    self.brush_library.query.clear();
+                    self.brush_library.favorites_only = false;
+                    if self.navigation_tool != 0 || self.tip_name != preset.name
+                    {
+                        self.select_preset(index);
+                    } else {
+                        self.spring_tool = None;
+                    }
+                }
+            }
             Command::ToolInk => self.select_brush_group(BrushGroup::Ink),
             Command::ToolSketch => self.select_brush_group(BrushGroup::Sketch),
             Command::ToolPaint => self.select_brush_group(BrushGroup::Paint),
@@ -1531,6 +1562,34 @@ impl Parfait {
                 }
             }
         }
+    }
+
+    pub(super) fn active_shortcut_tool(
+        &self,
+        chord: super::Chord,
+    ) -> Option<Command> {
+        if self.navigation_tool == 0 {
+            let current = |command: &Command| {
+                if let Command::BrushPreset(i) = *command {
+                    self.presets
+                        .get(usize::from(i))
+                        .is_some_and(|p| p.name == self.tip_name)
+                } else {
+                    false
+                }
+            };
+            if let Some(cmd) = self.keymap.owners(chord).find(current) {
+                return Some(cmd);
+            }
+            let bare = super::Chord::new(chord.key, false, false, false);
+            if bare != chord
+                && self.keymap.owners(chord).next().is_none()
+                && let Some(cmd) = self.keymap.owners(bare).find(current)
+            {
+                return Some(cmd);
+            }
+        }
+        self.active_tool_command()
     }
 
     pub fn active_tool_command(&self) -> Option<Command> {

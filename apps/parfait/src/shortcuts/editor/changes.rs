@@ -24,7 +24,7 @@ impl ShortcutEditor {
     fn undo_edit(&mut self) {
         if let Some(previous) = self.previous.take() {
             self.draft = previous.keys;
-            self.draft.refresh();
+            self.draft.copy_labels(&self.defaults);
             self.selected = previous.command;
             self.slot = previous.slot;
             self.message = None;
@@ -42,7 +42,7 @@ impl ShortcutEditor {
                     .draft
                     .owners(chord)
                     .filter(|&c| c != command)
-                    .map(crate::menus::menu_label)
+                    .map(|cmd| self.draft.label(cmd))
                     .collect::<Vec<_>>()
                     .join(", ");
                 self.message = Some(format!(

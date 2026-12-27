@@ -38,6 +38,8 @@ enum Outcome {
 
 impl ShortcutEditor {
     pub fn new(keymap: &Keymap) -> Self {
+        let mut defaults = Keymap::default();
+        defaults.copy_labels(keymap);
         Self {
             draft: keymap.clone(),
             query: String::new(),
@@ -45,7 +47,7 @@ impl ShortcutEditor {
             selected: Command::Undo,
             slot: 0,
             assignment: AssignmentFilter::All,
-            defaults: Keymap::default(),
+            defaults,
             previous: None,
             presets: None,
             focus_search: true,
@@ -95,7 +97,7 @@ impl Parfait {
         let mut editor = ShortcutEditor::new(&self.keymap);
         editor.category = Some(Category::Tools);
         editor.selected = command;
-        editor.query = crate::menus::menu_label(command).to_owned();
+        editor.query = self.keymap.label(command).to_owned();
         self.shortcut_editor = Some(editor);
     }
 

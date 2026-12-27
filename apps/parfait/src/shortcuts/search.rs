@@ -536,7 +536,10 @@ impl Query {
         command: Command,
         map: &super::Keymap,
     ) -> bool {
-        command.matches_search(&self.text) || self.slot(command, map).is_some()
+        command.matches_search(&self.text)
+            || matches!(command, Command::BrushPreset(_))
+                && search_text(map.label(command)).contains(&self.text)
+            || self.slot(command, map).is_some()
     }
     pub(super) fn slot(
         &self,

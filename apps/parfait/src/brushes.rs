@@ -455,6 +455,7 @@ impl Parfait {
         self.tools.active_id = None;
         self.tools.drag = None;
         if group == BrushGroup::Blend {
+            let old_len = self.presets.len();
             for preset in defaults().into_iter().filter(|preset| {
                 BrushGroup::of(&preset.brush) == BrushGroup::Blend
             }) {
@@ -466,6 +467,9 @@ impl Parfait {
                 {
                     self.presets.push(preset);
                 }
+            }
+            if self.presets.len() != old_len {
+                self.keymap.set_presets(&self.presets);
             }
         }
         self.navigation_tool = 0;
@@ -501,6 +505,7 @@ impl Parfait {
                     .any(|existing| existing.name == preset.name)
             {
                 self.presets.push(preset);
+                self.keymap.set_presets(&self.presets);
             }
         }
         self.brush.color = color;
@@ -658,7 +663,23 @@ impl Parfait {
                         if row.clicked() {
                             self.select_preset(index);
                         }
+                        let shortcut =
+                            crate::shortcuts::Command::BrushPreset(index as u8);
+                        let row = row.on_hover_text(
+                            self.command_tooltip(shortcut).into_owned(),
+                        );
                         row.context_menu(|ui| {
+                            let keys = self.keymap.summary(shortcut);
+                            if ui
+                                .add(
+                                    egui::Button::new("단축키 설정…")
+                                        .shortcut_text(keys),
+                                )
+                                .clicked()
+                            {
+                                self.open_tool_shortcut(shortcut);
+                                ui.close();
+                            }
                             ui.menu_button("다른 분류로 이동", |ui| {
                                 for category in crate::tools::ToolCategory::ALL
                                 {
@@ -692,6 +713,7 @@ impl Parfait {
                                     self.tools.category,
                                 );
                                 self.presets.push(p);
+                                self.keymap.set_presets(&self.presets);
                                 ui.close();
                             }
                             if ui.button("보조 도구 삭제").clicked() {
@@ -704,6 +726,8 @@ impl Parfait {
                 if let Some(index) = remove {
                     let name = self.presets.remove(index).name;
                     self.brush_library.previews.remove(index);
+                    self.palette_shortcuts.forget_pending_presets();
+                    self.keymap.remove_preset(index, &self.presets);
                     self.tools.assignments.retain(|(n, _)| *n != name);
                 }
             });
@@ -756,6 +780,7 @@ impl Parfait {
                             ui.close();
                         }
                         if ui.button("Restore missing built-ins").clicked() {
+                            let old_len = self.presets.len();
                             for preset in defaults() {
                                 if self.presets.len() < 64
                                     && !self.presets.iter().any(|existing| {
@@ -764,6 +789,9 @@ impl Parfait {
                                 {
                                     self.presets.push(preset);
                                 }
+                            }
+                            if self.presets.len() != old_len {
+                                self.keymap.set_presets(&self.presets);
                             }
                             ui.close();
                         }
@@ -805,6 +833,7 @@ impl Parfait {
         } else if self.presets.len() < 64 {
             self.tools.assign(p.name.clone(), self.tools.category);
             self.presets.push(p);
+            self.keymap.set_presets(&self.presets);
         } else {
             self.error = Some(
                 "The brush library is limited to 64 presets in this version."
@@ -919,6 +948,9 @@ impl Parfait {
                     path.file_name().unwrap_or_default().to_string_lossy()
                 )),
             }
+        }
+        if count != 0 {
+            self.keymap.set_presets(&self.presets);
         }
         self.notice = Some(format!(
             "Imported {count} brush presets. They are kept in your local library."

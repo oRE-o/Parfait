@@ -270,3 +270,48 @@ fn native_shortcut_editor_targets_one_operation_and_preserves_removed_key() {
     frame(&mut app, &ctx, 1., vec![key(Key::F6, true), key(Key::F6, false)]);
     assert_eq!(app.active_tool(), Some(crate::tools::ToolKind::Text));
 }
+
+#[test]
+fn brush_shortcuts_cycle_hold_restore_and_follow_category_and_deletion() {
+    let (_dir, mut app, ctx) = setup();
+    let color = [14, 189, 204];
+    app.brush.color = color;
+    let original = app.tip_name.clone();
+    let first =
+        app.presets.iter().position(|p| p.name == "Graphite pencil").unwrap();
+    let second =
+        app.presets.iter().position(|p| p.name == "Capped marker").unwrap();
+    let brush = |i: usize| Command::BrushPreset(i as u8);
+    let chord = Chord::new(Key::F8, false, false, false);
+    let name = app.presets[first].name.clone();
+    app.tools.assign(name.clone(), ToolCategory::Move);
+    app.keymap.assign(brush(first), None, chord, false).unwrap();
+    app.keymap.assign(brush(second), None, chord, false).unwrap();
+    let mut sorted = [first, second];
+    sorted.sort();
+    let [a, b] = sorted;
+    frame(&mut app, &ctx, 1., vec![key(Key::F8, true)]);
+    assert_eq!(app.tip_name, app.presets[a].name);
+    frame(&mut app, &ctx, 1.7, vec![key(Key::F8, false)]);
+    assert_eq!(app.tip_name, original);
+    for (i, slot) in [a, b, a].into_iter().enumerate() {
+        let time = 2. + i as f64;
+        frame(&mut app, &ctx, time, vec![key(Key::F8, true)]);
+        frame(&mut app, &ctx, time + 0.03, vec![key(Key::F8, false)]);
+        assert_eq!(app.tip_name, app.presets[slot].name);
+        assert_eq!(app.brush.color, color);
+        if slot == first {
+            assert_eq!(app.tools.category, ToolCategory::Move);
+        }
+    }
+    let retained = app.presets[b].name.clone();
+    app.presets.remove(a);
+    app.keymap.remove_preset(a, &app.presets);
+    assert_eq!(app.keymap.owners(chord).collect::<Vec<_>>(), [brush(b - 1)]);
+    assert!(app.keymap.label(brush(b - 1)).contains(&retained));
+    frame(&mut app, &ctx, 5., vec![key(Key::F8, true), key(Key::F8, false)]);
+    assert_eq!(app.tip_name, retained);
+    app.presets.remove(b - 1);
+    app.keymap.remove_preset(b - 1, &app.presets);
+    assert_eq!(app.keymap.resolve(chord, None), None);
+}

@@ -281,7 +281,7 @@ impl ShortcutEditor {
                     } else {
                         egui::Sense::CLICK
                     };
-                    let label = crate::menus::menu_label(command);
+                    let label = self.draft.label(command);
                     let mut button = egui::Button::selectable(active, label);
                     // In the stacked layout the full key is shown below the
                     // list. Keep long chords from squeezing out the command.
@@ -365,10 +365,8 @@ impl ShortcutEditor {
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 ui.label(
-                    egui::RichText::new(crate::menus::menu_label(
-                        self.selected,
-                    ))
-                    .color(ACCENT),
+                    egui::RichText::new(self.draft.label(self.selected))
+                        .color(ACCENT),
                 );
                 if chords.is_empty() {
                     ui.weak("미지정");
@@ -461,7 +459,7 @@ impl ShortcutEditor {
                     ui.label(egui::RichText::new(candidate.map_or_else(|| "지정할 키를 누르세요…".into(), Chord::label)).color(ACCENT));
                     if let Some(chord) = candidate {
                         let owners = self.draft.owners(chord).filter(|owner| *owner != self.selected)
-                            .map(crate::menus::menu_label).collect::<Vec<_>>().join(", ");
+                            .map(|cmd|self.draft.label(cmd)).collect::<Vec<_>>().join(", ");
                         if !chord.validate() { ui.colored_label(egui::Color32::LIGHT_RED, "예약 키입니다. 다른 조합을 입력해 주세요."); }
                         else if conflict { ui.colored_label(egui::Color32::LIGHT_RED, format!("{owners}에서 사용 중 · 교체하려면 ‘기존 지정 바꾸기’")); }
                         else if !owners.is_empty() { ui.label(format!("도구 키 공유: {owners}. 같은 키를 반복하면 도구가 순환합니다.")); }

@@ -189,9 +189,8 @@ impl GuideSearch {
                     ]
                     .iter()
                     .any(|alias| alias.contains(&term)));
-            let mut commands: Vec<_> = Command::ALL
-                .iter()
-                .copied()
+            let mut commands: Vec<_> = map
+                .commands()
                 .filter(|&cmd| {
                     if browsing {
                         !map.hint(cmd).is_empty()

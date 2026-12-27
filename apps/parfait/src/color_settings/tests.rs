@@ -261,8 +261,8 @@ fn registered_color_command_supports_shortcuts_and_saved_command_lists_with_guar
     app.keymap.assign(command, None, chord, true).unwrap();
     app.options.toolbar.push(command);
     app.options.quick.push(command);
-    assert_eq!(Command::CancelQuickMask as u8, 208);
-    assert_eq!(command as u8, 209);
+    assert_eq!(Command::ALL[208], Command::CancelQuickMask);
+    assert_eq!(Command::ALL[209], command);
     assert!(Command::ALL.contains(&command));
     assert_eq!(crate::menus::menu_label(command), "색상 값 입력…");
     frame(&mut app, &ctx, vec![], false);
