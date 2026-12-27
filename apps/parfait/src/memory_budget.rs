@@ -109,6 +109,7 @@ impl Parfait {
                     .map_or(0, |job| job.reserved_bytes),
             )
             .saturating_add(self.image_import.reserved_bytes())
+            .saturating_add(self.image_import.reference_bytes())
             .saturating_add(self.psd_import.reserved_bytes())
             .saturating_add(additional)
             .saturating_add(self.tabs.reserved_pixels())

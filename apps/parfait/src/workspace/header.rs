@@ -18,6 +18,7 @@ impl Palette {
             Self::QuickAccess => Icon::Quick,
             Self::Alignment => Icon::Alignment,
             Self::WorkInfo => Icon::Information,
+            Self::SubView => Icon::Material,
         }
     }
 }

@@ -639,6 +639,7 @@ impl Parfait {
         }
         self.saving();
         self.poll_image_import();
+        self.process_reference_open(&ctx);
         self.poll_psd_import();
         self.file_drop_input(&ctx);
         self.poll_artwork_opens(&ctx);

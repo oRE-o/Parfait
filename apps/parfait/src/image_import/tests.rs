@@ -100,6 +100,7 @@ fn layer_import_is_one_undoable_edit_and_does_not_touch_other_tab() {
     app.apply_import(
         target,
         DecodedImage {
+            reference_preview: None,
             name: "late".into(),
             width: 1,
             height: 1,
@@ -114,6 +115,7 @@ fn layer_import_is_one_undoable_edit_and_does_not_touch_other_tab() {
         app.apply_import(
             target,
             DecodedImage {
+                reference_preview: None,
                 name: "Closed target".into(),
                 width: 1,
                 height: 1,
@@ -183,6 +185,7 @@ fn invalid_files_oversized_layer_cancel_and_stale_target_leave_artwork_and_redo_
         app.apply_import(
             target,
             DecodedImage {
+                reference_preview: None,
                 name: "stale".into(),
                 width: 1,
                 height: 1,
@@ -329,6 +332,7 @@ fn empty_workspace_exposes_new_image_but_not_layer_import_and_escape_cancels() {
     assert!(app.image_import.reserved_bytes() > 0);
     sender
         .send(Ok(DecodedImage {
+            reference_preview: None,
             name: "Cancelled".into(),
             width: 1,
             height: 1,

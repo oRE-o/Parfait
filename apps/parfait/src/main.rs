@@ -214,6 +214,9 @@ fn run() -> anyhow::Result<()> {
                 "swatch-panel" if once.is_some() => {
                     shortcuts::Command::PaletteSwatches
                 }
+                "reference" if once.is_some() => {
+                    shortcuts::Command::PaletteSubView
+                }
                 "work-info" if once.is_some() => {
                     shortcuts::Command::PaletteWorkInfo
                 }
@@ -324,6 +327,12 @@ fn run() -> anyhow::Result<()> {
                     );
                 }
                 app.execute_command(command, &cc.egui_ctx);
+                if command == shortcuts::Command::PaletteSubView
+                    && let Some(pair) =
+                        args.windows(2).find(|p| p[0] == "--reference-image")
+                {
+                    app.queue_reference(PathBuf::from(&pair[1]))?;
+                }
                 if let Some(values) = hsv_preview {
                     app.configure_hsv_preview(values);
                 }
