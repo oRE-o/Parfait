@@ -3,6 +3,10 @@
 use crate::{
     app::Parfait, document_session::SessionKey, project_loader::LoadResult,
 };
+use crate::{
+    shortcuts::Command,
+    widgets::{self, Icon},
+};
 use eframe::egui;
 use parfait_core::EditStateId;
 use std::{path::PathBuf, time::Duration};
@@ -278,31 +282,60 @@ impl Parfait {
             self.finish_project_revert();
             return;
         }
-        let path = self
-            .project_revert
-            .prompt
-            .as_ref()
-            .map(|r| &r.path)
-            .or_else(|| {
-                self.project_revert.reading.as_ref().map(|r| &r.request.path)
-            });
-        let Some(path) = path else {
+        let request = self.project_revert.prompt.as_ref().or_else(|| {
+            self.project_revert.reading.as_ref().map(|r| &r.request)
+        });
+        let Some(request) = request else {
             return;
         };
+        let path = &request.path;
         let loading = self.project_revert.reading.is_some();
+        let owner = self.documents.get_by_key(request.owner);
+        let valid = self.valid_revert_request(request);
         let mut accept = false;
         let mut cancel = false;
-        let output = egui::Modal::new(egui::Id::new("project_revert")).show(ctx, |ui| {
-            ui.set_width(420.);
-            ui.heading("저장된 상태로 되돌리기"); ui.separator();
-            ui.label(crate::ui_text::display_name(&path.file_name().unwrap_or_default().to_string_lossy()));
-            if loading { ui.horizontal(|ui| { ui.spinner(); ui.label("원본 파일을 읽는 중…"); }); }
-            else { ui.label("원본 파일을 다시 읽어 현재 그림을 마지막 저장 상태로 되돌립니다."); }
-            ui.weak("원본 파일은 변경하지 않습니다. 이전 그림은 실행 취소로 복원할 수 있습니다.");
+        let id = egui::Id::new(("project_revert", request.owner));
+        let output=egui::Modal::new(id).show(ctx,|ui|{
+            ui.set_width((ctx.content_rect().width()-48.).clamp(1.,420.));
+            ui.heading("저장된 상태로 되돌리기");
             ui.separator();
-            crate::widgets::action_row(ui, |ui| {
-                cancel = crate::widgets::action_button(ui, "취소", 80.).clicked();
-                if !loading { accept = crate::widgets::action_button(ui, "되돌리기", 100.).clicked(); }
+            let name=crate::ui_text::display_name(&path.file_name().unwrap_or_default().to_string_lossy())
+                .replace(char::is_control," ");
+            let location=crate::ui_text::display_name(&path.to_string_lossy())
+                .replace(char::is_control," ");
+            ui.add(egui::Label::new(egui::RichText::new(&name).strong()).truncate()).on_hover_text(&location);
+            egui::ScrollArea::vertical()
+                .id_salt(id.with("details"))
+                .auto_shrink([false,true])
+                .max_height((ctx.content_rect().height()-200.).clamp(50.,250.))
+                .show(ui,|ui|{
+                    if !valid {
+                        ui.label("대상 그림이나 저장 위치가 바뀌었습니다. 취소하고 다시 시도하세요.");
+                    } else if let Some(session)=owner {
+                        let doc=&session.document;
+                        ui.label(format!("현재 그림 · {} × {} px · 레이어 {}개",doc.width,doc.height,doc.layers.len()));
+                        if session.modified(){
+                            ui.strong("저장하지 않은 편집 내용이 원본 파일의 내용으로 바뀝니다.");
+                        }else{
+                            ui.label("디스크에서 원본을 다시 읽어 외부에서 변경된 내용도 반영합니다.");
+                        }
+                        let shortcut=self.keymap.hint(Command::Undo);
+                        let undo=if shortcut.is_empty(){String::new()}else{format!(" ({shortcut})")};
+                        ui.label(format!("그림이 바뀌면 실행 취소{undo}로 이전 상태를 복원할 수 있습니다."));
+                    }
+                    ui.add(egui::Label::new(egui::RichText::new(&location).weak()).selectable(true).wrap());
+                });
+            ui.separator();
+            ui.horizontal_wrapped(|ui|{
+                if loading{
+                    ui.spinner();
+                    ui.label("원본 파일을 읽는 중…");
+                }else{
+                    accept=widgets::labeled_action(ui,Icon::Refresh,"되돌리기",
+                        "파일을 변경하지 않고 그림을 다시 읽습니다 · Revert to saved",true,valid).clicked();
+                }
+                cancel=widgets::labeled_action(ui,Icon::Undo,"취소",
+                    "현재 그림을 유지합니다 · Cancel · Esc",false,true).clicked();
             });
         });
         if output.is_top_modal && !output.any_popup_open {
@@ -313,7 +346,10 @@ impl Parfait {
         if cancel {
             self.cancel_project_revert();
         }
-        if accept && let Err(error) = self.start_project_revert() {
+        if !cancel
+            && accept
+            && let Err(error) = self.start_project_revert()
+        {
             self.notice = Some(format!("되돌릴 수 없습니다: {error:#}"));
         }
         // Keep the modal through this frame's canvas input. Cancellation wins
