@@ -280,18 +280,21 @@ impl Parfait {
     ) -> (egui::Response, Option<Command>) {
         // Anchor the label and popup to the first entry, even as tools change.
         let label = self.keymap.button_label(block[0]);
-        let font = egui::TextStyle::Button.resolve(ui.style());
-        let galley = ui.painter().layout_no_wrap(
-            label.into(),
-            font,
-            ui.visuals().text_color(),
-        );
-        let size = egui::vec2(
-            (galley.size().x + 32.).min(max_width),
-            (galley.size().y + 6.).max(25.),
-        );
-        let response = ui
-            .allocate_ui_with_layout(
+        let hint = format!("{label} · 명령 {}개", block.len());
+        let response = if let Some(icon) = command_icon(block[0]) {
+            widgets::icon_button(ui, icon, selected, &hint, true)
+        } else {
+            let font = egui::TextStyle::Button.resolve(ui.style());
+            let galley = ui.painter().layout_no_wrap(
+                label.into(),
+                font,
+                ui.visuals().text_color(),
+            );
+            let size = egui::vec2(
+                (galley.size().x + 32.).min(max_width),
+                (galley.size().y + 6.).max(25.),
+            );
+            ui.allocate_ui_with_layout(
                 size,
                 egui::Layout::centered_and_justified(
                     egui::Direction::LeftToRight,
@@ -311,7 +314,8 @@ impl Parfait {
                 },
             )
             .inner
-            .on_hover_text(format!("{label} · 명령 {}개", block.len()));
+            .on_hover_text(hint)
+        };
         let mut choice = None;
         let screen = ui.ctx().content_rect();
         let width = (screen.width() - 32.).clamp(100., 284.);

@@ -199,8 +199,8 @@ impl Parfait {
                 let width = (ui.available_width() - 5. * side - 66.).max(10.);
                 self.navigator_rotation(ui, width);
                 for (icon, command, label) in [
-                    (Icon::Undo, Command::RotateLeft, "왼쪽으로 회전"),
-                    (Icon::Redo, Command::RotateRight, "오른쪽으로 회전"),
+                    (Icon::ViewLeft, Command::RotateLeft, "왼쪽으로 회전"),
+                    (Icon::ViewRight, Command::RotateRight, "오른쪽으로 회전"),
                     (Icon::Rotate, Command::ResetRotation, "표시 회전 초기화"),
                     (
                         Icon::FlipHorizontal,
