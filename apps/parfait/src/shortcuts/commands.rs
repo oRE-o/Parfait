@@ -284,6 +284,7 @@ pub enum Command {
     LockDockWidth,
     LockDockHeight,
     LockPalettePlacement,
+    PlaceImageLayer,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -601,6 +602,7 @@ impl Command {
         Self::LockDockWidth,
         Self::LockDockHeight,
         Self::LockPalettePlacement,
+        Self::PlaceImageLayer,
     ];
 
     pub fn label(self) -> &'static str {
@@ -649,6 +651,7 @@ impl Command {
             Self::Quit => "Parfait 종료",
             Self::ImportImage => "이미지를 새 그림으로…",
             Self::ImportImageLayer => "이미지를 레이어로…",
+            Self::PlaceImageLayer => "이미지 위치 지정하여 배치…",
             Self::ExportPsd => "PSD로 복제 저장…",
             Self::ExportPsdFlattened => "PSD로 통합 내보내기…",
             Self::EditTextInkBounds => "텍스트 그리기 경계 정렬",
@@ -900,7 +903,8 @@ impl Command {
             Self::CloseCanvas
             | Self::Quit
             | Self::ImportImage
-            | Self::ImportImageLayer => Category::File,
+            | Self::ImportImageLayer
+            | Self::PlaceImageLayer => Category::File,
             Self::NextCanvas
             | Self::PreviousCanvas
             | Self::MinimizeWindow
@@ -1318,9 +1322,14 @@ impl Parfait {
             }
             return;
         }
-        if matches!(command, Command::ImportImage | Command::ImportImageLayer) {
+        if matches!(
+            command,
+            Command::ImportImage
+                | Command::ImportImageLayer
+                | Command::PlaceImageLayer
+        ) {
             if self.command_disabled_reason(command).is_none() {
-                self.import_image(command == Command::ImportImageLayer, ctx);
+                self.import_image(command, ctx);
             }
             return;
         }
@@ -1409,9 +1418,9 @@ impl Parfait {
                 self.execute_pixel_selection(command)
             }
             Command::Quit => self.request_close(ctx),
-            Command::ImportImage | Command::ImportImageLayer => {
-                self.import_image(command == Command::ImportImageLayer, ctx)
-            }
+            Command::ImportImage
+            | Command::ImportImageLayer
+            | Command::PlaceImageLayer => self.import_image(command, ctx),
             Command::NewDrawing => self.confirm_new = true,
             Command::NewFromClipboard => self.new_from_clipboard(),
             Command::OpenProject => self.open_project(ctx),

@@ -1,5 +1,6 @@
 //! Bounded, local raster decoding and session-targeted import transactions.
 use crate::file_dialog::GuardedDialog;
+use crate::shortcuts::Command;
 use crate::{app::Parfait, document_session::SessionKey};
 use anyhow::{Context, ensure};
 use eframe::egui;
@@ -41,6 +42,7 @@ struct ImportJob {
     path: Option<PathBuf>,
     receiver: mpsc::Receiver<Result<DecodedImage, String>>,
     cancelled: bool,
+    request_placement: bool,
 }
 #[derive(Default)]
 pub(crate) struct ImageImport {
@@ -207,12 +209,17 @@ impl Parfait {
         self.image_import.job = Some(ImportJob {
             target: Target::New,
             path: None,
+            request_placement: false,
             receiver,
             cancelled: false,
         });
         Ok(())
     }
-    pub(crate) fn import_image(&mut self, as_layer: bool, ctx: &egui::Context) {
+    pub(crate) fn import_image(
+        &mut self,
+        command: Command,
+        ctx: &egui::Context,
+    ) {
         if self.dialog_open()
             || self.image_import.job.is_some()
             || self.psd_import.reserved_bytes() != 0
@@ -220,15 +227,11 @@ impl Parfait {
             return;
         }
         if let Some(path) = rfd::FileDialog::new()
-            .set_title(if as_layer {
-                "이미지를 레이어로 가져오기"
-            } else {
-                "이미지를 새 그림으로 열기"
-            })
+            .set_title(command.label().trim_end_matches('…'))
             .add_filter(FILTER, EXTENSIONS)
             .guarded(ctx)
             .pick_file()
-            && let Err(error) = self.queue_image_import(path, as_layer)
+            && let Err(error) = self.queue_import_command(path, command)
         {
             self.error = Some(format!("이미지 가져오기 실패: {error:#}"));
         }
@@ -293,10 +296,6 @@ impl Parfait {
         let target = self.image_layer_target()?;
         let doc = &self.documents.active_session.document;
         let image = decode(&path)?;
-        ensure!(
-            image.width > doc.width || image.height > doc.height,
-            "--preview-layer needs an image larger than the canvas"
-        );
         let mut preview = placement::Placement::new(
             target,
             Some(path),
@@ -312,6 +311,22 @@ impl Parfait {
         path: PathBuf,
         as_layer: bool,
     ) -> anyhow::Result<()> {
+        self.queue_import_command(
+            path,
+            if as_layer {
+                Command::ImportImageLayer
+            } else {
+                Command::ImportImage
+            },
+        )
+    }
+
+    fn queue_import_command(
+        &mut self,
+        path: PathBuf,
+        command: Command,
+    ) -> anyhow::Result<()> {
+        let as_layer = command != Command::ImportImage;
         if let Some(reason) = self.image_import_reason(as_layer) {
             anyhow::bail!(reason);
         }
@@ -338,6 +353,7 @@ impl Parfait {
         self.image_import.job = Some(ImportJob {
             target,
             path: Some(source_path),
+            request_placement: command == Command::PlaceImageLayer,
             receiver,
             cancelled: false,
         });
@@ -364,7 +380,8 @@ impl Parfait {
             && let Some(session) = self.documents.get_by_key(key)
             && session.history.state_id() == state
             && session.document.layer_index(layer).is_some()
-            && (image.width > session.document.width
+            && (job.request_placement
+                || image.width > session.document.width
                 || image.height > session.document.height)
             && !self.dialog_open()
         {
