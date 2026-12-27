@@ -35,6 +35,11 @@ pub enum Icon {
     Bar,
     Guide,
     Windows,
+    WorkspacePresets,
+    IllustrationWorkspace,
+    ComicWorkspace,
+    RegisterWorkspace,
+    PreviousWorkspace,
     SelectAll,
     Deselect,
     InvertSelection,
@@ -211,6 +216,11 @@ impl Icon {
             Icon::Settings => "\u{f0ad}",
             Icon::Blend => "\u{f043}",
             Icon::Export(_)
+            | Icon::WorkspacePresets
+            | Icon::IllustrationWorkspace
+            | Icon::ComicWorkspace
+            | Icon::RegisterWorkspace
+            | Icon::PreviousWorkspace
             | Icon::SelectAll
             | Icon::Deselect
             | Icon::InvertSelection

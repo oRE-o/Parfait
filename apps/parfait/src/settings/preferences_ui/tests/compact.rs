@@ -713,7 +713,7 @@ fn dock_locks_can_be_found_changed_cancelled_and_saved_at_large_type() {
 fn start_guide_routes_open_drafts_without_changing_preferences_or_art() {
     use Command::*;
     for command in [
-        ManageWorkspaces,
+        WorkspacePresets,
         ShortcutSettings,
         EditPreferences,
         EditPressure,
@@ -738,7 +738,7 @@ fn start_guide_routes_open_drafts_without_changing_preferences_or_art() {
             app.notice
         );
         match command {
-            ManageWorkspaces => assert!(app.layouts.dialog.is_some()),
+            WorkspacePresets => assert!(app.layouts.dialog.is_some()),
             ShortcutSettings => {
                 assert!(app.shortcut_editor.is_some());
                 let mut out = ctx.run_ui(Default::default(), |ui| {

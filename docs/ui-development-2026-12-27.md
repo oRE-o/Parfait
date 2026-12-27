@@ -55,7 +55,7 @@
 - [x] **참조 그림** — 서브 뷰에서 로컬 이미지를 열고 확대·이동·색 추출을 할 수 있게 한다. 작업물이나 최근 파일과 분리하고 이미지 크기와 메모리 사용을 제한한다.
 - [x] **보기와 변형 아이콘** — 확대율, 회전, 좌우 반전과 도구 크기 명령에 일관된 기호를 붙인다. 화면만 바꾸는 동작과 픽셀을 편집하는 동작, 묶음과 단일 명령을 구별하고 설정 목록에서도 확인한다.
 - [x] **도구 슬라이더** — 창 메뉴의 미구현 항목을 실제 팔레트로 연결한다. 펜 크기와 불투명도를 빠르게 바꾸고 세로·가로 배치와 도구 전환, 키보드와 숫자 입력, 분리 창을 점검한다.
-- [ ] **작업 공간 시작 배치** — 선화·채색 등 목적별 배치를 검토하고 사용자 배치 보존, 미리보기·취소와 이전 배치 복원을 확인한다.
+- [x] **작업 공간 시작 배치** — 선화·채색 등 목적별 배치를 검토하고 사용자 배치 보존, 미리보기·취소와 이전 배치 복원을 확인한다.
 - [ ] **레이어 속성 접근** — 선택 레이어의 편집 가능한 설정을 찾기 쉽게 하고 마스크·잠금·여러 레이어 선택과 작업 취소를 점검한다.
 - [ ] **마감** — 남은 구현과 타블렛, 다중 모니터, PSD 왕복 등 별도 장비·앱 검증을 구분한다. 최종 코드와 원격 커밋을 확인하고 인계를 갱신한다.
 
@@ -644,3 +644,9 @@ cargo test --offline --locked -j 1 -p parfait --bin parfait -- \
 - 둥근 크기 아이콘과 물방울을 누르면 브러시 크기와 불투명도에 대한 필압 적용을 따로 전환한다. 선택 펜은 크기 필압만 지원한다. 필압 곡선과 원본 그림은 유지한다. 크기는 로그 눈금, 불투명도는 선형 눈금이다. 숫자 클릭 후 Enter로 입력하고 슬라이더에서는 방향키, Shift+방향키, Home과 End를 쓴다. 세로로 긴 영역에서는 위쪽이 큰 값이다. 60pt 높이에서도 아이콘과 숫자를 유지한다.
 - 기본은 숨김이다. 환경 설정 v78과 배치 파일 v6에 적용했다. 이전 설정과 이름을 붙인 배치에는 끝에 추가하며 [배치 파일](../apps/parfait/src/workspace/saved/exchange.rs) v1~5의 팔레트 개수를 검사한 후 변환한다. 작품과 복구 형식은 유지한다.
 - macOS에서 `cargo test --offline --locked -j 1 -p parfait --bin parfait -- tool_sliders brush_widgets selection_brush palette_contents_fit_narrow palette_symbols header_context_menu palette_shortcuts localized_menu_commands workspace::saved history_migration_tests palette_opacity --test-threads=1` 40건 통과. [모의 입력](../apps/parfait/src/tool_sliders/tests.rs)으로 숫자·키보드·드래그, 필압 전환, 도구별 값과 재시작 복원, 별도 창으로 분리하는 메뉴 경로와 이전 설정을 확인했다. 별도 프로필의 `--edit tool-sliders --screenshot-once`로 [플럼 가로형](images/tool-sliders-2026-12-27.png)과 [밝은 그래파이트 세로형](images/tool-sliders-tall-2026-12-27.png)에서 도구 속성과 37.5px·72%가 일치하고 정상 종료 표시가 각각 1임을 확인했다. 실제 타블렛과 분리 창의 모니터 간 조작, Windows와 Linux는 미확인이다.
+
+### 작업 공간 시작 배치
+
+- 창 → 워크스페이스의 일러스트 배치·코믹 배치·카테고리별 배치와 시작 안내를 같은 [추천 배치 선택기](../apps/parfait/src/workspace/saved/presets.rs)로 연결했다. 내 배치가 있어도 미리보기부터 연다. 기존 선화·채색·레이어 편집·넓은 캔버스에 일러스트와 코믹을 추가했다. 일러스트는 참조 그림과 도구 슬라이더를, 코믹은 내비게이터와 정렬·퀵 액세스를 가까이 둔다. 코믹은 팔레트 조합이며 페이지 관리 기능은 포함하지 않는다.
+- 각 칸에 팔레트 아이콘과 선택 표시를 넣었다. 마우스를 올리면 양쪽 팔레트 이름이 보인다. ‘좌우 배치 바꾸기’는 팔레트 열과 폭을 함께 바꾸고 도구 아이콘과 작품 방향은 유지한다. 선택한 배치가 현재 구성과 정확히 일치하면 방향도 다시 인식한다. 전환 전에 Esc로 취소하거나 전환 후 직전 팔레트 배치로 돌아갈 수 있다. 명령 등록 화면과 커맨드 바에는 [작업 공간 아이콘 5종](../apps/parfait/src/widgets/tool_icons.rs)을 추가했다.
+- macOS에서 `cargo test --offline --locked -j 1 -p parfait --bin parfait -- workspace::saved menus::tests command_bar shortcut_search start_guide shortcuts::keymap --test-threads=1` 61건 통과. 작은 미리보기의 아이콘 크기와 체크 표시, 좌우 전환 후 키보드 초점을 다듬고 `cargo test --offline --locked -j 1 -p parfait --bin parfait -- workspace::saved::tests::template_ workspace_dialog_compact workspace_shortcuts_preview start_guide named_workspace_submenu --test-threads=1` 7건을 다시 확인했다. [모의 입력](../apps/parfait/src/workspace/saved/tests.rs)으로 한영 검색, 메뉴·방향키·Enter, 취소와 직전 배치, 개인 배치와 그림·키 보존, 재시작 복원, 네 스킨의 410×520pt 창을 확인했다. 별도 프로필의 `--edit illustration-workspace --screenshot-once`로 [라군 실행 화면](images/layout-chooser-2026-12-27.png)과 정상 종료 표시 1을 확인했다. 실제 다중 모니터와 Windows·Linux는 미확인이다.

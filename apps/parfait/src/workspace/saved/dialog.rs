@@ -37,10 +37,6 @@ impl Dialog {
         self.exchange = Some(exchange::Exchange::default());
     }
 
-    pub(crate) fn show_templates(&mut self) {
-        self.templates = true;
-    }
-
     pub(super) fn new(
         command: Command,
         library: &Library,
@@ -53,10 +49,12 @@ impl Dialog {
             .unwrap_or(0);
         let register = command == Command::RegisterWorkspace;
         Self {
-            command,
+            command: if register { command } else { Command::ManageWorkspaces },
             draft: library.clone(),
-            templates: !register && library.0.is_empty(),
-            picker: presets::Picker::new(current),
+            templates: !register
+                && (command != Command::ManageWorkspaces
+                    || library.0.is_empty()),
+            picker: presets::Picker::new(current, command),
             exchange: None,
             selected,
             name: if register {

@@ -250,16 +250,38 @@ impl Command {
             ],
             ManageWorkspaces => &[
                 "manageworkspaces",
-                "workspacepresets",
-                "추천배치",
-                "작업공간프리셋",
-                "작업화면미리설정",
                 "switchworkspace",
                 "작업영역관리",
                 "작업공간관리",
                 "배치전환",
                 "워크스페이스전환",
             ],
+            WorkspacePresets => &[
+                "workspacepresets",
+                "추천배치",
+                "작업공간프리셋",
+                "작업화면미리설정",
+                "시작배치",
+                "선화",
+                "채색",
+                "넓은캔버스",
+                "레이어편집",
+                "왼손",
+                "lefthanded",
+                "lineart",
+                "coloring",
+                "widecanvas",
+            ],
+            IllustrationWorkspace => &[
+                "illustration",
+                "referenceworkspace",
+                "일러스트레이션",
+                "참조그림배치",
+                "삽화배치",
+            ],
+            ComicWorkspace => {
+                &["comic", "manga", "만화배치", "웹툰", "webtoon"]
+            }
             PreviousWorkspace => &[
                 "previousworkspace",
                 "restoreworkspace",
