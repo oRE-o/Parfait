@@ -602,7 +602,7 @@ const WINDOW: &[MenuItem] = &[
         ],
     ),
     Separator,
-    Planned("커맨드 바"),
+    Toggle(Command::ShowCommandBar),
     Planned("퀵 액세스"),
     Toggle(Command::PaletteTools),
     Toggle(Command::PaletteBrushes),

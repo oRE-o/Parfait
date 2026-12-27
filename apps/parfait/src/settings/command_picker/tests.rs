@@ -552,3 +552,40 @@ fn group_buttons_join_split_reorder_undo_reset_and_reopen() {
     escape(&mut app, &ctx);
     assert_eq!(app.options, grouped);
 }
+
+#[test]
+fn command_bar_visibility_draft_cancel_apply_and_reopen_from_hidden() {
+    use Command::*;
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    let before = app.options.clone();
+    for cancel in [true, false] {
+        app.execute_command(EditCommandBarSettings, &ctx);
+        settle(&mut app, &ctx);
+        click(&mut app, &ctx, rect(&ctx, "command_bar_visible"));
+        assert!(
+            !app.settings.dialog.as_ref().unwrap().candidate.show_command_bar
+        );
+        assert_eq!(app.options, before);
+        click(
+            &mut app,
+            &ctx,
+            rect(
+                &ctx,
+                if cancel { "settings_cancel" } else { "settings_accept" },
+            ),
+        );
+        assert_eq!(app.options.show_command_bar, cancel);
+    }
+    drop(app);
+    let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+    assert!(!app.command_selected(ShowCommandBar));
+    app.execute_command(EditPreferences, &ctx);
+    app.settings.dialog.as_mut().unwrap().page = Page::Command;
+    settle(&mut app, &ctx);
+    click(&mut app, &ctx, rect(&ctx, "command_bar_visible"));
+    click(&mut app, &ctx, rect(&ctx, "settings_accept"));
+    assert_eq!(app.options, before);
+}

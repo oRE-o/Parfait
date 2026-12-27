@@ -103,6 +103,26 @@ pub(super) fn command_list(
     map: &Keymap,
     height: f32,
 ) {
+    let height = if matches!(
+        dialog.command,
+        Command::EditCommandBarSettings | Command::EditPreferences
+    ) {
+        let start = ui.cursor().top();
+        let toggle = ui
+            .checkbox(&mut dialog.candidate.show_command_bar, "커맨드 바 표시")
+            .on_hover_text(concat!(
+                "숨겨도 등록한 명령과 순서는 유지됩니다. ",
+                "창 메뉴에서 다시 켤 수 있습니다."
+            ));
+        #[cfg(test)]
+        ui.data_mut(|d| {
+            d.insert_temp(egui::Id::new("command_bar_visible"), toggle.rect)
+        });
+        let _ = toggle;
+        height - (ui.cursor().top() - start)
+    } else {
+        height
+    };
     let mut list = command_items(dialog.command, &mut dialog.candidate, map);
     let tools = list.tools;
     let filter = &mut dialog.filter;

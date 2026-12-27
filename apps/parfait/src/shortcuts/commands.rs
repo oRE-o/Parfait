@@ -289,6 +289,7 @@ pub enum Command {
     GridSettings,
     SnapGrid,
     SelectionEdges,
+    ShowCommandBar,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -611,6 +612,7 @@ impl Command {
         Self::GridSettings,
         Self::SnapGrid,
         Self::SelectionEdges,
+        Self::ShowCommandBar,
     ];
 
     pub fn label(self) -> &'static str {
@@ -787,6 +789,7 @@ impl Command {
             Self::LockDockHeight => "Lock dock height",
             Self::LockPalettePlacement => "Lock palette placement",
             Self::HidePalettes => "Hide palettes",
+            Self::ShowCommandBar => "Show command bar",
             Self::ResetPaletteLayout => "Reset palette layout",
             Self::RegisterWorkspace => "워크스페이스 등록…",
             Self::ManageWorkspaces => "워크스페이스 관리…",
@@ -990,6 +993,7 @@ impl Command {
             Self::LockDockWidth
             | Self::LockDockHeight
             | Self::LockPalettePlacement
+            | Self::ShowCommandBar
             | Self::HidePalettes
             | Self::ResetPaletteLayout
             | Self::RegisterWorkspace
@@ -1559,6 +1563,16 @@ impl Parfait {
             }
             Command::ShortcutSettings => self.open_shortcut_settings(),
             Command::HidePalettes => self.hide_panels = !self.hide_panels,
+            Command::ShowCommandBar => {
+                self.options.show_command_bar ^= true;
+                self.persist_preferences(true);
+                if !self.preferences_saved.as_ref().is_some_and(|s| {
+                    s.options.show_command_bar == self.options.show_command_bar
+                }) {
+                    self.options.show_command_bar ^= true;
+                }
+                ctx.request_repaint();
+            }
             Command::LockDockWidth
             | Command::LockDockHeight
             | Command::LockPalettePlacement => {
