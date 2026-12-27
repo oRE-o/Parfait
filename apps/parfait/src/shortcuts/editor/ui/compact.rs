@@ -13,6 +13,8 @@ impl ShortcutEditor {
         // Keep the first visible pass aligned even if sizing used a different height.
         let mut changed =
             std::mem::replace(&mut self.reset_scroll, ui.is_sizing_pass());
+        let file_width =
+            ui.text_style_height(&egui::TextStyle::Button) * 3. + 16.;
         let half = (ui.available_width() - ui.spacing().item_spacing.x) * 0.5;
         ui.horizontal(|ui| {
             let category = egui::ComboBox::from_id_salt("shortcut_category")
@@ -44,21 +46,37 @@ impl ShortcutEditor {
                 self.assignment_filter(ui, half);
             } else {
                 let width =
-                    (ui.available_width() - 135. * scale - 46.).max(120.);
+                    (ui.available_width() - 135. * scale - 46. - file_width)
+                        .max(120.);
                 changed |= self.search_field(ui, width, ime_owned);
                 self.assignment_filter(ui, 92. * scale);
                 self.status(ui, active);
+                self.exchange_button(ui, ime_owned);
             }
         });
         if stacked {
             ui.horizontal(|ui| {
-                let width = (ui.available_width() - 38.).max(60.);
+                let width = (ui.available_width() - 38. - file_width).max(60.);
                 changed |= self.search_field(ui, width, ime_owned);
+                self.exchange_button(ui, ime_owned);
             });
         }
         changed || filters != (self.category, self.assignment)
     }
 
+    fn exchange_button(&mut self, ui: &mut egui::Ui, ime_owned: bool) {
+        let button = ui
+            .add_enabled(!ime_owned, egui::Button::new("파일…"))
+            .on_hover_text("단축키 파일 가져오기 · 내보내기 (.pkeys)");
+        #[cfg(test)]
+        ui.data_mut(|d| {
+            d.insert_temp(egui::Id::new("shortcut_files"), button.rect)
+        });
+        if button.clicked() {
+            ui.ctx().memory_mut(|m| m.stop_text_input());
+            self.show_exchange();
+        }
+    }
     fn assignment_filter(&mut self, ui: &mut egui::Ui, width: f32) {
         let response = egui::ComboBox::from_id_salt("shortcut_assignment")
             .width(width)

@@ -1,10 +1,11 @@
 //! Small, portable UI presets. Never deserialize general preferences here.
 use super::*;
+use crate::settings_file::Format;
 use crate::theme::{Accent, Skin};
-use anyhow::{Context, Result, ensure};
-use std::{fs::File, io::Read, path::Path};
+use anyhow::{Result, ensure};
+use std::path::Path;
 
-const LIMIT: u64 = 4096;
+const FORMAT: Format = Format { extension: "pskin", limit_kib: 4 };
 const VERSION: u32 = 1;
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
@@ -20,31 +21,8 @@ impl SkinFile {
         Self { version: VERSION, skin: options.skin, accent: options.accent }
     }
 
-    fn check_extension(path: &Path) -> Result<()> {
-        ensure!(
-            path.extension().is_some_and(|s| s.eq_ignore_ascii_case("pskin")),
-            "확장자가 .pskin인 파일을 선택하세요."
-        );
-        Ok(())
-    }
-
     fn read(path: &Path) -> Result<Self> {
-        Self::check_extension(path)?;
-        let metadata =
-            path.metadata().context("스킨 파일을 찾거나 열 수 없습니다.")?;
-        ensure!(metadata.is_file(), "일반 파일을 선택하세요.");
-        let mut bytes = Vec::new();
-        File::open(path)
-            .context("스킨 파일을 열 수 없습니다.")?
-            .take(LIMIT + 1)
-            .read_to_end(&mut bytes)
-            .context("스킨 파일을 읽지 못했습니다.")?;
-        ensure!(
-            bytes.len() as u64 <= LIMIT,
-            "4 KiB 이하의 스킨 파일만 열 수 있습니다."
-        );
-        let preset: Self = serde_json::from_slice(&bytes)
-            .context("스킨 또는 강조색 형식이 잘못되었습니다.")?;
+        let preset: Self = FORMAT.read(path)?;
         ensure!(
             preset.version == VERSION,
             "지원하지 않는 스킨 버전입니다 (v{}).",
@@ -53,18 +31,8 @@ impl SkinFile {
         Ok(preset)
     }
 
-    fn save(&self, mut path: PathBuf) -> Result<()> {
-        if path.extension().is_none() {
-            path.set_extension("pskin");
-        }
-        Self::check_extension(&path)?;
-        ensure!(
-            !path.try_exists()?,
-            "이미 있는 파일입니다. 새 이름으로 저장하세요."
-        );
-        let bytes = serde_json::to_vec_pretty(self)?;
-        crate::file_exports::write_small_export(&path, &bytes, false)
-            .context("스킨 저장에 실패했습니다. 위치와 파일 이름을 확인하세요.")
+    fn save(&self, path: PathBuf) -> Result<()> {
+        FORMAT.save(path, self)
     }
 }
 
@@ -208,7 +176,7 @@ mod tests {
         }
         let mut bytes =
             br#"{"version":1,"skin":"lagoon","accent":"auto"}"#.to_vec();
-        bytes.resize(LIMIT as usize, b' ');
+        bytes.resize(FORMAT.limit_kib * 1024, b' ');
         fs::write(&path, &bytes).unwrap();
         assert!(SkinFile::read(&path).is_ok());
         fs::write(path.with_extension("json"), &bytes).unwrap();

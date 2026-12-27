@@ -134,7 +134,7 @@ fn frame(
             ..Default::default()
         },
         |ui| {
-            outcome = editor.ui(ui.ctx(), &Keymap::default(), true);
+            outcome = editor.ui(ui.ctx(), &Keymap::default(), &[], true);
         },
     );
     output.textures_delta.clear();

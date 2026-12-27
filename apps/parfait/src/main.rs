@@ -62,6 +62,7 @@ mod selection_layers;
 #[cfg(test)]
 mod session_target_tests;
 mod settings;
+mod settings_file;
 mod shortcuts;
 mod source_saves;
 mod status_notice;
@@ -259,6 +260,12 @@ fn run() -> anyhow::Result<()> {
             .with_min_inner_size(chrome::MAIN_MIN_SIZE),
         ..Default::default()
     };
+    if once.is_some() && args.iter().any(|s| s == "--shortcut-files") {
+        app.open_shortcut_settings();
+        if let Some(editor) = app.shortcut_editor.as_mut() {
+            editor.show_exchange();
+        }
+    }
     let preview_finder =
         once.is_some() && args.iter().any(|s| s == "--brush-finder");
     eframe::run_native(

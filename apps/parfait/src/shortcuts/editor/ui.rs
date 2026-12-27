@@ -21,6 +21,7 @@ impl ShortcutEditor {
         &mut self,
         ctx: &egui::Context,
         active: &Keymap,
+        brushes: &[crate::brushes::Preset],
         enabled: bool,
     ) -> Outcome {
         if self.is_capturing() {
@@ -28,6 +29,16 @@ impl ShortcutEditor {
             super::super::input::discard_clipboard(ctx);
         } else {
             super::super::input::strip_paired_keys(ctx);
+        }
+        if let Some(mut exchange) = self.exchange.take() {
+            if !exchange.show(ctx, self, brushes, enabled) {
+                self.exchange = Some(exchange);
+            } else {
+                self.focus_search = true;
+                self.reset_scroll = true;
+                ctx.request_repaint();
+            }
+            return Outcome::Keep;
         }
         if let Some(mut preview) = self.presets.take() {
             if !preview.show(ctx, self, enabled) {
