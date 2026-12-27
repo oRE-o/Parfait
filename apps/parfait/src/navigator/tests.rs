@@ -828,3 +828,88 @@ fn navigator_detached_rotation_accepts_signed_input_snap_and_reset() {
     click(&mut app, reset.center());
     assert_eq!(app.documents.active_session.view.angle, 0.);
 }
+
+#[test]
+fn view_presets_from_both_reset_menus_are_absolute_and_keep_tab_center() {
+    use crate::shortcuts::Command;
+    use egui::{Event, PointerButton};
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_document_tabs(dir.path().into()).unwrap();
+    app.documents.active_session.document = Document::new(320, 240);
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    let draw = |app: &mut Parfait, events| {
+        frame(app, &ctx, events).textures_delta.clear()
+    };
+    let click = |app: &mut Parfait, pos: egui::Pos2, button| {
+        draw(app, vec![Event::PointerMoved(pos)]);
+        for pressed in [true, false] {
+            draw(
+                app,
+                vec![Event::PointerButton {
+                    pos,
+                    button,
+                    pressed,
+                    modifiers: Default::default(),
+                }],
+            );
+        }
+        for _ in 0..3 {
+            draw(app, vec![]);
+        }
+    };
+    let first = app.documents.active_id().unwrap();
+    let original = app.documents.active_session.document.clone();
+    let state = app.documents.active_session.history.state_id();
+    for _ in 0..4 {
+        draw(&mut app, vec![]);
+    }
+    let size = egui::vec2(320., 240.);
+    let center = egui::vec2(65., 98.);
+    app.display.rotation_step = 17.;
+    let view = &mut app.documents.active_session.view;
+    view.flip_horizontal = true;
+    view.rotate_to(0.4);
+    view.center_on(center, size);
+    let zoom = view.zoom;
+    for (label, command, angle) in [
+        ("회전 초기화", Command::View90, 90.),
+        ("표시 회전 초기화", Command::View180, 180.),
+        ("회전 초기화", Command::View270, -90.),
+    ] {
+        let reset = ctx
+            .data(|d| {
+                d.get_temp::<egui::Rect>(egui::Id::new(("flat_icon", label)))
+            })
+            .unwrap();
+        click(&mut app, reset.center(), PointerButton::Secondary);
+        let entry = ctx
+            .data(|d| {
+                d.get_temp::<egui::Rect>(egui::Id::new((
+                    "rotation_choice",
+                    command,
+                )))
+            })
+            .unwrap();
+        assert!(ctx.content_rect().contains_rect(entry));
+        click(&mut app, entry.center(), PointerButton::Primary);
+        assert!(
+            app.command_selected(command),
+            "{label} {command:?} angle {}",
+            app.documents.active_session.view.angle_degrees()
+        );
+        app.execute_command(command, &ctx);
+        let view = &app.documents.active_session.view;
+        assert!((view.angle_degrees() - angle).abs() < 0.001);
+        assert!(view.flip_horizontal && !view.flip_vertical);
+        assert_eq!(view.zoom, zoom);
+        let canvas = rect(&ctx, "canvas_rect");
+        near(view.document(canvas.center(), canvas, size), center);
+    }
+    app.new_document_tab(Document::new(32, 24)).unwrap();
+    assert_eq!(app.documents.active_session.view.angle, 0.);
+    assert!(app.activate_document(first, true));
+    assert!(app.command_selected(Command::View270));
+    assert_eq!(app.documents.active_session.document, original);
+    assert_eq!(app.documents.active_session.history.state_id(), state);
+}

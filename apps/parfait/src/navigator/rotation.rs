@@ -51,6 +51,54 @@ pub(crate) fn rotation_slider(
 }
 
 impl Parfait {
+    /// Both reset buttons keep their primary action. The secondary menu
+    /// sets an absolute display angle, independent of the user's step size.
+    pub(crate) fn rotation_presets(&mut self, reset: &egui::Response) {
+        use crate::shortcuts::Command;
+        reset.clone().on_hover_text("우클릭으로 보기 각도 지정");
+        if reset
+            .context_menu(|ui| {
+                ui.strong("보기 각도");
+                ui.separator();
+                for (command, label) in [
+                    (Command::ResetRotation, "0°"),
+                    (Command::View90, "90°"),
+                    (Command::View180, "180°"),
+                    (Command::View270, "270°  (−90°)"),
+                ] {
+                    let selected = if command == Command::ResetRotation {
+                        self.documents.active_session.view.angle_degrees().abs()
+                            < 0.001
+                    } else {
+                        self.command_selected(command)
+                    };
+                    let reason = self.command_disabled_reason(command);
+                    let button = egui::Button::selectable(selected, label)
+                        .shortcut_text(self.keymap.hint(command));
+                    let response = ui.add_enabled(reason.is_none(), button);
+                    #[cfg(test)]
+                    ui.data_mut(|d| {
+                        d.insert_temp(
+                            egui::Id::new(("rotation_choice", command)),
+                            response.rect,
+                        )
+                    });
+                    if response.clicked() {
+                        self.execute_command(command, ui.ctx());
+                        ui.ctx().request_repaint_of(egui::ViewportId::ROOT);
+                        ui.close();
+                    }
+                    if let Some(reason) = reason {
+                        response.on_disabled_hover_text(reason);
+                    }
+                }
+            })
+            .is_some()
+        {
+            self.navigator.owns_pointer = true;
+        }
+    }
+
     pub(super) fn navigator_rotation(&mut self, ui: &mut egui::Ui, width: f32) {
         let mut degrees = self.documents.active_session.view.angle_degrees();
         ui.spacing_mut().slider_width = width;

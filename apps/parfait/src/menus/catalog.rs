@@ -415,9 +415,9 @@ pub(super) const VIEW: &[MenuItem] = &[
         &[
             Action(Command::ResetOrientation),
             Action(Command::ResetRotation),
-            Planned("90° 회전"),
-            Planned("180° 회전"),
-            Planned("270° 회전"),
+            Action(Command::View90),
+            Action(Command::View180),
+            Action(Command::View270),
             Toggle(Command::FlipHorizontal),
             Toggle(Command::FlipVertical),
             Action(Command::RotateLeft),

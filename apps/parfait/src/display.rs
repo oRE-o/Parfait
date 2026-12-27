@@ -184,6 +184,7 @@ pub enum ViewCommand {
     DoubleSize,
     RotateLeft,
     RotateRight,
+    QuarterTurns(i8),
     ResetRotation,
     ResetOrientation,
     FlipHorizontal,
@@ -222,6 +223,9 @@ impl Parfait {
                     + direction * self.display.rotation_step.to_radians();
                 session.view.rotate_to(angle % std::f32::consts::TAU);
             }
+            ViewCommand::QuarterTurns(turns) => session
+                .view
+                .rotate_to(f32::from(turns) * std::f32::consts::FRAC_PI_2),
             ViewCommand::ResetRotation => session.view.rotate_to(0.),
             ViewCommand::ResetOrientation => {
                 session.view.rotate_to(0.);

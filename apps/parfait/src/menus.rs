@@ -377,6 +377,15 @@ impl Parfait {
             Command::FlipVertical => {
                 self.documents.active_session.view.flip_vertical
             }
+            Command::View90 | Command::View180 | Command::View270 => {
+                let target = match command {
+                    Command::View90 => 90.,
+                    Command::View180 => 180.,
+                    _ => 270.,
+                };
+                let angle = self.documents.active_session.view.angle_degrees();
+                (angle.rem_euclid(360.) - target).abs() < 0.001
+            }
             Command::LockDockWidth => self.options.dock_locks.width,
             Command::LockDockHeight => self.options.dock_locks.height,
             Command::LockPalettePlacement => self.options.dock_locks.placement,
@@ -486,6 +495,9 @@ pub(crate) fn menu_label(command: Command) -> &'static str {
         Command::FitCanvas => "화면에 맞추기",
         Command::FitToNavigator => "피팅 · 창 크기 따라 맞추기",
         Command::ResetDisplay => "표시 초기화",
+        Command::View90 => "보기 각도 90°",
+        Command::View180 => "보기 각도 180°",
+        Command::View270 => "보기 각도 270°",
         Command::RotateLeft => "왼쪽으로 회전",
         Command::RotateRight => "오른쪽으로 회전",
         Command::ResetRotation => "회전 초기화",
