@@ -39,7 +39,7 @@
 - [x] **단축키 파일 교환** — 기기별 키와 브러시 이름 연결을 검증한다. 저장 전 초안을 미리 보고 취소하거나 새 파일로 내보낸다.
 - [x] **작업 공간 파일** — 작업 공간 하나를 미리 보고 새 개인 배치로 추가한다. 분리 창과 모니터 좌표, 중복 이름, 파일 덮어쓰기 방지와 취소를 확인한다.
 - [x] **그리드와 눈금자** — 표시 메뉴의 예정 항목을 단계별로 연결한다. 기존 800% 픽셀 격자와 별도로 간격·분할 수를 정하고 미리 본다. 회전·반전·확대·스크롤 후 문서 좌표와 맞추고, 화면에 그리는 선 수를 제한한다. 캔버스 픽셀과 출력 파일에 포함하지 않는다.
-- [ ] **스냅** — 도형·선택의 시작점과 끝점을 그리드 교차점에 맞춘다. 자유 그리기, 필압과 임시 도구는 그대로 유지한다. 화면에 스냅 지점과 잠시 해제하는 방법을 알려 준다.
+- [x] **스냅** — 도형·선택의 시작점과 끝점을 그리드 교차점에 맞춘다. 자유 그리기, 필압과 임시 도구는 그대로 유지한다. 화면에 스냅 지점과 잠시 해제하는 방법을 알려 준다.
 - [ ] **선택 경계 표시** — 선택을 유지한 채 외곽선만 잠시 숨긴다. 탭마다 상태를 구별하고 사용자에게 선택이 남아 있음을 알린다.
 - [ ] **브러시 관리** — 프리셋 이름을 변경해도 즐겨찾기·도구 분류·단축키·퀵 메뉴를 유지한다. 다른 이름으로 저장과 이름 변경을 구분한다. 같은 이름, 길이, 취소, 재시작을 검증한다.
 - [ ] **마감** — 남은 구현과 타블렛, 다중 모니터, PSD 왕복 등 별도 장비·앱 검증을 구분한다. 최종 코드와 원격 커밋을 확인하고 인계를 갱신한다.
@@ -519,3 +519,11 @@ cargo test --offline --locked -j 1 -p parfait --bin parfait -- \
 
 - macOS에서 `cargo test --offline --locked -j 1 -p parfait --bin parfait -- display:: canvas::tests::flipped_views display_settings_roundtrip compact_preferences_ grid_ preference_results_show view_commands_and_display static_menu_catalog localized_menu_commands shortcuts::tests::view_shortcuts --test-threads=1` 18건 통과. 회전·반전·이동·배율, 선 개수 제한, 설정 저장·취소, 410×520 pt 큰 글씨 등은 모의 입력으로 확인했다.
 - [별도 프로필 화면](images/drawing-grid-2026-12-27.png)은 `--edit grid --screenshot-once`로 열었다. 중앙 기준점과 100 px 4분할, 대화창 옆 실제 캔버스에 보이는 선과 정상 종료 표시 1을 확인했다. 실제 펜과 다른 운영체제는 미검증이다.
+
+### 스냅
+
+표시 → 스냅 → **그리드에 스냅** 또는 [그리드 설정](images/grid-snap-2026-12-27.png)에서 켠다. 직선·사각형·타원 도형과 사각형·타원·꺾은선 선택이 화면에서 9 pt 이내에 있는 교차점에 붙는다. 후보 지점에 밝고 어두운 이중 테두리를 그리고, Cmd 또는 Ctrl을 누르면 일시 해제한다. Shift 각도·비율 제한이 우선한다. 스냅을 켜면 그리드도 표시하고 그리드를 숨기면 스냅도 꺼진다.
+
+- [간격 계산](../apps/parfait/src/display/grid.rs)은 표시와 입력에서 공유한다. 큰 문서의 일부분만 확대했을 때 작은 칸이 불필요하게 생략되지 않도록 화면 범위를 반영했다. 자유 그리기·올가미·선택 펜에는 적용하지 않는다.
+- macOS에서 `cargo test --offline --locked -j 1 -p parfait --bin parfait -- display:: canvas::polyline_tests view_commands_and_display grid_draft static_menu_catalog compact_preferences_all_categories status_notice display_settings_roundtrip canvas_picker_and_temporary_alt_sample selection_brush_canvas_modes --test-threads=1` 17건 통과. [회전·반전한 캔버스 입력](../apps/parfait/src/canvas/polyline_tests.rs)으로 꺾은선 꼭짓점, Ctrl 해제, 사각 선택의 시작·이동·버튼을 놓는 위치와 최종 마스크를 비교했다. 설정 취소·저장·재시작과 임시 스포이트 회귀도 검사했다.
+- 별도 프로필에서 `--edit grid --screenshot-once`로 스냅 체크와 macOS 안내 문구, 정상 종료 표시 1을 확인했다. 실제 펜의 조작감, 다른 운영체제와 특수 자·오브젝트 스냅은 후속 범위다.
