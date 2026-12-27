@@ -249,6 +249,17 @@ impl Command {
                 "배치저장",
                 "워크스페이스저장",
             ],
+            FitToNavigator => &[
+                "autofit",
+                "fitonresize",
+                "자동맞춤",
+                "자동피팅",
+                "창에맞추기",
+            ],
+            FitCanvas => &["fitonscreen", "전체보기", "화면맞춤"],
+            ActualSize => {
+                &["actualsize", "actualpixels", "실제크기", "원본크기"]
+            }
             AlwaysShowTabs => &[
                 "항상탭표시",
                 "탭숨기기",

@@ -82,6 +82,7 @@ pub enum Icon {
     Plus,
     Minus,
     Fit,
+    AutoFit,
     Undo,
     Redo,
     Save,
@@ -245,6 +246,7 @@ impl Icon {
             Icon::Export(_)
             | Icon::WorkspacePresets
             | Icon::WorkspaceFiles
+            | Icon::AutoFit
             | Icon::CanvasTabs
             | Icon::NextCanvas
             | Icon::PreviousCanvas

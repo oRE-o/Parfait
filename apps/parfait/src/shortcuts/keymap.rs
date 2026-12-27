@@ -388,9 +388,14 @@ impl Keymap {
                     format!("{} · {keys}", self.label(command))
                 };
                 match command {
-                    Command::RotateLeft | Command::RotateRight | Command::ResetRotation | Command::ResetOrientation
+                    Command::ZoomIn | Command::ZoomOut | Command::FitCanvas => tooltip.push_str(&format!(" · {}", command.label())),
+                    Command::FitToNavigator => tooltip.push_str(" · Auto fit\n창과 팔레트 크기를 따라 맞춥니다. 수동 확대·이동 시 해제됩니다."),
+                    Command::ActualSize => tooltip.push_str(" · Actual size"),
+                    Command::DoubleSize => tooltip.push_str(" · Double size"),
+                    Command::ResetRotation => tooltip.push_str(" · Reset rotation\n우클릭으로 보기 각도 지정 · Right-click for angles"),
+                    Command::RotateLeft | Command::RotateRight | Command::ResetOrientation
                     | Command::View90 | Command::View180 | Command::View270 | Command::FlipHorizontal | Command::FlipVertical
-                    | Command::ActualSize | Command::DoubleSize => {
+                    => {
                         tooltip.push_str(&format!(" · {}\n화면 표시만 바뀝니다. 원본은 그대로 유지합니다.", command.label()));
                     }
                     Command::EditCanvasRotateLeft | Command::EditCanvasRotateRight | Command::EditCanvasRotateHalf

@@ -47,7 +47,9 @@ pub(crate) fn rotation_slider(
             "보기 회전",
         )
     });
-    slider.on_hover_text(format!("보기 회전 · Shift를 누르면 {step}° 간격"))
+    slider.on_hover_text(format!(
+        "보기 회전 · Rotate view · Shift를 누르면 {step}° 간격"
+    ))
 }
 
 impl Parfait {
@@ -55,7 +57,6 @@ impl Parfait {
     /// sets an absolute display angle, independent of the user's step size.
     pub(crate) fn rotation_presets(&mut self, reset: &egui::Response) {
         use crate::shortcuts::Command;
-        reset.clone().on_hover_text("우클릭으로 보기 각도 지정");
         if reset
             .context_menu(|ui| {
                 ui.strong("보기 각도");
@@ -131,7 +132,7 @@ impl Parfait {
             );
         });
         angle.on_hover_text(
-            "표시 회전각 · 클릭하여 직접 입력 · 드래그하여 미세 조정",
+            "표시 회전각 · View angle · 클릭하여 직접 입력 · 드래그하여 미세 조정",
         );
     }
 }
