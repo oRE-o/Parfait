@@ -293,6 +293,9 @@ pub enum Command {
     View90,
     View180,
     View270,
+    SnapCanvasEdges,
+    SnapCanvasCenter,
+    ShowSnapGuides,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -619,6 +622,9 @@ impl Command {
         Self::View90,
         Self::View180,
         Self::View270,
+        Self::SnapCanvasEdges,
+        Self::SnapCanvasCenter,
+        Self::ShowSnapGuides,
     ];
 
     pub fn label(self) -> &'static str {
@@ -789,6 +795,9 @@ impl Command {
             Self::DrawingGrid => "Show drawing grid",
             Self::GridSettings => "Grid and ruler settings…",
             Self::SnapGrid => "Snap to grid",
+            Self::SnapCanvasEdges => "Snap to canvas edges",
+            Self::SnapCanvasCenter => "Snap to canvas center",
+            Self::ShowSnapGuides => "Show snap guides",
             Self::SelectionEdges => "Show selection edges",
             Self::RulerBar => "Ruler bar",
             Self::PixelGrid => "Pixel grid (8×+)",
@@ -1563,6 +1572,9 @@ impl Parfait {
             }
             Command::DrawingGrid => self.display.grid.toggle_visible(),
             Command::SnapGrid => self.display.grid.toggle_snap(),
+            Command::SnapCanvasEdges => self.display.grid.snap_edges ^= true,
+            Command::SnapCanvasCenter => self.display.grid.snap_center ^= true,
+            Command::ShowSnapGuides => self.display.grid.show_guides ^= true,
             Command::SelectionEdges => {
                 self.documents.active_session.view.hide_selection_edges ^= true
             }

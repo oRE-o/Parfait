@@ -388,17 +388,20 @@ impl Parfait {
             != self.documents.active_session.document.revision
             || self.render_cache.texture.is_none();
         let mut damage: Option<PixelRect> = None;
-        let snapping =
-            if display.grid.snap && !blocked && !space && !outside_drag {
-                display.grid.snapping(
-                    self.active_tool(),
-                    self.documents.active_session.view.zoom,
-                    rect,
-                    size,
-                )
-            } else {
-                None
-            };
+        let snapping = if display.grid.snap_enabled()
+            && !blocked
+            && !space
+            && !outside_drag
+        {
+            display.grid.snapping(
+                self.active_tool(),
+                self.documents.active_session.view.zoom,
+                rect,
+                size,
+            )
+        } else {
+            None
+        };
         let snap = |p: Vec2, mods: egui::Modifiers| {
             snapping.and_then(|grid| grid.target(p, mods)).unwrap_or(p)
         };
@@ -933,25 +936,16 @@ impl Parfait {
             self.tool_pointer_move(snap(p, modifiers), modifiers.shift);
         }
         self.paint_tool_gesture(ui, rect, size);
-        if let Some(p) = pointer
-            && let Some(hit) =
-                snapping.and_then(|grid| grid.target(p, modifiers))
+        if display.grid.show_guides
+            && let (Some(p), Some(snap)) = (pointer, snapping)
+            && let Some(hit) = snap.target(p, modifiers)
             && self
                 .tools
                 .drag
                 .as_ref()
                 .is_none_or(|d| (d.end - hit).length_sq() < 1e-6)
         {
-            let center =
-                self.documents.active_session.view.screen(hit, rect, size);
-            let painter = ui.painter().with_clip_rect(rect);
-            painter.circle_stroke(center, 5., (3., Color32::BLACK));
-            painter.circle_stroke(center, 5., (1.5, Color32::WHITE));
-            painter.circle_filled(
-                center,
-                2.,
-                ui.visuals().selection.stroke.color,
-            );
+            snap.paint(ui, &self.documents.active_session.view, rect, hit);
         }
         if response.double_clicked() && !blocked && !outside_drag {
             if self.navigation_tool == 3 {

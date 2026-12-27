@@ -943,6 +943,9 @@ fn grid_draft_preview_cancel_apply_restart_and_toggle_leave_artwork_untouched()
         tap(app, &ctx, Id::new("drawing_grid_visible"));
         let dialog = app.settings.dialog.as_mut().unwrap();
         dialog.display.grid.toggle_snap();
+        dialog.display.grid.snap_center = true;
+        dialog.display.grid.snap_edges = true;
+        dialog.display.grid.show_guides = false;
         dialog.display.grid.spacing = 144;
         dialog.display.grid.origin = 4;
         dialog.display.grid.divisions = 3;

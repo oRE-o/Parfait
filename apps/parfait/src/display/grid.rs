@@ -1,5 +1,6 @@
 //! Document-aligned guides. Never bake these into the composite or thumbnails.
-use crate::{canvas::View, tools::ToolKind, widgets};
+mod snap;
+use crate::{canvas::View, widgets};
 use eframe::egui::{self, Color32, Rect, Vec2, vec2};
 use serde::{Deserialize, Serialize};
 
@@ -8,6 +9,9 @@ use serde::{Deserialize, Serialize};
 pub(crate) struct Grid {
     pub visible: bool,
     pub snap: bool,
+    pub snap_edges: bool,
+    pub snap_center: bool,
+    pub show_guides: bool,
     pub spacing: u16,
     pub divisions: u8,
     pub origin: u8,
@@ -20,41 +24,15 @@ impl Default for Grid {
         Self {
             visible: false,
             snap: false,
+            snap_edges: false,
+            snap_center: false,
+            show_guides: true,
             spacing: 100,
             divisions: 4,
             origin: 0,
             opacity: 55,
             color: [63, 141, 183],
         }
-    }
-}
-
-#[derive(Clone, Copy)]
-pub(crate) struct Snap {
-    origin: Vec2,
-    step: f32,
-    size: Vec2,
-    zoom: f32,
-}
-
-impl Snap {
-    pub(crate) fn target(
-        self,
-        point: Vec2,
-        modifiers: egui::Modifiers,
-    ) -> Option<Vec2> {
-        if modifiers.command || modifiers.ctrl || !point.is_finite() {
-            return None;
-        }
-        let index = (point - self.origin) / self.step;
-        let hit =
-            self.origin + vec2(index.x.round(), index.y.round()) * self.step;
-        (hit.x >= 0.
-            && hit.y >= 0.
-            && hit.x <= self.size.x
-            && hit.y <= self.size.y
-            && (hit - point).length_sq() * self.zoom * self.zoom <= 81.)
-            .then_some(hit)
     }
 }
 
@@ -67,44 +45,6 @@ impl Grid {
     pub(crate) fn toggle_snap(&mut self) {
         self.snap = !self.snap;
         self.visible |= self.snap;
-    }
-
-    pub(crate) fn supports_snap(self, kind: Option<ToolKind>) -> bool {
-        use ToolKind::*;
-        self.visible
-            && self.snap
-            && matches!(
-                kind,
-                Some(
-                    Line | Rectangle
-                        | Ellipse
-                        | RectangleSelect
-                        | EllipseSelect
-                        | PolylineSelect
-                )
-            )
-    }
-
-    pub(crate) fn snap_hint() -> &'static str {
-        if cfg!(target_os = "macos") {
-            "그리드 스냅 · Cmd로 일시 해제"
-        } else {
-            "그리드 스냅 · Ctrl로 일시 해제"
-        }
-    }
-
-    pub(crate) fn snapping(
-        self,
-        kind: Option<ToolKind>,
-        zoom: f32,
-        rect: Rect,
-        size: Vec2,
-    ) -> Option<Snap> {
-        if !self.supports_snap(kind) {
-            return None;
-        }
-        let (step, _) = self.step(zoom, rect, size)?;
-        Some(Snap { origin: self.offset(size), step, size, zoom })
     }
 
     pub(crate) fn validate(self) -> bool {
@@ -251,6 +191,9 @@ impl Grid {
                 *self = Self {
                     visible: self.visible,
                     snap: self.snap,
+                    snap_edges: self.snap_edges,
+                    snap_center: self.snap_center,
+                    show_guides: self.show_guides,
                     ..Default::default()
                 };
             }
@@ -363,19 +306,7 @@ impl Grid {
             "%",
         );
         ui.separator();
-        let mut snap = self.snap;
-        if ui.checkbox(&mut snap, "그리드에 스냅").changed() {
-            self.toggle_snap();
-        }
-        ui.add(
-            egui::Label::new(
-                "도형과 사각형·타원·꺾은선 선택을 가까운 교차점에 맞춥니다.",
-            )
-            .wrap(),
-        );
-        if self.snap {
-            ui.weak(Self::snap_hint());
-        }
+        self.snap_controls(ui);
         if before != *self {
             ui.ctx().request_repaint();
         }
@@ -385,66 +316,6 @@ impl Grid {
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]
-    fn snap_uses_visible_step_and_fixed_screen_radius_only_for_supported_tools()
-    {
-        use ToolKind::*;
-        let mut grid =
-            Grid { origin: 4, spacing: 8, divisions: 4, ..Default::default() };
-        let size = vec2(16001., 10001.);
-        let rect = Rect::from_min_size(egui::Pos2::ZERO, vec2(640., 480.));
-        assert!(grid.snapping(Some(Line), 8., rect, size).is_none());
-        grid.toggle_snap();
-        for kind in [
-            None,
-            Some(Lasso),
-            Some(SelectionPen),
-            Some(SelectionEraser),
-            Some(Hand),
-            Some(Picker),
-            Some(MoveLayer),
-        ] {
-            assert!(grid.snapping(kind, 8., rect, size).is_none());
-        }
-        let center = size * 0.5;
-        for kind in [
-            Line,
-            Rectangle,
-            Ellipse,
-            RectangleSelect,
-            EllipseSelect,
-            PolylineSelect,
-        ] {
-            let fine = grid.snapping(Some(kind), 12., rect, size).unwrap();
-            assert_eq!(fine.step, 2.);
-            let offset = vec2(2.5, 0.);
-            assert_eq!(
-                fine.target(center + offset, egui::Modifiers::NONE),
-                Some(center + vec2(2., 0.))
-            );
-            assert_eq!(
-                fine.target(center + offset, egui::Modifiers::COMMAND),
-                None
-            );
-            assert_eq!(
-                fine.target(center + vec2(1., 0.), egui::Modifiers::NONE),
-                None
-            );
-            let coarse = grid.snapping(Some(kind), 1., rect, size).unwrap();
-            assert_eq!(coarse.step, 8.);
-            assert_eq!(
-                coarse.target(center + offset, egui::Modifiers::ALT),
-                Some(center)
-            );
-            assert_eq!(
-                coarse.target(vec2(-10., 0.), egui::Modifiers::NONE),
-                None
-            );
-        }
-        grid.toggle_visible();
-        assert!(!grid.snap);
-    }
-
     #[test]
     fn grid_visible_lines_track_origin_flips_and_pan_with_bounded_work() {
         let size = vec2(4096., 3000.);

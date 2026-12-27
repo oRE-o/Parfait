@@ -459,3 +459,45 @@ fn snap_grid_rotated_polyline_and_marquee_share_visible_intersections_and_allow_
         expected.selection
     );
 }
+
+#[test]
+fn canvas_guides_work_without_grid_on_rotated_shapes_and_selection() {
+    let (_dir, mut app, ctx, time) = setup();
+    app.documents.active_session.view.angle = 0.8;
+    app.documents.active_session.view.flip_vertical = true;
+    app.execute_command(Command::SnapCanvasCenter, &ctx);
+    app.execute_command(Command::SnapCanvasEdges, &ctx);
+    assert!(!app.display.grid.visible);
+    frame(&mut app, &ctx, &time, vec![]);
+    click(&mut app, &ctx, &time, [15.3, 1.], egui::Modifiers::NONE);
+    click(&mut app, &ctx, &time, [31.7, 11.9], egui::Modifiers::NONE);
+    assert_eq!(
+        app.tools.drag.as_ref().unwrap().points,
+        [[16., 0.], [32., 12.]]
+    );
+    key(&mut app, &ctx, &time, Key::Escape);
+    app.execute_command(Command::ShowSnapGuides, &ctx);
+    assert!(!app.command_selected(Command::ShowSnapGuides));
+    app.execute_command(Command::ToolLine, &ctx);
+    frame(&mut app, &ctx, &time, vec![]);
+    let pos = screen(&app, &ctx, [1., 1.]);
+    let end = screen(&app, &ctx, [16.8, 12.4]);
+    frame(
+        &mut app,
+        &ctx,
+        &time,
+        vec![
+            Event::PointerMoved(pos),
+            Event::PointerButton {
+                pos,
+                button: PointerButton::Primary,
+                pressed: true,
+                modifiers: Default::default(),
+            },
+        ],
+    );
+    frame(&mut app, &ctx, &time, vec![Event::PointerMoved(end)]);
+    let drag = app.tools.drag.as_ref().unwrap();
+    assert_eq!(drag.start, Vec2::ZERO);
+    assert_eq!(drag.end, egui::vec2(16., 12.));
+}
