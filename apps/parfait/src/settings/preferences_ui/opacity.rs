@@ -20,10 +20,10 @@ pub(super) fn controls(
     draft: &mut Workspace,
     applied: &Workspace,
 ) {
-    ui.label("마우스 밖 불투명도 · 올리면 100%로 복원");
     let h = ui.text_style_height(&egui::TextStyle::Button);
     let icon = h.clamp(22., 30.);
     ui.horizontal_wrapped(|ui| {
+        ui.label("마우스 밖 불투명도 · 올리면 100%로 복원");
         let modified = draft
             .panels
             .iter()

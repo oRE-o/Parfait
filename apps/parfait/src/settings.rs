@@ -374,6 +374,9 @@ impl Parfait {
             crate::widgets::action_row(ui, |ui| {
                 let no = crate::widgets::action_button(ui, "취소", 80.).on_hover_text("변경 취소 · Esc");
                 let ok = crate::widgets::primary_button(ui, "확인", 80.).on_hover_text(format!("설정 적용 · {}", dialog_keys::APPLY));
+                if dialog.command == Command::EditPreferences {
+                    self.preference_changes(ui, &mut dialog);
+                }
                 if ui.available_width() > ui.text_style_height(&egui::TextStyle::Button) * 5.8 {
                     ui.weak(dialog_keys::APPLY);
                 }
