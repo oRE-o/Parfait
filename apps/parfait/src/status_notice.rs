@@ -24,6 +24,16 @@ impl Parfait {
                     } else if ui.available_width() >= 24. {
                         let spring = self.spring_hint(ui.ctx());
                         let hint = match ui.available_width() {
+                            w if w > 160.
+                                && spring.is_none()
+                                && self.display.grid.snap
+                                && self
+                                    .display
+                                    .grid
+                                    .supports_snap(self.active_tool()) =>
+                            {
+                                crate::display::grid::Grid::snap_hint()
+                            }
                             w if w > 260. => {
                                 spring.as_deref().unwrap_or_else(|| {
                                     self.options

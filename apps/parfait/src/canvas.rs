@@ -370,6 +370,20 @@ impl Parfait {
             != self.documents.active_session.document.revision
             || self.render_cache.texture.is_none();
         let mut damage: Option<PixelRect> = None;
+        let snapping =
+            if display.grid.snap && !blocked && !space && !outside_drag {
+                display.grid.snapping(
+                    self.active_tool(),
+                    self.documents.active_session.view.zoom,
+                    rect,
+                    size,
+                )
+            } else {
+                None
+            };
+        let snap = |p: Vec2, mods: egui::Modifiers| {
+            snapping.and_then(|grid| grid.target(p, mods)).unwrap_or(p)
+        };
         let mut stroke_started = false;
         for event in events {
             if self.tabs.input_barrier {
@@ -505,7 +519,7 @@ impl Parfait {
                                     )
                                 {
                                     self.polyline_selection_click(
-                                        p,
+                                        snap(p, modifiers),
                                         modifiers,
                                         ui.ctx(),
                                     );
@@ -523,7 +537,10 @@ impl Parfait {
                                             },
                                             modifiers,
                                         );
-                                } else if self.tool_pointer_down(p, modifiers) {
+                                } else if self.tool_pointer_down(
+                                    snap(p, modifiers),
+                                    modifiers,
+                                ) {
                                     // The sub tool owns this gesture through pointer-up.
                                 } else if self.navigation_tool == 0
                                     && !self
@@ -580,7 +597,11 @@ impl Parfait {
                                 self.set_sampled_ink(color);
                             }
                         } else if !blocked {
-                            self.tool_pointer_up(p, modifiers.shift, ui.ctx());
+                            self.tool_pointer_up(
+                                snap(p, modifiers),
+                                modifiers.shift,
+                                ui.ctx(),
+                            );
                         } else {
                             self.tools.drag = None;
                         }
@@ -629,7 +650,10 @@ impl Parfait {
                         if !self.has_polyline_selection()
                             || (rect.contains(pos) && response.hovered())
                         {
-                            self.tool_pointer_move(p, modifiers.shift);
+                            self.tool_pointer_move(
+                                snap(p, modifiers),
+                                modifiers.shift,
+                            );
                         }
                         let previous =
                             self.documents.active_session.document.revision;
@@ -875,7 +899,42 @@ impl Parfait {
         if display.pixel_grid {
             self.documents.active_session.view.paint_pixel_grid(ui, rect, size);
         }
+        // Reevaluate even when only the modifier keys changed. Constraints
+        // (Shift) can move the actual endpoint away from the intersection.
+        let view = &self.documents.active_session.view;
+        let pointer = snapping
+            .filter(|_| {
+                !cancel_pick && view.gesture.is_none() && response.hovered()
+            })
+            .and_then(|_| ctx.pointer_hover_pos())
+            .filter(|pos| rect.contains(*pos))
+            .map(|pos| view.document(pos, rect, size));
+        if let Some(p) = pointer
+            && self.tools.drag.is_some()
+        {
+            self.tool_pointer_move(snap(p, modifiers), modifiers.shift);
+        }
         self.paint_tool_gesture(ui, rect, size);
+        if let Some(p) = pointer
+            && let Some(hit) =
+                snapping.and_then(|grid| grid.target(p, modifiers))
+            && self
+                .tools
+                .drag
+                .as_ref()
+                .is_none_or(|d| (d.end - hit).length_sq() < 1e-6)
+        {
+            let center =
+                self.documents.active_session.view.screen(hit, rect, size);
+            let painter = ui.painter().with_clip_rect(rect);
+            painter.circle_stroke(center, 5., (3., Color32::BLACK));
+            painter.circle_stroke(center, 5., (1.5, Color32::WHITE));
+            painter.circle_filled(
+                center,
+                2.,
+                ui.visuals().selection.stroke.color,
+            );
+        }
         if response.double_clicked() && !blocked && !outside_drag {
             if self.navigation_tool == 3 {
                 self.documents.active_session.view.rotate_to(0.);

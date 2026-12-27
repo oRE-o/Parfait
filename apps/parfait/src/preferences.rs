@@ -1,6 +1,6 @@
 use crate::{app::Parfait, brushes::Preset, workspace::Workspace};
 use serde::{Deserialize, Serialize};
-pub(crate) const VERSION: u32 = 69;
+pub(crate) const VERSION: u32 = 70;
 
 #[derive(Serialize, Deserialize)]
 pub struct Preferences {
@@ -628,6 +628,7 @@ mod tests {
         };
         app.display.grid.visible = true;
         app.display.grid.spacing = 136;
+        app.display.grid.snap = true;
         app.documents.active_session.view.flip_horizontal = true;
         app.persist_preferences(true);
         let expected = app.display;

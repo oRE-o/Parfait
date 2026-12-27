@@ -1,4 +1,4 @@
-mod grid;
+pub(crate) mod grid;
 use crate::{app::Parfait, canvas::ViewZoom, widgets};
 use eframe::egui;
 use serde::{Deserialize, Serialize};

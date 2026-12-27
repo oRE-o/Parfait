@@ -400,3 +400,62 @@ fn polyline_corner_keys_cancel_and_interrupted_drafts_preserve_artwork_and_redo(
     assert!(app.tools.drag.is_none());
     assert!(app.documents.active_session.document.same_edit_state(&before));
 }
+
+#[test]
+fn snap_grid_rotated_polyline_and_marquee_share_visible_intersections_and_allow_bypass()
+ {
+    let (_dir, mut app, ctx, time) = setup();
+    app.documents.active_session.view.angle = 0.71;
+    app.documents.active_session.view.flip_horizontal = true;
+    app.display.grid.spacing = 8;
+    app.display.grid.divisions = 2;
+    app.execute_command(Command::SnapGrid, &ctx);
+    frame(&mut app, &ctx, &time, vec![]);
+    click(&mut app, &ctx, &time, [4.3, 3.6], egui::Modifiers::SHIFT);
+    click(&mut app, &ctx, &time, [19.7, 4.3], egui::Modifiers::NONE);
+    click(&mut app, &ctx, &time, [21., 16.], egui::Modifiers::CTRL);
+    let drag = app.tools.drag.as_ref().unwrap();
+    assert_eq!(drag.mode, SelectionMode::Add);
+    assert_eq!(drag.points[..2], [[4., 4.], [20., 4.]]);
+    assert!(
+        (Vec2::from(drag.points[2]) - egui::vec2(21., 16.)).length() < 0.001
+    );
+    key(&mut app, &ctx, &time, Key::Escape);
+    app.execute_command(Command::ToolRectangleSelect, &ctx);
+    frame(&mut app, &ctx, &time, vec![]);
+    let mut expected = app.documents.active_session.document.clone();
+    let start = screen(&app, &ctx, [3.1, 4.7]);
+    let end = screen(&app, &ctx, [23.1, 15.1]);
+    let button = |pos, pressed| Event::PointerButton {
+        pos,
+        button: PointerButton::Primary,
+        pressed,
+        modifiers: Default::default(),
+    };
+    frame(
+        &mut app,
+        &ctx,
+        &time,
+        vec![Event::PointerMoved(start), button(start, true)],
+    );
+    frame(&mut app, &ctx, &time, vec![Event::PointerMoved(end)]);
+    let drag = app.tools.drag.as_ref().unwrap();
+    assert_eq!(drag.start, egui::vec2(4., 4.));
+    assert_eq!(drag.end, egui::vec2(24., 16.));
+    let release = screen(&app, &ctx, [19.2, 19.3]);
+    frame(&mut app, &ctx, &time, vec![button(release, false)]);
+    drain(&mut app, &ctx, &time);
+    let coverage =
+        parfait_core::geometric_selection_with_antialias_cancellable(
+            [32, 24],
+            GeometricSelection::Rectangle { start: [4., 4.], end: [20., 20.] },
+            app.tools.selection_antialias,
+            || false,
+        )
+        .unwrap();
+    assert!(expected.combine_selection(coverage, SelectionMode::Replace));
+    assert_eq!(
+        app.documents.active_session.document.selection,
+        expected.selection
+    );
+}

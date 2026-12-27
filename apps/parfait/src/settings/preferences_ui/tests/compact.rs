@@ -942,6 +942,7 @@ fn grid_draft_preview_cancel_apply_restart_and_toggle_leave_artwork_untouched()
         assert_eq!(app.settings.dialog.as_ref().unwrap().page, Page::Canvas);
         tap(app, &ctx, Id::new("drawing_grid_visible"));
         let dialog = app.settings.dialog.as_mut().unwrap();
+        dialog.display.grid.toggle_snap();
         dialog.display.grid.spacing = 144;
         dialog.display.grid.origin = 4;
         dialog.display.grid.divisions = 3;
@@ -967,8 +968,14 @@ fn grid_draft_preview_cancel_apply_restart_and_toggle_leave_artwork_untouched()
     let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
     assert_eq!(app.display, draft);
     assert!(app.command_selected(Command::DrawingGrid));
+    assert!(app.command_selected(Command::SnapGrid));
     app.execute_command(Command::DrawingGrid, &ctx);
     assert!(!app.display.grid.visible);
+    assert!(!app.command_selected(Command::SnapGrid));
+    app.execute_command(Command::SnapGrid, &ctx);
+    assert!(app.display.grid.visible && app.display.grid.snap);
+    app.execute_command(Command::SnapGrid, &ctx);
+    assert!(app.display.grid.visible && !app.display.grid.snap);
     assert_eq!(app.display.grid.spacing, 144);
     assert_eq!(app.display.pixel_grid, before.pixel_grid);
 }
