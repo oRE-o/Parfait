@@ -216,6 +216,13 @@ impl Parfait {
         (inks, front)
     }
 
+    pub(crate) fn set_sampled_ink(&mut self, ink: Ink) {
+        if self.tools.color_slot < 2 {
+            self.tools.front_color = self.tools.color_slot;
+        }
+        self.use_ink(ink, false);
+    }
+
     fn use_ink(&mut self, ink: Ink, other: bool) {
         let slot = self.tools.front_color ^ u8::from(other);
         if slot == 0 {

@@ -18,20 +18,14 @@ impl Parfait {
         let Some(kind) = self.active_tool() else {
             return false;
         };
-        if matches!(
-            kind,
-            K::Hand | K::Rotate | K::ZoomIn | K::ZoomOut | K::Picker
-        ) {
+        if matches!(kind, K::Hand | K::Rotate | K::ZoomIn | K::ZoomOut) {
             return false;
         }
-        let doc = &self.documents.active_session.document;
-        if kind == K::PickerLayer {
-            let i = (p.y as u32 * doc.width + p.x as u32) as usize;
-            self.brush
-                .color
-                .copy_from_slice(&doc.layers[doc.active].source_pixel(i)[..3]);
+        if matches!(kind, K::Picker | K::PickerLayer) {
+            self.pick_artwork_color(p, kind);
             return true;
         }
+        let doc = &self.documents.active_session.document;
         if kind == K::Text {
             self.execute_native_command(
                 crate::shortcuts::Command::NewTextLayer,

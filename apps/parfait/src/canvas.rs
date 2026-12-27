@@ -472,27 +472,14 @@ impl Parfait {
                                     {
                                         self.select_layer(layer);
                                     }
-                                } else if (modifiers.alt
+                                } else if modifiers.alt
                                     && self.options.alt_picker
-                                    && self.navigation_tool == 0)
-                                    || self.navigation_tool == 2
+                                    && self.navigation_tool == 0
                                 {
-                                    let pixels = self
-                                        .documents
-                                        .active_session
-                                        .document
-                                        .composite_region(PixelRect {
-                                            x0: p.x as u32,
-                                            y0: p.y as u32,
-                                            x1: p.x as u32 + 1,
-                                            y1: p.y as u32 + 1,
-                                        });
-                                    self.brush
-                                        .color
-                                        .copy_from_slice(&pixels[..3]);
-                                    if self.tools.color_slot == 2 {
-                                        self.tools.color_slot = 0;
-                                    }
+                                    self.pick_artwork_color(
+                                        p,
+                                        crate::tools::ToolKind::Picker,
+                                    );
                                 } else if self.active_tool()
                                     == Some(
                                         crate::tools::ToolKind::PolylineSelect,
@@ -902,7 +889,11 @@ impl Parfait {
         if response.hovered() {
             if space {
                 ctx.set_cursor_icon(egui::CursorIcon::Grab);
-            } else if modifiers.alt || self.navigation_tool == 2 {
+            } else if (modifiers.alt
+                && self.options.alt_picker
+                && self.navigation_tool == 0)
+                || self.navigation_tool == 2
+            {
                 ctx.set_cursor_icon(egui::CursorIcon::Crosshair);
             } else if self.navigation_tool != 0
                 && !self

@@ -9,6 +9,7 @@ use eframe::egui::{self, Color32, Rect, Vec2};
 use serde::{Deserialize, Serialize};
 
 mod color_readout;
+mod eyedropper;
 #[cfg(test)]
 mod polyline_tests;
 mod recent_colors;
@@ -264,6 +265,8 @@ pub struct SubTool {
     pub category: ToolCategory,
     #[serde(default)]
     pub options: NativeOptions,
+    #[serde(default)]
+    sample_size: eyedropper::SampleSize,
 }
 #[derive(Clone, PartialEq)]
 pub struct ToolDrag {
@@ -351,6 +354,7 @@ impl Default for ToolSettings {
                     name: name.into(),
                     kind,
                     category,
+                    sample_size: Default::default(),
                     options: {
                         let mut options = NativeOptions::default();
                         if kind == K::Text {
@@ -697,13 +701,7 @@ impl Parfait {
             K::ZoomIn | K::ZoomOut => {
                 ui.checkbox(&mut self.tools.zoom_drag, "드래그로 확대/축소");
             }
-            K::Picker | K::PickerLayer => {
-                ui.weak(if kind == K::Picker {
-                    "표시된 모든 레이어 참조"
-                } else {
-                    "편집 레이어만 참조"
-                });
-            }
+            K::Picker | K::PickerLayer => self.eyedropper_controls(ui, kind),
             K::Text => {
                 tool_parameter(
                     ui,

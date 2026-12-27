@@ -107,7 +107,17 @@ impl Command {
             }
             PaletteProperties => &["tooloptions", "도구설정", "도구옵션"],
             ToolHand => &["pan", "패닝", "손도구"],
-            ToolPicker => &["eyedropper", "색상추출", "스포이트"],
+            ToolPicker => &[
+                "eyedropper",
+                "색상추출",
+                "스포이트",
+                "주변색평균",
+                "평균색",
+                "샘플크기",
+                "samplesize",
+                "pointsample",
+                "averagecolor",
+            ],
             ToolPaint => &["brushtool", "브러쉬도구", "브러시도구"],
             ColorSet => &[
                 "swatches",
