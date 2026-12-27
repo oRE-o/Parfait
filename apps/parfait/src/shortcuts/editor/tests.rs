@@ -663,6 +663,19 @@ fn brush_editor_search_conflicts_cancel_and_persistent_assignment() {
     let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
     let ctx = egui::Context::default();
     crate::theme::apply(&ctx);
+    let mut lookup = ShortcutEditor::new(&app.keymap);
+    for alias in ["둥근펜", "ROUND PEN", "Star decoration", "별장식"] {
+        lookup.query = alias.into();
+        let expected = if alias == "별장식" || alias.starts_with("Star") {
+            14
+        } else {
+            0
+        };
+        assert_eq!(
+            lookup.filtered_commands(),
+            [Command::BrushPreset(expected)]
+        );
+    }
     app.tip_name = "작은 잉크 펜".into();
     app.save_current_preset();
     let index = app.presets.len() - 1;

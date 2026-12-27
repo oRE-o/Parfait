@@ -1213,7 +1213,10 @@ impl Parfait {
                 ui.strong("브러시 / 소재");
                 for i in 0..self.presets.len() {
                     let name = self.presets[i].name.clone();
-                    if ui.button(&name).clicked() {
+                    if ui
+                        .button(crate::brushes::brush_label(&name).as_ref())
+                        .clicked()
+                    {
                         self.tools.assign(name, self.tools.category);
                         self.select_preset(i);
                         ui.close();

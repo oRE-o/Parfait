@@ -303,7 +303,12 @@ impl Keymap {
             .iter()
             .take(64)
             .map(|p| {
-                format!("브러시 · {}", crate::ui_text::display_name(&p.name))
+                format!(
+                    "브러시 · {}",
+                    crate::brushes::brush_label(&crate::ui_text::display_name(
+                        &p.name
+                    ))
+                )
             })
             .collect();
         self.refresh();
