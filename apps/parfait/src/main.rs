@@ -161,6 +161,11 @@ fn run() -> anyhow::Result<()> {
             "Cannot preview empty workspace"
         );
     }
+    if once.is_some()
+        && let Some(pair) = args.windows(2).find(|p| p[0] == "--preview-psd")
+    {
+        app.preview_psd_file(PathBuf::from(&pair[1]))?;
+    }
     // Preview a local image in an isolated QA session. Never confirm placement.
     if once.is_some()
         && let Some(pair) = args.windows(2).find(|p| p[0] == "--preview-layer")

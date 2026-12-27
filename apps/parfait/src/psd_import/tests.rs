@@ -135,6 +135,7 @@ fn psd_cancel_error_and_admission_refusal_preserve_review_and_redo() {
     app.poll_artwork_opens(&egui::Context::default());
     drain(&mut app);
     let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
     for events in [
         vec![],
         vec![egui::Event::Key {
@@ -160,4 +161,75 @@ fn psd_cancel_error_and_admission_refusal_preserve_review_and_redo() {
     drain(&mut app);
     assert!(app.error.as_ref().unwrap().contains("PSD"));
     assert_eq!(app.documents.tab_order.len(), count + 1);
+}
+
+#[test]
+fn compact_review_switches_cached_previews_and_opens_only_the_selected_version()
+{
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("그림.psd");
+    fixture(&path);
+    let before = std::fs::read(&path).unwrap();
+    let mut app = Parfait::open(dir.path().join("profile")).unwrap();
+    app.queue_psd_import(path.clone()).unwrap();
+    drain(&mut app);
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    app.options.font_size = 24.;
+    app.apply_font_options(&ctx).unwrap();
+    let screen =
+        egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(410., 520.));
+    let frame = |app: &mut Parfait, events| {
+        let mut out = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(screen),
+                events,
+                ..Default::default()
+            },
+            |ui| app.psd_import_ui(ui.ctx()),
+        );
+        out.textures_delta.clear();
+    };
+    let rect = |id| ctx.data(|d| d.get_temp::<egui::Rect>(id)).unwrap();
+    let click = |app: &mut Parfait, id| {
+        for _ in 0..3 {
+            frame(app, vec![]);
+        }
+        let r = rect(id);
+        assert!(screen.contains_rect(r), "{id:?}: {r:?}");
+        let pos = r.center();
+        for pressed in [true, false] {
+            frame(
+                app,
+                vec![
+                    egui::Event::PointerMoved(pos),
+                    egui::Event::PointerButton {
+                        pos,
+                        button: egui::PointerButton::Primary,
+                        pressed,
+                        modifiers: Default::default(),
+                    },
+                ],
+            );
+        }
+    };
+    click(&mut app, egui::Id::new(("psd_mode", false)));
+    let review = app.psd_import.review.as_ref().unwrap();
+    assert!(!review.layered);
+    assert!(review.merged_preview.as_ref().unwrap().texture.is_some());
+    assert!(review.layered_preview.as_ref().unwrap().texture.is_some());
+    let expected = review.imported.merged.as_ref().unwrap().clone();
+    let id = egui::Id::new("psd_preview_rect");
+    let small = rect(id);
+    click(
+        &mut app,
+        egui::Id::new(("flat_icon", "미리보기 확대 · Enlarge preview")),
+    );
+    frame(&mut app, vec![]);
+    assert!(rect(id).height() > small.height());
+    assert!(app.psd_import.review.as_ref().unwrap().large);
+    click(&mut app, egui::Id::new(("action_button", "열기")));
+    assert!(app.psd_import.review.is_none());
+    assert_eq!(app.documents.active_session.document, expected);
+    assert_eq!(std::fs::read(path).unwrap(), before);
 }
