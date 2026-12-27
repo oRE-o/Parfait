@@ -43,7 +43,7 @@
 - [x] **선택 경계 표시** — 선택을 유지한 채 외곽선만 잠시 숨긴다. 탭마다 상태를 구별하고 사용자에게 선택이 남아 있음을 알린다.
 - [x] **브러시 관리** — 프리셋 이름을 변경해도 즐겨찾기·도구 분류·단축키·퀵 메뉴를 유지한다. 다른 이름으로 저장과 이름 변경을 구분한다. 같은 이름, 길이, 취소, 재시작을 검증한다.
 - [x] **커맨드 바 표시** — 창 메뉴에서 커맨드 바를 숨기고 되돌린다. 아이콘과 그룹·구분선, 기존 키 설정을 그대로 두고, 숨긴 상태에서도 설정에 들어갈 경로를 남긴다. 캔버스 중심과 드래그 중 입력을 확인한다.
-- [ ] **회전 프리셋** — 표시 → 회전 / 반전의 90°·180°·270°를 실제 보기 명령에 연결한다. 화면 중심, 반전, 탭 상태와 원본 픽셀을 보존하며 문서 자체를 돌리는 명령과 구분한다.
+- [x] **회전 프리셋** — 표시 → 회전 / 반전의 90°·180°·270°를 실제 보기 명령에 연결한다. 화면 중심, 반전, 탭 상태와 원본 픽셀을 보존하며 문서 자체를 돌리는 명령과 구분한다.
 - [ ] **안내선** — 캔버스 가장자리·중심선 스냅과 표식을 독립적으로 켤 수 있게 한다. 그리드와 우선순위가 충돌하지 않도록 가까운 후보를 미리 보여 주고 도형·선택·임시 해제를 검증한다.
 - [ ] **도움말과 앱 정보** — 첫 실행 안내와 중복되는지 확인하고 로고·도움말의 경로를 정리한다. 버전·플랫폼과 로컬 설정 경로를 구분하고, 개인 파일 경로 없이 문제 보고용 기본 정보만 복사할 수 있게 한다.
 - [ ] **마감** — 남은 구현과 타블렛, 다중 모니터, PSD 왕복 등 별도 장비·앱 검증을 구분한다. 최종 코드와 원격 커밋을 확인하고 인계를 갱신한다.
@@ -555,3 +555,11 @@ cargo test --offline --locked -j 1 -p parfait --bin parfait -- \
 - [바를 숨길 때](../apps/parfait/src/settings/command_bar.rs) 도구와 단축키, 명령 순서·묶음·구분선을 유지한다. 그리기, 캔버스 조작과 바 재배치 도중 직접 전환을 막는다. 수동 확대에서 뷰 중앙의 문서 좌표, 각도와 배율을 유지하고 자동 피팅에서는 사용 가능한 영역에 다시 맞춘다.
 - macOS에서 `cargo test --offline --locked -j 1 -p parfait --bin parfait -- settings::command_bar:: settings::command_picker:: command_bar_settings_stays static_menu_catalog compact_preferences_all_categories view_commands_and_display brushes::naming:: --test-threads=1` 33건 중 32건이 처음 통과했다. 새 모의 화면 검사에서 텍스처 변경 내역을 비우지 않은 문제를 고친 뒤 `cargo test --offline --locked -j 1 -p parfait --bin parfait -- command_bar_visibility localized_menu_commands --test-threads=1` 3건 통과. [버전 70 복원과 드래그](../apps/parfait/src/settings/command_bar/tests.rs), [설정 초안 취소·확인·재시작](../apps/parfait/src/settings/command_picker/tests.rs), 빈 바 설정과 메뉴를 검사했다.
 - [커맨드 바를 숨긴 실행 화면](images/command-bar-hidden-2026-12-27.png)은 별도 프로필에서 `--edit command-bar --screenshot-once`로 확인했다. 표시 체크박스, 그대로 남은 여섯 명령과 구분선, 문서 탭 위치와 정상 종료 표시 1을 확인했다.
+
+### 회전 프리셋
+
+표시 → 회전 / 반전, 내비게이터의 ⋯ 메뉴에서 **보기 각도 90°·180°·270°**를 고른다. 하단 바와 내비게이터의 회전 초기화 버튼은 클릭하면 0°로 돌아가고 우클릭하면 각도를 바로 고르는 메뉴가 열린다. 현재 각도에 강조색을 표시한다. 270°는 수치 입력란에서 −90°로 보인다.
+
+- [회전 처리](../apps/parfait/src/display.rs)는 탭마다 각도를 지정한다. 같은 항목을 두 번 눌러도 각도는 유지된다. 왼쪽·오른쪽으로 회전 명령은 기존 설정 간격만큼 움직인다. 편집 메뉴의 캔버스 회전과 달리 보기 프리셋은 문서와 실행 취소 기록을 변경하지 않는다.
+- macOS에서 `cargo test --offline --locked -j 1 -p parfait --bin parfait -- view_presets view_commands_and_display display::tests::menu_actions static_menu_catalog localized_menu_commands navigator::tests:: command_bar_visibility --test-threads=1` 16건 통과. [두 곳의 우클릭 및 각도 선택](../apps/parfait/src/navigator/tests.rs)을 모의 입력했다. 좌우 반전과 임의 각도에서 시작해 탭 복귀·중심 좌표·배율·기록 보존과 [캔버스 텍스처 재업로드 여부](../apps/parfait/src/canvas.rs)를 확인했다.
+- 별도 프로필에서 `--edit view-90 --screenshot-once`로 처음 확인할 때 두 눈금자가 비어 있었다. 문서 축 중 화면 축과 더 가까운 쪽을 선택하도록 고치고 `cargo test --offline --locked -j 1 -p parfait --bin parfait -- quarter_turn_rulers rulers::tests:: pan_moves_painted_ruler navigator::tests::view_presets --test-threads=1` 7건 통과. [수정 후 화면](images/view-rotation-2026-12-27.png)에서 위 눈금자는 오른쪽으로 갈수록 문서 Y가 감소하고 왼쪽 눈금자는 아래로 갈수록 문서 X가 증가한다. 두 조작 바의 90°와 정상 종료 표시 1을 확인했다.
