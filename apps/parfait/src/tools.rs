@@ -9,7 +9,7 @@ use eframe::egui::{self, Color32, Rect, Vec2};
 use serde::{Deserialize, Serialize};
 
 mod color_readout;
-mod eyedropper;
+pub(crate) mod eyedropper;
 #[cfg(test)]
 mod polyline_tests;
 mod recent_colors;
@@ -269,6 +269,8 @@ pub struct SubTool {
     sample_size: eyedropper::SampleSize,
     #[serde(default)]
     sampler: eyedropper::Reference,
+    #[serde(default)]
+    hide_sample_ring: bool,
 }
 #[derive(Clone, PartialEq)]
 pub struct ToolDrag {
@@ -358,6 +360,7 @@ impl Default for ToolSettings {
                     category,
                     sample_size: Default::default(),
                     sampler: Default::default(),
+                    hide_sample_ring: false,
                     options: {
                         let mut options = NativeOptions::default();
                         if kind == K::Text {
