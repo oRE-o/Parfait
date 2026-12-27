@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 mod dialog;
 mod presets;
+mod preview;
 use dialog::Dialog;
 #[cfg(test)]
 mod tests;

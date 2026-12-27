@@ -524,3 +524,114 @@ fn template_keyboard_and_double_click_work_with_no_personal_entries() {
     );
     assert!(app.layouts.library.0.is_empty());
 }
+
+fn submit() -> Vec<Event> {
+    [true, false]
+        .into_iter()
+        .map(|down| {
+            let mut event = key(Key::Enter);
+            if let Event::Key { modifiers, pressed, .. } = &mut event {
+                *modifiers = Modifiers::COMMAND;
+                *pressed = down;
+            }
+            event
+        })
+        .collect()
+}
+
+#[test]
+fn personal_layout_order_and_command_enter_keep_current_workspace() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    register(&mut app, &ctx, "잉크");
+    app.workspace.left_width = 315.;
+    app.execute_command(Command::RegisterWorkspace, &ctx);
+    for _ in 0..3 {
+        frame(&mut app, &ctx, vec![]);
+    }
+    frame(&mut app, &ctx, vec![Event::Text("묘사".into())]);
+    frame(&mut app, &ctx, submit());
+    assert!(app.layouts.dialog.is_none());
+    let original = app.workspace.snapshot();
+    let saved = app.layouts.library.clone();
+    for confirm in [false, true] {
+        app.execute_command(Command::ManageWorkspaces, &ctx);
+        click(&mut app, &ctx, "위로");
+        assert!(app.layouts.library == saved);
+        if confirm {
+            frame(&mut app, &ctx, vec![key(Key::F2)]);
+            frame(&mut app, &ctx, vec![Event::Text("세부 묘사".into())]);
+            frame(&mut app, &ctx, submit());
+        } else {
+            click(&mut app, &ctx, "취소");
+            assert!(app.layouts.library == saved);
+        }
+        assert!(app.layouts.dialog.is_none(), "confirm={confirm}");
+        assert!(app.workspace.same_preferences(&original));
+    }
+    drop(app);
+    let app = Parfait::open_legacy(dir.path().into()).unwrap();
+    assert_eq!(app.layouts.library.0[0].name, "세부 묘사");
+    assert_eq!(app.layouts.library.0[1].name, "잉크");
+    assert!(app.layouts.library.0[0].layout.same_preferences(&original));
+}
+
+#[test]
+fn workspace_dialog_compact_footer_and_draft_controls_across_skins() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+    let screen = Rect::from_min_size(Pos2::ZERO, egui::vec2(410., 520.));
+    for skin in crate::theme::Skin::ALL {
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx);
+        app.options.skin = skin;
+        app.options.font_size = 24.;
+        app.apply_font_options(&ctx).unwrap();
+        for (command, personal, primary) in [
+            (Command::RegisterWorkspace, false, "등록"),
+            (Command::ManageWorkspaces, false, "전환"),
+            (Command::ManageWorkspaces, true, "저장"),
+        ] {
+            app.layouts.library.0.clear();
+            if personal {
+                app.layouts.library.0.push(Entry {
+                    name: "선화".repeat(18),
+                    layout: app.workspace.snapshot(),
+                });
+            }
+            app.execute_command(command, &ctx);
+            for _ in 0..8 {
+                let mut out = ctx.run_ui(
+                    egui::RawInput {
+                        screen_rect: Some(screen),
+                        ..Default::default()
+                    },
+                    |ui| app.workspace_dialog_ui(ui.ctx()),
+                );
+                out.textures_delta.clear();
+            }
+            let button = |label| {
+                ctx.data(|d| {
+                    d.get_temp::<Rect>(egui::Id::new(("action_button", label)))
+                        .unwrap()
+                })
+            };
+            let cancel = button("취소");
+            let apply = button(primary);
+            assert!(
+                screen.contains_rect(cancel)
+                    && screen.contains_rect(apply)
+                    && cancel.left() > apply.right(),
+                "{skin:?} {primary} {apply:?} {cancel:?}"
+            );
+            let (used, width) = ctx.data(|d| {
+                d.get_temp::<(f32, f32)>(egui::Id::new("workspace_width"))
+                    .unwrap()
+            });
+            assert!(used <= width + 2., "{skin:?} {primary} {used} > {width}");
+            app.layouts.dialog = None;
+        }
+    }
+}
