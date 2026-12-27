@@ -36,6 +36,80 @@ impl SampleSize {
     }
 }
 
+#[derive(
+    Clone, Copy, Default, PartialEq, Eq, Debug, Serialize, Deserialize,
+)]
+#[serde(default)]
+pub(super) struct Reference {
+    top: bool,
+    drafts: bool,
+    paper: bool,
+    locked: bool,
+    text: bool,
+}
+
+impl Reference {
+    fn controls(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 3.;
+            for (top, label, hint) in [
+                (false, "표시 색", "참조 대상의 합성 결과를 가져옵니다."),
+                (true, "최상단", "클릭한 위치에서 보이는 가장 위 레이어의 원본 색을 가져옵니다. 주변색도 같은 레이어에서 읽습니다."),
+            ] {
+                let button = ui.selectable_value(&mut self.top, top, label);
+                #[cfg(test)]
+                ui.data_mut(|d|d.insert_temp(egui::Id::new(("pick_reference", label)),button.rect));
+                button.on_hover_text(hint);
+            }
+        });
+        ui.label("참조에서 제외");
+        ui.horizontal_wrapped(|ui| {
+            for (value, label) in [
+                (&mut self.drafts, "밑그림"),
+                (&mut self.paper, "용지"),
+                (&mut self.locked, "잠금"),
+                (&mut self.text, "텍스트"),
+            ] {
+                let check = ui.checkbox(value, label);
+                #[cfg(test)]
+                ui.data_mut(|d| {
+                    d.insert_temp(
+                        egui::Id::new(("pick_reference", label)),
+                        check.rect,
+                    )
+                });
+                check.on_hover_text(format!(
+                    "{label} 레이어를 색 추출에서 제외합니다."
+                ));
+            }
+        });
+    }
+
+    fn filtered<'a>(self, doc: &'a Document) -> std::borrow::Cow<'a, Document> {
+        let mut result = std::borrow::Cow::Borrowed(doc);
+        if self.drafts || self.paper || self.locked || self.text {
+            // Keep the tree and clip bases intact. Document clones share pixels.
+            for (i, layer) in doc.layers.iter().enumerate() {
+                if layer.visible
+                    && ((self.drafts && layer.draft)
+                        || (self.locked && layer.locked)
+                        || (self.paper && layer.kind.is_paper())
+                        || (self.text
+                            && doc.native_content(i).is_some_and(|n| {
+                                matches!(
+                                    n.body().as_ref(),
+                                    parfait_core::LayerContent::Text(_)
+                                )
+                            })))
+                {
+                    result.to_mut().layers[i].visible = false;
+                }
+            }
+        }
+        result
+    }
+}
+
 impl ToolSettings {
     // A temporary Alt/Option sample uses the displayed-color subtool,
     // independent of the brush and of the current-layer sampler.
@@ -53,15 +127,17 @@ impl Parfait {
         ui: &mut egui::Ui,
         kind: ToolKind,
     ) {
-        ui.weak(if kind == ToolKind::Picker {
-            "표시된 모든 레이어 참조"
-        } else {
-            "편집 레이어 원본 색 참조"
-        });
         let Some(index) = self.tools.sampler_index(kind) else {
             return;
         };
-        let size = &mut self.tools.subtools[index].sample_size;
+        let tool = &mut self.tools.subtools[index];
+        if kind == ToolKind::Picker {
+            tool.sampler.controls(ui);
+            ui.separator();
+        } else {
+            ui.weak("편집 레이어 원본 색 참조");
+        }
+        let size = &mut tool.sample_size;
         ui.label("샘플 크기");
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = 3.;
@@ -86,17 +162,42 @@ impl Parfait {
         } else {
             "주변색 평균 · 투명한 픽셀 제외"
         });
+        let reset = ui.add_enabled(
+            *size != SampleSize::Point || tool.sampler != Reference::default(),
+            egui::Button::new("초기화"),
+        );
+        #[cfg(test)]
+        ui.data_mut(|d| {
+            d.insert_temp(
+                egui::Id::new(("pick_reference", "초기화")),
+                reset.rect,
+            )
+        });
+        if reset
+            .on_hover_text("이 스포이드의 참조와 샘플 크기만 초기화합니다.")
+            .clicked()
+        {
+            tool.sampler = Reference::default();
+            *size = SampleSize::Point;
+        }
     }
 
     pub(crate) fn pick_artwork_color(&mut self, p: Vec2, kind: ToolKind) {
-        let size = self
+        let (size, reference) = self
             .tools
             .sampler_index(kind)
-            .map(|i| self.tools.subtools[i].sample_size)
+            .map(|i| {
+                let tool = &self.tools.subtools[i];
+                (tool.sample_size, tool.sampler)
+            })
             .unwrap_or_default();
-        if let Some(color) =
-            sample(&self.documents.active_session.document, p, kind, size)
-        {
+        if let Some(color) = sample(
+            &self.documents.active_session.document,
+            p,
+            kind,
+            size,
+            reference,
+        ) {
             self.set_sampled_ink(color);
         }
     }
@@ -107,6 +208,7 @@ fn sample(
     p: Vec2,
     kind: ToolKind,
     size: SampleSize,
+    reference: Reference,
 ) -> Option<[u8; 3]> {
     if !p.is_finite()
         || p.x < 0.
@@ -134,15 +236,27 @@ fn sample(
             *total += u32::from(value) * alpha;
         }
     };
-    if kind == ToolKind::PickerLayer {
-        let layer = &doc.layers[doc.active];
+    let view = if kind == ToolKind::PickerLayer {
+        std::borrow::Cow::Borrowed(doc)
+    } else {
+        reference.filtered(doc)
+    };
+    let source = if kind == ToolKind::PickerLayer {
+        Some(doc.active)
+    } else if reference.top {
+        Some(view.layer_at(x, y)?)
+    } else {
+        None
+    };
+    if let Some(index) = source {
+        let layer = &view.layers[index];
         for y in rect.y0..rect.y1 {
             for x in rect.x0..rect.x1 {
                 add(&layer.source_pixel((y * doc.width + x) as usize));
             }
         }
     } else {
-        for pixel in doc.composite_region(rect).chunks_exact(4) {
+        for pixel in view.composite_region(rect).chunks_exact(4) {
             add(pixel);
         }
     }
