@@ -204,6 +204,9 @@ fn run() -> anyhow::Result<()> {
                     shortcuts::Command::PaletteSwatches
                 }
                 "quick-menu" => shortcuts::Command::ShowQuickMenu,
+                "shortcuts" if once.is_some() => {
+                    shortcuts::Command::ShortcutSettings
+                }
                 "workspaces" if once.is_some() => {
                     shortcuts::Command::ManageWorkspaces
                 }

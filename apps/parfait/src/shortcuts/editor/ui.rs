@@ -192,7 +192,7 @@ impl ShortcutEditor {
                         ui.add_enabled_ui(self.capture.is_none(), |ui| {
                             let changed = self
                                 .filters(ui, active, scale, ime_owned, false);
-                            let commands = self.filtered_commands();
+                            let commands = self.results(active);
                             has_results = !commands.is_empty();
                             let reveal = self.navigate(&commands, nav, changed);
                             ui.separator();
@@ -203,6 +203,7 @@ impl ShortcutEditor {
                                     ui.set_width(width);
                                     self.command_list(
                                         ui,
+                                        active,
                                         &commands,
                                         row,
                                         list_height,
@@ -259,6 +260,7 @@ impl ShortcutEditor {
     fn command_list(
         &mut self,
         ui: &mut egui::Ui,
+        saved: &Keymap,
         commands: &[Command],
         row: f32,
         height: f32,
@@ -272,6 +274,14 @@ impl ShortcutEditor {
             .show(ui, |ui| {
                 if commands.is_empty() {
                     ui.weak("조건에 맞는 명령이 없습니다.");
+                    if ui.button("검색 및 필터 초기화").clicked() {
+                        self.query.clear();
+                        self.category = None;
+                        self.assignment = AssignmentFilter::All;
+                        self.focus_search = true;
+                        self.reset_scroll = true;
+                        ui.ctx().request_repaint();
+                    }
                 }
                 for &command in commands {
                     let active = self.selected == command;
@@ -282,6 +292,8 @@ impl ShortcutEditor {
                         egui::Sense::CLICK
                     };
                     let label = self.draft.label(command);
+                    let now = self.draft.hint(command);
+                    let edited = saved.hint(command) != now;
                     let mut button = egui::Button::selectable(active, label);
                     // In the stacked layout the full key is shown below the
                     // list. Keep long chords from squeezing out the command.
@@ -334,7 +346,32 @@ impl ShortcutEditor {
                             self.begin_capture(old);
                         }
                     }
-                    response.on_hover_text(self.draft.tooltip(command));
+                    if edited {
+                        let left = response.rect.left_center();
+                        ui.painter().rect_filled(
+                            egui::Rect::from_center_size(
+                                left + egui::vec2(1.5, 0.),
+                                egui::vec2(3., response.rect.height() * 0.58),
+                            ),
+                            1.,
+                            ui.visuals().selection.stroke.color,
+                        );
+                    }
+                    response.on_hover_ui(|ui| {
+                        ui.strong(self.draft.label(command));
+                        for (name, keys) in [
+                            ("현재", self.draft.hint(command)),
+                            ("저장됨", saved.hint(command)),
+                            ("기본값", self.defaults.hint(command)),
+                        ] {
+                            let display = if keys.is_empty() {
+                                "미지정"
+                            } else {
+                                keys
+                            };
+                            ui.label(format!("{name}  {display}"));
+                        }
+                    });
                 }
             });
         #[cfg(test)]
