@@ -391,6 +391,8 @@ impl Section {
                 "rulers",
                 "픽셀그리드",
                 "pixelgrid",
+                "스크롤바",
+                "scrollbars",
                 "background",
                 "brightness",
             ],

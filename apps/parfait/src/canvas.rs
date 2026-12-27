@@ -8,6 +8,7 @@ use parfait_core::{PixelRect, Point, Stroke};
 
 #[cfg(test)]
 mod polyline_tests;
+mod scrollbars;
 #[cfg(test)]
 mod selection_brush_tests;
 
@@ -272,11 +273,14 @@ impl Parfait {
     }
 
     fn canvas_contents(&mut self, ui: &mut egui::Ui) {
-        let (outer, response) = ui.allocate_exact_size(
-            ui.available_size(),
-            egui::Sense::click_and_drag(),
-        );
         let display = self.canvas_display();
+        let (id, area) = ui.allocate_space(ui.available_size());
+        let mut outer = area;
+        let bars = display.scrollbars && area.size().min_elem() >= 100.;
+        if bars {
+            outer.max -= Vec2::splat(scrollbars::THICKNESS);
+        }
+        let response = ui.interact(outer, id, egui::Sense::click_and_drag());
         let inset = if display.rulers { 18. } else { 0. };
         let rect =
             Rect::from_min_max(outer.min + Vec2::splat(inset), outer.max);
@@ -297,8 +301,10 @@ impl Parfait {
         let ctx = ui.ctx().clone();
         // A palette or command bar drag may end over the canvas. Keep
         // ownership through release without cancelling a suspended draft.
-        let outside_drag =
-            self.navigator.owns_pointer || self.settings.bar_owns_pointer();
+        let scrolling = bars && self.canvas_scrollbars(ui, area, rect, size);
+        let outside_drag = scrolling
+            || self.navigator.owns_pointer
+            || self.settings.bar_owns_pointer();
         let events = if outside_drag {
             Vec::new()
         } else {

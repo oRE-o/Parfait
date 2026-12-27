@@ -733,6 +733,7 @@ impl Parfait {
                 dialog.display.grid.controls(ui);
             }
             Section::Display => {
+                ui.checkbox(&mut dialog.display.scrollbars, "캔버스 스크롤 바");
                 ui.checkbox(
                     &mut dialog.display.pixel_grid,
                     "확대할 때 픽셀 격자 표시",

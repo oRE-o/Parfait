@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 pub struct DisplaySettings {
     pub transform_launcher: bool,
     pub always_show_tabs: bool,
+    pub scrollbars: bool,
     pub selection_launcher: crate::selection_launcher::Options,
     pub rulers: bool,
     pub pixel_grid: bool,
@@ -154,6 +155,7 @@ impl Default for DisplaySettings {
         Self {
             transform_launcher: true,
             always_show_tabs: true,
+            scrollbars: false,
             selection_launcher: Default::default(),
             rulers: true,
             pixel_grid: false,
@@ -274,6 +276,7 @@ impl Parfait {
                         ui.small("변경 사항은 즉시 적용되며 이 기기에 저장됩니다.");
                         ui.separator();
                         ui.checkbox(&mut self.display.rulers, "눈금자 표시 (문서 픽셀)");
+                        ui.checkbox(&mut self.display.scrollbars, "캔버스 스크롤 바");
                         ui.checkbox(&mut self.display.pixel_grid, "픽셀 격자 표시 (800% 이상)")
                             .on_hover_text("확대했을 때 픽셀 경계를 표시합니다. 스냅에는 영향을 주지 않습니다.");
                         ui.collapsing("그리드 설정",|ui|self.display.grid.controls(ui));

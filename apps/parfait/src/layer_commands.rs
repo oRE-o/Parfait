@@ -139,8 +139,11 @@ impl Parfait {
                 && self.tools.color_slot == 2)
                 .then_some("투명색은 색상 값을 변경할 수 없습니다.");
         }
-        if command == Command::AlwaysShowTabs {
-            if !self.tabs.enabled {
+        if matches!(
+            command,
+            Command::AlwaysShowTabs | Command::CanvasScrollbars
+        ) {
+            if command == Command::AlwaysShowTabs && !self.tabs.enabled {
                 return Some(
                     "여러 그림을 여는 작업 공간에서 사용할 수 있습니다.",
                 );

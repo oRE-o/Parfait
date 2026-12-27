@@ -70,6 +70,7 @@ pub(crate) fn command_icon(command: Command) -> Option<Icon> {
         NextCanvas => Icon::NextCanvas,
         PreviousCanvas => Icon::PreviousCanvas,
         AlwaysShowTabs => Icon::CanvasTabs,
+        CanvasScrollbars => Icon::Scrollbars,
         NewDrawing => Icon::Plus,
         NewFromClipboard | EditPaste => Icon::Clipboard,
         OpenProject => Icon::Folder,

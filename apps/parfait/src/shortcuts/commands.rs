@@ -309,6 +309,7 @@ pub enum Command {
     TransformLauncher,
     WorkspaceFiles,
     AlwaysShowTabs,
+    CanvasScrollbars,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -651,6 +652,7 @@ impl Command {
         Self::TransformLauncher,
         Self::WorkspaceFiles,
         Self::AlwaysShowTabs,
+        Self::CanvasScrollbars,
     ];
 
     pub fn label(self) -> &'static str {
@@ -840,6 +842,7 @@ impl Command {
             Self::ManageWorkspaces => "워크스페이스 관리…",
             Self::WorkspaceFiles => "Workspace files…",
             Self::AlwaysShowTabs => "Always show canvas tabs",
+            Self::CanvasScrollbars => "Canvas scrollbars",
             Self::PreviousWorkspace => "직전 팔레트 배치로 전환",
             Self::IllustrationWorkspace => "Illustration workspace…",
             Self::ComicWorkspace => "Comics workspace…",
@@ -1657,6 +1660,7 @@ impl Parfait {
             Command::ShortcutSettings => self.open_shortcut_settings(),
             Command::HidePalettes => self.hide_panels = !self.hide_panels,
             Command::AlwaysShowTabs => self.display.always_show_tabs ^= true,
+            Command::CanvasScrollbars => self.display.scrollbars ^= true,
             Command::ShowCommandBar => {
                 self.options.show_command_bar ^= true;
                 self.persist_preferences(true);

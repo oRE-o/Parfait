@@ -94,6 +94,18 @@ pub(super) fn paint(
                 }
             }
         }
+        Icon::Scrollbars => {
+            painter.rect_stroke(
+                rectangle(-10., -9., 14., 13.),
+                0.,
+                stroke,
+                egui::StrokeKind::Inside,
+            );
+            painter.line_segment([point(-10., 8.), point(4., 8.)], stroke);
+            painter.line_segment([point(8., -9.), point(8., 4.)], stroke);
+            painter.rect_filled(rectangle(-6., 6., 7., 4.), 1., color);
+            painter.rect_filled(rectangle(6., -7., 4., 7.), 1., color);
+        }
         Icon::AutoFit => {
             // A nested frame with live resize arrows, distinct from one-shot Fit.
             painter.rect_stroke(
