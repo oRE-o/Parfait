@@ -162,8 +162,7 @@ impl ShortcutEditor {
                 "Parfait · CSP · Photoshop 도구 키를 비교하고 필요한 키만 추가합니다.",
             ) {
                 ui.ctx().memory_mut(|m| m.stop_text_input());
-                self.presets =
-                    Some(presets::Preview::new(&self.draft, &self.defaults));
+                self.show_tool_presets();
             }
             if !split {
                 restore(self, ui, width);

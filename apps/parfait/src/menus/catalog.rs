@@ -9,6 +9,7 @@ pub(super) enum MenuItem {
     Group(&'static str, &'static [MenuItem]),
     Separator,
     RecentFiles,
+    StartGuide,
     SelectionLauncher(bool),
 }
 
@@ -668,7 +669,7 @@ const WINDOW: &[MenuItem] = &[
 
 const HELP: &[MenuItem] = &[
     Planned("사용법 강좌"),
-    Planned("시작 안내…"),
+    MenuItem::StartGuide,
     Planned("신기능 / 릴리스 노트…"),
     Planned("기능 설명서"),
     Planned("지원…"),

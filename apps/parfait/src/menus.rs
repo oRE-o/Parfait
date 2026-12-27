@@ -64,6 +64,9 @@ impl Parfait {
                     let _ = response;
                 }
                 let status_width = if !self.source_saves.pending.is_empty() && self.region_tools_busy() { 430. } else { 310. };
+                if self.settings.offer_start && ui.available_width() > status_width + 300. {
+                    self.start_guide_button(ui, true);
+                }
                 self.window_drag(ui, (ui.available_width() - status_width).max(1.));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     self.window_controls(ui);
@@ -107,6 +110,7 @@ impl Parfait {
             let enabled = !self.dialog_open()
                 && !crate::file_dialog::input_blocked(ui.ctx());
             ui.add_enabled_ui(enabled, |ui| {
+                self.start_guide_button(ui, false);
                 if ui.button("Parfait에 대하여…").clicked() {
                     self.settings.about_open = true;
                     ui.close();
@@ -221,6 +225,7 @@ impl Parfait {
                     has_rows = true;
                     let id = path.with(index);
                     ui.push_id(id, |ui| match item {
+                        catalog::MenuItem::StartGuide => self.start_guide_button(ui, false),
                         catalog::MenuItem::Action(command) => {
                             self.top_menu_command(ui, *command);
                             if *command == Command::ManageWorkspaces {

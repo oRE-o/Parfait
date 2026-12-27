@@ -31,6 +31,10 @@ enum Action {
 }
 
 impl Dialog {
+    pub(crate) fn show_templates(&mut self) {
+        self.templates = true;
+    }
+
     pub(super) fn new(
         command: Command,
         library: &Library,

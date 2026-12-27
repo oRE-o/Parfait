@@ -59,6 +59,10 @@ impl ShortcutEditor {
             message: None,
         }
     }
+    pub(crate) fn show_tool_presets(&mut self) {
+        self.presets = Some(presets::Preview::new(&self.draft, &self.defaults));
+    }
+
     pub(crate) fn is_capturing(&self) -> bool {
         self.capture.is_some()
     }

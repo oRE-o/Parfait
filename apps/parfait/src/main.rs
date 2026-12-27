@@ -152,6 +152,13 @@ fn run() -> anyhow::Result<()> {
     {
         app.preview_layer_file(PathBuf::from(&pair[1]))?;
     }
+    if once.is_some()
+        && args.iter().any(|arg| arg == "--start-guide")
+        && !app.dialog_open()
+    {
+        app.settings.start_open = true;
+        app.settings.offer_start = false;
+    }
     if args.iter().any(|arg| arg == "--calibrate-pressure") {
         app.calibration_dialog =
             Some(calibration::CalibrationDialog::new(app.calibration.clone()));

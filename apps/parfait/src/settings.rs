@@ -14,6 +14,7 @@ pub(crate) use gestures::Gesture;
 mod preferences_ui;
 mod quick_menu;
 pub(crate) mod search;
+mod start;
 #[cfg(test)]
 mod tests;
 
@@ -233,6 +234,8 @@ pub(crate) struct SettingsState {
     quick_focus: Option<usize>,
     quick_offset: f32,
     pub about_open: bool,
+    pub(crate) start_open: bool,
+    pub(crate) offer_start: bool,
     gilrs: Option<gilrs::Gilrs>,
     controller_failed: bool,
     controller_error: Option<String>,
@@ -346,6 +349,10 @@ impl Parfait {
     }
 
     fn settings_contents(&mut self, ctx: &egui::Context) {
+        if self.settings.start_open {
+            self.start_guide_ui(ctx);
+            return;
+        }
         if self.settings.about_open {
             let mut open = true;
             let mut close = false;

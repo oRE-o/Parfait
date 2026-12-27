@@ -87,6 +87,10 @@ impl Parfait {
         Self::open_mode(dir, true)
     }
     fn open_mode(dir: PathBuf, multi: bool) -> anyhow::Result<Self> {
+        let fresh = multi
+            && ["preferences.sqlite", "session.sqlite", "recovery.parfait"]
+                .iter()
+                .all(|file| matches!(dir.join(file).try_exists(), Ok(false)));
         let lock = lock_session(&dir.join("session.lock"))?;
         let path = dir.join("recovery.parfait");
         let (doc, unclean, fallback, existed, autosave) = if multi {
@@ -178,6 +182,7 @@ impl Parfait {
             _lock: lock,
         };
         app.restore_preferences();
+        app.settings.offer_start = fresh && !app.preferences_read_failed;
         if multi {
             app.tabs.loader =
                 Some(crate::project_loader::ProjectLoader::new()?);
@@ -212,6 +217,7 @@ impl Parfait {
             || self.new_drawing.is_some()
             || self.settings.quick_open
             || self.settings.about_open
+            || self.settings.start_open
             || self.screen_picker.is_some()
             || self.native_dialog.is_some()
             || self.image_edit.dialog.is_some()
