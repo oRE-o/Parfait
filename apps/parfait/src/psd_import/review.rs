@@ -46,30 +46,22 @@ impl Review {
         ui.separator();
         let budget = (screen.height() - 244.)
             .clamp(92., if self.large { 620. } else { 510. });
-        egui::ScrollArea::vertical().id_salt(("psd_review_info",&self.path))
-            .max_height(budget).auto_shrink([false,true]).show(ui,|ui|{
-                ui.horizontal_wrapped(|ui|{
-                    for (layers,icon,label,tip) in [
-                        (true,Icon::Layers,"레이어 유지","개별 레이어로 편집합니다 · Keep layers"),
-                        (false,Icon::Material,"통합 이미지","PSD에 저장된 합성 결과로 엽니다 · Merged image"),
-                    ]{
-                        let available=if layers{self.imported.layered.is_some()}else{self.imported.merged.is_some()};
-                        let glyph=egui::RichText::new(icon.glyph()).family(egui::FontFamily::Name("icons".into()));
-                        let response=ui.add_enabled(available,egui::Button::new((glyph,label))
-                            .selected(self.layered==layers).min_size(egui::vec2(0.,28.)))
-                            .on_hover_text(tip).on_disabled_hover_text("이 파일에서 사용할 수 없는 방식입니다 · Unavailable");
-                        response.widget_info(||egui::WidgetInfo::selected(egui::WidgetType::RadioButton,response.enabled(),
-                            self.layered==layers,format!("{label} · {tip}")));
-                        #[cfg(test)]
-                        ui.data_mut(|d|d.insert_temp(egui::Id::new(("psd_mode",layers)),response.rect));
-                        if response.clicked(){
-                            self.layered=layers;
-                            self.error=None;
-                        }
-                    }
-                });
-                let height=(budget*if self.large{0.69}else{0.44}).clamp(72.,395.);
-                self.preview(ui,height);
+        egui::ScrollArea::vertical()
+            .id_salt(("psd_review_info", &self.path))
+            .max_height(budget)
+            .auto_shrink([false, true])
+            .show(ui, |ui| {
+                if widgets::psd_mode(
+                    ui,
+                    &mut self.layered,
+                    self.imported.layered.is_some(),
+                    self.imported.merged.is_some(),
+                ) {
+                    self.error = None;
+                }
+                let height = (budget * if self.large { 0.69 } else { 0.44 })
+                    .clamp(72., 395.);
+                self.preview(ui, height);
                 self.details(ui);
             });
         if let Some(error) = &self.error {

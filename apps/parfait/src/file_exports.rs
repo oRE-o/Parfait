@@ -58,6 +58,7 @@ pub(crate) struct ExportDialog {
     keys: crate::widgets::dialog_keys::DialogKeys,
     owner: SessionKey,
     copy: bool,
+    initial_layered: bool,
     pub options: psd::Options,
     format: Format,
 }
@@ -235,6 +236,7 @@ impl Parfait {
                 keys: Default::default(),
                 owner,
                 copy: layered,
+                initial_layered: layered,
                 options: psd::Options { layered, include_drafts: false },
                 format: Format::Psd,
             });
@@ -623,6 +625,7 @@ mod tests {
                     keys: Default::default(),
                     owner,
                     copy: false,
+                    initial_layered: false,
                     options: psd::Options {
                         layered: false,
                         include_drafts: true,

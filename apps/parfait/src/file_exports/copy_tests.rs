@@ -314,3 +314,90 @@ fn flat_exports_open_with_alpha_and_insert_as_one_undoable_layer() {
         assert_eq!(std::fs::read(path).unwrap(), saved);
     }
 }
+
+#[test]
+fn switching_psd_output_preserves_drafts_only_in_layered_file_and_reset_restores_the_command()
+ {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open(dir.path().join("profile")).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    app.options.font_size = 24.;
+    app.apply_font_options(&ctx).unwrap();
+    app.edit_named("Draft", |doc| {
+        *doc = Document::new(5, 3);
+        doc.layers[1].draft = true;
+        doc.layers[1].pixels = Arc::new([80, 20, 25, 255].repeat(15));
+    });
+    let before = app.documents.active_session.document.clone();
+    let screen = Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(410., 520.));
+    let draw = |app: &mut Parfait, events| {
+        let mut output = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(screen),
+                events,
+                ..Default::default()
+            },
+            |ui| app.export_ui(ui.ctx()),
+        );
+        output.textures_delta.clear();
+    };
+    let click = |app: &mut Parfait, id| {
+        for _ in 0..4 {
+            draw(app, vec![]);
+        }
+        let rect = ctx.data(|d| d.get_temp::<Rect>(id)).unwrap();
+        assert!(screen.contains_rect(rect), "{id:?}: {rect:?}");
+        let pos = rect.center();
+        for pressed in [true, false] {
+            draw(
+                app,
+                vec![
+                    egui::Event::PointerMoved(pos),
+                    egui::Event::PointerButton {
+                        pos,
+                        button: egui::PointerButton::Primary,
+                        pressed,
+                        modifiers: Default::default(),
+                    },
+                ],
+            );
+        }
+    };
+    for layered in [false, true] {
+        app.psd_export_dialog(!layered);
+        click(&mut app, Id::new(("psd_mode", layered)));
+        assert_eq!(app.exports.dialog.as_ref().unwrap().copy, layered);
+        click(&mut app, Id::new(("action_button", "초기화")));
+        assert_eq!(
+            app.exports.dialog.as_ref().unwrap().options.layered,
+            !layered
+        );
+        click(&mut app, Id::new(("psd_mode", layered)));
+        let path = dir.path().join(format!("output-{layered}.psd"));
+        crate::file_dialog::tests::mock(&ctx, vec![Some(vec![path.clone()])]);
+        click(&mut app, Id::new(("action_button", "저장 위치…")));
+        assert!(app.exports.dialog.is_none());
+        let deadline = std::time::Instant::now() + Duration::from_secs(6);
+        while app.exports.pending.is_some() {
+            app.poll_exports(&ctx);
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::sleep(Duration::from_millis(3));
+        }
+        let imported =
+            psd::read(&mut File::open(path).unwrap(), || false).unwrap();
+        assert_eq!(
+            imported.merged.as_ref().unwrap().composite(),
+            before.composite_for_export()
+        );
+        let result = imported.layered.unwrap();
+        if layered {
+            assert!(!result.layers[1].visible);
+            assert_eq!(result.layers[1].pixels, before.layers[1].pixels);
+        } else {
+            assert_eq!(result.layers.len(), 1);
+        }
+        assert_eq!(app.documents.active_session.document, before);
+        assert!(app.project_is_modified());
+    }
+}

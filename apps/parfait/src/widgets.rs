@@ -314,6 +314,66 @@ impl Icon {
     }
 }
 
+/// The same two choices are available when inspecting and writing a PSD.
+pub(crate) fn psd_mode(
+    ui: &mut egui::Ui,
+    layered: &mut bool,
+    has_layers: bool,
+    has_merged: bool,
+) -> bool {
+    let old = *layered;
+    let choices = [
+        (
+            true,
+            has_layers,
+            Icon::Layers,
+            "레이어 유지",
+            "레이어 구성을 유지합니다 · Keep layers",
+        ),
+        (
+            false,
+            has_merged,
+            Icon::Material,
+            "통합 이미지",
+            "한 장의 이미지로 합칩니다 · Merged image",
+        ),
+    ];
+    ui.horizontal_wrapped(|ui| {
+        for (layers, available, icon, label, tip) in choices {
+            let glyph = egui::RichText::new(icon.glyph())
+                .family(egui::FontFamily::Name("icons".into()));
+            let button = egui::Button::new((glyph, label))
+                .selected(*layered == layers)
+                .min_size(egui::vec2(0., 28.));
+            let response = ui
+                .add_enabled(available, button)
+                .on_hover_text(tip)
+                .on_disabled_hover_text(
+                    "이 파일에서 사용할 수 없는 방식입니다 · Unavailable",
+                );
+            response.widget_info(|| {
+                egui::WidgetInfo::selected(
+                    egui::WidgetType::RadioButton,
+                    response.enabled(),
+                    *layered == layers,
+                    format!("{label} · {tip}"),
+                )
+            });
+            #[cfg(test)]
+            ui.data_mut(|d| {
+                d.insert_temp(
+                    egui::Id::new(("psd_mode", layers)),
+                    response.rect,
+                )
+            });
+            if response.clicked() {
+                *layered = layers;
+            }
+        }
+    });
+    old != *layered
+}
+
 /// Keep a visible verb alongside the symbol for actions with consequences.
 pub(crate) fn labeled_action(
     ui: &mut egui::Ui,
