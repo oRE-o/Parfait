@@ -23,48 +23,25 @@ impl Parfait {
             return;
         }
         ui.ctx().request_repaint_after(Duration::from_secs(1));
-        let mut target = None;
         let enabled = !self.dialog_open()
             && !self.workspace.has_drag()
             && !self.workspace.resizing;
-        let response = ui.add_enabled_ui(enabled, |ui| {
-            ui.menu_button(RichText::new(format!("원본 저장 중 · {count}")).size(11.).color(ui.visuals().selection.stroke.color), |ui| {
-                ui.set_width(330.);
-                ui.strong(format!("작업 파일 저장 · {count}개"));
-                ui.separator();
-                let mut jobs: Vec<_> = self.source_saves.pending.iter().collect();
-                jobs.sort_by_key(|(_, pending)| pending.key.request_id);
-                let mut delayed = false;
-                egui::ScrollArea::vertical().id_salt("source_save_jobs").max_height(220.).auto_shrink([false,true]).show(ui, |ui| {
-                for (id, pending) in jobs {
-                    let seconds = pending.elapsed_secs();
-                    delayed |= seconds >= 10;
-                    let owner = self.documents.get(*id).filter(|s| s.key.epoch.bytes() == pending.key.session_epoch);
-                    let filename = crate::ui_text::display_name(&pending.path.file_name().unwrap_or_default().to_string_lossy());
-                    ui.horizontal(|ui| {
-                        ui.add_sized([185.,20.], egui::Label::new(&filename).truncate())
-                            .on_hover_text(pending.path.display().to_string());
-                        ui.add_sized([55.,20.], egui::Label::new(format!("{seconds}초")).truncate());
-                        let can_switch = owner.is_some_and(|s| Some(s.key) != self.documents.active_key()) && !self.tab_switch_blocked();
-                        let button = ui.add_enabled(can_switch, egui::Button::new("그림 보기"));
-                        #[cfg(test)] ui.data_mut(|d| d.insert_temp(egui::Id::new(("source_save_view", *id)), button.rect));
-                        if button.clicked() { target = owner.map(|s| s.key); ui.close(); }
-                    });
-                    if let Some(owner) = owner { ui.weak(format!("문서: {}", owner.title())); }
-                }
-                });
-                ui.separator();
-                ui.label("저장 요청 시점의 그림을 기록합니다. 그 뒤 편집한 내용은 다시 저장해 주세요.");
-                ui.weak("대상 그림은 저장이 끝난 뒤 닫을 수 있습니다.");
-                if delayed {
-                    ui.separator();
-                    ui.label("저장이 지연되고 있습니다. OS의 권한 확인 창이나 저장 장치의 응답을 확인해 주세요.");
-                    ui.weak("원본 저장이 지연되면 복구 저장도 기다릴 수 있습니다. 앱을 강제 종료하지 말고 현재 그림을 유지해 주세요.");
-                }
+        let title = RichText::new(format!("원본 저장 중 · {count}"))
+            .size(11.)
+            .color(ui.visuals().selection.stroke.color);
+        let mut target = None;
+        let response = ui
+            .add_enabled_ui(enabled, |ui| {
+                ui.menu_button(title, |ui| {
+                    if let Some(key) = self.save_jobs_menu(ui) {
+                        target = Some(key);
+                        ui.close();
+                    }
+                })
             })
-        }).inner;
+            .inner;
         response.response.clone().on_hover_text(
-            "다른 탭에서 진행 중인 작업 파일 저장과 경과 시간을 확인합니다.",
+            "다른 탭의 원본 저장과 경과 시간을 확인합니다 · View active saves",
         );
         #[cfg(test)]
         ui.data_mut(|d| {
@@ -78,6 +55,119 @@ impl Parfait {
         {
             self.activate_document(target.document_id, true);
         }
+    }
+
+    fn save_jobs_menu(&self, ui: &mut egui::Ui) -> Option<SessionKey> {
+        let screen = ui.ctx().content_rect();
+        ui.set_width((screen.width() - 54.).clamp(150., 340.));
+        let mut jobs: Vec<_> = self.source_saves.pending.iter().collect();
+        jobs.sort_by_key(|(_, job)| job.key.request_id);
+        let delayed = jobs.iter().any(|(_, job)| job.elapsed_secs() >= 10);
+        let mut target = None;
+        ui.strong(format!("작업 파일 저장 · {}개", jobs.len()));
+        ui.separator();
+        egui::ScrollArea::vertical().id_salt("source_save_jobs")
+            .max_height((screen.height()-160.).clamp(100.,425.))
+            .auto_shrink([false,true]).show(ui,|ui|{
+                for (id,job) in jobs {
+                    ui.push_id(job.key,|ui| {
+                        if let Some(key)=self.save_job_row(ui,*id,job) {
+                            target=Some(key);
+                        }
+                    });
+                    ui.separator();
+                }
+                if delayed {
+                    ui.label("저장이 지연되고 있습니다. OS의 권한 확인 창이나 저장 장치의 응답을 확인해 주세요.");
+                    ui.weak("복구 저장도 기다릴 수 있습니다. 앱을 강제 종료하지 마세요.");
+                    ui.separator();
+                }
+                ui.label("저장 요청 시점의 그림을 기록합니다. 그 뒤 편집한 내용은 다시 저장해 주세요.");
+                ui.weak("저장이 끝나면 그림을 닫을 수 있습니다.");
+            });
+        target
+    }
+
+    fn save_job_row(
+        &self,
+        ui: &mut egui::Ui,
+        id: DocumentId,
+        job: &PendingSource,
+    ) -> Option<SessionKey> {
+        let owner = self
+            .documents
+            .get(id)
+            .filter(|s| s.key.epoch.bytes() == job.key.session_epoch);
+        let active =
+            owner.is_some_and(|s| Some(s.key) == self.documents.active_key());
+        let elapsed = job.elapsed_secs();
+        let filename =
+            job.path.file_name().unwrap_or_default().to_string_lossy();
+        let filename = crate::ui_text::display_name(&filename)
+            .replace(char::is_control, " ");
+        let path = crate::ui_text::display_name(&job.path.to_string_lossy())
+            .replace(char::is_control, " ");
+        let mut chosen = None;
+        ui.horizontal(|ui| {
+            let button = ui
+                .add_enabled_ui(
+                    owner.is_some() && !active && !self.tab_switch_blocked(),
+                    |ui| {
+                        widgets::flat_icon(
+                            ui,
+                            Icon::Eye,
+                            active,
+                            "그림 보기 · Show canvas",
+                            26.,
+                        )
+                    },
+                )
+                .inner;
+            #[cfg(test)]
+            ui.data_mut(|d| {
+                d.insert_temp(
+                    egui::Id::new(("source_save_view", id)),
+                    button.rect,
+                )
+            });
+            if button.clicked() {
+                chosen = owner.map(|s| s.key);
+            }
+            let time = RichText::new(format!("{elapsed}초")).size(12.);
+            let time = if elapsed >= 10 {
+                time.color(ui.visuals().selection.stroke.color)
+            } else {
+                time
+            };
+            ui.with_layout(
+                egui::Layout::right_to_left(egui::Align::Center),
+                |ui| {
+                    ui.label(time)
+                        .on_hover_text("저장 경과 시간 · Elapsed time");
+                    ui.add(
+                        egui::Label::new(RichText::new(&filename).strong())
+                            .truncate(),
+                    )
+                    .on_hover_text(&path);
+                },
+            );
+        });
+        if let Some(owner) = owner {
+            let label = if active { "현재 그림" } else { "그림" };
+            let title = owner.title().replace(char::is_control, " ");
+            let folder = job
+                .path
+                .parent()
+                .and_then(|p| p.file_name())
+                .unwrap_or_default()
+                .to_string_lossy();
+            let folder = crate::ui_text::display_name(&folder)
+                .replace(char::is_control, " ");
+            let detail = format!("{label} · {title}   /   {folder}");
+            ui.add(egui::Label::new(RichText::new(detail).weak()).truncate())
+                .on_hover_text(format!("{title}\n{path}"));
+        }
+        chosen
     }
 
     pub(crate) fn source_save_dialogs(&mut self, ctx: &egui::Context) {
