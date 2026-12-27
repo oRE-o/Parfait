@@ -80,7 +80,7 @@ pub(super) fn show(
                         for (action, icon, tip) in [
                             (
                                 Action::Reset,
-                                Icon::Rotate,
+                                Icon::ResetTransform,
                                 "변형 초기화 · Reset transform",
                             ),
                             (

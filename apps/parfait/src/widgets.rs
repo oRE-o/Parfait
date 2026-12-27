@@ -132,6 +132,8 @@ pub enum Icon {
     Rectangle,
     Ellipse,
     Rotate,
+    Refresh,
+    ResetTransform,
     ActualSize,
     DoubleSize,
     ViewLeft,
@@ -197,6 +199,7 @@ impl Icon {
             Icon::Gradient => "\u{f042}",
             Icon::Shape => "\u{f61f}",
             Icon::Rotate => "\u{f2f1}",
+            Icon::Refresh => "\u{f021}",
             Icon::Grip => "\u{f58e}",
             Icon::Pen => "\u{f5ad}",
             Icon::Pencil => "\u{f303}",
@@ -251,6 +254,7 @@ impl Icon {
             | Icon::ClearTarget
             | Icon::ClearOutside
             | Icon::ScaleRotate
+            | Icon::ResetTransform
             | Icon::Feather
             | Icon::InsideBorder
             | Icon::SaveSelection
@@ -457,7 +461,9 @@ pub(crate) fn numeric_slider<N: egui::emath::Numeric>(
                     (ui.text_style_height(&egui::TextStyle::Button) * 4.2)
                         .max(64.)
                 } else {
-                    64.
+                    // Fit signed decimals such as −179.95 at large UI sizes.
+                    (egui::TextStyle::Monospace.resolve(ui.style()).size * 4.25)
+                        .max(64.)
                 };
                 ui.spacing_mut().slider_width = (ui.available_width()
                     - number_width

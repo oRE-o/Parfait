@@ -170,6 +170,33 @@ pub(super) fn paint(
                 );
             }
         }
+        Icon::ResetTransform => {
+            // Return to the original bounds. Keep separate from the twin
+            // refresh arrows used for recalculating the preview.
+            painter.rect_stroke(
+                rectangle(-7., -1., 14., 10.),
+                0.,
+                stroke,
+                egui::StrokeKind::Inside,
+            );
+            painter.add(egui::Shape::line(
+                vec![point(6., -4.), point(4., -7.), point(-6., -7.)],
+                stroke,
+            ));
+            painter.add(egui::Shape::line(
+                vec![point(-3., -10.), point(-6., -7.), point(-3., -4.)],
+                stroke,
+            ));
+            for x in [-7., 7.] {
+                for y in [-1., 9.] {
+                    painter.rect_filled(
+                        rectangle(x - 1.5, y - 1.5, 3., 3.),
+                        0.,
+                        color,
+                    );
+                }
+            }
+        }
         Icon::ScaleRotate => {
             // A rotation arrow above a resizable box. No vector path nodes.
             painter.rect_stroke(

@@ -8,6 +8,7 @@ use std::{
     },
     time::Duration,
 };
+mod inspector;
 mod launcher;
 #[cfg(test)]
 mod tests;
@@ -277,51 +278,35 @@ impl Parfait {
             };
         }
         let geometry = self.transform_handles(ctx, &mut draft);
-        let mut confirm = false;
-        let mut cancel = false;
-        let mut open = true;
         let before = draft.transform.clone();
-        let window = crate::editor_window::window(ctx,draft.command,315.).open(&mut open)
-            .show(ctx,|ui|{
-                egui::ScrollArea::vertical().max_height((ctx.content_rect().height()-210.).clamp(140.,520.)).show(ui,|ui|{
-                    draft.transform_controls(ui);
-                    if ui.button("미리보기 다시 계산").clicked(){draft.transform_canvas.requested=None;}
-                    ui.label("캔버스의 점과 테두리를 직접 드래그합니다. Enter 적용 · Esc 취소");
-                    if draft.transform.kind==WarpKind::Pins{ui.label("빈 곳 클릭: 핀 추가 · Alt+핀 클릭: 삭제 · 선택 핀의 원: 회전");}
-                    if draft.transform_canvas.shown.as_ref()!=Some(&draft.transform){ui.label("미리보기 계산 중…");}
-                    if let Some(error)=&draft.error{ui.colored_label(egui::Color32::LIGHT_RED,error);}
-                });
-                ui.separator();ui.horizontal(|ui|{
-                    let apply=ui.button("확인");let discard=ui.button("취소");
-                    #[cfg(test)]ui.data_mut(|d|{d.insert_temp(egui::Id::new("image_edit_accept"),apply.rect);d.insert_temp(egui::Id::new("image_edit_cancel"),discard.rect);});
-                    confirm|=apply.clicked();cancel|=discard.clicked();
-                });
-            });
+        let (window, mut action) = self.transform_inspector(
+            ctx,
+            &mut draft,
+            geometry.as_ref().map(|(bounds, _)| *bounds),
+        );
         if self.display.transform_launcher
             && let (Some(canvas), Some((target, handles)), Some(window)) =
                 (self.image_edit.canvas_rect, geometry, window)
             && draft.transform_canvas.drag.is_none()
         {
-            match launcher::show(
+            action = action.or(launcher::show(
                 ctx,
                 &self.keymap,
                 canvas,
                 target,
-                window.response.rect,
+                window,
                 &handles,
-            ) {
-                Some(launcher::Action::Apply) => confirm = true,
-                Some(launcher::Action::Cancel) => cancel = true,
-                Some(launcher::Action::Reset) => {
-                    draft.transform =
-                        EditDialog::new(self, draft.command).transform;
-                    draft.transform_canvas.selected = 0;
-                    draft.transform_canvas.selected_nodes.clear();
-                    draft.transform_canvas.requested = None;
-                    draft.error = None;
-                }
-                None => {}
-            }
+            ));
+        }
+        let mut confirm = matches!(action, Some(launcher::Action::Apply));
+        let mut cancel = matches!(action, Some(launcher::Action::Cancel));
+        if matches!(action, Some(launcher::Action::Reset)) {
+            draft.transform = EditDialog::new(self, draft.command).transform;
+            draft.values[0] = 0.;
+            draft.transform_canvas.selected = 0;
+            draft.transform_canvas.selected_nodes.clear();
+            draft.transform_canvas.requested = None;
+            draft.error = None;
         }
         if before != draft.transform {
             draft.transform_canvas.requested = None;
@@ -336,10 +321,9 @@ impl Parfait {
                 i.consume_key(egui::Modifiers::NONE, egui::Key::Enter)
             });
         }
-        cancel |= !open
-            || ctx.input_mut(|i| {
-                i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)
-            });
+        cancel |= ctx.input_mut(|i| {
+            i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)
+        });
         if cancel {
             self.cancel_transform_preview();
             return;
