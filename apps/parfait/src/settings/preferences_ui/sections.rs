@@ -225,6 +225,12 @@ impl Section {
             ],
             Self::Accent => &[
                 "강조색상",
+                "강조색직접지정",
+                "사용자지정강조색",
+                "hex",
+                "rgb",
+                "customaccent",
+                "accenthex",
                 "선택색",
                 "포인트색",
                 "스킨기본",

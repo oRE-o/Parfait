@@ -165,9 +165,13 @@ pub(super) fn accents(
     skin: Skin,
     draft: &mut Accent,
     original: Accent,
+    input: &mut Option<String>,
 ) {
     let width = ui.available_width();
     let gap = 5.;
+    let invalid = input
+        .as_deref()
+        .is_some_and(|text| crate::color_settings::parse_hex(text).is_none());
     let side = ((width - 7. * gap) / 8.).clamp(29., 38.);
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = gap;
@@ -239,15 +243,18 @@ pub(super) fn accents(
                 .clicked()
             {
                 *draft = accent;
+                *input = None;
             }
         }
         ui.colored_label(draft.colors(skin).0, draft.label());
     });
     ui.horizontal_wrapped(|ui| {
-        let revert = ui
-            .add_enabled(*draft != original, egui::Button::new("변경 전으로"));
+        let revert = ui.add_enabled(
+            *draft != original || invalid,
+            egui::Button::new("변경 전으로"),
+        );
         let reset = ui.add_enabled(
-            *draft != Accent::Auto,
+            *draft != Accent::Auto || invalid,
             egui::Button::new("스킨 기본색"),
         );
         #[cfg(test)]
@@ -257,14 +264,66 @@ pub(super) fn accents(
         });
         if revert.clicked() {
             *draft = original;
+            *input = None;
         }
         if reset.clicked() {
             *draft = Accent::Auto;
+            *input = None;
         }
-        if *draft == Accent::Auto {
-            ui.weak("선택한 스킨의 강조색을 사용합니다.");
-        } else {
-            ui.weak("스킨을 바꿔도 이 강조색을 유지합니다.");
-        }
+        custom_accent(ui, skin, draft, input);
     });
+}
+
+fn custom_accent(
+    ui: &mut Ui,
+    skin: Skin,
+    draft: &mut Accent,
+    input: &mut Option<String>,
+) {
+    use crate::color_settings::{hex, parse_hex};
+    let mut rgb = draft.input_rgb(skin);
+    let label = ui.label("HEX");
+    if ui
+        .color_edit_button_srgb(&mut rgb)
+        .on_hover_text("직접 지정 · UI 강조색 선택")
+        .changed()
+    {
+        *draft = Accent::Custom(rgb);
+        *input = None;
+    }
+    let mut text = input.clone().unwrap_or_else(|| hex(rgb));
+    let width =
+        (ui.text_style_height(&egui::TextStyle::Monospace) * 4.7).max(86.);
+    let field = ui
+        .add(
+            egui::TextEdit::singleline(&mut text)
+                .char_limit(16)
+                .desired_width(width)
+                .hint_text("#RRGGBB"),
+        )
+        .labelled_by(label.id)
+        .on_hover_text(
+            "여섯 자리 색상 코드 · 어두운 색은 화면에서만 밝게 표시합니다.",
+        );
+    #[cfg(test)]
+    ui.data_mut(|d| d.insert_temp(egui::Id::new("accent_hex"), field.rect));
+    if field.gained_focus() {
+        crate::settings::search::select_all(&field, &text);
+    }
+    if field.changed() {
+        if let Some(rgb) = parse_hex(&text) {
+            *draft = Accent::Custom(rgb);
+        }
+        *input = Some(text.clone());
+    }
+    if parse_hex(&text).is_none() {
+        ui.colored_label(ui.visuals().error_fg_color, "HEX 6자리를 입력하세요");
+    } else {
+        let ink = draft.colors(skin).0;
+        let [r, g, b, _] = ink.to_array();
+        if [r, g, b] != draft.input_rgb(skin) {
+            ui.colored_label(ink,format!("표시 {}",hex([r,g,b])))
+                .on_hover_text("선택한 색을 저장하고 글자와 아이콘은 읽기 쉽게 밝기를 조절합니다.");
+        }
+    }
 }

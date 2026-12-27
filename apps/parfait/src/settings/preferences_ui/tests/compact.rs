@@ -725,3 +725,68 @@ fn start_guide_routes_open_drafts_without_changing_preferences_or_art() {
     narrow(&mut app, &ctx, vec![key(Key::Escape)]);
     assert!(!app.dialog_open());
 }
+
+#[test]
+fn custom_accent_hex_preview_invalid_save_revert_cancel_and_restart() {
+    use crate::theme::{Accent, Skin};
+    let (dir, mut app, ctx) = setup();
+    let artwork = app.documents.active_session.document.clone();
+    let old = app.options.clone();
+    let ink = app.brush.color;
+    let canvas = app.display;
+    let select = || ctx.style_of(egui::Theme::Dark).visuals.selection;
+    let search = |app: &mut Parfait, query: &str| {
+        narrow(app, &ctx, vec![key(Key::F)]);
+        narrow(app, &ctx, vec![Event::Text(query.into())]);
+        for _ in 0..3 {
+            narrow(app, &ctx, vec![]);
+        }
+    };
+    let field = Id::new("accent_hex");
+    search(&mut app, "Custom Accent");
+    tap(&mut app, &ctx, field);
+    narrow(&mut app, &ctx, vec![Event::Text("#0436aB".into())]);
+    let custom = Accent::Custom([4, 54, 171]);
+    let expected = custom.colors(Skin::Graphite);
+    assert_eq!((select().stroke.color, select().bg_fill), expected);
+    assert_eq!(app.options, old);
+    narrow(&mut app, &ctx, vec![Event::Text("FF".into())]);
+    search(&mut app, "필압");
+    narrow(&mut app, &ctx, vec![apply(), release()]);
+    for _ in 0..5 {
+        narrow(&mut app, &ctx, vec![]);
+    }
+    assert_eq!(app.settings.dialog.as_ref().unwrap().page, Page::Interface);
+    assert_eq!(app.options, old);
+    tap(&mut app, &ctx, Id::new("accent_revert"));
+    assert_eq!(select(), Skin::Graphite.visuals().selection);
+    tap(&mut app, &ctx, Id::new("settings_cancel"));
+    assert_eq!(app.options, old);
+    app.execute_command(Command::EditPreferences, &ctx);
+    for _ in 0..4 {
+        narrow(&mut app, &ctx, vec![]);
+    }
+    search(&mut app, "hex");
+    tap(&mut app, &ctx, field);
+    narrow(&mut app, &ctx, vec![Event::Text("0436ab".into())]);
+    narrow(&mut app, &ctx, vec![apply(), release()]);
+    assert_eq!(app.options.accent, custom);
+    assert_eq!(app.brush.color, ink);
+    assert_eq!(app.display, canvas);
+    assert_eq!(app.documents.active_session.document, artwork);
+    drop(app);
+    let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+    assert_eq!(app.options.accent, custom);
+    app.apply_font_options(&ctx).unwrap();
+    assert_eq!((select().stroke.color, select().bg_fill), expected);
+    app.execute_command(Command::EditPreferences, &ctx);
+    for _ in 0..4 {
+        narrow(&mut app, &ctx, vec![]);
+    }
+    search(&mut app, "강조색 직접 지정");
+    tap(&mut app, &ctx, Id::new("accent_reset"));
+    assert_eq!(select(), Skin::Graphite.visuals().selection);
+    tap(&mut app, &ctx, Id::new("settings_cancel"));
+    assert_eq!(app.options.accent, custom);
+    assert_eq!((select().stroke.color, select().bg_fill), expected);
+}
