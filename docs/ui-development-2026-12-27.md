@@ -20,7 +20,7 @@
 - [x] **컬러 세트** — 고정 견본을 여러 세트로 저장하고 컬러 휠에서 전환한다. 기존 프로필의 견본과 최근 색을 유지한다.
 - [x] **색과 작업 공간** — 견본 팔레트 도킹과 배치 전환을 살핀다. 다른 문서나 워크스페이스로 전환해도 잉크와 기록이 섞이지 않게 한다.
 - [x] **견본 파일 교환** — 로컬 GIMP Palette 파일에서 RGB 순서를 보존해 새 세트로 가져오고 선택한 세트를 내보낸다. 기존 견본 보호, 큰 파일 제한과 취소를 확인한다.
-- [ ] **Photoshop 견본** — 로컬 RGB ACO 파일을 읽고 내보낸다. 지원하는 색 공간과 정밀도를 명시하고 이름과 버전 정보가 손상된 파일의 부분 적용을 막는다.
+- [x] **Photoshop 견본** — 로컬 RGB ACO 파일을 읽고 내보낸다. 지원하는 색 공간과 정밀도를 명시하고 이름과 버전 정보가 손상된 파일의 부분 적용을 막는다.
 - [ ] **색상 조절** — 컬러 슬라이더를 작업 화면에 고정하고 메인·서브 전환, 컬러 휠과 수치 동기화, 좁은 창의 가독성을 확인한다.
 - [ ] **커맨드 바** — 자주 쓰는 명령을 한 버튼에 묶어 팝업으로 열 수 있게 한다. 설정 취소, 단축키와 기존 등록 순서를 지킨다.
 - [ ] **마감** — 남은 구현과 타블렛, 다중 모니터, PSD 왕복 등 별도 장비·앱 검증을 구분한다. 최종 코드와 원격 커밋을 확인하고 인계를 갱신한다.
@@ -216,4 +216,19 @@ cargo test --offline --locked -j 1 -p parfait --bin parfait -- \
   failed_cancelled_and_changed_targets --test-threads=1
 ```
 
-다음은 같은 관리 창에서 Photoshop RGB 견본 파일을 교환하는 작업이다. 기존 GPL 동작과 취소·저장 경계를 유지한다.
+### Photoshop 견본
+
+**창 → 컬러 세트…**의 ‘가져오기…’에서 Photoshop RGB 견본(.aco)과 GIMP Palette(.gpl)를 함께 고를 수 있다. ‘내보내기…’ 오른쪽에서 파일 형식을 선택한다. 창을 처음 열면 GPL이고 가져오기에 성공하면 그 파일의 형식으로 맞춘다. [공통 처리](../apps/parfait/src/tools/recent_colors/exchange.rs)는 기존 세트를 보호하고 128 KiB와 세트 수 제한, 순서와 중복색 분할 정책을 유지한다.
+
+[Adobe 공개 사양의 Color Swatches 항목](https://www.adobe.com/devnet-apps/photoshop/fileformatashtml/)을 참고한 [ACO 처리](../apps/parfait/src/tools/recent_colors/aco.rs)는 버전 1, 버전 2, 두 버전이 이어진 파일을 읽는다. 양쪽의 16비트 RGB 값이 다르거나 UTF-16 이름이 손상됐거나 RGB 외의 색이 섞이면 전체 가져오기를 중단한다. 세트 이름은 파일명에서 가져온다. 개별 색 이름은 보존하지 않는다. 각 채널을 가장 가까운 8비트로 반올림하며, 내보낼 때 257을 곱해 두 버전을 함께 기록하고 버전 2에 16진 RGB 이름을 붙인다.
+
+[그래파이트·바이올렛 실행 화면](images/swatch-formats-2026-12-27.png)은 macOS 별도 프로필에서 2880×1840으로 확인했다. 파일 형식 선택기가 기본 GPL로 표시되며 정상 종료 값은 1이었다. [독립적으로 구성한 ACO 바이트, 잘린 입력과 24색 왕복, 형식 전환](../apps/parfait/src/tools/recent_colors/tests/aco.rs)과 관련 검사 23건이 통과했다. 410×520에서 글꼴 24로 파일 버튼과 형식 선택 위치도 확인했다. 선택기와 버튼은 모의 입력이다. 실제 Photoshop과의 왕복, RGB 이외의 색 공간, 개별 이름 보존은 남아 있다.
+
+```sh
+cargo test --offline --locked -j 1 -p parfait --bin parfait -- \
+  tools::recent_colors::tests::aco:: tools::recent_colors::tests::gpl:: \
+  tools::recent_colors::tests::sets:: swatch_editor swatch_panel \
+  file_dialog::tests:: failed_cancelled_and_changed_targets --test-threads=1
+```
+
+다음은 [컬러 슬라이더](../apps/parfait/src/color_settings/sliders.rs)를 작업 화면에 두는 선택형 팔레트다. 기존 대화상자의 적용·취소를 유지하고 팔레트에서는 즉시 잉크에 반영한다. 무채색을 지날 때 색상각 유지, 외부 색 변경 동기화, 분리 창과 이전 작업 배치를 확인한다.
