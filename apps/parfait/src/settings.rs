@@ -8,6 +8,7 @@ mod command_bar;
 mod command_picker;
 mod command_row;
 use command_picker::command_list;
+pub(crate) use command_row::{CommandRow, command_icon};
 mod controllers;
 mod density;
 use crate::widgets::dialog_keys;
