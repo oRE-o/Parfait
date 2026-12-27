@@ -1,5 +1,5 @@
 //! Pixel-only image insertion. File decoding stays outside the reusable core.
-use crate::Document;
+use crate::{Document, PixelClipboard};
 use std::sync::Arc;
 
 impl Document {
@@ -65,6 +65,73 @@ impl Document {
                 .copy_from_slice(&pixels[source..source + width as usize * 4]);
         }
         true
+    }
+}
+
+impl PixelClipboard {
+    /// Shrink straight RGBA without cropping or allocating an intermediate canvas.
+    /// Area weights use integer units of 1/destination_dimension source pixels.
+    pub fn shrink_to(
+        &self,
+        width: u32,
+        height: u32,
+        nearest: bool,
+    ) -> Option<Vec<u8>> {
+        if !self.validate()
+            || width == 0
+            || height == 0
+            || width > self.width
+            || height > self.height
+        {
+            return None;
+        }
+        let mut pixels = Vec::with_capacity((width * height * 4) as usize);
+        let area = u64::from(self.width * self.height);
+        for y in 0..height {
+            let top = y * self.height;
+            let bottom = top + self.height;
+            for x in 0..width {
+                let left = x * self.width;
+                let right = left + self.width;
+                if nearest {
+                    let sx = (left + right) / (2 * width);
+                    let sy = (top + bottom) / (2 * height);
+                    let i = ((sy * self.width + sx) * 4) as usize;
+                    pixels.extend_from_slice(&self.pixels[i..i + 4]);
+                    continue;
+                }
+                let mut sum = [0u64; 4];
+                for sy in top / height..bottom.div_ceil(height) {
+                    let h =
+                        bottom.min((sy + 1) * height) - top.max(sy * height);
+                    for sx in left / width..right.div_ceil(width) {
+                        let w =
+                            right.min((sx + 1) * width) - left.max(sx * width);
+                        let i = ((sy * self.width + sx) * 4) as usize;
+                        let weight =
+                            u64::from(h * w) * u64::from(self.pixels[i + 3]);
+                        for (total, &byte) in
+                            sum[..3].iter_mut().zip(&self.pixels[i..i + 3])
+                        {
+                            *total += weight * u64::from(byte);
+                        }
+                        sum[3] += weight;
+                    }
+                }
+                let a = sum[3];
+                if a == 0 {
+                    pixels.extend_from_slice(&[0; 4]);
+                } else {
+                    pixels.extend(
+                        sum[..3]
+                            .iter()
+                            .map(|channel| ((channel + a / 2) / a) as u8),
+                    );
+                    pixels.push(((a + area / 2) / area) as u8);
+                }
+            }
+        }
+        Some(pixels)
     }
 }
 

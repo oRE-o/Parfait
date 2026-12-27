@@ -145,7 +145,19 @@ fn invalid_files_oversized_layer_cancel_and_stale_target_leave_artwork_and_redo_
     png(&path, 9, 8);
     app.queue_image_import(path, true).unwrap();
     drain(&mut app);
-    assert!(app.error.take().is_some());
+    assert!(app.error.is_none() && app.dialog_open());
+    assert_eq!(app.image_import.reserved_bytes(), IMPORT_RESERVATION);
+    assert!(app.queue_image_import("blocked.png".into(), false).is_err());
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    placement_frame(&mut app, &ctx, vec![]);
+    placement_frame(
+        &mut app,
+        &ctx,
+        vec![placement_key(egui::Key::Escape, egui::Modifiers::NONE)],
+    );
+    assert!(!app.dialog_open());
+    assert_eq!(app.image_import.reserved_bytes(), 0);
     assert_eq!(app.documents.active_session.document, before);
     let path = dir.path().join("cancel.png");
     png(&path, 2, 2);
@@ -604,4 +616,155 @@ fn malformed_or_animated_input_never_replaces_art_or_history() {
         .unwrap();
         assert!(decode(&path).is_err());
     }
+}
+
+fn placement_key(key: egui::Key, modifiers: egui::Modifiers) -> egui::Event {
+    egui::Event::Key {
+        key,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers,
+    }
+}
+fn placement_frame(
+    app: &mut Parfait,
+    ctx: &egui::Context,
+    events: Vec<egui::Event>,
+) {
+    let mut out = ctx.run_ui(
+        egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(410., 520.),
+            )),
+            events,
+            ..Default::default()
+        },
+        |ui| app.image_import_ui(ui.ctx()),
+    );
+    out.textures_delta.clear();
+}
+
+#[test]
+fn fit_layer_preview_uses_snapshot_undo_and_alpha_weighted_sampling() {
+    use parfait_core::PixelClipboard;
+    let pair = PixelClipboard {
+        width: 2,
+        height: 1,
+        origin: [0; 2],
+        pixels: vec![255, 0, 0, 0, 0, 40, 200, 255],
+    };
+    assert_eq!(pair.shrink_to(1, 1, false).unwrap(), [0, 40, 200, 128]);
+    assert_eq!(pair.shrink_to(1, 1, true).unwrap(), [0, 40, 200, 255]);
+    assert!(pair.shrink_to(3, 1, false).is_none());
+    let odd = PixelClipboard {
+        width: 1,
+        height: 3,
+        origin: [0; 2],
+        pixels: vec![90, 0, 0, 255, 0, 0, 0, 255, 0, 120, 0, 255],
+    };
+    assert_eq!(
+        odd.shrink_to(1, 2, false).unwrap(),
+        [60, 0, 0, 255, 0, 80, 0, 255]
+    );
+    let (dir, mut app) = app();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    app.options.font_size = 24.;
+    app.apply_font_options(&ctx).unwrap();
+    let before = app.documents.active_session.document.clone();
+    let path = dir.path().join("앞표지 그림.png");
+    png(&path, 16, 8);
+    app.queue_image_import(path.clone(), true).unwrap();
+    drain(&mut app);
+    assert!(app.image_import.placement.is_some());
+    let recent = app.recent_files.clone();
+    std::fs::write(&path, b"changed after decoding").unwrap();
+    for _ in 0..8 {
+        placement_frame(&mut app, &ctx, vec![]);
+    }
+    let modal = ctx
+        .data(|d| d.get_temp::<egui::Rect>(egui::Id::new("fit_modal")))
+        .unwrap();
+    assert!(ctx.content_rect().contains_rect(modal), "{modal:?}");
+    for label in ["취소", "축소 배치"] {
+        let button = ctx
+            .data(|d| {
+                d.get_temp::<egui::Rect>(egui::Id::new((
+                    "action_button",
+                    label,
+                )))
+            })
+            .unwrap();
+        assert!(modal.contains_rect(button));
+    }
+    assert_eq!(app.documents.active_session.document, before);
+    placement_frame(
+        &mut app,
+        &ctx,
+        vec![placement_key(egui::Key::Enter, egui::Modifiers::COMMAND)],
+    );
+    assert!(app.image_import.job.is_some());
+    drain(&mut app);
+    assert!(app.error.is_none(), "{:?}", app.error);
+    assert_eq!(app.image_import.reserved_bytes(), 0);
+    let doc = &app.documents.active_session.document;
+    assert_eq!(doc.layers.len(), before.layers.len() + 1);
+    let pixels = &doc.layers[doc.active].pixels;
+    assert_eq!(pixels[..64], [0; 64]);
+    assert_eq!(pixels[64..192], [24, 72, 128, 120].repeat(32));
+    assert_eq!(pixels[192..], [0; 64]);
+    assert_eq!(app.recent_files, recent);
+    assert_eq!(std::fs::read(path).unwrap(), b"changed after decoding");
+    app.undo();
+    assert!(app.documents.active_session.document.same_edit_state(&before));
+    app.redo();
+    assert_eq!(
+        app.documents.active_session.document.layers.len(),
+        before.layers.len() + 1
+    );
+}
+
+#[test]
+fn oversized_layer_can_open_at_full_size_without_changing_original() {
+    let (dir, mut app) = app();
+    let id = app.documents.active_id().unwrap();
+    let before = app.documents.active_session.document.clone();
+    let path = dir.path().join("세로.png");
+    let pixels = png(&path, 5, 17);
+    app.queue_image_import(path, true).unwrap();
+    drain(&mut app);
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    for _ in 0..6 {
+        placement_frame(&mut app, &ctx, vec![]);
+    }
+    let pos = ctx
+        .data(|d| d.get_temp::<egui::Rect>(egui::Id::new("fit_open")))
+        .unwrap()
+        .center();
+    for pressed in [true, false] {
+        placement_frame(
+            &mut app,
+            &ctx,
+            vec![
+                egui::Event::PointerMoved(pos),
+                egui::Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers: egui::Modifiers::NONE,
+                },
+            ],
+        );
+    }
+    assert!(!app.dialog_open());
+    assert!(app.error.is_none(), "{:?}", app.error);
+    assert_eq!(app.documents.tab_order.len(), 2);
+    assert_eq!(app.documents.get(id).unwrap().document, before);
+    let doc = &app.documents.active_session.document;
+    assert_eq!((doc.width, doc.height), (5, 17));
+    assert_eq!(*doc.layers[1].pixels, pixels);
+    assert_eq!(app.image_import.reserved_bytes(), 0);
 }

@@ -12,6 +12,7 @@ use std::{
 };
 
 mod formats;
+mod placement;
 
 pub(crate) const EXTENSIONS: &[&str] =
     &["png", "jpg", "jpeg", "bmp", "tif", "tiff", "tga", "webp"];
@@ -39,17 +40,23 @@ struct ImportJob {
 #[derive(Default)]
 pub(crate) struct ImageImport {
     job: Option<ImportJob>,
+    placement: Option<placement::Placement>,
     applying: bool,
 }
 impl ImageImport {
     pub fn reserved_bytes(&self) -> u64 {
-        if self.job.is_some() || self.applying { IMPORT_RESERVATION } else { 0 }
+        if self.job.is_some() || self.applying || self.placement.is_some() {
+            IMPORT_RESERVATION
+        } else {
+            0
+        }
     }
     pub fn clipboard_busy(&self) -> bool {
         self.job.as_ref().is_some_and(|job| job.path.is_none())
     }
     pub fn dialog_open(&self) -> bool {
-        self.job.as_ref().is_some_and(|j| !j.cancelled)
+        self.placement.is_some()
+            || self.job.as_ref().is_some_and(|j| !j.cancelled)
     }
 }
 fn check_dimensions(width: u32, height: u32) -> anyhow::Result<()> {
@@ -308,27 +315,52 @@ impl Parfait {
         {
             return;
         }
+        if let Target::Layer { key, state, layer } = job.target
+            && let Ok(image) = &result
+            && let Some(session) = self.documents.get_by_key(key)
+            && session.history.state_id() == state
+            && session.document.layer_index(layer).is_some()
+            && (image.width > session.document.width
+                || image.height > session.document.height)
+            && !self.dialog_open()
+        {
+            self.image_import.placement = Some(placement::Placement::new(
+                job.target,
+                job.path,
+                result.unwrap(),
+                [session.document.width, session.document.height],
+            ));
+            return;
+        }
+        self.complete_image_import(job.target, job.path, result);
+    }
+    fn complete_image_import(
+        &mut self,
+        target: Target,
+        path: Option<PathBuf>,
+        result: Result<DecodedImage, String>,
+    ) {
         self.image_import.applying = true;
         let result = result
             .map_err(anyhow::Error::msg)
-            .and_then(|image| self.apply_import(job.target, image));
+            .and_then(|image| self.apply_import(target, image));
         self.image_import.applying = false;
         match result {
-            Ok(()) if matches!(job.target, Target::New) => {
-                if let Some(path) = job.path {
+            Ok(()) if matches!(target, Target::New) => {
+                if let Some(path) = path {
                     self.remember_file(&path, crate::file_opens::Kind::Image);
                 }
             }
             Ok(()) => {}
             Err(error) => {
-                if matches!(job.target, Target::New)
-                    && let Some(path) = &job.path
+                if matches!(target, Target::New)
+                    && let Some(path) = &path
                 {
                     self.fail_artwork_open(path, &format!("{error:#}"));
                 } else {
                     self.error = Some(format!(
                         "이미지 가져오기 실패: {}\n{error:#}",
-                        job.path.as_ref().map_or_else(
+                        path.as_ref().map_or_else(
                             || "클립보드".into(),
                             |path| path.display().to_string()
                         )
@@ -421,6 +453,10 @@ impl Parfait {
         Ok(())
     }
     pub(crate) fn image_import_ui(&mut self, ctx: &egui::Context) {
+        if self.image_import.placement.is_some() {
+            self.placement_ui(ctx);
+            return;
+        }
         if self.image_import.job.is_none() {
             return;
         }
