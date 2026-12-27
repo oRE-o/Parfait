@@ -189,12 +189,14 @@ impl Exchange {
         index: usize,
     ) {
         let selected = library.0.get(index);
-        ui.horizontal_wrapped(|ui| {
-            if ui.selectable_label(!self.selected_only, "현재 화면").clicked()
-            {
-                self.selected_only = false;
-            }
-            if let Some(entry) = selected {
+        if let Some(entry) = selected {
+            ui.horizontal_wrapped(|ui| {
+                if ui
+                    .selectable_label(!self.selected_only, "현재 화면")
+                    .clicked()
+                {
+                    self.selected_only = false;
+                }
                 if ui
                     .selectable_label(self.selected_only, "선택한 내 배치")
                     .on_hover_text(&entry.name)
@@ -202,15 +204,19 @@ impl Exchange {
                 {
                     self.selected_only = true;
                 }
-            }
-        });
+            });
+        }
         let (name, layout) = selected
             .filter(|_| self.selected_only)
             .map_or(("현재 화면", current), |entry| {
                 (entry.name.as_str(), &entry.layout)
             });
-        ui.add(egui::Label::new(egui::RichText::new(name).strong()).truncate())
+        if selected.is_none() || self.selected_only {
+            ui.add(
+                egui::Label::new(egui::RichText::new(name).strong()).truncate(),
+            )
             .on_hover_text(name);
+        }
         layout.layout_preview(ui);
         let width = ui.available_width();
         if widgets::action_button(ui, "내보내기…", width)
@@ -289,6 +295,7 @@ impl Exchange {
         let screen = ctx.content_rect();
         let width = (screen.width() - 42.).clamp(250., 490.);
         let height = (screen.height() - 90.).clamp(280., 480.);
+        let initial = if library.0.is_empty() { 320. } else { 355. };
         let mut open = true;
         let mut add = false;
         let mut back = false;
@@ -297,7 +304,8 @@ impl Exchange {
             .collapsible(false)
             .resizable(false)
             .default_pos(
-                screen.center() - egui::vec2(width, height + 42.) * 0.5,
+                screen.center()
+                    - egui::vec2(width, height.min(initial) + 42.) * 0.5,
             )
             .constrain_to(screen.shrink(6.))
             .show(ctx, |ui| {
