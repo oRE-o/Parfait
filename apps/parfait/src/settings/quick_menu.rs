@@ -196,14 +196,13 @@ impl Parfait {
                                 let reason = entries[i].disabled;
                                 let response = ui
                                     .add_enabled_ui(reason.is_none(), |ui| {
-                                        ui.add_sized(
-                                            [w, row],
-                                            egui::Button::new(
-                                                self.keymap
-                                                    .button_label(command),
-                                            )
-                                            .selected(current == i)
-                                            .truncate(),
+                                        super::quick_access::command_button(
+                                            ui,
+                                            egui::vec2(w, row),
+                                            command,
+                                            current == i,
+                                            self.keymap.button_label(command),
+                                            self.keymap.hint(command),
                                         )
                                     })
                                     .inner

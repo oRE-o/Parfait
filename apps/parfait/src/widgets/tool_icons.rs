@@ -16,6 +16,68 @@ pub(super) fn paint(
         Rect::from_min_max(point(x, y), point(x + width, y + height))
     };
     match kind {
+        Icon::SelectAll | Icon::Deselect | Icon::InvertSelection => {
+            // Reserve the outer corners for the marching outline. Inner marks
+            // stay legible on both bright and dim surfaces.
+            for start in [-8., -2., 4.] {
+                for edge in [-8., 8.] {
+                    painter.line_segment(
+                        [point(start, edge), point(start + 4., edge)],
+                        stroke,
+                    );
+                    painter.line_segment(
+                        [point(edge, start), point(edge, start + 4.)],
+                        stroke,
+                    );
+                }
+            }
+            match kind {
+                Icon::SelectAll => {
+                    painter.rect_filled(
+                        rectangle(-5., -5., 10., 10.),
+                        1.,
+                        color,
+                    );
+                }
+                Icon::Deselect => {
+                    painter.line_segment(
+                        [point(-5., 5.), point(5., -5.)],
+                        Stroke::new(2. * scale, color),
+                    );
+                }
+                _ => {
+                    painter.rect_stroke(
+                        rectangle(-5., -5., 10., 10.),
+                        0.,
+                        stroke,
+                        egui::StrokeKind::Inside,
+                    );
+                    painter.add(egui::Shape::convex_polygon(
+                        vec![point(-5., 5.), point(5., -5.), point(5., 5.)],
+                        color,
+                        Stroke::NONE,
+                    ));
+                }
+            }
+        }
+        Icon::Export(format) => {
+            let font = egui::FontId::proportional(if format == "WebP" {
+                side * 0.34
+            } else {
+                side * 0.4
+            });
+            painter.text(
+                point(0., 4.5),
+                egui::Align2::CENTER_CENTER,
+                format,
+                font,
+                color,
+            );
+            painter.line_segment([point(0., -1.), point(0., -9.)], stroke);
+            for x in [-4., 4.] {
+                painter.line_segment([point(x, -5.), point(0., -9.)], stroke);
+            }
+        }
         Icon::ActualSize => {
             painter.text(
                 bounds.center(),

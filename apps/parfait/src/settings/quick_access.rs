@@ -85,24 +85,7 @@ impl Parfait {
         let response = ui
             .push_id(cmd, |ui| {
                 ui.add_enabled_ui(disabled.is_none(), |ui| {
-                    let r = ui.add_sized(
-                        size,
-                        egui::Button::new("").selected(selected),
-                    );
-                    r.widget_info(|| {
-                        egui::WidgetInfo::selected(
-                            egui::WidgetType::Button,
-                            ui.is_enabled(),
-                            selected,
-                            label,
-                        )
-                    });
-                    if ui.is_rect_visible(r.rect) {
-                        paint_button(
-                            ui, r.rect, cmd, selected, label, shortcut,
-                        );
-                    }
-                    r
+                    command_button(ui, size, cmd, selected, label, shortcut)
                 })
                 .inner
             })
@@ -124,6 +107,29 @@ impl Parfait {
             response.on_hover_text(self.command_tooltip(cmd).as_ref()).clicked()
         }
     }
+}
+
+pub(super) fn command_button(
+    ui: &mut Ui,
+    size: egui::Vec2,
+    cmd: Command,
+    selected: bool,
+    label: &str,
+    shortcut: &str,
+) -> egui::Response {
+    let r = ui.add_sized(size, egui::Button::new("").selected(selected));
+    r.widget_info(|| {
+        egui::WidgetInfo::selected(
+            egui::WidgetType::Button,
+            ui.is_enabled(),
+            selected,
+            label,
+        )
+    });
+    if ui.is_rect_visible(r.rect) {
+        paint_button(ui, r.rect, cmd, selected, label, shortcut);
+    }
+    r
 }
 
 fn paint_button(

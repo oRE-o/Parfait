@@ -2,22 +2,23 @@
 use super::{Palette, Rect, egui};
 use crate::widgets::Icon;
 
-fn symbol(palette: Palette) -> &'static str {
-    // Font Awesome Free, already loaded by the workspace theme.
-    match palette {
-        Palette::Brushes => Icon::Pen.glyph(),
-        Palette::Properties => "\u{f1de}", // sliders
-        Palette::Sizes => "\u{f192}",      // circle dot
-        Palette::Color => "\u{f53f}",      // palette
-        Palette::Navigator => "\u{f14e}",  // compass
-        Palette::Layers => "\u{f5fd}",     // layer group
-        Palette::Sliders => "\u{f1de}",
-        Palette::Swatches => "\u{f5c3}", // swatch book
-        Palette::History => Icon::Undo.glyph(),
-        Palette::Tools => Icon::Grip.glyph(),
-        Palette::QuickAccess => "\u{f0e7}", // bolt
-        Palette::Alignment => "\u{f036}",   // align left
-        Palette::WorkInfo => "\u{f05a}",    // info
+impl Palette {
+    pub(crate) fn icon(self) -> Icon {
+        match self {
+            Self::Brushes => Icon::Pen,
+            Self::Properties => Icon::Properties,
+            Self::Sizes => Icon::Sizes,
+            Self::Color => Icon::Palette,
+            Self::Navigator => Icon::Navigator,
+            Self::Layers => Icon::Layers,
+            Self::Sliders => Icon::ColorChannels,
+            Self::Swatches => Icon::Swatches,
+            Self::History => Icon::History,
+            Self::Tools => Icon::Tools,
+            Self::QuickAccess => Icon::Quick,
+            Self::Alignment => Icon::Alignment,
+            Self::WorkInfo => Icon::Information,
+        }
     }
 }
 
@@ -52,7 +53,11 @@ pub(super) fn paint(
     p.text(
         icon,
         egui::Align2::CENTER_CENTER,
-        if fixed && compact { Icon::Lock.glyph() } else { symbol(palette) },
+        if fixed && compact {
+            Icon::Lock.glyph()
+        } else {
+            palette.icon().glyph()
+        },
         egui::FontId::new(11., egui::FontFamily::Name("icons".into())),
         if collapsed && !hot { v.weak_text_color() } else { accent },
     );
@@ -99,6 +104,10 @@ fn palette_symbols_are_in_the_bundled_font() {
     let mut out = ctx.run_ui(Default::default(), |ui| {
         let font =
             egui::FontId::new(11., egui::FontFamily::Name("icons".into()));
+        let mut icons = std::collections::HashSet::new();
+        for palette in Palette::ALL {
+            assert!(icons.insert(palette.icon()), "{palette:?}");
+        }
         ui.ctx().fonts_mut(|fonts| {
             let mut render = |s: &str| {
                 fonts.layout_no_wrap(
@@ -109,7 +118,7 @@ fn palette_symbols_are_in_the_bundled_font() {
             };
             let missing = render("\u{10ffff}");
             for palette in Palette::ALL {
-                let icon = render(symbol(palette));
+                let icon = render(palette.icon().glyph());
                 assert!(!icon.rows[0].visuals.mesh.vertices.is_empty());
                 assert_ne!(
                     icon.rows[0].glyphs[0].uv_rect,
