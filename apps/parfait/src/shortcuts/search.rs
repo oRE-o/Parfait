@@ -219,6 +219,10 @@ impl Command {
             ],
             ManageWorkspaces => &[
                 "manageworkspaces",
+                "workspacepresets",
+                "추천배치",
+                "작업공간프리셋",
+                "작업화면미리설정",
                 "switchworkspace",
                 "작업영역관리",
                 "작업공간관리",

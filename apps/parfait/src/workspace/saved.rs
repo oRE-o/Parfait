@@ -4,6 +4,7 @@ use crate::{app::Parfait, shortcuts::Command, ui_text::display_name};
 use serde::{Deserialize, Serialize};
 
 mod dialog;
+mod presets;
 use dialog::Dialog;
 #[cfg(test)]
 mod tests;
