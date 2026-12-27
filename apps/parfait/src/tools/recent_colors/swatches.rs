@@ -50,7 +50,7 @@ impl Parfait {
         let mut apply = None;
         let bounds = ctx.content_rect();
         let width = (bounds.width() - 48.).clamp(260., 396.);
-        let height = (bounds.height() - 230.).clamp(88., 414.);
+        let height = (bounds.height() - 272.).clamp(88., 414.);
         let title = if dialog.history_first {
             "컬러 히스토리"
         } else {
@@ -71,7 +71,7 @@ impl Parfait {
                 let current =
                     (self.tools.color_slot < 2).then_some(self.brush.color);
                 let body_height = height
-                    - if dialog.error.is_some() {
+                    - if dialog.has_message() {
                         ui.text_style_height(&egui::TextStyle::Body)
                             + ui.spacing().item_spacing.y
                     } else {
@@ -161,6 +161,10 @@ impl Parfait {
                     }
                 });
             });
+        if crate::file_dialog::input_blocked(ctx) {
+            self.settings.swatches = Some(dialog);
+            return;
+        }
         if !open || cancel {
             return;
         }

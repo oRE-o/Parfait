@@ -72,7 +72,7 @@ impl ColorSets {
     pub(super) fn labels(&self) -> impl Iterator<Item = (&str, usize)> {
         self.entries.iter().map(|s| (s.name.as_str(), s.colors.0.len()))
     }
-    fn name_for(
+    pub(super) fn name_for(
         &self,
         index: usize,
         value: &str,
