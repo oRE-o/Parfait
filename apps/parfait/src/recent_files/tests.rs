@@ -140,3 +140,84 @@ fn history_is_bounded_and_disabled_and_normalized_labels_leave_native_paths_and_
     assert!(app.documents.active_session.document.same_edit_state(&before));
     assert_eq!(crate::ui_text::display_name(text), "한글");
 }
+
+#[test]
+fn empty_workspace_opens_by_kind_and_removes_one_entry_without_touching_the_source()
+ {
+    let dir = tempfile::tempdir().unwrap();
+    let profile = dir.path().join("profile");
+    let mut app = Parfait::open(profile.clone()).unwrap();
+    let path = dir.path().join("그림.parfait");
+    parfait_storage::Store::open(&path)
+        .unwrap()
+        .save(&Document::new(7, 9))
+        .unwrap();
+    let bytes = std::fs::read(&path).unwrap();
+    app.remember_file(&path, Kind::Project);
+    app.remember_file(&dir.path().join("두 번째.psd"), Kind::Psd);
+    app.remember_file(&dir.path().join("첫 번째.png"), Kind::Image);
+    assert!(app.close_document_tab(app.documents.active_id().unwrap()));
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    let frame = |app: &mut Parfait, events| {
+        let mut out = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(530., 480.),
+                )),
+                events,
+                ..Default::default()
+            },
+            |ui| app.draw_ui(ui),
+        );
+        out.textures_delta.clear();
+    };
+    let click = |app: &mut Parfait, key: &str, index: usize| {
+        for _ in 0..3 {
+            frame(app, vec![]);
+        }
+        let r = ctx
+            .data(|d| d.get_temp::<egui::Rect>(egui::Id::new((key, index))))
+            .unwrap();
+        assert!(ctx.content_rect().contains_rect(r));
+        let pos = r.center();
+        for pressed in [true, false] {
+            frame(
+                app,
+                vec![
+                    egui::Event::PointerMoved(pos),
+                    egui::Event::PointerButton {
+                        pos,
+                        pressed,
+                        button: egui::PointerButton::Primary,
+                        modifiers: Default::default(),
+                    },
+                ],
+            );
+        }
+    };
+    click(&mut app, "forget_file", 1);
+    assert_eq!(app.recent_files.entries.len(), 2);
+    assert_eq!(app.recent_files.entries[0].kind, Kind::Image);
+    assert_eq!(app.recent_files.entries[1].kind, Kind::Project);
+    assert!(app.documents.is_empty());
+    click(&mut app, "recent_file", 1);
+    frame(&mut app, vec![]);
+    drain(&mut app);
+    assert_eq!(app.documents.active_session.document.width, 7);
+    app.remove_recent(Some(0));
+    assert_eq!(std::fs::read(&path).unwrap(), bytes);
+    eframe::App::on_exit(&mut app, None);
+    drop(app);
+    let mut restored = Parfait::open(profile.clone()).unwrap();
+    assert_eq!(restored.recent_files.entries.len(), 1);
+    assert_eq!(restored.recent_files.entries[0].kind, Kind::Image);
+    let history = restored.recent_files.clone();
+    let prefs = profile.join("preferences.sqlite");
+    std::fs::rename(&prefs, profile.join("previous")).unwrap();
+    std::fs::create_dir(&prefs).unwrap();
+    restored.remove_recent(Some(0));
+    assert!(restored.error.is_some());
+    assert_eq!(restored.recent_files, history);
+}

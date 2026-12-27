@@ -70,6 +70,9 @@ impl Parfait {
                 self.window_drag(ui, (ui.available_width() - status_width).max(1.));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     self.window_controls(ui);
+                    if self.documents.is_empty() && self.source_saves.pending.is_empty() {
+                        return;
+                    }
                     let color = if self.documents.is_empty() || self.tabs.enabled { crate::theme::tone(ui, 184, ui.visuals().weak_text_color()) } else if self.documents.active_session.recovery.failed {
                         Color32::LIGHT_RED
                     } else if self.documents.active_session.recovery.saved >= self.documents.active_session.document.revision {

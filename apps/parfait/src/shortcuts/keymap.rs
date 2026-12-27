@@ -404,6 +404,8 @@ impl Keymap {
                     }
                     Command::LayerMaskOutsideSelection => tooltip.push_str(&format!(" · {}\n선택한 부분을 남기고 바깥을 가립니다. 선택이 없으면 모두 표시합니다.",command.label())),
                     Command::LayerMaskSelection => tooltip.push_str(&format!(" · {}\n선택한 부분을 가리고 바깥을 남깁니다. 선택이 없으면 모두 표시합니다.",command.label())),
+                    Command::NewDrawing => tooltip.push_str(" · New drawing"),
+                    Command::OpenProject => tooltip.push_str(" · Open project"),
                     Command::CanvasScrollbars => tooltip.push_str(" · Canvas scrollbars\n화면 아래와 오른쪽에 이동 막대를 표시합니다."),
                     Command::AlwaysShowTabs => tooltip.push_str(" · Always show canvas tabs\n끄면 그림이 하나일 때 탭을 숨깁니다. 파일을 열거나 저장할 때는 다시 표시합니다."),
                     Command::NextCanvas => tooltip.push_str(" · Next canvas"),

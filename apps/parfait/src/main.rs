@@ -150,6 +150,17 @@ fn run() -> anyhow::Result<()> {
         once.or_else(|| args.windows(2).find(|p| p[0] == "--screenshot")).map(
             |p| diagnostics::Capture::new(PathBuf::from(&p[1]), once.is_some()),
         );
+    if once.is_some()
+        && args.iter().any(|arg| arg == "--empty-workspace")
+        && app.documents.tab_order.len() == 1
+        && app.documents.active_session.pristine()
+        && let Some(id) = app.documents.active_id()
+    {
+        anyhow::ensure!(
+            app.close_document_tab(id),
+            "Cannot preview empty workspace"
+        );
+    }
     // Preview a local image in an isolated QA session. Never confirm placement.
     if once.is_some()
         && let Some(pair) = args.windows(2).find(|p| p[0] == "--preview-layer")
