@@ -1,8 +1,10 @@
 //! Portable brush presets and pressure controls; no platform-specific assets.
+mod finder;
 use crate::brush_details::PropertyLayout;
 use crate::file_dialog::GuardedDialog;
 use crate::{app::Parfait, widgets};
 use eframe::egui;
+pub(crate) use finder::brush_label;
 use parfait_core::{Brush, BrushOperation, BrushTip, Document, Point, Stroke};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -101,10 +103,8 @@ impl BrushLibrary {
     fn matches(&self, preset: &Preset) -> bool {
         self.group.is_none_or(|group| group == BrushGroup::of(&preset.brush))
             && (!self.favorites_only || preset.favorite)
-            && preset
-                .name
-                .to_lowercase()
-                .contains(&self.query.trim().to_lowercase())
+            && crate::ui_text::search_text(&brush_label(&preset.name))
+                .contains(&crate::ui_text::search_text(&self.query))
     }
 }
 #[derive(Serialize, Deserialize)]
@@ -549,17 +549,16 @@ impl Parfait {
         ui.spacing_mut().item_spacing = egui::vec2(2., 1.);
         ui.horizontal(|ui| {
             ui.add_sized(
-                [(ui.available_width() - 25.).max(1.), 25.],
+                [(ui.available_width() - 54.).max(1.), 25.],
                 egui::Button::new(self.tools.category.label())
                     .selected(true)
                     .truncate(),
             );
+            self.brush_finder(ui);
             self.brush_library_menu(ui);
         });
         ui.separator();
         self.remember_native_options();
-        self.brush_library.query.clear();
-        self.brush_library.favorites_only = false;
         let height = (body_height - 60.).max(24.);
         egui::ScrollArea::vertical()
             .id_salt("subtool_list")
@@ -580,10 +579,10 @@ impl Parfait {
                     })
                     .collect();
                 let width = ui.available_width();
-                let columns = ((width + 2.) / 180.).floor().max(1.) as usize;
-                let cell_width = ((width - 2. * (columns - 1) as f32)
-                    / columns as f32)
-                    .min(240.);
+                // Add a column as soon as the sample would exceed its native width.
+                let columns = ((width + 2.) / 242.).ceil().max(1.) as usize;
+                let cell_width =
+                    (width - 2. * (columns - 1) as f32) / columns as f32;
                 let rows = indices.len().div_ceil(columns);
                 let (grid, _) = ui.allocate_exact_size(
                     egui::vec2(width, rows as f32 * 41.),
@@ -648,7 +647,7 @@ impl Parfait {
                         let row = widgets::brush_row(
                             ui,
                             rect,
-                            &self.presets[index].name,
+                            finder::names(&self.presets[index].name).0,
                             self.navigation_tool == 0
                                 && self.tip_name == self.presets[index].name
                                 && self.brush.operation()
@@ -753,33 +752,32 @@ impl Parfait {
                         {
                             ui.checkbox(
                                 &mut preset.favorite,
-                                egui::RichText::new(format!(
-                                    "{} 즐겨찾기",
-                                    widgets::Icon::Favorite.glyph()
-                                ))
-                                .family(egui::FontFamily::Name("icons".into())),
+                                "현재 브러시 즐겨찾기",
                             );
                         }
-                        if ui.button("Import tips / presets…").clicked() {
+                        if ui.button("브러시 끝·프리셋 가져오기…").clicked()
+                        {
                             self.import_brushes(ui.ctx());
                             ui.close();
                         }
-                        if ui.button("Export active preset…").clicked() {
+                        if ui.button("현재 프리셋 내보내기…").clicked()
+                        {
                             self.export_brush(ui.ctx());
                             ui.close();
                         }
                         ui.separator();
-                        ui.label("Preset name");
+                        ui.label("저장할 이름");
                         ui.add(
                             egui::TextEdit::singleline(&mut self.tip_name)
                                 .char_limit(32)
                                 .desired_width(160.),
                         );
-                        if ui.button("Save preset").clicked() {
+                        if ui.button("프리셋 저장").clicked() {
                             self.save_current_preset();
                             ui.close();
                         }
-                        if ui.button("Restore missing built-ins").clicked() {
+                        if ui.button("삭제한 기본 브러시 복원").clicked()
+                        {
                             let old_len = self.presets.len();
                             for preset in defaults() {
                                 if self.presets.len() < 64
@@ -824,7 +822,7 @@ impl Parfait {
                 .is_some_and(|preset| preset.favorite),
         };
         if p.name.is_empty() {
-            self.error = Some("Give the brush a name first.".into());
+            self.error = Some("브러시 이름을 입력하세요.".into());
         } else if let Some(old) =
             self.presets.iter_mut().find(|v| v.name == p.name)
         {
@@ -835,10 +833,8 @@ impl Parfait {
             self.presets.push(p);
             self.keymap.set_presets(&self.presets);
         } else {
-            self.error = Some(
-                "The brush library is limited to 64 presets in this version."
-                    .into(),
-            );
+            self.error =
+                Some("브러시는 최대 64개까지 저장할 수 있습니다.".into());
         }
     }
     fn import_brushes(&mut self, ctx: &egui::Context) {
@@ -1235,17 +1231,21 @@ mod tests {
         let ctx = egui::Context::default();
         crate::theme::apply(&ctx);
         let artwork = app.documents.active_session.document.clone();
-        for width in [190., 210., 246., 360.] {
+        for width in [190., 210., 240., 246., 320., 360., 560.] {
             library_frame(&mut app, &ctx, width, vec![]);
             let manage = library_target(&app, "Manage brushes");
             let row = library_target(&app, "Round pen");
             assert_eq!(row.height(), 40.);
             assert!(row.top() > manage.bottom());
             assert!(row.width() <= width.min(240.) + 0.1);
-            if width >= 360. {
+            assert!(manage.right() <= row.left() + width + 0.1);
+            if width >= 246. {
                 let dotted = library_target(&app, "Dotted pen");
                 assert_eq!(row.top(), dotted.top());
                 assert!(dotted.left() > row.right());
+                if width <= 360. {
+                    assert!((dotted.right() - row.left() - width).abs() < 1.);
+                }
             }
             assert!(
                 !app.brush_library
@@ -1256,8 +1256,65 @@ mod tests {
                         || name == "Search brushes")
             );
         }
+        library_frame(&mut app, &ctx, 210., vec![]);
         library_click(&mut app, &ctx, "Dotted pen");
         assert_eq!(app.tip_name, "Dotted pen");
+        assert_eq!(app.documents.active_session.document, artwork);
+    }
+
+    #[test]
+    fn finder_searches_across_categories_and_preserves_names_and_ink() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = Parfait::open_legacy(dir.path().to_owned()).unwrap();
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx);
+        let artwork = app.documents.active_session.document.clone();
+        let ink = [44, 85, 123];
+        app.brush.color = ink;
+        for p in defaults() {
+            let (ko, en) = finder::names(&p.name);
+            assert!(!en.is_empty() && ko != en);
+            assert!(brush_label(&p.name).contains(&p.name));
+        }
+        assert_eq!(brush_label("Round pen 2"), "Round pen 2");
+        let index =
+            app.presets.iter().position(|p| p.name == "Soft eraser").unwrap();
+        app.presets[index].favorite = true;
+        library_frame(&mut app, &ctx, 210., vec![]);
+        library_click(&mut app, &ctx, "Finder");
+        library_frame(
+            &mut app,
+            &ctx,
+            210.,
+            vec![egui::Event::Text("부드러 운".into())],
+        );
+        assert_eq!(app.brush_library.query, "부드러 운");
+        library_target(&app, "Find 1");
+        library_click(&mut app, &ctx, "Favorites");
+        assert!(app.brush_library.favorites_only);
+        assert!(
+            !app.brush_library
+                .targets
+                .iter()
+                .any(|(label, _)| label == "Find 1")
+        );
+        library_click(&mut app, &ctx, &format!("Find {index}"));
+        assert_eq!(app.tip_name, "Soft eraser");
+        assert_eq!(
+            app.tools.category,
+            app.tools.preset_category(&app.presets[index])
+        );
+        assert!(!egui::Popup::is_any_open(&ctx));
+        library_click(&mut app, &ctx, "Finder");
+        library_frame(
+            &mut app,
+            &ctx,
+            210.,
+            vec![egui::Event::Text("RoUndPeN".into())],
+        );
+        library_click(&mut app, &ctx, "Find 0");
+        assert_eq!(app.tip_name, "Round pen");
+        assert_eq!(app.brush.color, ink);
         assert_eq!(app.documents.active_session.document, artwork);
     }
 
@@ -1281,10 +1338,10 @@ mod tests {
             }
         }
         for label in [
-            "Import tips / presets…",
-            "Export active preset…",
-            "Save preset",
-            "Restore missing built-ins",
+            "브러시 끝·프리셋 가져오기…",
+            "현재 프리셋 내보내기…",
+            "프리셋 저장",
+            "삭제한 기본 브러시 복원",
         ] {
             assert!(
                 output

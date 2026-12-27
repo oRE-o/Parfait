@@ -3,7 +3,7 @@ use crate::{
     brushes::pressure_graph,
     widgets::{self, Icon},
 };
-use eframe::egui::{self, Color32};
+use eframe::egui;
 use parfait_core::{Brush, BrushOperation, BrushTip, OpacityMode};
 use serde::{Deserialize, Serialize};
 
@@ -524,12 +524,7 @@ impl Parfait {
             self.brush_details.help = None;
         }
     }
-    fn brush_preview(
-        &mut self,
-        ui: &mut egui::Ui,
-        height: f32,
-        show_name: bool,
-    ) {
+    fn brush_preview(&mut self, ui: &mut egui::Ui, height: f32) {
         let changed = self
             .brush_details
             .preview
@@ -555,36 +550,27 @@ impl Parfait {
                 ));
             }
         }
+        let mut name = crate::brushes::brush_label(&self.tip_name).into_owned();
+        if self.preset_modified() {
+            name.push_str(" · 변경됨");
+        }
+        let label = ui
+            .add(
+                egui::Label::new(
+                    egui::RichText::new(&name).size(11.5).strong(),
+                )
+                .truncate(),
+            )
+            .on_hover_text(name);
+        let remaining =
+            (height - label.rect.height() - ui.spacing().item_spacing.y)
+                .max(1.);
+        let size = egui::vec2(ui.available_width(), remaining);
         if let Some((_, texture)) = &self.brush_details.preview {
-            let preview = ui.add(egui::Image::new(texture).maintain_aspect_ratio(false).fit_to_exact_size(egui::vec2(ui.available_width(), height)))
+            ui.add(egui::Image::new(texture).maintain_aspect_ratio(false).fit_to_exact_size(size))
                 .on_hover_text("중립색으로 브러시 모양과 필압 변화를 미리 봅니다. 혼색은 예제 색을, 손가락은 줄무늬를 사용합니다. 최대 지름은 38 px이며 지우기·장치 보정·손떨림 보정·정지 분사는 이 그림에 반영하지 않습니다.");
-            if show_name {
-                let name = format!(
-                    "{}{}",
-                    self.tip_name,
-                    if self.preset_modified() { " · 변경됨" } else { "" },
-                );
-                let mut job = egui::text::LayoutJob::simple_singleline(
-                    name,
-                    egui::FontId::proportional(11.5),
-                    ui.visuals().strong_text_color(),
-                );
-                job.wrap = egui::text::TextWrapping::truncate_at_width(
-                    (preview.rect.width() - 12.).max(1.),
-                );
-                let galley = ui.painter().layout_job(job);
-                let label = egui::Rect::from_min_size(
-                    preview.rect.min + egui::vec2(3., 3.),
-                    galley.size() + egui::vec2(6., 2.),
-                );
-                let painter = ui.painter().with_clip_rect(preview.rect);
-                painter.rect_filled(label, 1., Color32::from_gray(93));
-                painter.galley(
-                    label.min + egui::vec2(3., 1.),
-                    galley,
-                    Color32::WHITE,
-                );
-            }
+        } else {
+            ui.allocate_space(size);
         }
     }
     pub fn brush_properties_ui(&mut self, ui: &mut egui::Ui, body_height: f32) {
@@ -700,7 +686,7 @@ impl Parfait {
             self.tool_properties(ui);
             return;
         }
-        self.brush_preview(ui, 30., true);
+        self.brush_preview(ui, 46.);
         for property in Property::ALL {
             if self.brush_details.properties.visibility(property)
                 && property_control(
@@ -741,27 +727,23 @@ impl Parfait {
             .open(&mut open)
             .collapsible(false)
             .frame(
-                egui::Frame::window(&ctx.style_of(egui::Theme::Dark))
-                    .corner_radius(0)
-                    .fill(Color32::from_gray(65)),
+                egui::Frame::window(&ctx.style_of(egui::Theme::Dark)),
             )
             .default_size([410., 480.])
             .title_frame(
                 egui::Frame::window(&ctx.style_of(egui::Theme::Dark))
-                    .corner_radius(0)
-                    .inner_margin(egui::Margin::symmetric(6, 0))
-                    .fill(Color32::from_gray(65)),
+                    .inner_margin(egui::Margin::symmetric(6, 0)),
             )
             .default_pos(ctx.content_rect().center() - egui::vec2(205., 240.))
             .constrain_to(ctx.content_rect())
             .min_width(410.)
             .show(ctx, |ui| {
                 ui.add_enabled_ui(!calibration_open && !dynamics_was_open, |ui| {
-                    self.brush_preview(ui, 100., true);
+                    self.brush_preview(ui, 100.);
                     ui.add_space(4.);
                     ui.horizontal_top(|ui| {
                         egui::Frame::NONE
-                            .fill(Color32::from_gray(53))
+                            .fill(crate::theme::tone(ui, 53, ui.visuals().extreme_bg_color))
                             .inner_margin(4)
                             .show(ui, |ui| {
                                 ui.vertical(|ui| {
@@ -778,7 +760,7 @@ impl Parfait {
                                                 .fill(if self.brush_details.category == category {
                                                     ui.visuals().selection.bg_fill
                                                 } else {
-                                                    Color32::from_gray(53)
+                                                    crate::theme::tone(ui, 53, ui.visuals().extreme_bg_color)
                                                 }),
                                             );
                                         #[cfg(test)]
@@ -819,7 +801,7 @@ impl Parfait {
                                     }
                                     for &property in self.brush_details.category.properties() {
                                         egui::Frame::NONE
-                                            .fill(Color32::from_gray(69))
+                                            .fill(crate::theme::tone(ui, 69, ui.visuals().panel_fill))
                                             .inner_margin(egui::Margin::symmetric(2, 0))
                                             .show(ui, |ui| {
                                                 if property_control(
@@ -905,7 +887,7 @@ impl Parfait {
                                 });
                             ui.separator();
                             egui::Frame::NONE
-                                .fill(Color32::from_gray(54))
+                                .fill(crate::theme::tone(ui, 54, ui.visuals().extreme_bg_color))
                                 .inner_margin(7)
                                 .show(ui, |ui| {
                                     egui::ScrollArea::vertical()
@@ -984,7 +966,7 @@ impl Parfait {
             .resizable(false)
             .default_width(320.)
             .default_pos(ctx.content_rect().center() - egui::vec2(160., 210.))
-            .frame(egui::Frame::window(&ctx.style_of(egui::Theme::Dark)).corner_radius(0).fill(Color32::from_gray(65)))
+            .frame(egui::Frame::window(&ctx.style_of(egui::Theme::Dark)))
             .show(ctx, |ui| {
                 let spacing = property == Property::Spacing;
                 let supported = !spacing || self.brush.gap_mode == parfait_core::GapMode::Fixed;
