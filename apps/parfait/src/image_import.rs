@@ -14,6 +14,7 @@ use std::{
 
 mod formats;
 mod placement;
+mod reference;
 
 pub(crate) const EXTENSIONS: &[&str] =
     &["png", "jpg", "jpeg", "bmp", "tif", "tiff", "tga", "webp"];
@@ -24,6 +25,7 @@ const IMPORT_RESERVATION: u64 = 320 * 1024 * 1024;
 #[derive(Clone, Copy)]
 enum Target {
     New,
+    Reference,
     Layer {
         key: SessionKey,
         state: EditStateId,
@@ -32,6 +34,7 @@ enum Target {
     },
 }
 struct DecodedImage {
+    reference_preview: Option<egui::ColorImage>,
     name: String,
     width: u32,
     height: u32,
@@ -46,6 +49,8 @@ struct ImportJob {
 }
 #[derive(Default)]
 pub(crate) struct ImageImport {
+    reference: Option<reference::Reference>,
+    open_reference: bool,
     job: Option<ImportJob>,
     placement: Option<placement::Placement>,
     applying: bool,
@@ -59,7 +64,13 @@ impl ImageImport {
         }
     }
     pub(crate) fn preview_pending(&self) -> bool {
-        self.placement.as_ref().is_some_and(placement::Placement::waiting)
+        self.job
+            .as_ref()
+            .is_some_and(|job| matches!(job.target, Target::Reference))
+            || self
+                .placement
+                .as_ref()
+                .is_some_and(placement::Placement::waiting)
     }
     pub(crate) fn dismiss_capture_preview(&mut self) {
         if self.placement.as_ref().is_some_and(|p| p.capture_only) {
@@ -129,6 +140,7 @@ fn decode(path: &Path) -> anyhow::Result<DecodedImage> {
         .take(128)
         .collect();
     Ok(DecodedImage {
+        reference_preview: None,
         name,
         width: image.width(),
         height: image.height(),
@@ -197,6 +209,7 @@ impl Parfait {
                             return Err("1~4096픽셀 크기의 RGBA 이미지만 새 그림으로 열 수 있습니다.".into());
                         }
                         Ok(DecodedImage {
+ reference_preview:None,
                             name: "클립보드 이미지".into(),
                             width: image.width as u32,
                             height: image.height as u32,
@@ -330,6 +343,19 @@ impl Parfait {
         self.finish_layer_edit();
         let target =
             if as_layer { self.image_layer_target()? } else { Target::New };
+        self.start_image_decode(
+            path,
+            target,
+            command == Command::PlaceImageLayer,
+        )
+    }
+
+    fn start_image_decode(
+        &mut self,
+        path: PathBuf,
+        target: Target,
+        request_placement: bool,
+    ) -> anyhow::Result<()> {
         ensure!(
             self.can_reserve_pixel_headroom(IMPORT_RESERVATION),
             "이미지를 가져올 메모리 여유가 없습니다."
@@ -338,18 +364,25 @@ impl Parfait {
         let (sender, receiver) = mpsc::sync_channel(1);
         std::thread::Builder::new().name("parfait-image-import".into()).spawn(
             move || {
-                let result = std::panic::catch_unwind(|| decode(&path))
-                    .map_err(|_| {
-                        "이미지 디코더가 예기치 않게 종료되었습니다.".into()
-                    })
-                    .and_then(|result| result.map_err(|e| format!("{e:#}")));
+                let result = std::panic::catch_unwind(|| {
+                    let mut image = decode(&path)?;
+                    if matches!(target, Target::Reference) {
+                        image.reference_preview =
+                            Some(reference::preview(&image));
+                    }
+                    Ok::<_, anyhow::Error>(image)
+                })
+                .map_err(|_| {
+                    "이미지 디코더가 예기치 않게 종료되었습니다.".into()
+                })
+                .and_then(|result| result.map_err(|e| format!("{e:#}")));
                 let _ = sender.send(result);
             },
         )?;
         self.image_import.job = Some(ImportJob {
             target,
             path: Some(source_path),
-            request_placement: command == Command::PlaceImageLayer,
+            request_placement,
             receiver,
             cancelled: false,
         });
@@ -433,6 +466,10 @@ impl Parfait {
     ) -> anyhow::Result<()> {
         ensure!(!self.dialog_open(), "현재 편집 창을 마쳐 주세요.");
         match target {
+            Target::Reference => {
+                self.image_import.reference =
+                    Some(reference::Reference::new(image)?);
+            }
             Target::New => {
                 ensure!(
                     self.documents.logical_bytes().saturating_add(
@@ -532,6 +569,8 @@ impl Parfait {
                     ui.spinner();
                     ui.label(if self.image_import.clipboard_busy() {
                         "클립보드 이미지 읽는 중"
+                    } else if self.image_import.job.as_ref().is_some_and(|j|matches!(j.target,Target::Reference)){
+                        "참조 그림 읽는 중"
                     } else {
                         "이미지 가져오는 중"
                     });

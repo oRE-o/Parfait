@@ -585,6 +585,7 @@ impl Placement {
                 let result = source
                     .shrink_to(width, height, self.nearest)
                     .map(|pixels| DecodedImage {
+                        reference_preview: None,
                         name: self.name,
                         width,
                         height,
@@ -631,6 +632,7 @@ impl Parfait {
                 Target::New,
                 pending.path,
                 Ok(DecodedImage {
+                    reference_preview: None,
                     name: pending.name,
                     width: pending.source.width,
                     height: pending.source.height,
@@ -655,6 +657,7 @@ impl Parfait {
                     target,
                     pending.path,
                     Ok(DecodedImage {
+                        reference_preview: None,
                         name: pending.name,
                         width: image.width,
                         height: image.height,

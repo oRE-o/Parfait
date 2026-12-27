@@ -300,6 +300,7 @@ pub enum Command {
     PaletteQuickAccess,
     PaletteAlignment,
     PaletteWorkInfo,
+    PaletteSubView,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -633,6 +634,7 @@ impl Command {
         Self::PaletteQuickAccess,
         Self::PaletteAlignment,
         Self::PaletteWorkInfo,
+        Self::PaletteSubView,
     ];
 
     pub fn label(self) -> &'static str {
@@ -830,6 +832,7 @@ impl Command {
             Self::PaletteQuickAccess => "Quick access panel",
             Self::PaletteAlignment => "Align and distribute panel",
             Self::PaletteWorkInfo => "Document info panel",
+            Self::PaletteSubView => "Reference image panel",
             Self::PaletteNavigator => "Navigator palette",
             Self::PaletteLayers => "Layers palette",
             Self::PaletteHistory => "History palette",
@@ -1046,6 +1049,7 @@ impl Command {
             | Self::PaletteQuickAccess
             | Self::PaletteAlignment
             | Self::PaletteWorkInfo
+            | Self::PaletteSubView
             | Self::PaletteNavigator
             | Self::PaletteLayers
             | Self::PaletteHistory => Category::Window,
@@ -1353,6 +1357,7 @@ impl Command {
             Self::PaletteQuickAccess => Palette::QuickAccess,
             Self::PaletteAlignment => Palette::Alignment,
             Self::PaletteWorkInfo => Palette::WorkInfo,
+            Self::PaletteSubView => Palette::SubView,
             Self::PaletteNavigator => Palette::Navigator,
             Self::PaletteLayers => Palette::Layers,
             Self::PaletteHistory => Palette::History,

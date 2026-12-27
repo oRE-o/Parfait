@@ -626,7 +626,7 @@ const WINDOW: &[MenuItem] = &[
     Action(Command::SearchLayers),
     Planned("레이어 속성"),
     Toggle(Command::PaletteNavigator),
-    Planned("서브 뷰"),
+    Toggle(Command::PaletteSubView),
     Toggle(Command::PaletteHistory),
     Planned("오토 액션"),
     Toggle(Command::PaletteWorkInfo),

@@ -278,6 +278,14 @@ impl Command {
                 &["resetworkspace", "작업영역초기화", "워크스페이스초기화"]
             }
             PaletteTools => &["tools", "toolbox", "도구상자"],
+            PaletteSubView => &[
+                "subview",
+                "referenceimage",
+                "참조그림",
+                "참조이미지",
+                "서브뷰",
+                "레퍼런스",
+            ],
             PaletteWorkInfo => &[
                 "info",
                 "coordinates",
