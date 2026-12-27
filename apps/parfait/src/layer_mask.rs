@@ -448,6 +448,11 @@ impl Parfait {
     }
 
     pub(crate) fn layer_mask_menu(&mut self, ui: &mut egui::Ui) {
+        if self.documents.active_session.document.selection.is_some() {
+            self.command_menu_item(ui, Command::LayerMaskOutsideSelection);
+            self.command_menu_item(ui, Command::LayerMaskSelection);
+            ui.separator();
+        }
         for command in [Command::LayerMaskRevealAll, Command::LayerMaskHideAll]
         {
             self.command_menu_item(ui, command);

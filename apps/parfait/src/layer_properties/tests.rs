@@ -157,3 +157,34 @@ fn distinct_mask_icons_render_at_small_sizes_with_bilingual_labels() {
         );
     }
 }
+
+#[test]
+fn selection_shortcuts_create_complementary_masks_and_undo_preserves_pixels() {
+    for (command, value) in [
+        (Command::LayerMaskOutsideSelection, 78),
+        (Command::LayerMaskSelection, 177),
+        (Command::LayerMaskHideAll, 0),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = Parfait::open_legacy(dir.path().to_owned()).unwrap();
+        app.documents.active_session.document =
+            parfait_core::Document::new(8, 8);
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx);
+        app.documents
+            .active_session
+            .document
+            .set_selection(Some(parfait_core::MaskCoverage::Uniform(78)));
+        let before = app.documents.active_session.document.clone();
+        click(&mut app, &ctx, ("layer_command", command));
+        let result = &app.documents.active_session.document.layers[1];
+        assert_eq!(result.mask.as_ref().unwrap().coverage.value(0), value);
+        assert!(std::sync::Arc::ptr_eq(
+            &before.layers[1].pixels,
+            &result.pixels
+        ));
+        assert!(app.editing_layer_mask());
+        app.undo();
+        assert!(app.documents.active_session.document.same_edit_state(&before));
+    }
+}

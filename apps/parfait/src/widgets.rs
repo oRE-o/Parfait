@@ -11,6 +11,12 @@ pub enum Icon {
     Sizes,
     ToolSliders,
     LayerProperties,
+    LayerDetails,
+    LayerDraft,
+    Raster,
+    MaskOutside,
+    MaskInside,
+    MaskHideAll,
     MaskEnabled,
     MaskOverlay,
     Palette,
@@ -235,6 +241,12 @@ impl Icon {
             | Icon::AlphaLock
             | Icon::Clipping
             | Icon::Reference
+            | Icon::LayerDetails
+            | Icon::LayerDraft
+            | Icon::Raster
+            | Icon::MaskOutside
+            | Icon::MaskInside
+            | Icon::MaskHideAll
             | Icon::NewLayer
             | Icon::LayerMask
             | Icon::SelectEllipse

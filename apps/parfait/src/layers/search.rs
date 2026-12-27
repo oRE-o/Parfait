@@ -60,7 +60,7 @@ impl Kind {
     fn info(self) -> (&'static str, Icon, &'static str) {
         match self {
             Self::Raster => {
-                ("래스터", Icon::NewLayer, "raster pixel 래스터 픽셀")
+                ("래스터", Icon::Raster, "raster pixel 래스터 픽셀")
             }
             Self::Folder => ("폴더", Icon::Folder, "folder group 폴더 그룹"),
             Self::Text => ("텍스트", Icon::Text, "text type 텍스트 문자 글자"),

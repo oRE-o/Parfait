@@ -13,7 +13,7 @@ impl Parfait {
         for (icon, command) in [
             (Icon::Clipping, Command::LayerClipping),
             (Icon::Reference, Command::LayerReference),
-            (Icon::Pencil, Command::LayerDraft),
+            (Icon::LayerDraft, Command::LayerDraft),
             (Icon::Lock, Command::LayerLock),
             (Icon::AlphaLock, Command::LayerAlphaLock),
         ] {
@@ -29,6 +29,7 @@ impl Parfait {
         let name = crate::ui_text::display_name(&layer.name);
         let count = self.selected_layer_mask().count_ones();
         let has_mask = layer.mask.is_some();
+        let has_selection = doc.selection.is_some();
         let special = layer.kind.is_selection() || layer.kind.is_paper();
         let summary = format!(
             "{}  ·  {:.0}%",
@@ -99,16 +100,35 @@ impl Parfait {
             if let Some(reason) = reason {
                 response.on_disabled_hover_text(reason);
             }
-            if !has_mask {
+            ui.menu_button("마스크", |ui| self.layer_mask_menu(ui));
+        });
+        if !has_mask {
+            ui.horizontal_wrapped(|ui| {
                 self.layer_command_icon(
                     ui,
                     Icon::LayerMask,
                     Command::LayerMaskRevealAll,
                 );
-            }
-            ui.menu_button("마스크", |ui| self.layer_mask_menu(ui));
-        });
-        if has_mask {
+                self.layer_command_icon(
+                    ui,
+                    Icon::MaskHideAll,
+                    Command::LayerMaskHideAll,
+                );
+                if has_selection {
+                    ui.separator();
+                    self.layer_command_icon(
+                        ui,
+                        Icon::MaskOutside,
+                        Command::LayerMaskOutsideSelection,
+                    );
+                    self.layer_command_icon(
+                        ui,
+                        Icon::MaskInside,
+                        Command::LayerMaskSelection,
+                    );
+                }
+            });
+        } else {
             ui.horizontal_wrapped(|ui| {
                 let masking = self.editing_layer_mask();
                 ui.add_enabled_ui(count == 1, |ui| {

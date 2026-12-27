@@ -467,7 +467,7 @@ impl Parfait {
                     self.layer_flag_buttons(ui);
                     self.layer_command_icon(
                         ui,
-                        Icon::Settings,
+                        Icon::LayerDetails,
                         Command::LayerDetails,
                     );
                     // Keep the pair together. Narrow columns retain both in More.
