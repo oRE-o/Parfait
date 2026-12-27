@@ -57,7 +57,7 @@ impl Format {
             Format::Jpeg(_) => &["jpg", "jpeg"],
             Format::Project => &["parfait"],
             Format::Png => &["png"],
-            Format::Psd => &["psd"],
+            Format::Psd(_) => &["psd"],
         }
     }
 }
@@ -97,11 +97,11 @@ impl ExportDialog {
             "{} × {} px · RGB / 8비트",
             document.width, document.height
         ));
-        if self.format == Format::Psd {
+        if matches!(self.format, Format::Psd(_)) {
             crate::widgets::psd_mode(ui, &mut self.options.layered, true, true);
             self.copy = self.options.layered;
         }
-        if self.copy || self.format == Format::Psd {
+        if self.copy || matches!(self.format, Format::Psd(_)) {
             let suggested = self.filename(&document.name);
             ui.add(egui::Label::new(suggested.as_str()).truncate())
                 .on_hover_text(suggested);
@@ -126,11 +126,13 @@ impl ExportDialog {
             }
             Format::Jpeg(jpeg) => jpeg.controls(ui),
             Format::Flat(flat) => flat.controls(ui),
-            Format::Psd => {
-                psd_summary(ui, document, self.options);
+            Format::Psd(channels) => {
+                psd_summary(ui, document, self.options, channels);
             }
         }
-        if self.format != Format::Psd && document.has_selection_layers() {
+        if !matches!(self.format, Format::Psd(_))
+            && document.has_selection_layers()
+        {
             ui.weak("선택 레이어는 그림 출력에 포함되지 않습니다. 영역을 보존하려면 Parfait 작업 파일을 저장해 주세요.");
         }
         ui.weak("원본의 경로와 저장 상태는 그대로입니다. 편집 내용은 Parfait 작업 파일에 따로 저장하세요.");
@@ -155,7 +157,7 @@ impl ExportDialog {
             ui.set_width(width);
             let action =
                 if self.copy { "복제 저장" } else { "통합 내보내기" };
-            if self.format == Format::Psd {
+            if matches!(self.format, Format::Psd(_)) {
                 ui.heading("PSD 저장 방식");
             } else {
                 ui.heading(format!("{} {action}", self.format.label()));
@@ -167,7 +169,7 @@ impl ExportDialog {
                 .id_salt((
                     "output_options",
                     self.format.extension(),
-                    self.copy && self.format != Format::Psd,
+                    self.copy && !matches!(self.format, Format::Psd(_)),
                 ))
                 .max_height(
                     (ctx.content_rect().height() - 3. * line - 85.).max(60.),
@@ -218,7 +220,9 @@ impl ExportDialog {
                         .clicked()
                 {
                     self.options.include_drafts = false;
-                    if self.format == Format::Psd {
+                    if matches!(self.format, Format::Psd(_)) {
+                        self.format =
+                            Format::Psd(psd::SelectionChannels::Preserve);
                         self.copy = self.initial_layered;
                         self.options.layered = self.initial_layered;
                     }
@@ -252,7 +256,12 @@ impl ExportDialog {
 }
 
 /// Inspect layer metadata only. Pixel conversion and size validation stay in the writer.
-fn psd_summary(ui: &mut egui::Ui, document: &Document, options: psd::Options) {
+fn psd_summary(
+    ui: &mut egui::Ui,
+    document: &Document,
+    options: psd::Options,
+    channels: &mut psd::SelectionChannels,
+) {
     let mut layers = 0;
     let mut drafts = 0;
     let mut saved = 0;
@@ -271,6 +280,22 @@ fn psd_summary(ui: &mut egui::Ui, document: &Document, options: psd::Options) {
             layer.kind.solid_color().is_some()
                 || document.contents.iter().any(|node| node.layer == layer.id),
         );
+    }
+    if saved > 0 {
+        let mut include = *channels == psd::SelectionChannels::Preserve;
+        let toggle=ui.checkbox(&mut include,format!("저장 선택 {saved}개 포함"))
+            .on_hover_text("저장 선택을 알파 채널로 전달합니다 · Export saved selection channels");
+        #[cfg(test)]
+        ui.data_mut(|d| {
+            d.insert_temp(egui::Id::new("psd_channels"), toggle.rect)
+        });
+        if toggle.changed() {
+            *channels = if include {
+                psd::SelectionChannels::Preserve
+            } else {
+                psd::SelectionChannels::Omit
+            };
+        }
     }
     if layers == 0 {
         ui.label("그림 레이어가 없어 투명한 이미지로 저장합니다.");
@@ -295,7 +320,15 @@ fn psd_summary(ui: &mut egui::Ui, document: &Document, options: psd::Options) {
         }
     }
     if saved > 0 {
-        ui.label(format!("저장 선택 {saved}개는 두 방식 모두 이름과 영역을 알파 채널로 보존합니다. 표시색과 폴더 배치는 제외됩니다."));
+        if *channels == psd::SelectionChannels::Preserve {
+            ui.label(
+                "숨겨진 저장 선택의 이름과 영역도 알파 채널로 전달합니다.",
+            );
+        } else {
+            ui.label(
+                "저장 선택은 PSD에서만 제외합니다. 그림 투명도는 유지됩니다.",
+            );
+        }
     }
     if document.quick_mask.is_some() || document.selection.is_some() {
         ui.weak("현재 선택을 채널로 전달하려면 먼저 선택 레이어로 저장하세요.");
