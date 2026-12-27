@@ -1,6 +1,6 @@
 use crate::{app::Parfait, brushes::Preset, workspace::Workspace};
 use serde::{Deserialize, Serialize};
-pub(crate) const VERSION: u32 = 81;
+pub(crate) const VERSION: u32 = 82;
 
 #[derive(Serialize, Deserialize)]
 pub struct Preferences {
@@ -630,6 +630,7 @@ mod tests {
             navigator_frame: false,
             navigator_controls: false,
             transform_launcher: false,
+            always_show_tabs: false,
             selection_launcher: Default::default(),
             rulers: false,
             pixel_grid: true,
@@ -658,11 +659,13 @@ mod tests {
         older["version"] = 42.into();
         older["display"].as_object_mut().unwrap().remove("zoom_levels");
         older["display"].as_object_mut().unwrap().remove("grid");
+        older["display"].as_object_mut().unwrap().remove("always_show_tabs");
         parfait_storage::save_preferences(&path, &older.to_string()).unwrap();
         app.restore_preferences();
         assert!(!app.preferences_read_failed);
         assert_eq!(app.display.zoom_levels, Default::default());
         assert_eq!(app.display.grid, Default::default());
+        assert!(app.display.always_show_tabs);
         assert_eq!(app.display.background, 72);
         assert_eq!(app.display.rotation_step, 17.);
         app.persist_preferences(true);

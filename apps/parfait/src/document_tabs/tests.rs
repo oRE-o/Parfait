@@ -339,7 +339,27 @@ fn multi_document_admission_and_last_close_keep_empty_workspace() {
     output.textures_delta.clear();
     assert!(app.documents.is_empty());
     app.documents.logical_limit = 512 * 1024 * 1024;
-    app.execute_command(Command::NewDrawing, &egui::Context::default());
+    app.execute_command(Command::NewDrawing, &ctx);
+    assert!(app.new_drawing.is_some() && app.documents.is_empty());
+    // NewDrawing opens the creation form. Only confirmation allocates a tab.
+    for events in [
+        vec![],
+        vec![],
+        vec![egui::Event::Key {
+            key: egui::Key::Enter,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Default::default(),
+        }],
+    ] {
+        let mut output = ctx
+            .run_ui(egui::RawInput { events, ..Default::default() }, |ui| {
+                app.draw_ui(ui)
+            });
+        output.textures_delta.clear();
+    }
+    assert!(app.new_drawing.is_none());
     assert_eq!(app.documents.tab_order.len(), 1);
 }
 
@@ -665,4 +685,75 @@ fn multi_document_retained_budget_release_workload() {
         app.documents.logical_bytes(),
         start.elapsed().as_secs_f64() * 1000.
     );
+}
+
+#[test]
+fn single_tab_visibility_keeps_center_and_navigation_preserves_dirty_state() {
+    let (_dir, mut app) = fixture();
+    let ctx = egui::Context::default();
+    let a = app.documents.active_id().unwrap();
+    let original = app.documents.active_session.document.clone();
+    let dirty = app.documents.active_session.modified();
+    assert!(app.command_selected(Command::AlwaysShowTabs));
+    let viewport = |app: &mut Parfait| {
+        for _ in 0..3 {
+            frame(app, &ctx, vec![]);
+        }
+        let rect = app.image_edit.canvas_rect.unwrap();
+        (
+            rect.height(),
+            app.documents.active_session.view.document(
+                rect.center(),
+                rect,
+                egui::vec2(8., 8.),
+            ),
+        )
+    };
+    viewport(&mut app);
+    app.documents.active_session.view.rotate_to(0.4);
+    app.documents
+        .active_session
+        .view
+        .center_on(egui::vec2(2., 5.), egui::vec2(8., 8.));
+    let (shown, point) = viewport(&mut app);
+    app.execute_command(Command::AlwaysShowTabs, &ctx);
+    let (hidden, after) = viewport(&mut app);
+    assert!(hidden > shown + 20. && (point - after).length() < 0.001);
+    assert!(app.tabs.drawn_active.is_none());
+    app.tabs.pending.push(PendingOpen {
+        id: 70,
+        path: "wait.parfait".into(),
+        focus: 70,
+        cancelled: false,
+    });
+    assert!(app.show_canvas_strip());
+    app.tabs.pending.clear();
+    let b = app.new_document_tab(pattern(20)).unwrap();
+    assert!(app.show_canvas_strip());
+    for (command, expected) in
+        [(Command::PreviousCanvas, a), (Command::NextCanvas, b)]
+    {
+        viewport(&mut app);
+        let pos = ctx
+            .data(|d| {
+                d.get_temp::<egui::Rect>(egui::Id::new((
+                    "flat_icon",
+                    app.keymap.tooltip(command),
+                )))
+            })
+            .unwrap()
+            .center();
+        for pressed in [true, false] {
+            frame(
+                &mut app,
+                &ctx,
+                vec![egui::Event::PointerMoved(pos), button(pos, pressed)],
+            );
+        }
+        assert_eq!(app.documents.active_id(), Some(expected));
+    }
+    let first = app.documents.get(a).unwrap();
+    assert_eq!(first.document, original);
+    assert_eq!(first.modified(), dirty);
+    assert!(!app.display.always_show_tabs);
 }

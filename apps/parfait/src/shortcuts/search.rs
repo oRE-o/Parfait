@@ -249,6 +249,32 @@ impl Command {
                 "배치저장",
                 "워크스페이스저장",
             ],
+            AlwaysShowTabs => &[
+                "항상탭표시",
+                "탭숨기기",
+                "문서탭",
+                "canvastabs",
+                "hidetabs",
+                "showtabs",
+                "documenttabs",
+            ],
+            PreviousCanvas => &[
+                "이전탭",
+                "이전문서",
+                "previoustab",
+                "previouscanvas",
+                "previousdocument",
+            ],
+            NextCanvas => {
+                &["다음탭", "다음문서", "nexttab", "nextcanvas", "nextdocument"]
+            }
+            CloseCanvas => &[
+                "탭닫기",
+                "그림닫기",
+                "closetab",
+                "closecanvas",
+                "closedocument",
+            ],
             WorkspaceFiles => &[
                 "importworkspace",
                 "exportworkspace",

@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 #[serde(default)]
 pub struct DisplaySettings {
     pub transform_launcher: bool,
+    pub always_show_tabs: bool,
     pub selection_launcher: crate::selection_launcher::Options,
     pub rulers: bool,
     pub pixel_grid: bool,
@@ -152,6 +153,7 @@ impl Default for DisplaySettings {
     fn default() -> Self {
         Self {
             transform_launcher: true,
+            always_show_tabs: true,
             selection_launcher: Default::default(),
             rulers: true,
             pixel_grid: false,

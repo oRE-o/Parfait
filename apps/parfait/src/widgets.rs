@@ -46,6 +46,9 @@ pub enum Icon {
     Windows,
     WorkspacePresets,
     WorkspaceFiles,
+    CanvasTabs,
+    PreviousCanvas,
+    NextCanvas,
     IllustrationWorkspace,
     ComicWorkspace,
     RegisterWorkspace,
@@ -242,6 +245,9 @@ impl Icon {
             Icon::Export(_)
             | Icon::WorkspacePresets
             | Icon::WorkspaceFiles
+            | Icon::CanvasTabs
+            | Icon::NextCanvas
+            | Icon::PreviousCanvas
             | Icon::IllustrationWorkspace
             | Icon::ComicWorkspace
             | Icon::RegisterWorkspace

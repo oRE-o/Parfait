@@ -139,6 +139,17 @@ impl Parfait {
                 && self.tools.color_slot == 2)
                 .then_some("투명색은 색상 값을 변경할 수 없습니다.");
         }
+        if command == Command::AlwaysShowTabs {
+            if !self.tabs.enabled {
+                return Some(
+                    "여러 그림을 여는 작업 공간에서 사용할 수 있습니다.",
+                );
+            }
+            if self.documents.active_session.view.canvas_gesture_active() {
+                return Some("캔버스 이동을 마쳐 주세요.");
+            }
+            return self.workspace_disabled_reason(command);
+        }
         if matches!(
             command,
             Command::NextCanvas

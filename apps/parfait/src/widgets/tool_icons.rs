@@ -94,6 +94,32 @@ pub(super) fn paint(
                 }
             }
         }
+        Icon::CanvasTabs | Icon::NextCanvas | Icon::PreviousCanvas => {
+            painter.rect_stroke(
+                rectangle(-10., -8., 20., 16.),
+                1.,
+                stroke,
+                egui::StrokeKind::Inside,
+            );
+            painter.line_segment([point(-9., -3.), point(9., -3.)], stroke);
+            for x in [-3., 3.] {
+                painter.line_segment([point(x, -8.), point(x, -3.)], stroke);
+            }
+            if kind == Icon::CanvasTabs {
+                painter.rect_filled(rectangle(-9., -7., 6., 4.), 0., color);
+            } else {
+                let dir = if kind == Icon::NextCanvas { 1. } else { -1. };
+                painter.line_segment([point(-5., 2.), point(5., 2.)], stroke);
+                painter.add(egui::Shape::line(
+                    vec![
+                        point(2. * dir, -1.),
+                        point(5. * dir, 2.),
+                        point(2. * dir, 5.),
+                    ],
+                    stroke,
+                ));
+            }
+        }
         Icon::WorkspacePresets
         | Icon::WorkspaceFiles
         | Icon::RegisterWorkspace

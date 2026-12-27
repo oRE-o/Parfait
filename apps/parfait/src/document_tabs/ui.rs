@@ -1,5 +1,8 @@
 use super::*;
-use crate::shortcuts::Command;
+use crate::{
+    shortcuts::Command,
+    widgets::{self, Icon},
+};
 pub(super) struct TabDrag {
     id: DocumentId,
     target: usize,
@@ -63,7 +66,73 @@ impl Parfait {
             }
         }
     }
+    pub(super) fn show_canvas_strip(&self) -> bool {
+        // A completed save must not move the canvas under a pressed pen.
+        if self.documents.tab_order.len() == 1
+            && (self.documents.active_session.editing.stroke.is_some()
+                || self.documents.active_session.view.canvas_gesture_active()
+                || self.tools.drag.is_some())
+        {
+            return self.tabs.drawn_active.is_some();
+        }
+        self.display.always_show_tabs
+            || self.documents.tab_order.len() != 1
+            || !self.tabs.pending.is_empty()
+            || self.tabs.drag.is_some()
+            || self
+                .pending_source_for(self.documents.active_session.key)
+                .is_some()
+            || self
+                .recovery_runtime
+                .as_ref()
+                .is_some_and(|r| !r.pending_restore.is_empty())
+    }
+
+    fn canvas_tab_navigation(&mut self, ui: &mut egui::Ui, arrows: bool) {
+        if arrows {
+            for command in [Command::PreviousCanvas, Command::NextCanvas] {
+                let enabled = self.command_disabled_reason(command).is_none();
+                let response = ui
+                    .add_enabled_ui(enabled, |ui| {
+                        widgets::flat_icon(
+                            ui,
+                            crate::settings::command_icon(command).unwrap(),
+                            false,
+                            self.keymap.tooltip(command),
+                            24.,
+                        )
+                    })
+                    .inner;
+                if response.clicked() {
+                    self.execute_command(command, ui.ctx());
+                }
+            }
+        }
+        let menu = widgets::flat_icon(
+            ui,
+            Icon::CanvasTabs,
+            false,
+            "열린 그림 목록 · Open canvases",
+            24.,
+        );
+        egui::Popup::menu(&menu).show(|ui| {
+            self.top_menu_command(ui, Command::NextCanvas);
+            self.top_menu_command(ui, Command::PreviousCanvas);
+            self.top_menu_toggle(
+                ui,
+                Command::AlwaysShowTabs,
+                self.display.always_show_tabs,
+            );
+            ui.separator();
+            self.canvas_menu_entries(ui);
+        });
+    }
+
     pub(crate) fn document_tabs_ui(&mut self, ui: &mut egui::Ui) {
+        if !self.show_canvas_strip() {
+            self.tabs.drawn_active = None;
+            return;
+        }
         let active = self.documents.active_id();
         let reveal = active != self.tabs.drawn_active;
         let mut activate = None;
@@ -75,7 +144,9 @@ impl Parfait {
         let panel=egui::Panel::top("multi_document_tabs").frame(egui::Frame::NONE.fill(crate::theme::tone(ui, 42, ui.visuals().extreme_bg_color)).inner_margin(egui::Margin::symmetric(3,2))).show(ui,|ui|{
             self.recovery_items_ui(ui);
             ui.horizontal(|ui|{
-                let available=(ui.available_width()-30.).max(60.);
+                let arrows = self.documents.tab_order.len()>1 && ui.available_width()>=320.;
+                ui.spacing_mut().item_spacing.x=2.;
+                let available=(ui.available_width()-if arrows { 78. } else { 26. }).max(60.);
                 ui.allocate_ui_with_layout(egui::vec2(available,26.),egui::Layout::left_to_right(egui::Align::Center),|ui|{
                     egui::ScrollArea::horizontal().id_salt("canvas_tabs_scroll").auto_shrink([false,true]).scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden).show(ui,|ui|{
                         ui.spacing_mut().item_spacing.x=2.;
@@ -106,7 +177,12 @@ impl Parfait {
                                         if ui.button("닫기").clicked(){close=Some(id);ui.close();}
                                         ui.separator();ui.label(&source);
                                     });
-                                    let exit=ui.add_sized([18.,24.],egui::Button::new("×").frame(false)).on_hover_text("그림 닫기");
+                                    let close_label = if active==Some(id) {
+                                        self.keymap.tooltip(Command::CloseCanvas)
+                                    } else {
+                                        "그림 닫기 · Close canvas"
+                                    };
+                                    let exit=widgets::flat_icon(ui, Icon::Close,false,close_label,22.);
                                     #[cfg(test)]ui.data_mut(|d|d.insert_temp(egui::Id::new(("tab_close",id)),exit.rect));
                                     if exit.clicked(){close=Some(id);}
                                     let r=tab.rect.union(exit.rect);rects.push((id,r));
@@ -124,7 +200,7 @@ impl Parfait {
                         });
                     });
                 });
-                ui.menu_button("...",|ui|{self.top_menu_command(ui,Command::NextCanvas);self.top_menu_command(ui,Command::PreviousCanvas);ui.separator();self.canvas_menu_entries(ui);});
+                self.canvas_tab_navigation(ui,arrows);
             });
         });
         #[cfg(test)]

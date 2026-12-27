@@ -595,6 +595,7 @@ fn static_menu_catalog_is_bounded_unique_and_separates_actions_from_plans() {
                                     | Command::LockPalettePlacement
                                     | Command::ShowCommandBar
                                     | Command::HidePalettes
+                                    | Command::AlwaysShowTabs
                                     | Command::EditTextInkBounds
                                     | Command::EditVectorCenters
                             ) || command.palette().is_some()

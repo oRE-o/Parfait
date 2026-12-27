@@ -308,6 +308,7 @@ pub enum Command {
     PaletteLayerProperties,
     TransformLauncher,
     WorkspaceFiles,
+    AlwaysShowTabs,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -649,6 +650,7 @@ impl Command {
         Self::PaletteLayerProperties,
         Self::TransformLauncher,
         Self::WorkspaceFiles,
+        Self::AlwaysShowTabs,
     ];
 
     pub fn label(self) -> &'static str {
@@ -837,6 +839,7 @@ impl Command {
             Self::RegisterWorkspace => "워크스페이스 등록…",
             Self::ManageWorkspaces => "워크스페이스 관리…",
             Self::WorkspaceFiles => "Workspace files…",
+            Self::AlwaysShowTabs => "Always show canvas tabs",
             Self::PreviousWorkspace => "직전 팔레트 배치로 전환",
             Self::IllustrationWorkspace => "Illustration workspace…",
             Self::ComicWorkspace => "Comics workspace…",
@@ -1049,6 +1052,7 @@ impl Command {
             | Self::LockPalettePlacement
             | Self::ShowCommandBar
             | Self::HidePalettes
+            | Self::AlwaysShowTabs
             | Self::ResetPaletteLayout
             | Self::RegisterWorkspace
             | Self::ManageWorkspaces
@@ -1652,6 +1656,7 @@ impl Parfait {
             }
             Command::ShortcutSettings => self.open_shortcut_settings(),
             Command::HidePalettes => self.hide_panels = !self.hide_panels,
+            Command::AlwaysShowTabs => self.display.always_show_tabs ^= true,
             Command::ShowCommandBar => {
                 self.options.show_command_bar ^= true;
                 self.persist_preferences(true);

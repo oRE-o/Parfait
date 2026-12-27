@@ -96,8 +96,7 @@ fn save_activity_shows_inactive_owner_and_delay_and_switches_without_edits() {
     let a = app.documents.active_key().unwrap();
     let original = app.documents.active_session.document.clone();
     let state = app.documents.active_session.history.state_id();
-    let b = app.new_document_tab(Document::new(3, 2)).unwrap();
-    let other = app.documents.active_session.document.clone();
+    app.display.always_show_tabs = false;
     app.source_saves.pending.insert(
         a.document_id,
         PendingSource {
@@ -112,6 +111,12 @@ fn save_activity_shows_inactive_owner_and_delay_and_switches_without_edits() {
     );
     let ctx = egui::Context::default();
     crate::theme::apply(&ctx);
+    frame(&mut app, &ctx, vec![]);
+    assert!(
+        frame(&mut app, &ctx, vec![]).join("\n").contains("저장 중 · 첫 그림")
+    );
+    let b = app.new_document_tab(Document::new(3, 2)).unwrap();
+    let other = app.documents.active_session.document.clone();
     frame(&mut app, &ctx, vec![]);
     let labels = frame(&mut app, &ctx, vec![]).join("\n");
     assert!(labels.contains("원본 저장 중 · 1"));
