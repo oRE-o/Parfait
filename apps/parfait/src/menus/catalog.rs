@@ -604,7 +604,7 @@ const WINDOW: &[MenuItem] = &[
     ),
     Separator,
     Toggle(Command::ShowCommandBar),
-    Planned("퀵 액세스"),
+    Toggle(Command::PaletteQuickAccess),
     Toggle(Command::PaletteTools),
     Toggle(Command::PaletteBrushes),
     Toggle(Command::PaletteProperties),

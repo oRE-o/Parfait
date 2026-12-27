@@ -54,6 +54,16 @@ impl Parfait {
         self.handle_shortcuts(ctx, true);
     }
 
+    /// Palette callbacks temporarily lend out the workspace, including when
+    /// docked. Recheck ownership and all command guards on the root frame.
+    pub(crate) fn enqueue_palette_command(
+        &mut self,
+        command: Command,
+        ctx: &egui::Context,
+    ) {
+        self.dispatch_shortcut(command, ctx, true, None);
+    }
+
     pub(super) fn dispatch_shortcut(
         &mut self,
         command: Command,

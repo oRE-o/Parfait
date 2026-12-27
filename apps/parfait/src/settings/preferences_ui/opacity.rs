@@ -47,7 +47,7 @@ pub(super) fn controls(
         }
     });
     ui.separator();
-    ui.spacing_mut().item_spacing.y = 2.;
+    ui.spacing_mut().item_spacing.y = 1.;
     let mut copy = None;
     // Keep reading and tab order stable when panels are rearranged.
     for palette in crate::workspace::Palette::ALL {

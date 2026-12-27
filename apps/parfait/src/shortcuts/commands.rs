@@ -297,6 +297,7 @@ pub enum Command {
     SnapCanvasCenter,
     ShowSnapGuides,
     About,
+    PaletteQuickAccess,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -627,6 +628,7 @@ impl Command {
         Self::SnapCanvasCenter,
         Self::ShowSnapGuides,
         Self::About,
+        Self::PaletteQuickAccess,
     ];
 
     pub fn label(self) -> &'static str {
@@ -821,6 +823,7 @@ impl Command {
             Self::PaletteColor => "Color wheel palette",
             Self::PaletteSwatches => "Swatches panel",
             Self::PaletteSliders => "Color sliders panel",
+            Self::PaletteQuickAccess => "Quick access panel",
             Self::PaletteNavigator => "Navigator palette",
             Self::PaletteLayers => "Layers palette",
             Self::PaletteHistory => "History palette",
@@ -1034,6 +1037,7 @@ impl Command {
             | Self::PaletteColor
             | Self::PaletteSwatches
             | Self::PaletteSliders
+            | Self::PaletteQuickAccess
             | Self::PaletteNavigator
             | Self::PaletteLayers
             | Self::PaletteHistory => Category::Window,
@@ -1338,6 +1342,7 @@ impl Command {
             Self::PaletteColor => Palette::Color,
             Self::PaletteSwatches => Palette::Swatches,
             Self::PaletteSliders => Palette::Sliders,
+            Self::PaletteQuickAccess => Palette::QuickAccess,
             Self::PaletteNavigator => Palette::Navigator,
             Self::PaletteLayers => Palette::Layers,
             Self::PaletteHistory => Palette::History,

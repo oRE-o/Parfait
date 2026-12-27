@@ -301,6 +301,12 @@ fn swatch_panel_upgrades_current_and_named_layouts_without_moving_other_windows(
     // The v62 layout ended with Color. Migration appends the new hidden panel.
     custom.relocate(Palette::Swatches, Location::Right, None, egui::Pos2::ZERO);
     custom.relocate(Palette::Sliders, Location::Right, None, egui::Pos2::ZERO);
+    custom.relocate(
+        Palette::QuickAccess,
+        Location::Right,
+        None,
+        egui::Pos2::ZERO,
+    );
     custom.right_width = 315.;
     app.layouts.library = Library(vec![Entry {
         name: "팔레트".into(),
@@ -313,10 +319,11 @@ fn swatch_panel_upgrades_current_and_named_layouts_without_moving_other_windows(
     drop(app);
     old["version"] = 62.into();
     let strip = |v: &mut serde_json::Value| {
-        v["panels"]
-            .as_array_mut()
-            .unwrap()
-            .retain(|p| p["palette"] != "Swatches" && p["palette"] != "Sliders")
+        v["panels"].as_array_mut().unwrap().retain(|p| {
+            p["palette"] != "Swatches"
+                && p["palette"] != "Sliders"
+                && p["palette"] != "QuickAccess"
+        })
     };
     strip(&mut old["workspace"]);
     strip(&mut old["workspaces"][0]["layout"]);
@@ -395,8 +402,11 @@ fn live_panel_migrates_v63_swatch_layouts_and_preserves_detached_bounds() {
     drop(app);
     old["version"] = 63.into();
     old["tools"].as_object_mut().unwrap().remove("slider_model");
-    old["workspace"]["panels"].as_array_mut().unwrap().pop();
-    old["workspaces"][0]["layout"]["panels"].as_array_mut().unwrap().pop();
+    old["workspace"]["panels"].as_array_mut().unwrap().truncate(9);
+    old["workspaces"][0]["layout"]["panels"]
+        .as_array_mut()
+        .unwrap()
+        .truncate(9);
     parfait_storage::save_preferences(&path, &old.to_string()).unwrap();
     let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
     assert!(!app.preferences_read_failed);

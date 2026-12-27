@@ -39,7 +39,7 @@ const MOVE_HINT: &str = if cfg!(target_os = "macos") {
     "Ctrl을 누른 채 드래그하여 순서 변경"
 };
 
-fn command_icon(command: Command) -> Option<Icon> {
+pub(super) fn command_icon(command: Command) -> Option<Icon> {
     use Command::*;
     Some(match command {
         ColorSettings | ToolPicker => Icon::Picker,
