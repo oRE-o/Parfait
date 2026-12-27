@@ -3,18 +3,45 @@ use super::*;
 use crate::widgets::{
     action_button, action_row,
     dialog_keys::{APPLY, DialogKeys},
+    primary_button,
 };
 use egui::{Color32, Rect, TextureHandle, vec2};
 use parfait_core::PixelClipboard;
+use std::sync::Arc;
+
+type PreviewKey = ([u32; 2], bool);
+struct PreviewJob {
+    key: PreviewKey,
+    result: mpsc::Receiver<egui::ColorImage>,
+}
+
+fn render_preview(
+    source: &PixelClipboard,
+    (size, nearest): PreviewKey,
+) -> egui::ColorImage {
+    let [w, h] = fit(size, [512, 320]);
+    let pixels = source
+        .shrink_samples(size, [w, h], nearest)
+        .expect("valid placement size");
+    egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &pixels)
+}
 
 pub(super) struct Placement {
+    pub(super) capture_only: bool,
     target: Target,
     path: Option<PathBuf>,
-    image: DecodedImage,
+    name: String,
+    source: Arc<PixelClipboard>,
+    origin: [u32; 2],
+    percent: f64,
+    drag_start: Option<[u32; 2]>,
+    preview_job: Option<PreviewJob>,
+    preview_failed: bool,
+    pending: Option<Choice>,
     canvas: [u32; 2],
     fitted: [u32; 2],
     nearest: bool,
-    thumbnail: Option<TextureHandle>,
+    thumbnail: Option<(PreviewKey, TextureHandle)>,
     keys: DialogKeys,
 }
 
@@ -44,9 +71,25 @@ impl Placement {
     ) -> Self {
         let fitted = fit([image.width, image.height], canvas);
         Self {
+            capture_only: false,
             target,
             path,
-            image,
+            name: image.name,
+            source: Arc::new(PixelClipboard {
+                width: image.width,
+                height: image.height,
+                pixels: image.pixels,
+                origin: [0; 2],
+            }),
+            origin: [(canvas[0] - fitted[0]) / 2, (canvas[1] - fitted[1]) / 2],
+            percent: 100.
+                * (canvas[0] as f64 / image.width as f64)
+                    .min(canvas[1] as f64 / image.height as f64)
+                    .min(1.),
+            drag_start: None,
+            preview_job: None,
+            preview_failed: false,
+            pending: None,
             canvas,
             fitted,
             nearest: false,
@@ -55,43 +98,174 @@ impl Placement {
         }
     }
 
+    pub(super) fn waiting(&self) -> bool {
+        !self.preview_failed
+            && !self
+                .thumbnail
+                .as_ref()
+                .is_some_and(|(key, _)| *key == (self.fitted, self.nearest))
+    }
+
+    fn center(&mut self) {
+        self.origin =
+            std::array::from_fn(|i| (self.canvas[i] - self.fitted[i]) / 2);
+    }
+
+    fn max_scale(&self) -> f64 {
+        100. * (self.canvas[0] as f64 / self.source.width as f64)
+            .min(self.canvas[1] as f64 / self.source.height as f64)
+            .min(1.)
+    }
+
+    pub(super) fn resize(&mut self, percent: f64) {
+        let previous = self.fitted;
+        self.percent = percent.clamp(0.001, self.max_scale());
+        let dimensions = [self.source.width, self.source.height];
+        self.fitted = if self.percent == self.max_scale() {
+            fit(dimensions, self.canvas)
+        } else {
+            std::array::from_fn(|i| {
+                let size =
+                    (dimensions[i] as f64 * self.percent / 100.).round() as u32;
+                size.clamp(1, self.canvas[i])
+            })
+        };
+        for i in 0..2 {
+            let old_space = self.canvas[i] - previous[i];
+            let space = self.canvas[i] - self.fitted[i];
+            // Preserve a centered axis, otherwise keep the user's top-left coordinate.
+            self.origin[i] = if self.origin[i] == old_space / 2 {
+                space / 2
+            } else {
+                self.origin[i].min(space)
+            };
+        }
+    }
+
+    fn poll_preview(&mut self, ctx: &egui::Context) {
+        let Some(job) = &self.preview_job else { return };
+        match job.result.try_recv() {
+            Ok(image) => {
+                if job.key == (self.fitted, self.nearest)
+                    && self.pending.is_none()
+                {
+                    self.thumbnail = Some((
+                        job.key,
+                        ctx.load_texture(
+                            "placed_image",
+                            image,
+                            egui::TextureOptions::NEAREST,
+                        ),
+                    ));
+                }
+            }
+            Err(mpsc::TryRecvError::Empty) => {
+                ctx.request_repaint_after(std::time::Duration::from_millis(16));
+                return;
+            }
+            Err(mpsc::TryRecvError::Disconnected) => self.preview_failed = true,
+        }
+        self.preview_job = None;
+    }
+
+    fn request_preview(&mut self, ctx: &egui::Context) {
+        let key = (self.fitted, self.nearest);
+        if self.thumbnail.as_ref().is_some_and(|(k, _)| *k == key)
+            || self.preview_job.is_some()
+            || self.pending.is_some()
+            || self.preview_failed
+        {
+            return;
+        }
+        if self.source.width * self.source.height <= 16_384 {
+            let image = render_preview(&self.source, key);
+            self.thumbnail = Some((
+                key,
+                ctx.load_texture(
+                    "placed_image",
+                    image,
+                    egui::TextureOptions::NEAREST,
+                ),
+            ));
+            return;
+        }
+        // Keep at most one source reader alive, including during fast slider motion.
+        let source = Arc::clone(&self.source);
+        let (send, result) = mpsc::sync_channel(1);
+        if std::thread::Builder::new()
+            .name("parfait-placement-preview".into())
+            .spawn(move || {
+                let pixels = render_preview(&source, key);
+                drop(source);
+                let _ = send.send(pixels);
+            })
+            .is_ok()
+        {
+            self.preview_job = Some(PreviewJob { key, result });
+            ctx.request_repaint_after(std::time::Duration::from_millis(16));
+        } else {
+            self.preview_failed = true;
+        }
+    }
+
     fn preview(&mut self, ui: &mut egui::Ui) {
         let [cw, ch] = self.canvas;
         let [w, h] = self.fitted;
-        let (rect, _) = ui.allocate_exact_size(
-            vec2(ui.available_width(), 126.),
-            egui::Sense::hover(),
+        let height =
+            (ui.ctx().content_rect().height() * 0.24).clamp(104., 212.);
+        let (rect, response) = ui.allocate_exact_size(
+            vec2(ui.available_width(), height),
+            egui::Sense::click_and_drag(),
         );
-        let scale =
-            ((rect.width() - 8.).max(1.) / cw as f32).min(118. / ch as f32);
+        let scale = ((rect.width() - 12.).max(1.) / cw as f32)
+            .min((height - 12.) / ch as f32);
         let canvas = Rect::from_center_size(
             rect.center(),
             vec2(cw as f32, ch as f32) * scale,
         );
-        let pos = canvas.min
-            + vec2(((cw - w) / 2) as f32, ((ch - h) / 2) as f32) * scale;
-        let layer = Rect::from_min_size(pos, vec2(w as f32, h as f32) * scale);
-        let texture = self.thumbnail.get_or_insert_with(|| {
-            let source = &self.image;
-            let [tw, th] = fit([source.width, source.height], [360, 180]);
-            let mut rgba = Vec::with_capacity((tw * th * 4) as usize);
-            for y in 0..th {
-                let sy = (2 * y + 1) * source.height / (2 * th);
-                for x in 0..tw {
-                    let sx = (2 * x + 1) * source.width / (2 * tw);
-                    let i = ((sy * source.width + sx) * 4) as usize;
-                    rgba.extend_from_slice(&source.pixels[i..i + 4]);
-                }
-            }
-            ui.ctx().load_texture(
-                "layer_fit",
-                egui::ColorImage::from_rgba_unmultiplied(
-                    [tw as usize, th as usize],
-                    &rgba,
-                ),
-                egui::TextureOptions::NEAREST,
+        let layer_size = vec2(w as f32, h as f32) * scale;
+        let bounds = |[x, y]: [u32; 2]| {
+            Rect::from_min_size(
+                canvas.min + vec2(x as f32, y as f32) * scale,
+                layer_size,
             )
+        };
+        let limits = [cw - w, ch - h];
+        if response.drag_started() {
+            self.drag_start = Some(self.origin);
+        }
+        if response.dragged()
+            && let Some(start) = self.drag_start
+            && let Some(pos) = response.interact_pointer_pos()
+            && let Some(press) = ui.input(|i| i.pointer.press_origin())
+        {
+            let delta = (pos - press) / scale;
+            self.origin = std::array::from_fn(|i| {
+                (start[i] as f32 + delta[i]).round().clamp(0., limits[i] as f32)
+                    as u32
+            });
+        }
+        if response.drag_stopped() {
+            self.drag_start = None;
+        }
+        if response.clicked()
+            && let Some(pos) =
+                response.interact_pointer_pos().filter(|p| canvas.contains(*p))
+        {
+            let offset = (pos - canvas.min - layer_size * 0.5) / scale;
+            self.origin = std::array::from_fn(|i| {
+                offset[i].round().clamp(0., limits[i] as f32) as u32
+            });
+        }
+        let layer = bounds(self.origin);
+        #[cfg(test)]
+        ui.data_mut(|d| {
+            d.insert_temp(egui::Id::new("placement_canvas"), canvas)
         });
+        response
+            .on_hover_cursor(egui::CursorIcon::Grab)
+            .on_hover_text("드래그하여 이동 · 클릭한 곳에 중심 배치");
+        self.request_preview(ui.ctx());
         let p = ui.painter_at(rect);
         p.rect_filled(rect, 0., ui.visuals().extreme_bg_color);
         p.rect_filled(canvas, 0., Color32::from_gray(94));
@@ -108,12 +282,31 @@ impl Placement {
                 );
             }
         }
-        p.image(
-            texture.id(),
-            layer,
-            Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1., 1.)),
-            Color32::WHITE,
-        );
+        if let Some((_, texture)) = &self.thumbnail {
+            p.image(
+                texture.id(),
+                layer,
+                Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1., 1.)),
+                if self.waiting() || self.preview_failed {
+                    Color32::from_white_alpha(128)
+                } else {
+                    Color32::WHITE
+                },
+            );
+        }
+        if self.waiting() || self.preview_failed {
+            p.text(
+                canvas.center(),
+                egui::Align2::CENTER_CENTER,
+                if self.preview_failed {
+                    "미리보기를 만들지 못했습니다"
+                } else {
+                    "미리보기 준비 중"
+                },
+                egui::FontId::proportional(12.),
+                Color32::WHITE,
+            );
+        }
         p.rect_stroke(
             layer,
             0.,
@@ -123,31 +316,90 @@ impl Placement {
     }
 
     fn details(&mut self, ui: &mut egui::Ui, can_open: bool) -> bool {
-        let name = crate::ui_text::display_name(&self.image.name);
-        ui.add(egui::Label::new(name.as_str()).truncate()).on_hover_text(name);
-        self.preview(ui);
-        let [cw, ch] = self.canvas;
-        let [w, h] = self.fitted;
-        ui.label(format!("캔버스 {cw} × {ch} px · 가운데 배치"));
-        ui.strong(format!(
-            "{} × {} → {w} × {h} px",
-            self.image.width, self.image.height
-        ));
+        let name = crate::ui_text::display_name(&self.name);
+        ui.horizontal(|ui| {
+            let open = ui
+                .add_enabled(
+                    can_open,
+                    egui::Button::new("원본 크기로 새 탭 열기"),
+                )
+                .on_disabled_hover_text("다른 그림을 닫아 탭을 확보해 주세요.");
+            #[cfg(test)]
+            ui.data_mut(|d| {
+                d.insert_temp(egui::Id::new("fit_open"), open.rect)
+            });
+            ui.add(egui::Label::new(name.as_str()).truncate())
+                .on_hover_text(name);
+            open.clicked()
+        })
+        .inner
+    }
+
+    fn controls(&mut self, ui: &mut egui::Ui) {
+        let max = self.max_scale();
+        let mut percent = self.percent;
+        ui.horizontal_wrapped(|ui| {
+            ui.label("배율");
+            let slider = egui::Slider::new(&mut percent, 0.001..=max)
+                .max_decimals(3)
+                .suffix(" %")
+                .clamping(egui::SliderClamping::Always);
+            if ui.add(slider).changed() {
+                self.resize(percent);
+            }
+            if ui.button("캔버스에 맞춤").clicked() {
+                self.resize(max);
+                self.center();
+            }
+        });
+        ui.horizontal_wrapped(|ui| {
+            for (i, axis) in ["X", "Y"].into_iter().enumerate() {
+                ui.label(axis);
+                let limit = self.canvas[i] - self.fitted[i];
+                ui.add(
+                    egui::DragValue::new(&mut self.origin[i])
+                        .range(0..=limit)
+                        .suffix(" px"),
+                )
+                .on_hover_text("캔버스 왼쪽 위를 기준으로 지정합니다.");
+            }
+            if ui.button("가운데").clicked() {
+                self.center();
+            }
+        });
         ui.horizontal_wrapped(|ui| {
             ui.label("축소 방식");
             ui.selectable_value(&mut self.nearest, false, "부드럽게")
                 .on_hover_text("투명도를 고려해 영역 평균을 냅니다.");
-            ui.selectable_value(&mut self.nearest, true, "픽셀 아트")
+            let pixel = ui
+                .selectable_value(&mut self.nearest, true, "픽셀 아트")
                 .on_hover_text("가장 가까운 픽셀의 색을 유지합니다.");
+            #[cfg(test)]
+            ui.data_mut(|d| {
+                d.insert_temp(egui::Id::new("placement_pixel"), pixel.rect)
+            });
+            let _ = pixel;
         });
-        ui.weak("원본 파일은 그대로 두고 새 픽셀 레이어를 만듭니다.");
-        let button = egui::Button::new("원본 크기로 새 탭 열기");
-        let open = ui
-            .add_enabled(can_open, button)
-            .on_disabled_hover_text("다른 그림을 닫아 탭을 확보해 주세요.");
-        #[cfg(test)]
-        ui.data_mut(|d| d.insert_temp(egui::Id::new("fit_open"), open.rect));
-        open.clicked()
+    }
+
+    fn body(&mut self, ui: &mut egui::Ui, can_open: bool) -> bool {
+        let open = self.details(ui, can_open);
+        self.preview(ui);
+        let [cw, ch] = self.canvas;
+        let [w, h] = self.fitted;
+        ui.horizontal_wrapped(|ui| {
+            ui.strong(format!(
+                "{} × {} → {w} × {h} px",
+                self.source.width, self.source.height
+            ));
+            ui.weak(format!("캔버스 {cw} × {ch}"));
+        });
+        let before = (self.fitted, self.origin, self.nearest);
+        self.controls(ui);
+        if before != (self.fitted, self.origin, self.nearest) {
+            ui.ctx().request_repaint();
+        }
+        open
     }
 
     fn dialog(
@@ -166,22 +418,22 @@ impl Placement {
                 accept = self.keys.apply_shortcut(ctx);
             }
             let screen = ctx.content_rect();
-            ui.set_width((screen.width() - 52.).clamp(180., 396.));
-            ui.heading("캔버스에 맞춰 가져오기");
+            ui.set_width((screen.width() - 52.).clamp(180., 460.));
+            ui.heading("이미지 레이어 배치");
             ui.separator();
             let line = ui.text_style_height(&egui::TextStyle::Button);
             open = egui::ScrollArea::vertical()
                 .max_height((screen.height() - line * 3. - 90.).max(70.))
                 .min_scrolled_height(60.)
                 .auto_shrink([false, true])
-                .show(ui, |ui| self.details(ui, can_open))
+                .show(ui, |ui| self.body(ui, can_open))
                 .inner;
             ui.separator();
             action_row(ui, |ui| {
                 cancel = action_button(ui, "취소", 76.)
                     .on_hover_text("Esc")
                     .clicked();
-                accept |= action_button(ui, "축소 배치", 132.)
+                accept |= primary_button(ui, "축소 배치", 132.)
                     .on_hover_text(APPLY)
                     .clicked();
             });
@@ -214,19 +466,17 @@ impl Placement {
     fn queue(self) -> anyhow::Result<ImportJob> {
         let (sender, receiver) = mpsc::sync_channel(1);
         let [width, height] = self.fitted;
-        let image = self.image;
+        let mut target = self.target;
+        if let Target::Layer { origin, .. } = &mut target {
+            *origin = Some(self.origin);
+        }
+        let source = self.source;
         std::thread::Builder::new().name("parfait-fit-layer".into()).spawn(
             move || {
-                let source = PixelClipboard {
-                    width: image.width,
-                    height: image.height,
-                    origin: [0; 2],
-                    pixels: image.pixels,
-                };
                 let result = source
                     .shrink_to(width, height, self.nearest)
                     .map(|pixels| DecodedImage {
-                        name: image.name,
+                        name: self.name,
                         width,
                         height,
                         pixels,
@@ -236,12 +486,7 @@ impl Placement {
                 let _ = sender.send(result);
             },
         )?;
-        Ok(ImportJob {
-            target: self.target,
-            path: self.path,
-            receiver,
-            cancelled: false,
-        })
+        Ok(ImportJob { target, path: self.path, receiver, cancelled: false })
     }
 }
 
@@ -249,9 +494,19 @@ impl Parfait {
     pub(super) fn placement_ui(&mut self, ctx: &egui::Context) {
         let can_open = self.documents.tab_order.len() + self.tabs.pending.len()
             < self.documents.max_tabs;
-        let Some(choice) =
-            self.image_import.placement.as_mut().unwrap().dialog(ctx, can_open)
-        else {
+        let placement = self.image_import.placement.as_mut().unwrap();
+        placement.poll_preview(ctx);
+        if placement.pending.is_none() {
+            let choice = placement.dialog(ctx, can_open);
+            if !placement.capture_only {
+                placement.pending = choice;
+            }
+        }
+        // Keep the reservation and source until the preview worker has released them.
+        if placement.preview_job.is_some() {
+            return;
+        }
+        let Some(choice) = placement.pending.take() else {
             return;
         };
         let pending = self.image_import.placement.take().unwrap();
@@ -260,7 +515,14 @@ impl Parfait {
             Choice::Open => self.complete_image_import(
                 Target::New,
                 pending.path,
-                Ok(pending.image),
+                Ok(DecodedImage {
+                    name: pending.name,
+                    width: pending.source.width,
+                    height: pending.source.height,
+                    pixels: Arc::try_unwrap(pending.source)
+                        .expect("preview finished")
+                        .pixels,
+                }),
             ),
             Choice::Fit => match pending.queue() {
                 Ok(job) => self.image_import.job = Some(job),

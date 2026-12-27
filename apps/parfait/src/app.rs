@@ -789,11 +789,13 @@ impl Parfait {
             self.persist_preferences(false);
         }
         if !self.image_edit_preview_pending()
+            && !self.image_import.preview_pending()
             && let Some(mut capture) = self.capture.take()
         {
             match capture.update(&ctx) {
                 Ok(false) => self.capture = Some(capture),
                 Ok(true) if capture.close_after_save => {
+                    self.image_import.dismiss_capture_preview();
                     self.request_close(&ctx)
                 }
                 Ok(true) => {}
