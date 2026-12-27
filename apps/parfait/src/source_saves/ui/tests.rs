@@ -11,7 +11,8 @@ fn frame(
         egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(
                 egui::Pos2::ZERO,
-                egui::vec2(960., 640.),
+                ctx.data(|d| d.get_temp(egui::Id::new("test_window")))
+                    .unwrap_or(egui::vec2(960., 640.)),
             )),
             events,
             ..Default::default()
@@ -228,6 +229,24 @@ fn conflict_modal_escape_stale_controls_and_overwrite_keep_captured_owner_and_ne
     let save_as = rect(&ctx, ("action_button", "다른 이름으로 저장…"));
     assert!(!cancel.intersects(save_as) && !save_as.intersects(overwrite));
     assert!((cancel.top() - overwrite.top()).abs() < 1.);
+    ctx.data_mut(|d| {
+        d.insert_temp(egui::Id::new("test_window"), egui::vec2(410., 520.))
+    });
+    app.options.font_size = 24.;
+    app.apply_font_options(&ctx).unwrap();
+    for _ in 0..3 {
+        frame(&mut app, &ctx, vec![]);
+    }
+    let choices = [
+        rect(&ctx, "source_overwrite"),
+        rect(&ctx, ("action_button", "다른 이름으로 저장…")),
+        rect(&ctx, ("action_button", "취소")),
+    ];
+    assert!(
+        choices.iter().all(|r| ctx.content_rect().contains_rect(*r)),
+        "{choices:?}"
+    );
+    assert!(choices.windows(2).all(|p| !p[0].intersects(p[1])));
     let epoch = app.documents.get_by_key(a).unwrap().binding_epoch;
     app.documents.get_by_key_mut(a).unwrap().binding_epoch += 1;
     frame(&mut app, &ctx, vec![]);

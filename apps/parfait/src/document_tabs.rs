@@ -180,20 +180,22 @@ impl Parfait {
                 .iter()
                 .any(|p| p.request.key.document_id == id.bytes())
         {
-            self.notice=Some("Finish or cancel the original save before closing this drawing.".into());
+            self.notice = Some(
+                "저장이나 덮어쓰기 확인을 마친 뒤 이 그림을 닫을 수 있습니다."
+                    .into(),
+            );
             return false;
         }
         let Some(session) = self.documents.get(id) else {
             return false;
         };
         if session.modified() && !session.pristine() && !discard {
-            self.notice =
-                Some("Save this drawing manually before closing it.".into());
+            self.notice = Some("이 그림을 저장한 뒤 닫아 주세요.".into());
             return false;
         }
         let key = session.key;
         if let Err(error) = self.persist_tab_close(key) {
-            self.notice = Some(format!("Close cancelled: {error:#}"));
+            self.notice = Some(format!("그림을 닫지 못했습니다.\n{error:#}"));
             return false;
         }
         let was_active = self.documents.active_id() == Some(id);

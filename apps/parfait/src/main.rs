@@ -302,6 +302,12 @@ fn run() -> anyhow::Result<()> {
             app.new_document_tab(doc)?;
         }
         app.activate_document(original, false);
+        if once.is_some()
+            && args.iter().any(|arg| arg == "--preview-close")
+            && let Some(&id) = app.documents.tab_order.last()
+        {
+            app.request_tab_close(id);
+        }
     }
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()

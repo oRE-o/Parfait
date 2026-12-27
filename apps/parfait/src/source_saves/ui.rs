@@ -1,5 +1,6 @@
 //! Compact, document-owned original-save activity and conflict decisions.
 use super::*;
+use crate::widgets::{self, Icon};
 use eframe::egui::{self, RichText};
 use std::time::Duration;
 
@@ -94,30 +95,45 @@ impl Parfait {
             s.history.state_id() != prompt.request.edit_state_id
         });
         let mut action = 0;
-        let output = egui::Modal::new(egui::Id::new(("source_save_conflict", prompt.request.key))).show(ctx, |ui| {
-            ui.set_width(430.);
+        let id = egui::Id::new(("source_save_conflict", prompt.request.key));
+        let output = egui::Modal::new(id).show(ctx, |ui| {
+            ui.set_width((ctx.content_rect().width()-48.).clamp(1.,430.));
             ui.heading("저장할 파일이 변경되었습니다");
             ui.separator();
-            ui.strong(crate::ui_text::display_name(&prompt.request.path.file_name().unwrap_or_default().to_string_lossy()));
-            if let Some(owner) = owner { ui.label(format!("대상 그림: {}", owner.title())); }
-            ui.add(egui::Label::new(prompt.request.path.display().to_string()).wrap());
-            ui.label("다른 그림이 이미 저장되어 있거나 원본이 외부에서 변경되었습니다. 확인한 파일을 덮어쓸지 선택해 주세요.");
-            if newer {
-                ui.weak("덮어쓰기는 저장 요청 시점의 그림을 기록합니다. 그 뒤의 편집은 현재 문서에 남으며 다시 저장해야 합니다.");
-            }
-            if owner.is_none() { ui.label("대상 그림이나 저장 위치가 바뀌었습니다. 이 요청을 취소하고 다시 저장해 주세요."); }
-            ui.weak("취소하면 현재 그림과 기존 파일을 그대로 유지합니다.");
-            ui.separator();
-            crate::widgets::action_row(ui, |ui| {
-                if crate::widgets::action_button(ui,"취소",70.).clicked() { action=3; }
-                ui.add_enabled_ui(owner.is_some(), |ui| {
-                    let save_as = crate::widgets::action_button(ui,"다른 이름으로 저장…",145.)
-                        .on_hover_text("대상 그림의 현재 편집 내용을 새 위치에 저장합니다.");
-                    if save_as.clicked() { action=2; }
-                    let overwrite = crate::widgets::action_button(ui,"덮어쓰기",90.);
-                    #[cfg(test)] ui.data_mut(|d| d.insert_temp(egui::Id::new("source_overwrite"), overwrite.rect));
-                    if overwrite.clicked() { action=1; }
+            let path=&prompt.request.path;
+            let name=crate::ui_text::display_name(&path.file_name().unwrap_or_default().to_string_lossy())
+                .replace(char::is_control," ");
+            let location=crate::ui_text::display_name(&path.to_string_lossy()).replace(char::is_control," ");
+            ui.add(egui::Label::new(RichText::new(&name).strong()).truncate()).on_hover_text(&name);
+            let height=(ctx.content_rect().height()-270.).clamp(48.,260.);
+            egui::ScrollArea::vertical().id_salt(id.with("details"))
+                .max_height(height).auto_shrink([false,true])
+                .show(ui, |ui| {
+                    if let Some(owner)=owner {
+                        ui.label(format!("대상 그림: {}",owner.title().replace(char::is_control," ")));
+                    }
+                    ui.add(egui::Label::new(RichText::new(location).weak()).wrap().selectable(true));
+                    if owner.is_none(){
+                        ui.label("대상 그림이나 저장 위치가 바뀌었습니다. 이 요청을 취소하고 다시 저장해 주세요.");
+                    }else{
+                        ui.label("다른 그림이 이미 저장되어 있거나 원본이 외부에서 변경되었습니다. 덮어쓰면 기존 파일의 내용이 바뀝니다.");
+                        if newer {
+                            ui.strong("덮어쓰기는 저장 요청 시점의 그림을 기록합니다. 그 뒤의 편집은 현재 문서에 남으며 다시 저장해야 합니다.");
+                        }
+                        ui.weak("다른 이름으로 저장하면 현재 편집 내용을 새 위치에 저장할 수 있습니다.");
+                    }
                 });
+            ui.separator();
+            ui.horizontal_wrapped(|ui| {
+                let overwrite = widgets::labeled_action(ui,Icon::Save,"덮어쓰기",
+                    "저장 요청 당시의 내용으로 기존 파일을 교체합니다 · Overwrite",false,owner.is_some());
+                #[cfg(test)]
+                ui.data_mut(|d| d.insert_temp(egui::Id::new("source_overwrite"),overwrite.rect));
+                if overwrite.clicked(){action=1;}
+                if widgets::labeled_action(ui,Icon::SaveAs,"다른 이름으로 저장…",
+                    "현재 편집 내용을 새 위치에 저장합니다 · Save as",true,owner.is_some()).clicked(){action=2;}
+                if widgets::labeled_action(ui,Icon::Undo,"취소",
+                    "현재 그림과 기존 파일을 유지합니다 · Cancel · Esc",false,true).clicked(){action=3;}
             });
         });
         if output.is_top_modal
