@@ -14,6 +14,8 @@ pub(super) enum Section {
     Memory,
     Delay,
     BrushCursor,
+    LayerDensity,
+    SubtoolDensity,
     CopyName,
     FolderBlend,
     Mask,
@@ -40,6 +42,8 @@ impl Section {
             Self::Memory => "그리기 / 메모리",
             Self::Delay => "복구 저장",
             Self::BrushCursor => "브러시 커서",
+            Self::LayerDensity => "레이어 목록 크기",
+            Self::SubtoolDensity => "보조 도구 목록 크기",
             Self::CopyName => "복제 시 레이어명",
             Self::FolderBlend => "새 폴더 합성 모드",
             Self::Mask => "레이어 마스크",
@@ -55,6 +59,29 @@ impl Section {
 
     pub(super) fn matches(self, query: &str) -> bool {
         let terms: &[&str] = match self {
+            Self::LayerDensity => &[
+                "레이어행높이",
+                "레이어목록밀도",
+                "레이어썸네일",
+                "미리보기크기",
+                "layerdensity",
+                "layerthumbnail",
+                "layerrowheight",
+                "thumbnailsize",
+                "listdensity",
+            ],
+            Self::SubtoolDensity => &[
+                "브러시크기목록",
+                "브러시목록",
+                "보조도구밀도",
+                "브러시미리보기크기",
+                "보조도구행높이",
+                "subtoolsize",
+                "subtooldensity",
+                "brushpreview",
+                "brushlist",
+                "listdensity",
+            ],
             Self::FolderBlend => &[
                 "레이어/컷",
                 "레이어컷",

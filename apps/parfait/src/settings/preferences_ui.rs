@@ -32,13 +32,13 @@ impl Page {
     fn sections(self) -> &'static [Section] {
         use Section::*;
         match self {
-            Self::Tools => &[Modifiers, ToolShift],
+            Self::Tools => &[Modifiers, ToolShift, SubtoolDensity],
             Self::Tablet => &[Pressure],
             Self::Command => &[Toolbar],
             Self::Interface => &[Skin, Accent, Appearance, DockLocks, Floating],
             Self::Performance => &[Memory, Delay],
             Self::Cursor => &[BrushCursor],
-            Self::Layers => &[CopyName, FolderBlend, Mask],
+            Self::Layers => &[LayerDensity, CopyName, FolderBlend, Mask],
             Self::Canvas => &[Display, Rotation, Zoom, Navigator],
             Self::File => &[Recovery],
             Self::Fonts => &[Typeface],
@@ -532,6 +532,15 @@ impl Parfait {
         let _ = result;
     }
 
+    pub(crate) fn open_subtool_density(&mut self, ctx: &egui::Context) {
+        self.execute_command(Command::EditPreferences, ctx);
+        if let Some(dialog) = &mut self.settings.dialog {
+            dialog.page = Page::Tools;
+            dialog.page_search.query = Section::SubtoolDensity.title().into();
+        }
+        ctx.request_repaint_of(egui::ViewportId::ROOT);
+    }
+
     fn preference_section(
         &self,
         ui: &mut egui::Ui,
@@ -592,6 +601,12 @@ impl Parfait {
                     }
                 });
                 ui.weak("짧게 누르면 선택을 유지합니다. 길게 눌렀다 떼면 획을 마친 뒤 이전 도구로 돌아갑니다.");
+            }
+            Section::LayerDensity => {
+                dialog.candidate.layer_density.controls(ui, true)
+            }
+            Section::SubtoolDensity => {
+                dialog.candidate.subtool_density.controls(ui, false)
             }
             Section::FolderBlend => {
                 folder_blend::controls(ui, &mut dialog.candidate.folder_through)

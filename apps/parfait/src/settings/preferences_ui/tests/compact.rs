@@ -878,3 +878,51 @@ fn skin_exchange_preview_undo_cancel_export_and_restart() {
     let restored = Parfait::open_legacy(dir.path().into()).unwrap();
     assert_eq!(restored.options, expected);
 }
+
+#[test]
+fn list_density_independent_preview_cancel_save_and_legacy_defaults() {
+    use crate::settings::Density;
+    let (dir, mut app, ctx) = setup();
+    let old = app.options.clone();
+    let customize = |app: &mut Parfait| {
+        for (word, layers, label) in [
+            ("Layer Thumbnail", true, "크게"),
+            ("보조 도구 밀도", false, "좁게"),
+        ] {
+            narrow(app, &ctx, vec![key(Key::F)]);
+            narrow(app, &ctx, vec![Event::Text(word.into())]);
+            for _ in 0..4 {
+                narrow(app, &ctx, vec![]);
+            }
+            tap(app, &ctx, Id::new(("density", layers, label)));
+        }
+        assert_eq!(app.preview_options().layer_density, Density::Large);
+        assert_eq!(app.preview_options().subtool_density, Density::Compact);
+        assert_eq!(app.options, old);
+    };
+    customize(&mut app);
+    tap(&mut app, &ctx, Id::new("settings_cancel"));
+    assert_eq!(app.preview_options(), &old);
+    app.execute_command(Command::EditPreferences, &ctx);
+    for _ in 0..4 {
+        narrow(&mut app, &ctx, vec![]);
+    }
+    customize(&mut app);
+    narrow(&mut app, &ctx, vec![apply(), release()]);
+    drop(app);
+    let app = Parfait::open_legacy(dir.path().into()).unwrap();
+    assert_eq!(app.options.layer_density, Density::Large);
+    assert_eq!(app.options.subtool_density, Density::Compact);
+    let mut saved: serde_json::Value =
+        serde_json::from_str(&app.saved_preferences_json()).unwrap();
+    drop(app);
+    saved["version"] = 67.into();
+    for field in ["layer_density", "subtool_density"] {
+        saved["options"].as_object_mut().unwrap().remove(field);
+    }
+    let path = dir.path().join("preferences.sqlite");
+    parfait_storage::save_preferences(&path, &saved.to_string()).unwrap();
+    let app = Parfait::open_legacy(dir.path().into()).unwrap();
+    assert!(!app.preferences_read_failed);
+    assert_eq!(app.options, old);
+}

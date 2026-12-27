@@ -709,9 +709,10 @@ impl Parfait {
         );
         let scroll_to =
             self.documents.active_session.layer_ui.list.scroll_to.take();
+        let height = self.preview_options().layer_density.layer_height();
         let scroll = egui::ScrollArea::vertical()
             .id_salt("layer_list")
-            .max_height(available_height.max(42.))
+            .max_height(available_height.max(height))
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 0.;
@@ -724,7 +725,7 @@ impl Parfait {
                         continue;
                     }
                     let (rect, _) = ui.allocate_exact_size(
-                        egui::vec2(ui.available_width(), 42.),
+                        egui::vec2(ui.available_width(), height),
                         Sense::hover(),
                     );
                     if scroll_to
@@ -777,7 +778,7 @@ impl Parfait {
                         ),
                     );
                     let eye =
-                        Rect::from_min_size(rect.min, egui::vec2(22., 42.));
+                        Rect::from_min_size(rect.min, egui::vec2(22., height));
                     self.layer_eye(ui, layer, eye);
                     let status = eye.translate(egui::vec2(22., 0.));
                     let check = ui.interact(
@@ -855,8 +856,14 @@ impl Parfait {
                             .is_some()
                             && !selection_layer;
                     let compact = rect.width() < 210.;
-                    let thumbnail_size = if compact { 24. } else { 36. };
                     let controls_width = if compact { 22. } else { 44. };
+                    // Reserve space for both the label drag target and mask gap.
+                    let slots = if has_mask { 2. } else { 1. };
+                    let budget = (rect.width() - 47. - controls_width - 36.)
+                        / slots
+                        - 6.;
+                    let preferred = if compact { 24. } else { height - 6. };
+                    let thumbnail_size = preferred.min(budget.floor().max(20.));
                     let content_width = if has_mask {
                         thumbnail_size * 2. + 12.
                     } else {
@@ -1140,7 +1147,7 @@ impl Parfait {
                         )
                     });
                     let name = Rect::from_min_max(
-                        rect.min + egui::vec2(text_left, 20.),
+                        rect.min + egui::vec2(text_left, height * 0.5 - 1.),
                         rect.max - egui::vec2(controls_width, 1.),
                     );
                     let text = format!(
@@ -1170,7 +1177,7 @@ impl Parfait {
                     );
                     clipped_text(
                         ui,
-                        rect.min + egui::vec2(text_left, 4.),
+                        rect.min + egui::vec2(text_left, height * 0.5 - 17.),
                         &text,
                         11.,
                         name.right() - name.left(),
@@ -1205,7 +1212,7 @@ impl Parfait {
                         );
                     }
                     let lock = Rect::from_min_size(
-                        egui::pos2(rect.right() - 21., rect.top() + 20.),
+                        egui::pos2(rect.right() - 21., rect.bottom() - 22.),
                         egui::vec2(20., 21.),
                     );
                     let locked = ui.interact(
@@ -1550,8 +1557,9 @@ impl Parfait {
         for (index, rect, _) in targets {
             if pointer.y <= rect.bottom() {
                 let layer = &document.layers[*index];
-                if pointer.y > rect.top() + 10.
-                    && pointer.y < rect.bottom() - 10.
+                let edge = (rect.height() * 0.24).round();
+                if pointer.y > rect.top() + edge
+                    && pointer.y < rect.bottom() - edge
                 {
                     return Some(
                         if layer.kind == parfait_core::LayerKind::Folder {

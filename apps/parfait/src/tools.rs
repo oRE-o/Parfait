@@ -1122,6 +1122,8 @@ impl Parfait {
     }
 
     pub(crate) fn nonbrush_rows(&mut self, ui: &mut egui::Ui) {
+        let height =
+            self.preview_options().subtool_density.subtool_height(false);
         let ids: Vec<_> = self
             .tools
             .subtools
@@ -1139,7 +1141,7 @@ impl Parfait {
                 .clone();
             ui.push_id(("subtool", id), |ui| {
                 let (rect, _) = ui.allocate_exact_size(
-                    egui::vec2(ui.available_width(), 42.),
+                    egui::vec2(ui.available_width(), height),
                     egui::Sense::hover(),
                 );
                 let response = widgets::brush_row(

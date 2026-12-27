@@ -7,7 +7,9 @@ mod command_bar;
 mod command_picker;
 use command_picker::command_list;
 mod controllers;
+mod density;
 use crate::widgets::dialog_keys;
+pub(crate) use density::Density;
 pub(crate) mod gesture_search;
 mod gestures;
 pub(crate) use gestures::Gesture;
@@ -32,6 +34,8 @@ pub(crate) struct DockLocks {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub(crate) struct Options {
+    pub layer_density: Density,
+    pub subtool_density: Density,
     pub dock_locks: DockLocks,
     pub toolbar: Vec<Command>,
     /// A separator follows its command, including after reordering.
@@ -130,6 +134,8 @@ impl Default for Options {
             font_size: 12.,
             skin: Default::default(),
             accent: Default::default(),
+            layer_density: Default::default(),
+            subtool_density: Default::default(),
             controllers: Default::default(),
             new_canvas: Default::default(),
         }
@@ -332,21 +338,18 @@ impl Parfait {
             zoom_editor: Default::default(),
         });
     }
-    fn preview_appearance(&self) -> crate::theme::Appearance {
+    pub(crate) fn preview_options(&self) -> &Options {
         self.settings
             .dialog
             .as_ref()
             .filter(|d| d.command == Command::EditPreferences)
-            .map_or_else(
-                || self.options.appearance(),
-                |d| d.candidate.appearance(),
-            )
+            .map_or(&self.options, |d| &d.candidate)
     }
 
     pub(crate) fn settings_ui(&mut self, ctx: &egui::Context) {
-        let previous = self.preview_appearance();
+        let previous = self.preview_options().appearance();
         self.settings_contents(ctx);
-        let appearance = self.preview_appearance();
+        let appearance = self.preview_options().appearance();
         if appearance != previous {
             appearance.install(ctx);
         }
