@@ -260,6 +260,9 @@ impl Command {
             ActualSize => {
                 &["actualsize", "actualpixels", "실제크기", "원본크기"]
             }
+            CanvasScrollbars => {
+                &["캔버스스크롤바", "scrollbar", "scrollbars", "화면이동"]
+            }
             AlwaysShowTabs => &[
                 "항상탭표시",
                 "탭숨기기",

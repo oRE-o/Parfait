@@ -368,6 +368,7 @@ impl Parfait {
                 !self.documents.active_session.view.hide_selection_edges
             }
             Command::RulerBar => self.display.rulers,
+            Command::CanvasScrollbars => self.display.scrollbars,
             Command::PixelGrid => self.display.pixel_grid,
             Command::ActualSize => {
                 (self.documents.active_session.view.zoom - 1.).abs() < 0.001
@@ -526,6 +527,7 @@ pub(crate) fn menu_label(command: Command) -> &'static str {
         Command::TransformLauncher => "변형 런처",
         Command::GridSettings => "그리드 / 눈금자 설정…",
         Command::RulerBar => "눈금자",
+        Command::CanvasScrollbars => "스크롤 바",
         Command::PixelGrid => "픽셀 격자 (800% 이상)",
         Command::DisplaySettings => "표시 설정…",
         Command::IllustrationWorkspace => "일러스트 배치…",

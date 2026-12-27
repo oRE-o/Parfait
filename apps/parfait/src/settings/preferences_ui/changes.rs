@@ -54,6 +54,7 @@ impl Section {
             Self::Grid => old.grid != new.grid || old.rulers != new.rulers,
             Self::Display => {
                 old.pixel_grid != new.pixel_grid
+                    || old.scrollbars != new.scrollbars
                     || old.background != new.background
             }
             Self::Rotation => old.rotation_step != new.rotation_step,

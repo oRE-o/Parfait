@@ -433,7 +433,7 @@ pub(super) const VIEW: &[MenuItem] = &[
     Toggle(Command::FitToNavigator),
     Planned("인쇄 크기 표시"),
     Separator,
-    Planned("스크롤 바"),
+    Toggle(Command::CanvasScrollbars),
     Toggle(Command::SelectionEdges),
     MenuItem::SelectionLauncher(false),
     MenuItem::SelectionLauncher(true),

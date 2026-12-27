@@ -47,6 +47,7 @@ pub enum Icon {
     WorkspacePresets,
     WorkspaceFiles,
     CanvasTabs,
+    Scrollbars,
     PreviousCanvas,
     NextCanvas,
     IllustrationWorkspace,
@@ -248,6 +249,7 @@ impl Icon {
             | Icon::WorkspaceFiles
             | Icon::AutoFit
             | Icon::CanvasTabs
+            | Icon::Scrollbars
             | Icon::NextCanvas
             | Icon::PreviousCanvas
             | Icon::IllustrationWorkspace
