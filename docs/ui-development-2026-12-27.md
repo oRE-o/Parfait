@@ -49,7 +49,8 @@
 - [x] **화면 명도** — 그래파이트·라군·자두의 바탕과 패널 밝기를 바꾸고 스킨별로 글자와 강조색 대비를 확인한다. 클래식 원색과 캔버스는 보존한다. 미리보기·기본값·취소, 이전 설정과 .pskin 호환을 확인한다.
 - [x] **퀵 액세스** — 창 메뉴에서 고정하거나 분리한 팔레트로 자주 쓰는 명령을 실행한다. 기존 퀵 메뉴의 순서·편집과 공유하고, 브러시·단축키, 실행 불가 사유, 다른 문서와 독립 창의 입력을 확인한다.
 - [x] **정렬과 분포** — 기존 정렬 명령을 한 곳에서 고르는 팔레트를 검토한다. 정렬 기준과 선택 개수를 보여 주고 실행 조건, 유효하지 않은 선택, 실행 취소를 확인한다.
-- [ ] **작업 정보** — 캔버스 좌표와 크기·확대율, 선택 영역을 읽을 수 있게 한다. 매 프레임 합성하거나 원본 픽셀을 복사하지 않는다. 회전·반전과 문서 전환을 점검한다.
+- [x] **작업 정보** — 캔버스 좌표와 크기·확대율, 선택 영역을 읽을 수 있게 한다. 매 프레임 합성하거나 원본 픽셀을 복사하지 않는다. 회전·반전과 문서 전환을 점검한다.
+- [ ] **공통 아이콘** — 팔레트 머리글, 커맨드 바와 퀵 액세스에서 동일한 기능을 같은 아이콘으로 표시한다. 설정·내보내기·선택 명령 등 자주 쓰는 글자 버튼을 점검하고 접근성 이름, 도구 설명과 작은 크기에서의 구별을 확인한다.
 - [ ] **참조 그림** — 서브 뷰에서 로컬 이미지를 열고 확대·이동·색 추출을 할 수 있게 한다. 작업물이나 최근 파일과 분리하고 이미지 크기와 메모리 사용을 제한한다.
 - [ ] **마감** — 남은 구현과 타블렛, 다중 모니터, PSD 왕복 등 별도 장비·앱 검증을 구분한다. 최종 코드와 원격 커밋을 확인하고 인계를 갱신한다.
 
@@ -600,3 +601,9 @@ cargo test --offline --locked -j 1 -p parfait --bin parfait -- \
 - 대기 중에는 선택 수, 잠금 및 선택 범위 유무 등만 검사한다. 빈 레이어를 거르는 실제 픽셀 경계 검사는 명령 실행 시 진행하며 조건에 맞지 않으면 이유를 알린다. 분리한 창의 명령도 원래 문서가 활성 상태일 때만 실행한다.
 - 환경 설정 v75는 새 팔레트를 숨김으로 추가한다. 넓은 인터페이스 설정에서는 불투명도 목록을 두 열로 배치한다. 배치 파일은 v3로 저장하고 v1·v2에서 이전 위치를 보존한다.
 - macOS에서 `cargo test --offline --locked -j 1 -p parfait --bin parfait -- alignment:: alignment_references bounds_options_toggle quick_access palette_shortcuts localized_menu_commands static_menu_catalog history_migration_tests swatch_panel_upgrades live_panel_migrates workspace_file_preview layout_files_drop palette_contents_fit_narrow palette_symbols header_context_menu_opens wide_preferences_fit compact_preferences_all_categories palette_opacity --test-threads=1` 27건 통과. 모의 입력으로 도킹·분리 창, 정렬·등간격 이동 결과와 실행 취소, 문서 전환, 기준과 잠금, 대기 중 경계 캐시 미생성, 180~360pt 폭, 이전 배치와 설정을 확인했다. 별도 프로필에서 `--edit align-panel --screenshot-once`로 [플럼 스킨의 정렬 팔레트](images/align-panel-2026-12-27.png)와 정상 종료 표시 1을 확인했다. 물리 모니터 사이 이동과 다른 OS 확인은 남았다.
+
+### 작업 정보
+
+- 창 → 작업 정보에서 [팔레트](../apps/parfait/src/work_info.rs)를 연다. 좌측 상단 (0, 0) 기준 포인터 좌표, 활성 레이어의 원본 RGB·알파, 캔버스 크기, 확대율, 회전·반전, 선택 사각형의 크기와 시작점을 표시한다. 픽셀은 레이어 마스크·불투명도·다른 레이어와의 합성 전 값이다. 폴더나 캔버스 밖처럼 읽을 수 없는 위치에는 ‘—’를 쓴다.
+- 캔버스의 역변환과 [선택 런처의 경계 캐시](../apps/parfait/src/selection_launcher.rs)를 공유한다. 새 마스크를 그리는 동안 이전 경계를 숨긴다. 팔레트가 표시될 때 한 픽셀만 읽고 정보가 달라질 때만 추가 그리기를 요청한다. 환경 설정 v76에서는 기본 숨김이며 배치 파일 v4로 저장하고 v1~3을 읽는다.
+- macOS에서 `cargo test --offline --locked -j 1 -p parfait --bin parfait -- work_info selection_launcher alignment:: palette_shortcuts localized_menu_commands static_menu_catalog history_migration_tests swatch_panel_upgrades live_panel_migrates workspace_file_preview layout_files_drop palette_contents_fit_narrow palette_symbols header_context_menu_opens wide_preferences_fit compact_preferences_all_categories palette_opacity --test-threads=1` 26건 통과. 모의 입력과 좌표 계산으로 반전 네 조합과 네 각도, 확대·이동, 원본 색상, 포인터 이탈, 부분·전체 선택, 탭 전환, 180~420pt 폭, 이전 배치를 확인했다. 별도 프로필에서 `--edit work-info --screenshot-once`로 [밝은 그래파이트의 작업 정보](images/work-info-2026-12-27.png)와 정상 종료 표시 1을 확인했다. 분리 창에서 실제 펜 호버와 다중 모니터 확인은 남았다.
