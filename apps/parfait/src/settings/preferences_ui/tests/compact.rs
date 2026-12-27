@@ -790,3 +790,91 @@ fn custom_accent_hex_preview_invalid_save_revert_cancel_and_restart() {
     assert_eq!(app.options.accent, custom);
     assert_eq!((select().stroke.color, select().bg_fill), expected);
 }
+
+#[test]
+fn skin_exchange_preview_undo_cancel_export_and_restart() {
+    use crate::file_dialog::{
+        Kind,
+        tests::{calls, mock},
+    };
+    use crate::theme::{Accent, Skin};
+    let (dir, mut app, ctx) = setup();
+    let artwork = app.documents.active_session.document.clone();
+    let before = app.options.clone();
+    let layout = app.workspace.clone();
+    let ink = app.brush.color;
+    let canvas = app.display;
+    let mut expected = before.clone();
+    expected.skin = Skin::Lagoon;
+    expected.accent = Accent::Custom([17, 25, 98]);
+    let path = dir.path().join("demo.pskin");
+    let export = dir.path().join("out.pskin");
+    std::fs::write(
+        &path,
+        r#"{"version":1,"skin":"lagoon","accent":{"custom":[17,25,98]}}"#,
+    )
+    .unwrap();
+    mock(
+        &ctx,
+        vec![
+            Some(vec![path.clone()]),
+            None,
+            Some(vec![export.with_extension("")]),
+            Some(vec![dir.path().join("missing.pskin")]),
+            Some(vec![path]),
+            Some(vec![export.clone()]),
+        ],
+    );
+    let import = Id::new("skin_import");
+    let settle = |app: &mut Parfait| {
+        for _ in 0..5 {
+            narrow(app, &ctx, vec![]);
+        }
+    };
+    narrow(&mut app, &ctx, vec![key(Key::F)]);
+    narrow(&mut app, &ctx, vec![Event::Text("pskin".into())]);
+    settle(&mut app);
+    tap(&mut app, &ctx, import);
+    settle(&mut app);
+    assert_eq!(app.options, before);
+    let selection = ctx.style_of(egui::Theme::Dark).visuals.selection;
+    assert_eq!(
+        (selection.stroke.color, selection.bg_fill),
+        expected.accent.colors(expected.skin)
+    );
+    tap(&mut app, &ctx, import);
+    tap(&mut app, &ctx, Id::new("skin_export"));
+    assert!(export.exists());
+    tap(&mut app, &ctx, import);
+    assert_eq!(app.settings.dialog.as_ref().unwrap().candidate, expected);
+    tap(&mut app, &ctx, Id::new("skin_undo"));
+    assert_eq!(app.settings.dialog.as_ref().unwrap().candidate, before);
+    settle(&mut app);
+    tap(&mut app, &ctx, import);
+    tap(&mut app, &ctx, Id::new("settings_cancel"));
+    assert!(app.settings.dialog.is_none());
+    assert_eq!(app.options, before);
+    app.execute_command(Command::EditPreferences, &ctx);
+    settle(&mut app);
+    tap(&mut app, &ctx, import);
+    narrow(&mut app, &ctx, vec![apply(), release()]);
+    assert_eq!(
+        calls(&ctx),
+        [
+            Kind::File,
+            Kind::File,
+            Kind::Save,
+            Kind::File,
+            Kind::File,
+            Kind::File
+        ]
+    );
+    assert_eq!(app.options, expected);
+    assert_eq!(app.brush.color, ink);
+    assert_eq!(app.display, canvas);
+    assert!(app.workspace.same_preferences(&layout));
+    assert_eq!(app.documents.active_session.document, artwork);
+    drop(app);
+    let restored = Parfait::open_legacy(dir.path().into()).unwrap();
+    assert_eq!(restored.options, expected);
+}
