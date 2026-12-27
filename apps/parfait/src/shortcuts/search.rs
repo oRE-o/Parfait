@@ -117,6 +117,12 @@ impl Command {
                 "samplesize",
                 "pointsample",
                 "averagecolor",
+                "최상단레이어",
+                "밑그림제외",
+                "용지제외",
+                "toplayer",
+                "samplealllayers",
+                "currentlayer",
             ],
             ToolPaint => &["brushtool", "브러쉬도구", "브러시도구"],
             ColorSet => &[

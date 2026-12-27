@@ -267,6 +267,8 @@ pub struct SubTool {
     pub options: NativeOptions,
     #[serde(default)]
     sample_size: eyedropper::SampleSize,
+    #[serde(default)]
+    sampler: eyedropper::Reference,
 }
 #[derive(Clone, PartialEq)]
 pub struct ToolDrag {
@@ -355,6 +357,7 @@ impl Default for ToolSettings {
                     kind,
                     category,
                     sample_size: Default::default(),
+                    sampler: Default::default(),
                     options: {
                         let mut options = NativeOptions::default();
                         if kind == K::Text {

@@ -11,6 +11,9 @@ fn coverage_weights_partial_color_and_clips_at_canvas_edges() {
     pixels[32..].copy_from_slice(&[0, 255, 0, 255]);
     doc.layers[1].pixels = Arc::new(pixels);
     let corner = Vec2::splat(0.75);
+    let sample = |doc: &Document, p, kind, size| {
+        super::sample(doc, p, kind, size, Reference::default())
+    };
     let raw = |mode| sample(&doc, corner, PickerLayer, mode);
     assert_eq!(raw(SampleSize::Point), Some([255, 0, 0]));
     assert_eq!(raw(SampleSize::Three), Some([170, 0, 85]));
@@ -86,11 +89,44 @@ fn sample_size_controls_wrap_and_restore_each_subtool_and_old_defaults() {
             frame(&mut app, click(rect.center(), pressed, Modifiers::NONE));
         }
         assert_eq!(app.tools.subtools[index].sample_size, mode);
+        if kind == Picker {
+            let tap = |app: &mut Parfait, label: &'static str| {
+                let rect = ctx
+                    .data(|d| {
+                        d.get_temp::<Rect>(Id::new(("pick_reference", label)))
+                    })
+                    .unwrap();
+                for pressed in [true, false] {
+                    frame(app, click(rect.center(), pressed, Modifiers::NONE));
+                }
+            };
+            tap(&mut app, "최상단");
+            tap(&mut app, "용지");
+            assert!(
+                app.tools.subtools[index].sampler.top
+                    && app.tools.subtools[index].sampler.paper
+            );
+            tap(&mut app, "초기화");
+            assert_eq!(app.tools.subtools[index].sampler, Reference::default());
+            assert_eq!(
+                app.tools.subtools[index].sample_size,
+                SampleSize::Point
+            );
+            for pressed in [true, false] {
+                frame(&mut app, click(rect.center(), pressed, Modifiers::NONE));
+            }
+            tap(&mut app, "밑그림");
+        }
     }
     app.persist_preferences(true);
     drop(app);
     let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
     assert!(!app.preferences_read_failed);
+    assert!(
+        app.tools.subtools[app.tools.sampler_index(Picker).unwrap()]
+            .sampler
+            .drafts
+    );
     for (kind, mode) in
         [(Picker, SampleSize::Five), (PickerLayer, SampleSize::ThirtyOne)]
     {
@@ -103,6 +139,7 @@ fn sample_size_controls_wrap_and_restore_each_subtool_and_old_defaults() {
     profile["version"] = 50.into();
     for tool in profile["tools"]["subtools"].as_array_mut().unwrap() {
         tool.as_object_mut().unwrap().remove("sample_size");
+        tool.as_object_mut().unwrap().remove("sampler");
     }
     drop(app);
     parfait_storage::save_preferences(
@@ -178,4 +215,81 @@ fn canvas_picker_and_temporary_alt_sample_keep_secondary_and_history() {
     assert_eq!(app.documents.active_session.document, doc);
     assert_eq!(app.documents.active_session.history.state_id(), state);
     assert!(app.tools.recent_colors.inks().is_empty());
+}
+
+#[test]
+fn reference_filters_keep_clips_masks_and_folders_and_leave_original_untouched()
+{
+    let mut doc = Document::new_with_paper(4, 4);
+    let blue = [0, 0, 255];
+    let red = [255, 0, 0];
+    doc.layers[1].pixels = Arc::new([0, 0, 255, 255].repeat(16));
+    doc.create_solid_layer(red, false, "밑그림".into()).unwrap();
+    doc.layers[2].draft = true;
+    doc.layers[2].opacity = 0.5;
+    doc.layers[2].clipped = true;
+    let at = |doc: &Document, r| {
+        sample(doc, Vec2::splat(1.), Picker, SampleSize::Point, r)
+    };
+    let top = Reference { top: true, ..Default::default() };
+    let before = doc.clone();
+    assert_eq!(at(&doc, top), Some(red));
+    assert_ne!(at(&doc, Reference::default()), Some(red));
+    for top in [false, true] {
+        assert_eq!(
+            at(&doc, Reference { drafts: true, top, ..Default::default() }),
+            Some(blue)
+        );
+    }
+    assert_eq!(doc, before);
+    doc.layers[1].locked = true;
+    for top in [false, true] {
+        let r = Reference { top, locked: true, ..Default::default() };
+        assert_eq!(at(&doc, r), Some([255; 3]));
+        assert_eq!(at(&doc, Reference { paper: true, ..r }), None);
+    }
+    doc.layers[1].locked = false;
+    doc.layers[2].mask.as_mut().unwrap().coverage =
+        parfait_core::MaskCoverage::Uniform(0);
+    assert_eq!(at(&doc, top), Some(blue));
+    doc.group_layers_in_folder(6, "묶음".into()).unwrap();
+    doc.layers[3].locked = true;
+    assert_eq!(at(&doc, Reference { locked: true, ..top }), Some([255; 3]));
+    assert_eq!(at(&doc, top), Some(blue));
+    doc.layers[3].visible = false;
+    assert_eq!(at(&doc, top), Some([255; 3]));
+}
+
+#[test]
+fn omit_editable_text_without_changing_the_active_layer_sample() {
+    use parfait_core::{Affine, LayerContent, TextContent};
+    let mut doc = Document::new_with_paper(48, 48);
+    doc.create_content_layer(
+        LayerContent::Text(TextContent {
+            text: "가".into(),
+            font: Arc::new(
+                include_bytes!(
+                    "../../../assets/pretendard/Pretendard-Regular.otf"
+                )
+                .to_vec(),
+            ),
+            size: 24.,
+            color: [10, 20, 30, 255],
+            matrix: Affine::translation(5., 5.),
+        }),
+        "글자".into(),
+    )
+    .unwrap();
+    let i = doc.layers[doc.active]
+        .pixels
+        .chunks_exact(4)
+        .position(|v| v[3] == 255)
+        .unwrap() as u32;
+    let p = Vec2::new((i % doc.width) as f32, (i / doc.width) as f32);
+    let r = Reference { text: true, ..Default::default() };
+    assert_eq!(sample(&doc, p, Picker, SampleSize::Point, r), Some([255; 3]));
+    assert_eq!(
+        sample(&doc, p, PickerLayer, SampleSize::Point, r),
+        Some([10, 20, 30])
+    );
 }
