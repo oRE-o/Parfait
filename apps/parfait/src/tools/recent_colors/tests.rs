@@ -245,7 +245,32 @@ fn detached_wheel_picks_active_or_other_color_without_changing_artwork_or_layout
         click_editor(&mut app, &ctx, egui::Id::new(("action_button", "취소")));
         assert!(!app.dialog_open());
         assert_eq!(app.tools.pinned_colors.pins().0, [GOLD]);
-        app.tools.pinned_colors.pins_mut().0.clear();
+        app.tools.pinned_colors.add(false);
+        app.tools.pinned_colors.pins_mut().record(RED);
+        app.tools.pinned_colors.select(0);
+        // The editor last rendered in the root viewport. Refresh the detached
+        // wheel before reading the button bounds from this viewport.
+        frame(&mut app, vec![], Modifiers::NONE);
+        click(&mut app, show, Modifiers::NONE);
+        for (label, index) in
+            [("이전 세트", 1), ("다음 세트", 0), ("다음 세트", 1)]
+        {
+            click(
+                &mut app,
+                egui::Id::new(("wheel_set", label)),
+                Modifiers::NONE,
+            );
+            assert_eq!(app.tools.pinned_colors.index(), index);
+            assert_eq!(app.brush.color, GOLD);
+            assert!(app.tools.recent_colors.inks().is_empty());
+        }
+        click(
+            &mut app,
+            egui::Id::new(("pinned_ink", true, 0usize)),
+            Modifiers::NONE,
+        );
+        assert_eq!(app.brush.color, RED);
+        app.tools.pinned_colors = ColorSets::default();
         assert_eq!(app.documents.active_session.document, doc);
         assert_eq!(app.documents.active_session.history.state_id(), state);
     }
