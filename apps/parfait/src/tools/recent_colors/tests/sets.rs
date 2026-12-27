@@ -209,6 +209,11 @@ fn large_type_long_set_names_keep_actions_visible() {
             );
             previous = r.right();
         }
+        let format = rect(Id::new("export_format"));
+        assert!(
+            screen.contains_rect(format) && format.left() >= previous,
+            "{format:?}"
+        );
         let mut left = screen.right();
         for label in ["취소", "저장", "색상 사용"] {
             let rect = rect(action(label));

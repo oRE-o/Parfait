@@ -1,3 +1,4 @@
+use super::super::exchange::Format;
 use super::*;
 use crate::file_dialog::{
     Kind,
@@ -21,7 +22,7 @@ fn gpl_splits_full_and_repeated_colors_without_merging_or_reordering() {
     }
     file.push_str("24 14 243 last\n255 255 0");
     fs::write(&path, &file).unwrap();
-    assert_eq!(lib.import_gpl(&path).unwrap(), (27, 3));
+    assert_eq!(lib.import_palette(&path).unwrap(), (27, 3));
     assert_eq!(lib.index(), 1);
     assert_eq!(
         lib.labels().collect::<Vec<_>>(),
@@ -33,9 +34,9 @@ fn gpl_splits_full_and_repeated_colors_without_merging_or_reordering() {
         lib.select(i);
         colors.extend_from_slice(lib.pins().inks());
         let out = dir.path().join(format!("{i}.GPL"));
-        lib.export_gpl(&out).unwrap();
+        lib.export_palette(&out, Format::Gpl).unwrap();
         let mut other = ColorSets::default();
-        other.import_gpl(&out).unwrap();
+        other.import_palette(&out).unwrap();
         assert_eq!(other.name(), lib.name());
         assert_eq!(other.pins().inks(), lib.pins().inks());
     }
@@ -72,12 +73,12 @@ fn gpl_malformed_large_or_overflowing_input_leaves_library_unchanged() {
         "Name: x\nSpace: CMYK\n0 0 0 50",
     ] {
         fs::write(&path, format!("GIMP Palette\n{body}")).unwrap();
-        assert!(lib.import_gpl(&path).is_err(), "{body:?}");
+        assert!(lib.import_palette(&path).is_err(), "{body:?}");
         assert!(old == lib);
     }
     for body in [b"GIMP Palette\n1 2 3 \xff".as_slice(), b"1 2 3"] {
         fs::write(&path, body).unwrap();
-        assert!(lib.import_gpl(&path).is_err());
+        assert!(lib.import_palette(&path).is_err());
         assert!(old == lib);
     }
     fs::write(
@@ -85,15 +86,15 @@ fn gpl_malformed_large_or_overflowing_input_leaves_library_unchanged() {
         format!("GIMP Palette\n1 2 3 #{}", "a".repeat(128 * 1024)),
     )
     .unwrap();
-    assert!(lib.import_gpl(&path).is_err());
-    assert!(lib.import_gpl(dir.path()).is_err());
+    assert!(lib.import_palette(&path).is_err());
+    assert!(lib.import_palette(dir.path()).is_err());
     assert!(old == lib);
     fs::write(&path, "GIMP Palette\n#old\n11 22 33").unwrap();
-    lib.import_gpl(&path).unwrap();
+    lib.import_palette(&path).unwrap();
     assert_eq!(lib.name(), "file");
     assert_eq!(lib.pins().inks(), [[11, 22, 33]]);
     let full = lib.clone();
-    assert!(lib.import_gpl(&path).is_err());
+    assert!(lib.import_palette(&path).is_err());
     assert!(full == lib);
 }
 
@@ -103,24 +104,27 @@ fn gpl_export_does_not_overwrite_an_unselected_destination() {
     let stem = dir.path().join("swatches");
     let path = stem.with_extension("gpl");
     let mut lib = ColorSets::default();
-    assert!(lib.export_gpl(&stem).is_err());
+    assert!(lib.export_palette(&stem, Format::Gpl).is_err());
     assert!(!path.exists());
     lib.pins_mut().record(RED);
-    lib.export_gpl(&stem).unwrap();
+    lib.export_palette(&stem, Format::Gpl).unwrap();
     let bytes = fs::read_to_string(&path).unwrap();
     assert_eq!(
         bytes,
         "GIMP Palette\nName: 기본\nColumns: 0\n#\n208  50  50\t#D03232\n"
     );
     lib.pins_mut().record(BLUE);
-    assert!(lib.export_gpl(&stem).is_err());
-    assert!(lib.export_gpl(&stem.with_extension("parfait")).is_err());
+    assert!(lib.export_palette(&stem, Format::Gpl).is_err());
+    assert!(
+        lib.export_palette(&stem.with_extension("parfait"), Format::Gpl)
+            .is_err()
+    );
     assert_eq!(fs::read_to_string(&path).unwrap(), bytes);
     assert!(!stem.exists());
     assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
-    lib.export_gpl(&path).unwrap();
+    lib.export_palette(&path, Format::Gpl).unwrap();
     let mut imported = ColorSets::default();
-    imported.import_gpl(&path).unwrap();
+    imported.import_palette(&path).unwrap();
     assert_eq!(imported.pins().inks(), [BLUE, RED]);
 }
 
@@ -158,7 +162,7 @@ fn gpl_dialog_import_is_a_draft_export_is_explicit_and_cancel_preserves_art() {
     click(&mut app, "내보내기…");
     assert!(app.tools.pinned_colors == original);
     let mut copy = ColorSets::default();
-    copy.import_gpl(&output).unwrap();
+    copy.import_palette(&output).unwrap();
     assert_eq!(copy.name(), "노을");
     assert_eq!(copy.pins().inks(), [RED, BLUE]);
     press(&mut app, &ctx, egui::Key::Escape);
