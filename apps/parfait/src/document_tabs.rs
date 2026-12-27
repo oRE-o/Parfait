@@ -92,6 +92,7 @@ impl Parfait {
             self.documents.active_session.layer_ui.list.cancel_pointer();
             self.documents.active_session.view.cancel_gesture();
         }
+        self.restore_spring_tool();
         self.tabs.input_barrier = true;
         self.pressure = 1.;
     }

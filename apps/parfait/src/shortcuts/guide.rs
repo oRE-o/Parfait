@@ -121,7 +121,15 @@ impl Parfait {
                                         if requested {
                                             quick = Some(command);
                                         }
-                                        response
+                                        response.on_hover_text(
+                                            self.options
+                                                .tool_hint(
+                                                    &self.keymap,
+                                                    self.tools.category,
+                                                    command,
+                                                )
+                                                .as_ref(),
+                                        )
                                     }
                                 })
                                 .inner;

@@ -32,7 +32,7 @@ impl Page {
     fn sections(self) -> &'static [Section] {
         use Section::*;
         match self {
-            Self::Tools => &[Modifiers],
+            Self::Tools => &[Modifiers, ToolShift],
             Self::Tablet => &[Pressure],
             Self::Command => &[Toolbar],
             Self::Interface => &[Appearance, Floating],
@@ -430,6 +430,45 @@ impl Parfait {
                     &mut dialog.modifier_scope,
                     self.tools.category,
                 );
+            }
+            Section::ToolShift => {
+                let options = &mut dialog.candidate;
+                let toggle = ui.checkbox(
+                    &mut options.spring_tools,
+                    "누르는 동안만 도구 전환",
+                );
+                #[cfg(test)]
+                ui.data_mut(|d| {
+                    d.insert_temp(egui::Id::new("spring_toggle"), toggle.rect)
+                });
+                toggle.on_hover_text("메인 창에서 도구 단축키를 짧게 누르면 도구 선택이 유지됩니다.");
+                ui.add_enabled_ui(options.spring_tools, |ui| {
+                    crate::widgets::numeric_slider(
+                        ui,
+                        &mut options.spring_delay_ms,
+                        Options::SPRING_RANGE,
+                        "길게 누르는 시간",
+                        0,
+                        " ms",
+                    );
+                });
+                ui.horizontal_wrapped(|ui| {
+                    let reset = ui.button("기본값으로");
+                    #[cfg(test)]
+                    ui.data_mut(|d| {
+                        d.insert_temp(egui::Id::new("spring_reset"), reset.rect)
+                    });
+                    if reset.clicked() {
+                        options.spring_tools = true;
+                        options.spring_delay_ms = Options::SPRING_DELAY;
+                    }
+                    if let Some(key) =
+                        self.keymap.chords(Command::ToolEraser).next()
+                    {
+                        ui.weak(format!("{} · 지우개", key.label()));
+                    }
+                });
+                ui.weak("짧게 누르면 선택을 유지합니다. 길게 눌렀다 떼면 획을 마친 뒤 이전 도구로 돌아갑니다.");
             }
             Section::FolderBlend => {
                 folder_blend::controls(ui, &mut dialog.candidate.folder_through)

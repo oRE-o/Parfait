@@ -30,8 +30,7 @@ pub(super) fn row(
                     )
                 },
             )
-            .inner
-            .on_hover_text(map.tooltip(command));
+            .inner;
         let hint = if registered {
             "퀵 메뉴에서 해제"
         } else {

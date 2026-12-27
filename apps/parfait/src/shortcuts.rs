@@ -7,14 +7,17 @@ mod input;
 mod keymap;
 mod palette;
 mod search;
+mod spring;
 pub use commands::{Category, Command};
 pub use editor::ShortcutEditor;
 pub(crate) use guide::GuideSearch;
 pub use keymap::{Chord, Keymap};
 pub(crate) use palette::PaletteShortcuts;
 pub(crate) use search::Query as CommandQuery;
+pub(crate) use spring::SpringTool;
 impl Parfait {
     pub fn shortcuts(&mut self, ctx: &egui::Context) {
+        self.update_spring_tool(ctx);
         self.handle_shortcuts(ctx, false);
     }
 
@@ -169,7 +172,14 @@ impl Parfait {
                         });
                     }
                 }
-                self.dispatch_shortcut(command, ctx, deferred);
+                if !deferred
+                    && command.is_tool()
+                    && let Some(press) = press
+                {
+                    self.tool_shortcut(command, press.key, ctx);
+                } else {
+                    self.dispatch_shortcut(command, ctx, deferred);
+                }
             }
             if self.dialog_open()
                 || crate::file_dialog::generation(ctx) != picker_generation

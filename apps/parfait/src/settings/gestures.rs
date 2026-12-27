@@ -316,13 +316,41 @@ impl Parfait {
         self.options.gesture(self.tools.category, gesture)
     }
     pub(crate) fn command_tooltip(&self, command: Command) -> Cow<'_, str> {
-        let label = self.keymap.tooltip(command);
+        self.options.tool_hint(&self.keymap, self.tools.category, command)
+    }
+}
+
+impl Options {
+    pub(crate) fn tool_hint<'a>(
+        &self,
+        keymap: &'a crate::shortcuts::Keymap,
+        category: ToolCategory,
+        command: Command,
+    ) -> Cow<'a, str> {
+        let label = keymap.tooltip(command);
+        let mut text = Cow::Borrowed(label);
         let gesture = match command {
-            Command::ToolHand if self.gesture_enabled(Gesture::Pan) => PAN,
-            Command::ToolPicker if self.gesture_enabled(Gesture::Pick) => PICK,
-            _ => return Cow::Borrowed(label),
+            Command::ToolHand if self.gesture(category, Gesture::Pan) => {
+                Some(PAN)
+            }
+            Command::ToolPicker if self.gesture(category, Gesture::Pick) => {
+                Some(PICK)
+            }
+            _ => None,
         };
-        Cow::Owned(format!("{label}\n일시 전환 · {gesture}"))
+        if let Some(gesture) = gesture {
+            text = Cow::Owned(format!("{label}\n일시 전환 · {gesture}"));
+        }
+        if command.is_tool()
+            && self.spring_tools
+            && !keymap.hint(command).is_empty()
+        {
+            text.to_mut().push_str(&format!(
+                "\n{} ms 이상 길게 누르면 키를 뗄 때 이전 도구로 복귀",
+                self.spring_delay_ms
+            ));
+        }
+        text
     }
 }
 

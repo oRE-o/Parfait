@@ -25,6 +25,8 @@ pub(crate) struct Options {
     pub toolbar_dividers: Vec<Command>,
     pub quick: Vec<Command>,
     pub cycle: Vec<Command>,
+    pub spring_tools: bool,
+    pub spring_delay_ms: u32,
     pub space_pan: bool,
     pub space_rotate: bool,
     pub space_zoom: bool,
@@ -48,6 +50,8 @@ pub(crate) struct Options {
     pub new_canvas: crate::new_drawing::Defaults,
 }
 impl Options {
+    pub const SPRING_DELAY: u32 = 300;
+    pub const SPRING_RANGE: std::ops::RangeInclusive<u32> = 100..=2000;
     const DIVIDERS: &[Command] = &[Command::SaveProject, Command::Redo];
     const TOOLBAR: &[Command] = &[
         Command::NewDrawing,
@@ -80,6 +84,8 @@ impl Default for Options {
             toolbar_dividers: Self::DIVIDERS.to_vec(),
             quick: Self::QUICK.to_vec(),
             cycle: Self::CYCLE.to_vec(),
+            spring_tools: true,
+            spring_delay_ms: Self::SPRING_DELAY,
             space_pan: true,
             space_rotate: true,
             space_zoom: true,
@@ -125,6 +131,7 @@ impl Options {
                 .font_path
                 .as_ref()
                 .is_none_or(|p| p.as_os_str().len() <= 4096)
+            && Self::SPRING_RANGE.contains(&self.spring_delay_ms)
             && self.modifier_overrides.valid()
             && self.mask_opacity <= 100
             && self.controllers.validate()

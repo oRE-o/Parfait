@@ -1,6 +1,6 @@
 use crate::{app::Parfait, brushes::Preset, workspace::Workspace};
 use serde::{Deserialize, Serialize};
-pub(crate) const VERSION: u32 = 54;
+pub(crate) const VERSION: u32 = 55;
 
 #[derive(Serialize, Deserialize)]
 pub struct Preferences {
@@ -115,6 +115,10 @@ impl Parfait {
                 if pref.version < 25 {
                     pref.workspace.upgrade_columns();
                 }
+                if pref.version < 55 {
+                    // Preserve tap-only shortcuts in pre-tool-shift profiles.
+                    pref.options.spring_tools = false;
+                }
                 if pref.version < 33 {
                     pref.keymap.upgrade_mac_control_tab();
                 }
@@ -179,7 +183,8 @@ impl Parfait {
     }
     pub fn persist_preferences(&mut self, force: bool) {
         if (!force
-            && (self.tools.drag.is_some()
+            && (self.spring_tool.is_some()
+                || self.tools.drag.is_some()
                 || (!self.documents.is_empty()
                     && self
                         .documents
@@ -203,7 +208,10 @@ impl Parfait {
         {
             return;
         }
-        let prefs = Preferences::current(self);
+        let mut prefs = Preferences::current(self);
+        if let Some(held) = &self.spring_tool {
+            held.restore_preferences(&mut prefs);
+        }
         let result = (|| -> anyhow::Result<()> {
             anyhow::ensure!(prefs.validate(), "Invalid preferences");
             let json = serde_json::to_string(&prefs)?;

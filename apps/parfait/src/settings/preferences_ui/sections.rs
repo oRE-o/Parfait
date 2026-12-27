@@ -3,6 +3,7 @@ use crate::ui_text::search_text;
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub(super) enum Section {
     Modifiers,
+    ToolShift,
     Pressure,
     Toolbar,
     Appearance,
@@ -25,6 +26,7 @@ impl Section {
     pub(super) fn title(self) -> &'static str {
         match self {
             Self::Modifiers => "보조키로 일시 전환",
+            Self::ToolShift => "도구 단축키 길게 누르기",
             Self::Pressure => "장치 필압 응답",
             Self::Toolbar => "커맨드 바",
             Self::Appearance => "표시",
@@ -127,6 +129,32 @@ impl Section {
                 "suffix",
                 "numbering",
                 "keeporiginalname",
+            ],
+            Self::ToolShift => &[
+                "도구일시전환",
+                "도구임시전환",
+                "길게누르면",
+                "길게누르기",
+                "전환시간",
+                "누르는시간",
+                "도구전환시간",
+                "툴시프트",
+                "도구시프트",
+                "스프링로드",
+                "포토샵",
+                "클립스튜디오",
+                "toolshift",
+                "spring-loadedtoolshortcuts",
+                "springloadedtoolshortcuts",
+                "spring-loadedshortcuts",
+                "springloadedshortcuts",
+                "switchtooltemporarily",
+                "temporarytool",
+                "holdshortcut",
+                "pressandhold",
+                "lengthofkeypresstoswitchtools",
+                "photoshop",
+                "clipstudiopaint",
             ],
             Self::Modifiers => &[
                 "보조키",

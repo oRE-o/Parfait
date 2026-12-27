@@ -406,6 +406,43 @@ impl Default for ToolSettings {
 // Runtime gestures do not participate in preference comparisons.
 
 impl ToolSettings {
+    pub(crate) fn native_options(&self) -> NativeOptions {
+        NativeOptions {
+            size: self.size,
+            opacity: self.opacity,
+            tolerance: self.tolerance,
+            area_scaling: self.area_scaling,
+            area_scaling_mode: self.area_scaling_mode,
+            gap_closing: self.gap_closing,
+            fill_narrow_areas: self.fill_narrow_areas,
+            contiguous: self.contiguous,
+            anti_alias: self.anti_alias,
+            selection_antialias: self.selection_antialias,
+            selection_mode: self.selection_mode,
+            shape_fill: self.shape_fill,
+            zoom_drag: self.zoom_drag,
+            size_pressure: self.size_pressure,
+            selection_overlay: self.selection_overlay,
+        }
+    }
+    pub(crate) fn apply_native_options(&mut self, options: NativeOptions) {
+        self.size = options.size;
+        self.opacity = options.opacity;
+        self.tolerance = options.tolerance;
+        self.area_scaling = options.area_scaling;
+        self.area_scaling_mode = options.area_scaling_mode;
+        self.gap_closing = options.gap_closing;
+        self.fill_narrow_areas = options.fill_narrow_areas;
+        self.contiguous = options.contiguous;
+        self.anti_alias = options.anti_alias;
+        self.selection_antialias = options.selection_antialias;
+        self.selection_mode = options.selection_mode;
+        self.shape_fill = options.shape_fill;
+        self.zoom_drag = options.zoom_drag;
+        self.size_pressure = options.size_pressure;
+        self.selection_overlay = options.selection_overlay;
+    }
+
     pub(crate) fn upgrade_selection_brushes(&mut self) {
         for mut tool in Self::default()
             .subtools
@@ -554,23 +591,7 @@ impl Parfait {
         if self.navigation_tool == 0 {
             return;
         }
-        let options = NativeOptions {
-            size: self.tools.size,
-            opacity: self.tools.opacity,
-            tolerance: self.tools.tolerance,
-            area_scaling: self.tools.area_scaling,
-            area_scaling_mode: self.tools.area_scaling_mode,
-            gap_closing: self.tools.gap_closing,
-            fill_narrow_areas: self.tools.fill_narrow_areas,
-            contiguous: self.tools.contiguous,
-            anti_alias: self.tools.anti_alias,
-            selection_antialias: self.tools.selection_antialias,
-            selection_mode: self.tools.selection_mode,
-            shape_fill: self.tools.shape_fill,
-            zoom_drag: self.tools.zoom_drag,
-            size_pressure: self.tools.size_pressure,
-            selection_overlay: self.tools.selection_overlay,
-        };
+        let options = self.tools.native_options();
         if let Some(t) = self
             .tools
             .subtools
@@ -581,27 +602,14 @@ impl Parfait {
         }
     }
     pub(crate) fn choose_subtool(&mut self, id: u64) {
+        self.spring_tool = None;
         self.remember_native_options();
         if let Some(tool) =
             self.tools.subtools.iter().find(|t| t.id == id).cloned()
         {
             self.finish_stroke();
             self.tools.drag = None;
-            self.tools.size = tool.options.size;
-            self.tools.opacity = tool.options.opacity;
-            self.tools.tolerance = tool.options.tolerance;
-            self.tools.area_scaling = tool.options.area_scaling;
-            self.tools.area_scaling_mode = tool.options.area_scaling_mode;
-            self.tools.gap_closing = tool.options.gap_closing;
-            self.tools.fill_narrow_areas = tool.options.fill_narrow_areas;
-            self.tools.contiguous = tool.options.contiguous;
-            self.tools.anti_alias = tool.options.anti_alias;
-            self.tools.selection_antialias = tool.options.selection_antialias;
-            self.tools.selection_mode = tool.options.selection_mode;
-            self.tools.shape_fill = tool.options.shape_fill;
-            self.tools.zoom_drag = tool.options.zoom_drag;
-            self.tools.size_pressure = tool.options.size_pressure;
-            self.tools.selection_overlay = tool.options.selection_overlay;
+            self.tools.apply_native_options(tool.options);
             self.navigation_tool = tool.kind as u8;
             self.tools.active_id = Some(id);
             self.remember_tool(tool.name);
@@ -620,6 +628,7 @@ impl Parfait {
         }
     }
     pub(crate) fn choose_tool_category(&mut self, category: ToolCategory) {
+        self.spring_tool = None;
         self.finish_stroke();
         self.tools.drag = None;
         self.tools.category = category;
