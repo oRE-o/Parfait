@@ -427,6 +427,8 @@ impl Parfait {
                     ui,
                     &mut dialog.reveal_gesture,
                     shown,
+                    &mut dialog.modifier_scope,
+                    self.tools.category,
                 );
             }
             Section::FolderBlend => {

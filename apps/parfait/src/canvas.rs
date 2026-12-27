@@ -1,4 +1,5 @@
 use crate::app::Parfait;
+use crate::settings::Gesture as Modifier;
 use crate::tools::eyedropper::Pick;
 use eframe::egui::{
     self, Color32, Event, Key, PointerButton, Pos2, Rect, Vec2,
@@ -287,11 +288,11 @@ impl Parfait {
         let modifiers = ctx.input(|i| i.modifiers);
         let space = ctx.input(|i| i.key_down(Key::Space))
             && (if modifiers.shift {
-                self.options.space_rotate
+                self.gesture_enabled(Modifier::Rotate)
             } else if modifiers.command || modifiers.ctrl {
-                self.options.space_zoom
+                self.gesture_enabled(Modifier::Zoom)
             } else {
-                self.options.space_pan
+                self.gesture_enabled(Modifier::Pan)
             })
             || self.navigation_tool == 1;
         let launcher_owns = self.selection_launcher_ui(ui, rect, size, &events);
@@ -403,18 +404,18 @@ impl Parfait {
                         && !blocked
                     {
                         if (button == PointerButton::Middle
-                            && self.options.middle_pan)
+                            && self.gesture_enabled(Modifier::Middle))
                             || (button == PointerButton::Primary && space)
                         {
                             self.documents.active_session.view.gesture =
                                 Some(if button == PointerButton::Middle {
                                     Gesture::Pan
                                 } else if modifiers.shift
-                                    && self.options.space_rotate
+                                    && self.gesture_enabled(Modifier::Rotate)
                                 {
                                     Gesture::Rotate
                                 } else if (modifiers.command || modifiers.ctrl)
-                                    && self.options.space_zoom
+                                    && self.gesture_enabled(Modifier::Zoom)
                                 {
                                     Gesture::Zoom
                                 } else {
@@ -454,7 +455,8 @@ impl Parfait {
                                 .active_session
                                 .view
                                 .document(pos, rect, size);
-                            let layer_pick = self.options.layer_picker
+                            let layer_pick = self
+                                .gesture_enabled(Modifier::Layer)
                                 && (modifiers.command || modifiers.ctrl)
                                 && modifiers.shift
                                 && !modifiers.alt;
@@ -935,7 +937,7 @@ impl Parfait {
             if space {
                 ctx.set_cursor_icon(egui::CursorIcon::Grab);
             } else if (modifiers.alt
-                && self.options.alt_picker
+                && self.gesture_enabled(Modifier::Pick)
                 && self.navigation_tool == 0)
                 || self.navigation_tool == 2
             {

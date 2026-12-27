@@ -17,7 +17,7 @@
 cargo test --locked --offline -j 1 -p parfait --bin parfait -- shortcuts::guide shortcuts::editor::tests compact_preferences settings_drafts_cancel acknowledgement_suspends --test-threads=1
 ```
 
-운영체제 한글 입력기와 펜 장치를 사용한 실창 검증은 남아 있다. 현재 여섯 조작은 공통 설정이며 도구별 예외나 조합 변경은 지원하지 않는다.
+운영체제 한글 입력기와 펜 장치를 사용한 실창 검증은 남아 있다. 이 단계에서 확인했던 여섯 공통 조작은 아래의 분류별 설정과 함께 사용할 수 있다.
 
 ## 환경설정에서도 같은 조작 찾기
 
@@ -27,4 +27,21 @@ cargo test --locked --offline -j 1 -p parfait --bin parfait -- shortcuts::guide 
 
 ```sh
 cargo test --locked --offline -j 1 -p parfait --bin parfait -- shortcuts::guide settings::preferences_ui::tests settings::tests --test-threads=1
+```
+
+## 도구 분류별 보조키
+
+[CLIP STUDIO PAINT의 공통·도구별 수식 키](https://help.clip-studio.com/en-us/manual_en/720_preferences/Modifier_Key_Settings.htm)와 [Photoshop에서 키를 누르는 동안 도구를 전환하는 사용법](https://helpx.adobe.com/photoshop/desktop/get-started/set-up-toolbars-panels/spring-loaded-shortcuts.html)을 참고했다. Parfait에서는 기존 여섯 가지 캔버스 조작을 도구 분류별로 켜거나 끌 수 있다. 임의의 다른 키 조합 지정이나 일반 도구 단축키를 길게 눌러 전환하는 기능은 남아 있다.
+
+1. **보조키 설정** 또는 **환경설정 → 도구**에서 **공통**을 선택해 기본 동작을 정한다.
+2. **현재 · 펜**처럼 현재 분류가 적힌 버튼을 누르거나 **도구별** 목록에서 다른 분류를 고른다. 별도 설정이 있는 분류에는 점이 표시된다. 예를 들어 펜에서만 가운데 버튼 이동을 끄고 다른 도구는 공통 설정을 따르게 할 수 있다.
+3. 바꾼 항목 옆의 **공통으로**를 누르면 다시 공통 설정을 따른다. 환경설정에서 검색 중일 때는 표시된 항목만 한꺼번에 공통으로 돌릴 수 있다.
+4. 확인하면 적용된다. 취소하면 공통·분류별 변경이 모두 취소된다. F1은 현재 도구에 적용되는 상태를 보여 준다. 현재 분류에 별도 설정이 있다면 F1에서 해당 조작을 눌렀을 때 그 분류의 설정으로 이동한다.
+
+[설정 버전 54](../../apps/parfait/src/settings/gestures.rs)는 이전 여섯 개 공통 설정을 유지하며 분류별로 별도 지정한 항목만 우선한다. 설정은 보조 도구를 넣어 둔 분류를 기준으로 적용한다. Alt 또는 Option을 누른 채 색 추출은 브러시 입력에서만 동작한다. 선택 도구 등의 기존 보조키 동작은 유지한다.
+
+[분류별 설정 검사](../../apps/parfait/src/settings/gestures/tests.rs)와 [F1 입력 검사](../../apps/parfait/src/shortcuts/guide/tests/gestures.rs)로 분류 전환, 개별 공통값 복원, 취소, 저장 후 재열기, 임시 스포이드, 이전 설정과 중복 분류 검증을 확인했다. 폭 410, 높이 520, 글꼴 24의 egui 입력 검사에서 펜 분류의 이동 설정을 바꿔 F1에서 다시 열고 공통으로 복원했다. 다음 검사 12개가 통과했다. 실제 OS 입력기와 타블렛 검증은 남아 있다.
+
+```sh
+cargo test --locked --offline -j 1 -p parfait --bin parfait -- settings::gestures::tests settings_drafts_cancel compact_preferences_guide compact_preferences_gesture compact_preferences_all_categories shortcuts::guide::tests::gestures applied_keys_and_gestures canvas_picker_and_temporary_alt hand_drag_moves_view unused_control_pointer_combinations --test-threads=1
 ```

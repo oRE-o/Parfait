@@ -25,7 +25,7 @@ impl Pick {
             Some(kind @ (ToolKind::Picker | ToolKind::PickerLayer)) => kind,
             None if app.navigation_tool == 0
                 && modifiers.alt
-                && app.options.alt_picker =>
+                && app.gesture_enabled(crate::settings::Gesture::Pick) =>
             {
                 ToolKind::Picker
             }

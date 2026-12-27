@@ -1,4 +1,6 @@
 use super::{Command, Options, Parfait, egui};
+use crate::tools::ToolCategory;
+use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
 const PICK: &str =
@@ -74,20 +76,137 @@ impl Gesture {
     }
 }
 
+// Array positions follow Gesture::ALL. Missing entries inherit the common switch.
+#[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub(crate) struct Overrides(Vec<(ToolCategory, [Option<bool>; 6])>);
+
+impl Overrides {
+    pub(super) fn valid(&self) -> bool {
+        self.0.len() <= ToolCategory::ALL.len()
+            && self.0.iter().enumerate().all(|(i, (category, _))| {
+                !self.0[..i].iter().any(|(c, _)| c == category)
+            })
+    }
+    pub(crate) fn custom(&self, category: ToolCategory) -> bool {
+        self.0.iter().any(|(c, values)| {
+            *c == category && values.iter().any(Option::is_some)
+        })
+    }
+    fn get(&self, category: ToolCategory, gesture: Gesture) -> Option<bool> {
+        self.0.iter().find(|(c, _)| *c == category)?.1[gesture as usize]
+    }
+    fn set(
+        &mut self,
+        category: ToolCategory,
+        gesture: Gesture,
+        value: Option<bool>,
+    ) {
+        if let Some((_, row)) = self.0.iter_mut().find(|(c, _)| *c == category)
+        {
+            row[gesture as usize] = value;
+            if row.iter().all(Option::is_none) {
+                self.0.retain(|(c, _)| *c != category);
+            }
+        } else if value.is_some() {
+            let mut row = [None; 6];
+            row[gesture as usize] = value;
+            self.0.push((category, row));
+        }
+    }
+}
+
 impl Options {
+    pub(crate) fn gesture(
+        &self,
+        category: ToolCategory,
+        gesture: Gesture,
+    ) -> bool {
+        self.modifier_overrides
+            .get(category, gesture)
+            .unwrap_or_else(|| gesture.enabled(self))
+    }
+
+    fn scope_ui(
+        &self,
+        ui: &mut egui::Ui,
+        scope: &mut Option<ToolCategory>,
+        current: ToolCategory,
+    ) {
+        ui.horizontal_wrapped(|ui| {
+            let general = ui.selectable_value(scope, None, "공통");
+            let active = ui.selectable_value(
+                scope,
+                Some(current),
+                format!("현재 · {}", current.label()),
+            );
+            #[cfg(test)]
+            ui.data_mut(|d| {
+                d.insert_temp(egui::Id::new("gesture_common"), general.rect);
+                d.insert_temp(egui::Id::new("gesture_current"), active.rect);
+            });
+            general
+                .on_hover_text("별도로 지정하지 않은 모든 도구에 적용합니다.");
+            active.on_hover_text("현재 도구 분류의 보조키를 변경합니다.");
+            let label = scope
+                .filter(|c| *c != current)
+                .map_or("도구별", ToolCategory::label);
+            egui::ComboBox::from_id_salt("gesture_scope")
+                .selected_text(label)
+                .width(95.)
+                .show_ui(ui, |ui| {
+                    for category in ToolCategory::ALL {
+                        let mark = if self.modifier_overrides.custom(category) {
+                            " •"
+                        } else {
+                            ""
+                        };
+                        ui.selectable_value(
+                            scope,
+                            Some(category),
+                            format!("{}{mark}", category.label()),
+                        );
+                    }
+                });
+        });
+        if let Some(category) = scope {
+            ui.weak(format!(
+                "{} · 별도 지정한 항목만 공통 설정보다 우선합니다.",
+                category.label()
+            ));
+        }
+    }
+
     pub(super) fn gesture_controls(
         &mut self,
         ui: &mut egui::Ui,
         reveal: &mut Option<Gesture>,
         shown: &[Gesture],
+        scope: &mut Option<ToolCategory>,
+        current: ToolCategory,
     ) {
+        self.scope_ui(ui, scope, current);
         let narrow = ui.available_width()
             < ui.text_style_height(&egui::TextStyle::Body) * 16.;
         let mut rows = |ui: &mut egui::Ui| {
             for &gesture in shown {
                 let (label, keys) = gesture.labels();
-                let enabled = gesture.value(self);
-                let response = ui.checkbox(enabled, label);
+                let custom =
+                    scope.and_then(|c| self.modifier_overrides.get(c, gesture));
+                let mut enabled =
+                    custom.unwrap_or_else(|| gesture.enabled(self));
+                let response = ui.checkbox(&mut enabled, label);
+                if response.changed() {
+                    if let Some(category) = *scope {
+                        self.modifier_overrides.set(
+                            category,
+                            gesture,
+                            Some(enabled),
+                        );
+                    } else {
+                        *gesture.value(self) = enabled;
+                    }
+                }
                 #[cfg(test)]
                 ui.data_mut(|data| {
                     data.insert_temp(
@@ -105,10 +224,30 @@ impl Options {
                 }
                 if narrow {
                     ui.indent(label, |ui| {
-                        ui.add_enabled(*enabled, egui::Label::new(keys));
+                        ui.add_enabled(enabled, egui::Label::new(keys));
                     });
                 } else {
-                    ui.add_enabled(*enabled, egui::Label::new(keys));
+                    ui.add_enabled(enabled, egui::Label::new(keys));
+                }
+                if let Some(category) = *scope {
+                    if custom.is_some() {
+                        let inherit = ui.small_button("공통으로");
+                        #[cfg(test)]
+                        ui.data_mut(|d| {
+                            d.insert_temp(
+                                egui::Id::new(("gesture_inherit", gesture)),
+                                inherit.rect,
+                            )
+                        });
+                        if inherit.clicked() {
+                            self.modifier_overrides
+                                .set(category, gesture, None);
+                        }
+                    } else {
+                        ui.weak("공통");
+                    }
+                }
+                if !narrow {
                     ui.end_row();
                 }
             }
@@ -116,7 +255,7 @@ impl Options {
         if narrow {
             rows(ui);
         } else {
-            egui::Grid::new(("canvas_modifiers", shown))
+            egui::Grid::new(("canvas_modifiers", shown, scope.is_some()))
                 .spacing([20., 6.])
                 .show(ui, rows);
         }
@@ -127,7 +266,9 @@ impl Options {
             ui.weak("Cmd 대신 Ctrl도 사용할 수 있습니다.");
         }
         ui.add_space(4.);
-        let label = if shown.len() == Gesture::ALL.len() {
+        let label = if scope.is_some() {
+            format!("표시된 {}개를 공통으로", shown.len())
+        } else if shown.len() == Gesture::ALL.len() {
             "보조키만 기본값으로".to_owned()
         } else {
             format!("검색된 보조키 {}개만 초기화", shown.len())
@@ -140,14 +281,22 @@ impl Options {
         if reset.clicked() {
             let defaults = Self::default();
             for &gesture in shown {
-                *gesture.value(self) = gesture.enabled(&defaults);
+                if let Some(category) = *scope {
+                    self.modifier_overrides.set(category, gesture, None);
+                } else {
+                    *gesture.value(self) = gesture.enabled(&defaults);
+                }
             }
         }
     }
 
-    pub(crate) fn gesture_hint(&self) -> &'static str {
+    pub(crate) fn gesture_hint(&self, category: ToolCategory) -> &'static str {
         let mac = cfg!(target_os = "macos");
-        match (self.space_pan, self.space_rotate, self.alt_picker) {
+        match (
+            self.gesture(category, Gesture::Pan),
+            self.gesture(category, Gesture::Rotate),
+            self.gesture(category, Gesture::Pick),
+        ) {
             (true, true, true) if mac => {
                 "Space 이동 · Shift+Space 회전 · Option 색 추출"
             }
@@ -163,13 +312,19 @@ impl Options {
 }
 
 impl Parfait {
+    pub(crate) fn gesture_enabled(&self, gesture: Gesture) -> bool {
+        self.options.gesture(self.tools.category, gesture)
+    }
     pub(crate) fn command_tooltip(&self, command: Command) -> Cow<'_, str> {
         let label = self.keymap.tooltip(command);
         let gesture = match command {
-            Command::ToolHand if self.options.space_pan => PAN,
-            Command::ToolPicker if self.options.alt_picker => PICK,
+            Command::ToolHand if self.gesture_enabled(Gesture::Pan) => PAN,
+            Command::ToolPicker if self.gesture_enabled(Gesture::Pick) => PICK,
             _ => return Cow::Borrowed(label),
         };
         Cow::Owned(format!("{label}\n일시 전환 · {gesture}"))
     }
 }
+
+#[cfg(test)]
+mod tests;

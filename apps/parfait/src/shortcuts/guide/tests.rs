@@ -83,7 +83,7 @@ fn applied_keys_and_gestures_lead_to_separate_cancellable_drafts() {
     app.options.space_pan = false;
     app.options.autosave_delay_ms = 900;
     let before = app.options.clone();
-    assert!(!app.options.gesture_hint().contains("색 추출"));
+    assert!(!app.options.gesture_hint(app.tools.category).contains("색 추출"));
     assert!(!app.command_tooltip(Command::ToolPicker).contains("클릭"));
     assert!(!app.command_tooltip(Command::ToolHand).contains("드래그"));
     app.keymap
