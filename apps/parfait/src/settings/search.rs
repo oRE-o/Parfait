@@ -21,6 +21,30 @@ impl SearchInput {
         text: &mut String,
         find_here: bool,
     ) -> Navigation {
+        if egui::Popup::is_any_open(ui.ctx()) {
+            return Navigation::default();
+        }
+        self.read_focused(ui, id, text, find_here, true)
+    }
+
+    /// A finder inside its own popup owns arrow keys but lets Escape close it.
+    pub(crate) fn read_popup(
+        &mut self,
+        ui: &egui::Ui,
+        id: egui::Id,
+        text: &mut String,
+    ) -> Navigation {
+        self.read_focused(ui, id, text, false, false)
+    }
+
+    fn read_focused(
+        &mut self,
+        ui: &egui::Ui,
+        id: egui::Id,
+        text: &mut String,
+        find_here: bool,
+        clear_on_escape: bool,
+    ) -> Navigation {
         let mut nav = Navigation::default();
         // Escape can clear focus at the start of the frame. Never borrow
         // input from another field that has since acquired focus.
@@ -31,7 +55,7 @@ impl SearchInput {
         if !focused {
             self.composing = false;
         }
-        if !ui.is_enabled() || egui::Popup::is_any_open(ui.ctx()) {
+        if !ui.is_enabled() {
             return nav;
         }
         let mut ime = self.composing;
@@ -86,7 +110,7 @@ impl SearchInput {
                     return true;
                 }
                 match key {
-                    Key::Escape if !text.is_empty() => {
+                    Key::Escape if clear_on_escape && !text.is_empty() => {
                         text.clear();
                         restore = true;
                     }
