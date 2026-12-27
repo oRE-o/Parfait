@@ -164,6 +164,83 @@ fn chevron(ui: &mut egui::Ui, rect: Rect, upward: bool, label: &str) -> bool {
     clicked
 }
 
+impl Parameter<'_> {
+    pub(crate) fn step(&self) -> f32 {
+        10_f32.powi(-(self.decimals as i32))
+    }
+    pub(crate) fn fraction(&self, value: f32) -> f32 {
+        fraction(value, &self.range, self.logarithmic)
+    }
+    pub(crate) fn track_input(
+        &self,
+        ui: &mut egui::Ui,
+        value: &mut f32,
+        track: Rect,
+        hit: Rect,
+        vertical: bool,
+    ) -> Response {
+        let slider =
+            ui.interact(hit, ui.id().with("bar"), Sense::click_and_drag());
+        // egui may select the closest small widget outside its exact rectangle.
+        // The ordered tracker alone admits presses, clips them and keeps drag state.
+        if let Some(f) =
+            crate::widgets::track_axis(ui, slider.id, track, hit, vertical)
+        {
+            *value = from_fraction(f, &self.range, self.logarithmic);
+            let multiplier = 10_f32.powi(self.decimals as i32);
+            *value = (*value * multiplier).round() / multiplier;
+            slider.request_focus();
+        }
+        if slider.clicked() && !slider.clicked_by(egui::PointerButton::Primary)
+        {
+            slider.request_focus();
+        }
+        let step = self.step();
+        if ui.is_enabled() && slider.has_focus() {
+            ui.memory_mut(|memory| {
+                memory.set_focus_lock_filter(
+                    slider.id,
+                    egui::EventFilter {
+                        horizontal_arrows: true,
+                        vertical_arrows: true,
+                        ..Default::default()
+                    },
+                )
+            });
+            ui.input_mut(|input| {
+                for (key, delta) in [
+                    (egui::Key::ArrowRight, step),
+                    (egui::Key::ArrowUp, step),
+                    (egui::Key::ArrowLeft, -step),
+                    (egui::Key::ArrowDown, -step),
+                ] {
+                    if input.consume_key(egui::Modifiers::SHIFT, key) {
+                        *value += delta * 10.;
+                    } else if input.consume_key(egui::Modifiers::NONE, key) {
+                        *value += delta;
+                    }
+                }
+                if input.consume_key(egui::Modifiers::NONE, egui::Key::Home) {
+                    *value = *self.range.start();
+                }
+                if input.consume_key(egui::Modifiers::NONE, egui::Key::End) {
+                    *value = *self.range.end();
+                }
+            });
+        }
+        *value = value.clamp(*self.range.start(), *self.range.end());
+        slider.widget_info(|| {
+            egui::WidgetInfo::slider(
+                ui.is_enabled(),
+                f64::from(*value),
+                self.label,
+            )
+        });
+
+        slider
+    }
+}
+
 pub fn parameter(
     ui: &mut egui::Ui,
     value: &mut f32,
@@ -191,68 +268,9 @@ pub fn parameter(
         ui.visuals().strong_text_color(),
     );
     let track = geometry.track;
-    let slider = ui.interact(
-        geometry.track_hit,
-        ui.id().with("bar"),
-        Sense::click_and_drag(),
-    );
-    // egui may select the closest small widget outside its exact rectangle.
-    // The ordered tracker alone admits presses, clips them and keeps drag state.
-    if let Some(f) = crate::widgets::track_pointer_in(
-        ui,
-        slider.id,
-        track,
-        geometry.track_hit,
-    ) {
-        *value = from_fraction(f, &options.range, options.logarithmic);
-        let multiplier = 10_f32.powi(options.decimals as i32);
-        *value = (*value * multiplier).round() / multiplier;
-        slider.request_focus();
-    }
-    if slider.clicked() && !slider.clicked_by(egui::PointerButton::Primary) {
-        slider.request_focus();
-    }
-    let step = 10_f32.powi(-(options.decimals as i32));
-    if ui.is_enabled() && slider.has_focus() {
-        ui.memory_mut(|memory| {
-            memory.set_focus_lock_filter(
-                slider.id,
-                egui::EventFilter {
-                    horizontal_arrows: true,
-                    vertical_arrows: true,
-                    ..Default::default()
-                },
-            )
-        });
-        ui.input_mut(|input| {
-            for (key, delta) in [
-                (egui::Key::ArrowRight, step),
-                (egui::Key::ArrowUp, step),
-                (egui::Key::ArrowLeft, -step),
-                (egui::Key::ArrowDown, -step),
-            ] {
-                if input.consume_key(egui::Modifiers::SHIFT, key) {
-                    *value += delta * 10.;
-                } else if input.consume_key(egui::Modifiers::NONE, key) {
-                    *value += delta;
-                }
-            }
-            if input.consume_key(egui::Modifiers::NONE, egui::Key::Home) {
-                *value = *options.range.start();
-            }
-            if input.consume_key(egui::Modifiers::NONE, egui::Key::End) {
-                *value = *options.range.end();
-            }
-        });
-    }
-    *value = value.clamp(*options.range.start(), *options.range.end());
-    slider.widget_info(|| {
-        egui::WidgetInfo::slider(
-            ui.is_enabled(),
-            f64::from(*value),
-            options.label,
-        )
-    });
+    let slider =
+        options.track_input(ui, value, track, geometry.track_hit, false);
+    let step = options.step();
     let border = if slider.hovered() || slider.has_focus() {
         crate::theme::tone(ui, 185, ui.visuals().selection.stroke.color)
     } else {
@@ -265,9 +283,7 @@ pub fn parameter(
     let filled = Rect::from_min_max(
         track.min,
         egui::pos2(
-            track.left()
-                + track.width()
-                    * fraction(*value, &options.range, options.logarithmic),
+            track.left() + track.width() * options.fraction(*value),
             track.bottom(),
         ),
     );

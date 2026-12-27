@@ -432,6 +432,7 @@ fn localized_menu_commands_reuse_transactions_and_view_window_toggles() {
         Command::PaletteAlignment,
         Command::PaletteWorkInfo,
         Command::PaletteSubView,
+        Command::PaletteToolSliders,
         Command::PaletteSwatches,
         Command::PaletteSliders,
     ] {

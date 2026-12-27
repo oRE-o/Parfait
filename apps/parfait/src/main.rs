@@ -68,6 +68,7 @@ mod source_saves;
 mod status_notice;
 mod theme;
 mod tool_gestures;
+mod tool_sliders;
 mod tools;
 mod ui_text;
 mod widgets;
@@ -213,6 +214,9 @@ fn run() -> anyhow::Result<()> {
                 }
                 "swatch-panel" if once.is_some() => {
                     shortcuts::Command::PaletteSwatches
+                }
+                "tool-sliders" if once.is_some() => {
+                    shortcuts::Command::PaletteToolSliders
                 }
                 "reference" if once.is_some() => {
                     shortcuts::Command::PaletteSubView

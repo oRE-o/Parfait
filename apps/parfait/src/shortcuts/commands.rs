@@ -301,6 +301,7 @@ pub enum Command {
     PaletteAlignment,
     PaletteWorkInfo,
     PaletteSubView,
+    PaletteToolSliders,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -635,6 +636,7 @@ impl Command {
         Self::PaletteAlignment,
         Self::PaletteWorkInfo,
         Self::PaletteSubView,
+        Self::PaletteToolSliders,
     ];
 
     pub fn label(self) -> &'static str {
@@ -833,6 +835,7 @@ impl Command {
             Self::PaletteAlignment => "Align and distribute panel",
             Self::PaletteWorkInfo => "Document info panel",
             Self::PaletteSubView => "Reference image panel",
+            Self::PaletteToolSliders => "Tool sliders",
             Self::PaletteNavigator => "Navigator palette",
             Self::PaletteLayers => "Layers palette",
             Self::PaletteHistory => "History palette",
@@ -1050,6 +1053,7 @@ impl Command {
             | Self::PaletteAlignment
             | Self::PaletteWorkInfo
             | Self::PaletteSubView
+            | Self::PaletteToolSliders
             | Self::PaletteNavigator
             | Self::PaletteLayers
             | Self::PaletteHistory => Category::Window,
@@ -1358,6 +1362,7 @@ impl Command {
             Self::PaletteAlignment => Palette::Alignment,
             Self::PaletteWorkInfo => Palette::WorkInfo,
             Self::PaletteSubView => Palette::SubView,
+            Self::PaletteToolSliders => Palette::ToolSliders,
             Self::PaletteNavigator => Palette::Navigator,
             Self::PaletteLayers => Palette::Layers,
             Self::PaletteHistory => Palette::History,

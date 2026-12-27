@@ -222,6 +222,13 @@ impl ToolKind {
                 | Self::PolylineSelect
         )
     }
+    pub(crate) fn has_size(self) -> bool {
+        self.is_selection_brush()
+            || matches!(
+                self,
+                Self::Line | Self::Rectangle | Self::Ellipse | Self::Text
+            )
+    }
     pub fn is_selection_brush(self) -> bool {
         matches!(self, Self::SelectionPen | Self::SelectionEraser)
     }

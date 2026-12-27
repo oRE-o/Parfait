@@ -608,7 +608,7 @@ const WINDOW: &[MenuItem] = &[
     Toggle(Command::PaletteTools),
     Toggle(Command::PaletteBrushes),
     Toggle(Command::PaletteProperties),
-    Planned("도구 슬라이더"),
+    Toggle(Command::PaletteToolSliders),
     Toggle(Command::PaletteSizes),
     Action(Command::SubToolDetail),
     Separator,
