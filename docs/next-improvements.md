@@ -19,7 +19,8 @@
 - [Photoshop RGB 견본 파일](ui-development-2026-12-27.md#photoshop-견본)을 읽고 쓴다. 파일과 UI 관련 검사 23건이 통과했다. 실제 Photoshop 왕복은 남았다. [형식 선택 화면](images/swatch-formats-2026-12-27.png)
 - [컬러 슬라이더 팔레트](ui-development-2026-12-27.md#색상-조절)를 도킹하거나 분리해 RGB·HSV·HSL을 즉시 조절한다. 설정 버전 64와 관련 검사 29건을 확인했다. [휠과 HSV 실행 화면](images/docked-sliders-2026-12-27.png)
 - [커맨드 바 명령 묶음](ui-development-2026-12-27.md#커맨드-바)을 추가했다. Shift + Space로 위 명령과 묶거나 분리하고 커맨드 바에서는 묶음 단위로 옮긴다. 관련 검사 25건이 통과했다. [설정 화면](images/command-groups-2026-12-27.png)
-- 다음에는 [작업 화면 미리 설정](../apps/parfait/src/workspace/saved.rs)에서 추천 배치 선택과 원래 배치 복귀를 구현한다.
+- [추천 배치 네 가지](ui-development-2026-12-27.md#작업-화면-미리-설정)에서 그림을 보고 작업 공간을 고를 수 있다. 관련 검사 12건이 통과했다. [관리 화면](images/workspace-presets-2026-12-27.png)
+- 다음에는 [팔레트 도크](../apps/parfait/src/menus/catalog.rs)의 폭·높이·배치 고정을 구현한다. 이후 작은 이미지의 위치 조절과 합성 미리보기, 타 도구에서 온 사용자를 위한 설정 안내를 살핀다.
 
 ## 12월 26~27일 진행 상황과 다음 작업
 
