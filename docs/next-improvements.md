@@ -31,7 +31,8 @@
 - [내 배치 미리보기](ui-development-2026-12-27.md#내-배치-미리보기)에서 팔레트 위치를 비교하고 등록한 배치의 순서를 바꾼다. 관련 검사 13건이 통과했다. [그래파이트 실행 화면](images/personal-layouts-2026-12-27.png)
 - [단축키 검토](ui-development-2026-12-27.md#단축키-검토)에서 저장 전 변경과 기본값 대비 차이를 따로 확인한다. 관련 검사 19건이 통과했다. [클래식 화면](images/shortcut-review-2026-12-27.png)
 - [브러시 찾기](ui-development-2026-12-27.md#브러시-찾기)에 후보 이동, 선택·취소와 한글 조합 보호를 적용했다. [시험 그리기](ui-development-2026-12-27.md#브러시-시험-그리기)도 보조 도구 상세에서 사용할 수 있다. 실제 타블렛·한글 입력기로도 확인한다.
-- 다음은 [설정 파일 교환](ui-development-2026-12-27.md#작업표)이다. 단축키와 작업 공간을 분리한다. [키맵](../apps/parfait/src/shortcuts/keymap.rs)의 브러시 번호는 기기마다 달라지므로 내보낼 때 원래 이름을 기록하고 가져올 때 유일하게 일치하는지 검증한다. [편집 변경 검토](../apps/parfait/src/shortcuts/editor/changes.rs)와 [스킨 파일 처리](../apps/parfait/src/settings/preferences_ui/exchange.rs)를 참고한다.
+- [단축키 파일 교환](ui-development-2026-12-27.md#단축키-파일-교환)에서 브러시 이름, 기기별 키와 초안 변경을 검토한다. 관련 검사 30건 통과. [실행 화면](images/shortcut-file-2026-12-27.png)
+- 다음은 [작업 공간 파일](ui-development-2026-12-27.md#작업표)이다. [작업 공간 관리](../apps/parfait/src/workspace/saved/dialog.rs)의 개인 배치에 미리 본 배치 하나를 추가한다. 분리 창이 다른 기기의 화면 밖으로 사라지지 않도록 한다.
 
 ## 12월 26~27일 진행 상황과 다음 작업
 
