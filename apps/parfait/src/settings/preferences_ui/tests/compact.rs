@@ -255,8 +255,13 @@ fn compact_preferences_gesture_aliases_and_filtered_reset_preserve_other_edits()
 #[test]
 fn compact_spring_tools_search_reset_cancel_and_old_profile() {
     let (dir, mut app, ctx) = setup();
-    for query in ["Tool Shift", "길게 누르기", "Spring-loaded Tool Shortcuts"]
-    {
+    for query in [
+        "Tool Shift",
+        "길게 누르기",
+        "Spring-loaded Tool Shortcuts",
+        "독립 팔레트 단축키",
+        "palette shortcuts",
+    ] {
         narrow(&mut app, &ctx, vec![key(Key::F)]);
         narrow(&mut app, &ctx, vec![Event::Text(query.into())]);
         for _ in 0..3 {

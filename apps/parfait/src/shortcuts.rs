@@ -172,14 +172,9 @@ impl Parfait {
                         });
                     }
                 }
-                if !deferred
-                    && command.is_tool()
-                    && let Some(press) = press
-                {
-                    self.tool_shortcut(command, press.key, ctx);
-                } else {
-                    self.dispatch_shortcut(command, ctx, deferred);
-                }
+                let tool_key =
+                    press.filter(|_| command.is_tool()).map(|p| p.key);
+                self.dispatch_shortcut(command, ctx, deferred, tool_key);
             }
             if self.dialog_open()
                 || crate::file_dialog::generation(ctx) != picker_generation

@@ -131,6 +131,9 @@ impl Section {
                 "keeporiginalname",
             ],
             Self::ToolShift => &[
+                "독립팔레트단축키",
+                "분리창단축키",
+                "paletteshortcuts",
                 "도구일시전환",
                 "도구임시전환",
                 "길게누르면",
