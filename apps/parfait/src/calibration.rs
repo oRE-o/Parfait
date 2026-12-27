@@ -1,6 +1,13 @@
-use crate::{app::Parfait, widgets};
+use crate::{
+    app::Parfait,
+    widgets,
+    widgets::dialog_keys::{self, DialogKeys},
+};
+
 use eframe::egui::{self, Color32, Event, Pos2, Sense, Stroke, TouchPhase};
 use parfait_core::PressureCalibration;
+
+const LIMIT: usize = 4096;
 
 pub struct CalibrationDialog {
     draft: PressureCalibration,
@@ -9,6 +16,10 @@ pub struct CalibrationDialog {
     samples: Vec<f32>,
     marks: Vec<([f32; 2], f32, bool)>,
     active: bool,
+    contact: Option<(egui::TouchDeviceId, egui::TouchId)>,
+    keys: DialogKeys,
+    compare: bool,
+    error: Option<&'static str>,
     connected: bool,
     selected: Option<usize>,
     raw: f32,
@@ -23,11 +34,14 @@ impl CalibrationDialog {
             samples: Vec::new(),
             marks: Vec::new(),
             active: false,
+            contact: None,
+            keys: Default::default(),
+            compare: false,
+            error: None,
             connected: false,
             selected: None,
-            raw: 1.,
-            message: "Draw light and firm strokes at your usual pressure. Mouse previews use 100%."
-                .into(),
+            raw: 0.,
+            message: String::new(),
         }
     }
     fn record(
@@ -42,10 +56,11 @@ impl CalibrationDialog {
             return;
         }
         self.raw = raw.clamp(0., 1.);
-        if measured && raw.is_finite() && self.samples.len() < 4096 {
+        if measured && raw.is_finite() && raw > 0. && self.samples.len() < LIMIT
+        {
             self.samples.push(self.raw);
         }
-        if self.marks.len() < 4096 {
+        if self.marks.len() < LIMIT {
             self.marks.push((
                 [
                     (pos.x - rect.left()) / rect.width(),
@@ -64,42 +79,62 @@ impl CalibrationDialog {
             &mut self.draft.points,
             &mut self.selected,
             crate::curve_editor::Options {
-                input: "Pressure",
+                input: "필압",
                 side: 210.,
                 marker: Some(self.raw),
                 ..Default::default()
             },
         )
     }
-    fn pad(&mut self, ui: &mut egui::Ui) {
-        ui.label("Test strokes — preview updates when you edit the curve");
+    fn end_stroke(&mut self) {
+        self.active = false;
+        self.connected = false;
+        self.contact = None;
+    }
+
+    fn pad(&mut self, ui: &mut egui::Ui, original: &PressureCalibration) {
         let (r, _) = ui.allocate_exact_size(
-            egui::vec2(ui.available_width(), 180.),
+            egui::vec2(ui.available_width(), 156.),
             Sense::drag(),
         );
+        #[cfg(test)]
+        ui.data_mut(|d| d.insert_temp(egui::Id::new("pressure_pad"), r));
         let visible = r.intersect(ui.clip_rect());
+        let inside = |pos| {
+            ui.is_enabled()
+                && visible.contains(pos)
+                && ui
+                    .ctx()
+                    .layer_id_at(pos)
+                    .is_none_or(|layer| layer == ui.layer_id())
+        };
         let events = ui.input(|i| i.events.clone());
         let has_touch = events.iter().any(|e| matches!(e, Event::Touch { .. }));
         for event in events {
             match event {
-                Event::Touch { phase, pos, force, .. } => {
-                    if phase == TouchPhase::Start {
-                        self.active = visible.contains(pos);
+                Event::Touch { device_id, id, phase, pos, force } => {
+                    let contact = (device_id, id);
+                    if phase == TouchPhase::Start
+                        && self.contact.is_none()
+                        && inside(pos)
+                    {
+                        self.contact = Some(contact);
+                        self.active = true;
                         self.connected = false;
                     }
-                    if self.active
-                        && matches!(phase, TouchPhase::Start | TouchPhase::Move)
-                    {
-                        self.record(
-                            pos,
-                            force.filter(|v| v.is_finite()).unwrap_or(1.),
-                            r,
-                            force.is_some_and(|v| v.is_finite()),
-                        );
+                    if self.contact != Some(contact) {
+                        continue;
                     }
                     if matches!(phase, TouchPhase::End | TouchPhase::Cancel) {
-                        self.active = false;
-                        self.connected = false;
+                        self.end_stroke();
+                    } else {
+                        let force = force.filter(|v| v.is_finite());
+                        self.record(
+                            pos,
+                            force.unwrap_or(1.),
+                            r,
+                            force.is_some(),
+                        );
                     }
                 }
                 Event::PointerButton {
@@ -107,32 +142,43 @@ impl CalibrationDialog {
                     button: egui::PointerButton::Primary,
                     pressed,
                     ..
-                } if !has_touch => {
-                    self.active = pressed && visible.contains(pos);
+                } if !has_touch && self.contact.is_none() => {
+                    self.active = pressed && inside(pos);
                     self.connected = false;
                     if self.active {
                         self.record(pos, 1., r, false);
                     }
                 }
-                Event::PointerMoved(pos) if !has_touch && self.active => {
+                Event::PointerMoved(pos)
+                    if !has_touch && self.contact.is_none() && self.active =>
+                {
                     self.record(pos, 1., r, false);
                 }
                 Event::WindowFocused(false) | Event::PointerGone => {
-                    self.active = false;
-                    self.connected = false;
+                    self.end_stroke();
                 }
                 _ => {}
             }
         }
         let p = ui.painter().with_clip_rect(visible);
-        p.rect_filled(r, 0., Color32::from_gray(245));
+        p.rect_filled(r, 4., Color32::from_gray(237));
+        if self.marks.is_empty() {
+            p.text(
+                r.center(),
+                egui::Align2::CENTER_CENTER,
+                "여기에 가볍게, 또 강하게 그려 보세요",
+                egui::FontId::proportional(13.),
+                Color32::from_gray(90),
+            );
+        }
+        let preview = if self.compare { original } else { &self.draft };
         let mut previous = None;
         for (v, raw, connected) in &self.marks {
             let at = egui::pos2(
                 r.left() + v[0] * r.width(),
                 r.top() + v[1] * r.height(),
             );
-            let width = 1. + self.draft.map(*raw) * 22.;
+            let width = 1. + preview.map(*raw) * 22.;
             if *connected && let Some(last) = previous {
                 p.line_segment(
                     [last, at],
@@ -142,75 +188,250 @@ impl CalibrationDialog {
             p.circle_filled(at, width / 2., Color32::from_gray(35));
             previous = Some(at);
         }
-        ui.label(format!(
-            "Raw {:.0}% → calibrated {:.0}% · {} pressure samples",
-            self.raw * 100.,
-            self.draft.map(self.raw) * 100.,
-            self.samples.len()
-        ));
-        if self.marks.len() == 4096 {
-            ui.small("Preview limit reached. Clear strokes to collect a new sample set.");
+        let accent = ui.visuals().selection.stroke.color;
+        for (title, value, color) in [
+            ("입력", self.raw, ui.visuals().text_color()),
+            (
+                if self.compare { "원래" } else { "보정" },
+                preview.map(self.raw),
+                accent,
+            ),
+        ] {
+            ui.horizontal(|ui| {
+                ui.label(title);
+                let width = (ui.available_width()
+                    - ui.text_style_height(&egui::TextStyle::Body) * 3.5)
+                    .max(32.);
+                let (bar, _) = ui
+                    .allocate_exact_size(egui::vec2(width, 6.), Sense::hover());
+                ui.painter().rect_filled(
+                    bar,
+                    3.,
+                    ui.visuals().extreme_bg_color,
+                );
+                if value > 0. {
+                    ui.painter().rect_filled(
+                        egui::Rect::from_min_size(
+                            bar.min,
+                            egui::vec2(width * value, 6.),
+                        ),
+                        3.,
+                        color,
+                    );
+                }
+                ui.colored_label(color, format!("{:.0}%", value * 100.));
+            });
+        }
+        ui.horizontal_wrapped(|ui| {
+            let suggest = ui.add_enabled(self.samples.len()>=20,egui::Button::new("필압 자동 보정")).on_disabled_hover_text("서로 다른 세기로 필압을 20개 이상 입력하세요. 마우스는 미리보기만 가능합니다.");
+            #[cfg(test)]
+            ui.data_mut(|d| d.insert_temp(egui::Id::new("pressure_suggest"),suggest.rect));
+            if suggest.clicked() {
+                if let Some(curve)=PressureCalibration::suggest(&self.samples) {
+                    self.set_curve(curve);
+                    self.message = "측정값의 95백분위수를 최대 출력으로 정했습니다.".into();
+                } else {
+                    self.message = "필압 차이가 작습니다. 약한 선과 강한 선을 더 그려 보세요.".into();
+                }
+            }
+            if ui.add_enabled(!self.marks.is_empty(), egui::Button::new("선 지우기")).on_hover_text("곡선을 유지하고 시험 선과 측정값만 지웁니다.").clicked() {
+                self.end_stroke();
+                self.samples.clear();
+                self.marks.clear();
+                self.raw=0.;
+                self.message.clear();
+            }
+            ui.weak(format!("필압 {}개",self.samples.len()));
+        });
+        if self.marks.len() == LIMIT {
+            ui.weak("미리보기가 가득 찼습니다. 선을 지우고 다시 측정하세요.");
+        } else if !self.message.is_empty() {
+            ui.label(&self.message);
+        } else {
+            ui.weak("마우스는 100%로 표시하며 측정에서 제외합니다.");
         }
     }
+
+    fn set_curve(&mut self, curve: PressureCalibration) {
+        self.draft = curve;
+        self.selected = None;
+        self.message.clear();
+        self.compare = false;
+    }
+
+    fn curve_controls(
+        &mut self,
+        ui: &mut egui::Ui,
+        original: &PressureCalibration,
+    ) {
+        ui.strong("반응 곡선");
+        let before = self.draft.clone();
+        self.graph(ui);
+        if self.draft != before {
+            self.compare = false;
+            self.message.clear();
+        }
+        ui.horizontal_wrapped(|ui| {
+            for (label, output) in
+                [("가볍게", 0.7), ("표준", 0.5), ("묵직하게", 0.3)]
+            {
+                let mut curve = PressureCalibration::default();
+                if output != 0.5 {
+                    curve.points.insert(1, [0.5, output]);
+                }
+                let choice = ui
+                    .selectable_label(self.draft == curve, label)
+                    .on_hover_text(format!(
+                        "입력 50% → 출력 {:.0}%",
+                        output * 100.
+                    ));
+                #[cfg(test)]
+                ui.data_mut(|d| {
+                    d.insert_temp(
+                        egui::Id::new(("pressure_choice", label)),
+                        choice.rect,
+                    )
+                });
+                if choice.clicked() {
+                    self.set_curve(curve);
+                }
+            }
+            if ui
+                .add_enabled(
+                    self.draft != *original,
+                    egui::Button::new("변경 전으로"),
+                )
+                .clicked()
+            {
+                self.set_curve(original.clone());
+            }
+        });
+    }
+
+    fn test_controls(
+        &mut self,
+        ui: &mut egui::Ui,
+        original: &PressureCalibration,
+    ) {
+        ui.horizontal_wrapped(|ui| {
+            ui.strong("시험 그리기");
+            let compare = ui
+                .add_enabled(
+                    self.draft != *original,
+                    egui::Checkbox::new(&mut self.compare, "변경 전과 비교"),
+                )
+                .on_hover_text(
+                    "같은 선을 설정 창을 열기 전의 곡선으로 표시합니다.",
+                );
+            #[cfg(test)]
+            ui.data_mut(|d| {
+                d.insert_temp(egui::Id::new("pressure_compare"), compare.rect)
+            });
+            if compare.changed() {
+                ui.ctx().request_repaint();
+            }
+        });
+        self.pad(ui, original);
+    }
 }
+
 impl Parfait {
     pub fn calibration_ui(&mut self, ctx: &egui::Context) {
         let Some(dialog) = &mut self.calibration_dialog else {
             return;
         };
+        let original = &self.calibration;
         let mut open = true;
-        let mut apply = false;
+        let mut apply = dialog.keys.apply_shortcut(ctx);
         let mut cancel = false;
-        let body_height =
-            (ctx.content_rect().height() - 180.).clamp(180., 520.);
-        egui::Window::new("Tablet pressure calibration")
+        let screen = ctx.content_rect();
+        let width = (screen.width() - 44.).clamp(240., 680.);
+        let height = (screen.height() - 166.).clamp(135., 444.);
+        egui::Window::new("장치 필압 설정")
+            .id(egui::Id::new("device_calibration"))
             .open(&mut open).collapsible(false).resizable(false)
-            .default_pos(ctx.content_rect().center() - egui::vec2(260., 250.))
-            .constrain_to(ctx.content_rect()).default_width(500.).show(ctx,|ui| {
-            egui::ScrollArea::vertical().max_height(body_height)
+            .default_pos(screen.center()-egui::vec2(width*0.5,(height+94.)*0.5))
+            .constrain_to(screen.shrink(6.)).default_width(width).show(ctx,|ui| {
+            ui.set_width(width);
+            let body_height = (screen.bottom()-ui.cursor().top()-72.).clamp(100.,height);
+            let body=egui::ScrollArea::vertical().max_height(body_height)
                 .min_scrolled_height(body_height).auto_shrink([false, false])
                 .show(ui, |ui| {
-            ui.label("Device calibration · applies to all brushes before their individual pressure settings.");
-            dialog.graph(ui); dialog.pad(ui);
-            ui.horizontal(|ui| {
-                if ui.button("Suggest from strokes").clicked() {
-                    if let Some(curve)=PressureCalibration::suggest(&dialog.samples) {
-                        dialog.draft=curve; dialog.selected=None;
-                        dialog.message="Suggested from the 95th percentile of measured pressure. Test before applying.".into();
-                    } else { dialog.message="Need at least 20 pressure samples with varied light/firm pressure. Mouse or constant input cannot calibrate.".into(); }
-                }
-                if ui.button("Clear strokes").clicked() { dialog.samples.clear(); dialog.marks.clear(); dialog.connected=false; }
-                if ui.button("Reset curve").clicked() { dialog.draft=Default::default(); dialog.selected=None; }
-            });
-            ui.label(&dialog.message);
-            });
+                    ui.weak("모든 브러시에 공통으로 적용됩니다. 브러시별 필압은 이 곡선 다음에 적용됩니다.");
+                    ui.separator();
+                    if ui.available_width() >= 610. && ui.text_style_height(&egui::TextStyle::Body)<22. {
+                        ui.horizontal_top(|ui| {
+                            ui.vertical(|ui| {
+                                ui.set_width(276.);
+                                dialog.curve_controls(ui,original);
+                            });
+                            ui.separator();
+                            ui.vertical(|ui| dialog.test_controls(ui,original));
+                        });
+                    } else {
+                        dialog.curve_controls(ui,original);
+                        ui.separator();
+                        dialog.test_controls(ui,original);
+                    }
+                });
+            #[cfg(test)]
+            ui.data_mut(|d|d.insert_temp(egui::Id::new("pressure_width"),(body.content_size.x,body.inner_rect.width())));
+            #[cfg(not(test))]
+            let _=body;
             ui.separator();
             widgets::action_row(ui, |ui| {
+                let close=widgets::action_button(ui,"취소",80.).on_hover_text("변경 취소 · Esc");
+                #[cfg(test)] {dialog.cancel_rect=Some(close.rect);}
+                cancel=close.clicked();
                 ui.add_enabled_ui(dialog.draft.validate(), |ui| {
-                    apply = widgets::primary_button(ui, "Apply & close", 110.).clicked();
+                    apply |= widgets::primary_button(ui,"확인",80.).on_hover_text(format!("설정 저장 · {}",dialog_keys::APPLY)).clicked();
                 });
-                let close = widgets::action_button(ui, "Cancel / close", 110.)
-                    .on_hover_text("Close without applying changes (Escape)");
-                #[cfg(test)] { dialog.cancel_rect = Some(close.rect); }
-                cancel = close.clicked();
+                if let Some(message)=dialog.error {
+                    ui.colored_label(Color32::LIGHT_RED,"저장 실패").on_hover_text(message);
+                } else if ui.available_width()>110. {
+                    ui.weak(dialog_keys::APPLY);
+                }
             });
         });
-        if apply
-            || cancel
+        if cancel
             || !open
-            || ctx.input(|i| i.key_pressed(egui::Key::Escape))
+            || ctx.input_mut(|i| {
+                i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)
+            })
         {
-            self.finish_calibration(apply);
+            self.finish_calibration(false);
+        } else if apply && dialog.draft.validate() {
+            self.finish_calibration(true);
         }
     }
     fn finish_calibration(&mut self, apply: bool) {
-        if let Some(dialog) = self.calibration_dialog.take()
-            && apply
-            && dialog.draft.validate()
-        {
-            self.calibration = dialog.draft;
-            self.persist_preferences(true);
+        let Some(mut dialog) = self.calibration_dialog.take() else {
+            return;
+        };
+        if !apply {
+            return;
         }
+        if self.preferences_read_failed || !dialog.draft.validate() {
+            dialog.error = Some(
+                "기존 설정을 보호하고 있습니다. 변경 사항을 적용하지 않았습니다.",
+            );
+        } else {
+            let original =
+                std::mem::replace(&mut self.calibration, dialog.draft.clone());
+            self.persist_preferences(true);
+            if self
+                .preferences_saved
+                .as_ref()
+                .is_some_and(|saved| saved.calibration == self.calibration)
+            {
+                return;
+            }
+            self.calibration = original;
+            dialog.error = Some(
+                "기존 곡선을 유지했습니다. 저장 위치를 확인하고 다시 시도하세요.",
+            );
+        }
+        self.calibration_dialog = Some(dialog);
     }
 }
 #[cfg(test)]
@@ -364,3 +585,6 @@ mod tests {
         assert!(PressureCalibration::suggest(&d.samples).is_some());
     }
 }
+
+#[cfg(test)]
+mod preview_tests;

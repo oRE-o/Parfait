@@ -294,14 +294,17 @@ fn edit_inner(
         }
         previous_points.clone_from(points);
         let painter = ui.painter();
-        painter.rect_filled(r, 0., Color32::from_gray(65));
+        let classic = crate::theme::classic_defaults(ui);
+        let accent = ui.visuals().selection.stroke.color;
+        let surface = if classic { Color32::from_gray(65) } else { ui.visuals().extreme_bg_color };
+        painter.rect_filled(r, 0., surface);
         if let Some(bins)=histogram {
             let max=bins.iter().copied().max().unwrap_or(1).max(1) as f64;
             for (i,n) in bins.iter().enumerate(){let h=(*n as f64/max).sqrt() as f32*r.height();painter.rect_filled(Rect::from_min_max(egui::pos2(r.left()+i as f32/256.*r.width(),r.bottom()-h),egui::pos2(r.left()+(i+1) as f32/256.*r.width(),r.bottom())),0.,Color32::from_gray(88));}
         }
         for i in 0..=4 {
             let t = i as f32 / 4.;
-            let stroke = Stroke::new(1., Color32::from_gray(125));
+            let stroke = Stroke::new(1., if classic { Color32::from_gray(125) } else { surface.lerp_to_gamma(ui.visuals().text_color(), 0.22) });
             painter.line_segment([pos([t, 0.]), pos([t, 1.])], stroke);
             painter.line_segment([pos([0., t]), pos([1., t])], stroke);
         }
@@ -365,7 +368,7 @@ fn edit_inner(
                     })
                 })
                 .collect(),
-            Stroke::new(1.2, Color32::WHITE),
+            Stroke::new(1.5, if classic {Color32::WHITE} else {accent}),
         ));
         if let (Some(anchor), Some(handles)) = (*selected, controls.as_deref()) {
             for (segment, side) in [(anchor.checked_sub(1), 1), ((anchor + 1 < points.len()).then_some(anchor), 0)] {
@@ -386,7 +389,7 @@ fn edit_inner(
                 } else if *selected == Some(i) {
                     Color32::WHITE
                 } else {
-                    Color32::from_rgb(159, 150, 230)
+                    if classic {Color32::from_rgb(159, 150, 230)} else {accent}
                 },
             );
         }
@@ -415,7 +418,7 @@ fn edit_inner(
             let mut shown = [coordinate[0] * 100., coordinate[1] * 100.];
             let fixed_endpoint = options.fixed_endpoints && (index == 0 || index + 1 == points.len());
             let mut coordinate_changed = false;
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.label(if active_handle.is_some() { "핸들 X" } else { options.input });
                 coordinate_changed |= ui.add_enabled(active && (active_handle.is_some() || (!options.fixed_x && index > 0 && index + 1 < points.len())), egui::DragValue::new(&mut shown[0]).range(0. ..=100.).update_while_editing(false).speed(1.).suffix("%")).changed();
                 ui.label(if active_handle.is_some() { "Y" } else { options.output });
