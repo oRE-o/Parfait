@@ -677,5 +677,5 @@ const HELP: &[MenuItem] = &[
     Separator,
     Action(Command::ShortcutGuide),
     Action(Command::Notices),
-    Planned("Parfait 정보…"),
+    Action(Command::About),
 ];

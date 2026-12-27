@@ -1115,3 +1115,44 @@ fn start_guide_first_session_and_help_keep_art_and_saved_options() {
     let restored = Parfait::open(dir.path().into()).unwrap();
     assert!(!restored.settings.offer_start && !restored.settings.start_open);
 }
+
+#[test]
+fn about_menu_and_logo_work_with_and_without_artwork() {
+    for empty in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = Parfait::open(dir.path().into()).unwrap();
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx);
+        if empty {
+            let id = app.documents.active_id().unwrap();
+            assert!(app.close_document_tab(id));
+        }
+        for _ in 0..3 {
+            frame(&mut app, &ctx, vec![], 960.);
+        }
+        for logo in [true, false] {
+            if logo {
+                click(&mut app, &ctx, rect(&ctx, "application_menu"));
+            } else {
+                open(&mut app, &ctx, TopMenu::Help);
+            }
+            click(
+                &mut app,
+                &ctx,
+                rect(&ctx, ("menu_item", Command::About.label())),
+            );
+            assert!(app.settings.about_open && !app.settings.start_open);
+            assert!(!egui::Popup::is_any_open(&ctx));
+            assert!(app.command_disabled_reason(Command::About).is_some());
+            app.settings.about_open = false;
+            frame(&mut app, &ctx, vec![], 960.);
+        }
+        app.execute_command(Command::Notices, &ctx);
+        assert!(app.show_licenses);
+        assert_eq!(app.documents.is_empty(), empty);
+        assert!(
+            Command::About.matches_search("버전정보")
+                && Command::About.matches_search("systeminfo")
+        );
+    }
+}

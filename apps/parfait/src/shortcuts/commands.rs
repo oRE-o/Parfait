@@ -296,6 +296,7 @@ pub enum Command {
     SnapCanvasEdges,
     SnapCanvasCenter,
     ShowSnapGuides,
+    About,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -625,6 +626,7 @@ impl Command {
         Self::SnapCanvasEdges,
         Self::SnapCanvasCenter,
         Self::ShowSnapGuides,
+        Self::About,
     ];
 
     pub fn label(self) -> &'static str {
@@ -860,6 +862,7 @@ impl Command {
             Self::BrushLarger => "Larger brush",
             Self::SubToolDetail => "Sub tool detail",
             Self::ShortcutGuide => "Keyboard shortcuts",
+            Self::About => "About Parfait…",
             Self::Notices => "Third-party notices",
             Self::DeleteLayer => "Delete layer",
             Self::MoveLayerUp => "Move selected layers up",
@@ -1071,7 +1074,7 @@ impl Command {
             Self::BrushSmaller | Self::BrushLarger | Self::SubToolDetail => {
                 Category::Options
             }
-            Self::ShortcutGuide | Self::Notices => Category::Help,
+            Self::ShortcutGuide | Self::Notices | Self::About => Category::Help,
             _ => Category::View,
         }
     }
@@ -1346,6 +1349,14 @@ impl Command {
 impl Parfait {
     pub fn execute_command(&mut self, command: Command, ctx: &egui::Context) {
         if crate::file_dialog::input_blocked(ctx) {
+            return;
+        }
+        if matches!(command, Command::About | Command::Notices)
+            && self.documents.is_empty()
+        {
+            if self.command_disabled_reason(command).is_none() {
+                self.show_app_information(command, ctx);
+            }
             return;
         }
         if command.is_window_command() {
@@ -1668,7 +1679,9 @@ impl Parfait {
                 self.guide_search = Default::default();
                 self.show_help = true;
             }
-            Command::Notices => self.show_licenses = true,
+            Command::About | Command::Notices => {
+                self.show_app_information(command, ctx)
+            }
             _ => {
                 if let Some(palette) = command.palette()
                     && let Some(placement) = self

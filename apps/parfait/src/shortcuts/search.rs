@@ -14,6 +14,14 @@ impl Command {
     fn search_terms(self) -> &'static [&'static str] {
         use Command::*;
         match self {
+            About => &[
+                "버전정보",
+                "문제보고",
+                "시스템정보",
+                "systeminfo",
+                "version",
+                "bugreport",
+            ],
             ShowCommandBar => &[
                 "툴바",
                 "도구모음",

@@ -745,11 +745,11 @@ impl Parfait {
             }
             if self.show_licenses {
                 let mut licenses_open = true;
-                egui::Window::new("Third-party notices")
+                egui::Window::new("오픈소스 라이선스")
                 .open(&mut licenses_open)
                 .default_width(600.)
                 .show(&ctx, |ui| {
-                    ui.label("Bundled libraries and fonts");
+                    ui.label("포함된 라이브러리와 글꼴");
                     egui::ScrollArea::vertical()
                         .max_height((ctx.content_rect().height() - 180.).clamp(100., 450.))
                         .show(ui, |ui| {
@@ -780,12 +780,16 @@ impl Parfait {
                         });
                     ui.separator();
                     crate::widgets::action_row(ui, |ui| {
-                        if crate::widgets::action_button(ui, "Close", 64.).clicked() {
+                        if crate::widgets::action_button(ui, "닫기", 64.).clicked() {
                             self.show_licenses = false;
                         }
                     });
                 });
-                self.show_licenses &= licenses_open;
+                self.show_licenses &= licenses_open
+                    && !ctx.input(|i| i.key_pressed(egui::Key::Escape));
+                if !self.show_licenses {
+                    self.tabs.input_barrier = true;
+                }
             }
         }
         self.update_spring_tool(&ctx);

@@ -35,7 +35,9 @@ impl Parfait {
         if command == Command::NewFromClipboard {
             return self.clipboard_import_reason();
         }
-        if command.is_window_command() {
+        if command.is_window_command()
+            || matches!(command, Command::About | Command::Notices)
+        {
             if self.dialog_open() {
                 return Some("현재 편집 창을 마쳐 주세요.");
             }
