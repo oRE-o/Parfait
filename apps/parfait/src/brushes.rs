@@ -1,5 +1,6 @@
 //! Portable brush presets and pressure controls; no platform-specific assets.
 mod finder;
+mod naming;
 use crate::brush_details::PropertyLayout;
 use crate::file_dialog::GuardedDialog;
 use crate::{app::Parfait, widgets};
@@ -73,6 +74,8 @@ pub struct BrushLibrary {
     #[serde(skip)]
     finder: finder::Finder,
     #[serde(skip)]
+    naming: Option<naming::Draft>,
+    #[serde(skip)]
     remembered: Vec<(BrushGroup, Brush, String, PropertyLayout)>,
     #[serde(skip)]
     previews: Vec<Option<(Brush, egui::TextureHandle)>>,
@@ -87,6 +90,7 @@ impl Default for BrushLibrary {
             favorites_only: false,
             query: String::new(),
             finder: Default::default(),
+            naming: None,
             remembered: Vec::new(),
             previews: Vec::new(),
             #[cfg(test)]
@@ -714,6 +718,11 @@ impl Parfait {
                                 }
                             }
                             ui.separator();
+                            if ui.button("브러시 이름 변경…").clicked()
+                            {
+                                self.begin_brush_name(Some(index), ui.ctx());
+                                ui.close();
+                            }
                             ui.menu_button("다른 분류로 이동", |ui| {
                                 for category in crate::tools::ToolCategory::ALL
                                 {
@@ -730,18 +739,7 @@ impl Parfait {
                                 && self.presets.len() < 64
                             {
                                 let mut p = self.presets[index].clone();
-                                let base =
-                                    p.name.chars().take(36).collect::<String>();
-                                let mut n = 2;
-                                p.name = format!("{base} {n}");
-                                while self
-                                    .presets
-                                    .iter()
-                                    .any(|v| v.name == p.name)
-                                {
-                                    n += 1;
-                                    p.name = format!("{base} {n}");
-                                }
+                                p.name = self.brush_copy_name(&p.name);
                                 self.tools.assign(
                                     p.name.clone(),
                                     self.tools.category,
@@ -830,14 +828,41 @@ impl Parfait {
                             ui.close();
                         }
                         ui.separator();
-                        ui.label("저장할 이름");
-                        ui.add(
-                            egui::TextEdit::singleline(&mut self.tip_name)
-                                .char_limit(32)
-                                .desired_width(160.),
-                        );
-                        if ui.button("프리셋 저장").clicked() {
+                        let active = self
+                            .presets
+                            .iter()
+                            .position(|p| p.name == self.tip_name);
+                        if ui
+                            .add_enabled(
+                                self.navigation_tool == 0,
+                                egui::Button::new("프리셋 저장"),
+                            )
+                            .on_hover_text(
+                                "현재 이름에 브러시 설정을 저장합니다.",
+                            )
+                            .clicked()
+                        {
                             self.save_current_preset();
+                            ui.close();
+                        }
+                        if ui
+                            .add_enabled(
+                                self.navigation_tool == 0,
+                                egui::Button::new("다른 이름으로 저장…"),
+                            )
+                            .clicked()
+                        {
+                            self.begin_brush_name(None, ui.ctx());
+                            ui.close();
+                        }
+                        if ui
+                            .add_enabled(
+                                active.is_some() && self.navigation_tool == 0,
+                                egui::Button::new("브러시 이름 변경…"),
+                            )
+                            .clicked()
+                        {
+                            self.begin_brush_name(active, ui.ctx());
                             ui.close();
                         }
                         if ui.button("삭제한 기본 브러시 복원").clicked()
@@ -1520,6 +1545,8 @@ mod tests {
             "브러시 끝·프리셋 가져오기…",
             "현재 프리셋 내보내기…",
             "프리셋 저장",
+            "다른 이름으로 저장…",
+            "브러시 이름 변경…",
             "삭제한 기본 브러시 복원",
         ] {
             assert!(
