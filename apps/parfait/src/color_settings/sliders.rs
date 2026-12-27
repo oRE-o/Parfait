@@ -412,7 +412,7 @@ impl Parfait {
                     cancel = widgets::action_button(ui, "취소", 62.).clicked();
                     accept = ui
                         .add_enabled_ui(valid, |ui| {
-                            widgets::action_button(ui, "둘 다 적용", 104.)
+                            widgets::primary_button(ui, "둘 다 적용", 104.)
                         })
                         .inner
                         .on_disabled_hover_text(

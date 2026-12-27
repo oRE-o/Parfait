@@ -27,12 +27,6 @@ impl Skin {
         }
     }
 
-    pub(crate) fn install(self, ctx: &egui::Context) {
-        // Preserve the user's typeface, size, spacing and viewport scale.
-        ctx.set_visuals_of(egui::Theme::Dark, self.visuals());
-        ctx.request_repaint();
-    }
-
     pub(crate) fn visuals(self) -> egui::Visuals {
         // Base, panel, raised surface, button, hover, line, selection and accent.
         let colors = match self {

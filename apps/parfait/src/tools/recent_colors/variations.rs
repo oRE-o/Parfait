@@ -446,7 +446,7 @@ impl Parfait {
                 widgets::action_row(ui, |ui| {
                     cancel = widgets::action_button(ui, "취소", 68.).clicked();
                     accept |=
-                        widgets::action_button(ui, "색상 적용", 98.).clicked();
+                        widgets::primary_button(ui, "색상 적용", 98.).clicked();
                     if widgets::action_button(ui, "초기화", 80.).clicked() {
                         draft = ColorGrid::new(
                             draft.approximate,

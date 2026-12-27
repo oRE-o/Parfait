@@ -155,10 +155,25 @@ pub fn action_button(
     label: &str,
     width: f32,
 ) -> egui::Response {
+    dialog_button(ui, label, width, false)
+}
+
+pub fn primary_button(
+    ui: &mut egui::Ui,
+    label: &str,
+    width: f32,
+) -> egui::Response {
+    dialog_button(ui, label, width, true)
+}
+
+fn dialog_button(
+    ui: &mut egui::Ui,
+    label: &str,
+    width: f32,
+    primary: bool,
+) -> egui::Response {
     let mut button = egui::Button::new(label);
-    if matches!(label, "확인" | "적용 후 닫기")
-        && ui.visuals().window_corner_radius != egui::CornerRadius::ZERO
-    {
+    if primary && !crate::theme::classic_defaults(ui) {
         button = button
             .fill(ui.visuals().selection.bg_fill)
             .stroke(ui.visuals().selection.stroke);
@@ -402,10 +417,7 @@ pub fn icon(
     let hot = response.hovered()
         || response.has_focus()
         || response.is_pointer_button_down_on();
-    if selected
-        || hot
-        || ui.visuals().window_corner_radius == egui::CornerRadius::ZERO
-    {
+    if selected || hot || crate::theme::classic_defaults(ui) {
         ui.painter().rect(
             rect.shrink(1.),
             visuals.corner_radius,

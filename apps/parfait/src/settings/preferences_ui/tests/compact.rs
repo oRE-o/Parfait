@@ -398,3 +398,104 @@ fn theme_skin_preserves_legacy_profile_and_rejects_unknown_values() {
         json.to_string()
     );
 }
+
+#[test]
+fn accent_samples_search_preview_revert_cancel_persist_and_return_to_auto() {
+    use crate::theme::{Accent, Skin};
+    let (dir, mut app, ctx) = setup();
+    let before = app.options.clone();
+    let doc = app.documents.active_session.document.clone();
+    let ink = app.brush.color;
+    let canvas = app.display;
+    let sample = |a: Accent| Id::new(("accent_sample", a));
+    let selection = || ctx.style_of(egui::Theme::Dark).visuals.selection;
+    let search = |app: &mut Parfait, query: &str| {
+        narrow(app, &ctx, vec![key(Key::F)]);
+        narrow(app, &ctx, vec![Event::Text(query.into())]);
+        let out = narrow(app, &ctx, vec![]);
+        assert!(visible(&out, "강조색"), "{query}");
+        assert!(!visible(&out, "분리 팔레트"));
+    };
+    for query in ["강조색", "Accent Color", "민트", "Silver"] {
+        search(&mut app, query);
+    }
+    for accent in Accent::ALL {
+        tap(&mut app, &ctx, sample(accent));
+        let colors = accent.colors(Skin::Graphite);
+        assert_eq!((selection().stroke.color, selection().bg_fill), colors);
+        assert_eq!(app.options, before);
+    }
+    tap(&mut app, &ctx, Id::new("accent_revert"));
+    assert_eq!(selection(), Skin::Graphite.visuals().selection);
+    tap(&mut app, &ctx, sample(Accent::Coral));
+    tap(&mut app, &ctx, Id::new("settings_cancel"));
+    assert_eq!(selection(), Skin::Graphite.visuals().selection);
+    assert_eq!(app.options, before);
+    app.execute_command(Command::EditPreferences, &ctx);
+    for _ in 0..4 {
+        narrow(&mut app, &ctx, vec![]);
+    }
+    search(&mut app, "Amber");
+    tap(&mut app, &ctx, sample(Accent::Amber));
+    let amber = selection();
+    narrow(&mut app, &ctx, vec![key(Key::F)]);
+    narrow(&mut app, &ctx, vec![Event::Text("Classic".into())]);
+    narrow(&mut app, &ctx, vec![]);
+    tap(&mut app, &ctx, Id::new(("skin_sample", Skin::Classic)));
+    assert_eq!(selection(), amber);
+    narrow(&mut app, &ctx, vec![apply(), release()]);
+    assert_eq!(app.options.skin, Skin::Classic);
+    assert_eq!(app.options.accent, Accent::Amber);
+    assert_eq!(app.brush.color, ink);
+    assert_eq!(app.display, canvas);
+    assert!(app.documents.active_session.document.same_edit_state(&doc));
+    drop(app);
+    let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+    crate::theme::apply(&ctx);
+    app.apply_font_options(&ctx).unwrap();
+    assert_eq!(app.options.accent, Accent::Amber);
+    assert_eq!(selection(), amber);
+    app.execute_command(Command::EditPreferences, &ctx);
+    for _ in 0..4 {
+        narrow(&mut app, &ctx, vec![]);
+    }
+    search(&mut app, "accent");
+    tap(&mut app, &ctx, Id::new("accent_reset"));
+    assert_eq!(selection(), Skin::Classic.visuals().selection);
+    tap(&mut app, &ctx, Id::new("accent_revert"));
+    assert_eq!(selection(), amber);
+    tap(&mut app, &ctx, Id::new("accent_reset"));
+    tap(&mut app, &ctx, Id::new("settings_accept"));
+    assert_eq!(app.options.accent, Accent::Auto);
+    assert_eq!(app.options.skin, Skin::Classic);
+}
+
+#[test]
+fn accent_missing_in_v59_preserves_skin_and_bad_value_protects_profile() {
+    use crate::theme::{Accent, Skin};
+    let (dir, mut app, _) = setup();
+    app.options.skin = Skin::Plum;
+    app.persist_preferences(true);
+    let mut json: serde_json::Value =
+        serde_json::from_str(&app.saved_preferences_json()).unwrap();
+    drop(app);
+    let path = dir.path().join("preferences.sqlite");
+    json["version"] = 59.into();
+    json["options"].as_object_mut().unwrap().remove("accent");
+    parfait_storage::save_preferences(&path, &json.to_string()).unwrap();
+    let app = Parfait::open_legacy(dir.path().into()).unwrap();
+    assert!(!app.preferences_read_failed);
+    assert_eq!(app.options.skin, Skin::Plum);
+    assert_eq!(app.options.accent, Accent::Auto);
+    drop(app);
+    json["version"] = crate::preferences::VERSION.into();
+    json["options"]["accent"] = "unknown".into();
+    parfait_storage::save_preferences(&path, &json.to_string()).unwrap();
+    let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+    assert!(app.preferences_read_failed);
+    app.persist_preferences(true);
+    assert_eq!(
+        parfait_storage::load_preferences(&path).unwrap().unwrap(),
+        json.to_string()
+    );
+}

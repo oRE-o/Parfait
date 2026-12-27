@@ -33,7 +33,7 @@ impl Parfait {
                 });
             ui.separator();
             crate::widgets::action_row(ui, |ui| {
-                let confirm = crate::widgets::action_button(ui, "확인", 72.);
+                let confirm = crate::widgets::primary_button(ui, "확인", 72.);
                 if first_frame {
                     confirm.request_focus();
                 } else if confirm.clicked() {

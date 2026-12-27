@@ -289,7 +289,7 @@ impl LayerDetails {
             let decline = widgets::action_button(ui, "취소", 76.);
             let accept = ui
                 .add_enabled_ui(error.is_none() && !self.composing, |ui| {
-                    widgets::action_button(ui, "확인", 76.)
+                    widgets::primary_button(ui, "확인", 76.)
                 })
                 .inner;
             let restore = ui

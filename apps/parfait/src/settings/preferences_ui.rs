@@ -35,7 +35,7 @@ impl Page {
             Self::Tools => &[Modifiers, ToolShift],
             Self::Tablet => &[Pressure],
             Self::Command => &[Toolbar],
-            Self::Interface => &[Skin, Appearance, Floating],
+            Self::Interface => &[Skin, Accent, Appearance, Floating],
             Self::Performance => &[Memory, Delay],
             Self::Cursor => &[BrushCursor],
             Self::Layers => &[CopyName, FolderBlend, Mask],
@@ -505,6 +505,13 @@ impl Parfait {
                 ui,
                 &mut dialog.candidate.skin,
                 self.options.skin,
+                dialog.candidate.accent,
+            ),
+            Section::Accent => skin::accents(
+                ui,
+                dialog.candidate.skin,
+                &mut dialog.candidate.accent,
+                self.options.accent,
             ),
             Section::Appearance => {
                 crate::widgets::numeric_slider(
