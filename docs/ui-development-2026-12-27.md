@@ -54,7 +54,7 @@
 - [x] **아이콘과 설정 목록** — 커맨드 바와 퀵 메뉴 설정에서 등록 전후 같은 아이콘을 보여 주고 좁은 창·큰 글꼴에서 이름과 단축키가 충돌하지 않게 한다. 색상 슬라이더와 정렬, 팔레트와 동작이 비슷하게 보이는 경우를 검토한다.
 - [x] **참조 그림** — 서브 뷰에서 로컬 이미지를 열고 확대·이동·색 추출을 할 수 있게 한다. 작업물이나 최근 파일과 분리하고 이미지 크기와 메모리 사용을 제한한다.
 - [x] **보기와 변형 아이콘** — 확대율, 회전, 좌우 반전과 도구 크기 명령에 일관된 기호를 붙인다. 화면만 바꾸는 동작과 픽셀을 편집하는 동작, 묶음과 단일 명령을 구별하고 설정 목록에서도 확인한다.
-- [ ] **도구 슬라이더** — 창 메뉴의 미구현 항목을 실제 팔레트로 연결한다. 펜 크기와 불투명도를 빠르게 바꾸고 세로·가로 배치와 도구 전환, 키보드와 숫자 입력, 분리 창을 점검한다.
+- [x] **도구 슬라이더** — 창 메뉴의 미구현 항목을 실제 팔레트로 연결한다. 펜 크기와 불투명도를 빠르게 바꾸고 세로·가로 배치와 도구 전환, 키보드와 숫자 입력, 분리 창을 점검한다.
 - [ ] **작업 공간 시작 배치** — 선화·채색 등 목적별 배치를 검토하고 사용자 배치 보존, 미리보기·취소와 이전 배치 복원을 확인한다.
 - [ ] **레이어 속성 접근** — 선택 레이어의 편집 가능한 설정을 찾기 쉽게 하고 마스크·잠금·여러 레이어 선택과 작업 취소를 점검한다.
 - [ ] **마감** — 남은 구현과 타블렛, 다중 모니터, PSD 왕복 등 별도 장비·앱 검증을 구분한다. 최종 코드와 원격 커밋을 확인하고 인계를 갱신한다.
@@ -637,3 +637,10 @@ cargo test --offline --locked -j 1 -p parfait --bin parfait -- \
 - [공통 명령 아이콘](../apps/parfait/src/settings/command_row.rs)에 13개를 추가했다. 100%·200%는 1:1·2:1로 표시하고 현재 배율을 강조한다. 보기 회전은 내비게이터와 같은 회전축 화살표, 고정 각도는 도 단위 숫자, 크기 조절은 서로 다른 지름의 ± 원으로 표시한다. [캔버스 편집](../apps/parfait/src/widgets/tool_icons.rs) 5종은 테두리와 ‘캔버스’ 이름으로 표시 변경과 구분한다. 한영 검색과 단축키, 설명에도 적용 범위를 남겼다.
 - [커맨드 바](../apps/parfait/src/settings/command_bar.rs)에서 아이콘이 있는 첫 항목은 38pt 묶음 버튼과 펼침 표시로 그린다. 낱개는 25pt를 유지한다. 대표 아이콘이 없는 묶음에는 이름을 유지하고 첫 동작이 잠겨 있어도 목록을 열 수 있다.
 - macOS에서 `cargo test --offline --locked -j 1 -p parfait --bin parfait -- command_bar command_picker quick_access quick_menu palette_symbols shared_header tool_icons palette_contents_fit_narrow navigator_footer navigator_compact immediate_pixel_and_canvas shortcuts::keymap shortcuts::search menus::tests --test-threads=1` 75건 통과. 모의 입력으로 보기 각도와 반전 변경 후 그림 보존, 실제 캔버스 편집의 실행 취소와 재실행, 묶음 이동과 메뉴 접근을 확인했다. 별도 프로필에서 `--screenshot-once`로 [그래파이트의 커맨드 바 설정](images/view-icons-2026-12-27.png)과 [어두운 라군의 묶음 및 퀵 액세스](images/view-groups-2026-12-27.png)를 확인했다. 양쪽 모두 정상 종료 표시 1. 실제 펜과 화면 읽기 프로그램, Windows·Linux 화면은 미확인이다.
+
+### 도구 슬라이더
+
+- 창 → 도구 슬라이더에서 [팔레트](../apps/parfait/src/tool_sliders.rs)를 연다. 브러시 크기와 불투명도, 선택 펜·선택 지우개의 크기와 선택 농도, 도형의 선 두께, 글자 크기, 채우기·그라데이션의 불투명도 등 도구별 항목을 표시한다. 크기 팔레트와 대괄호 단축키도 선택 펜·도형·글자가 사용하는 크기 값을 바꾼다.
+- 둥근 크기 아이콘과 물방울을 누르면 브러시 크기와 불투명도에 대한 필압 적용을 따로 전환한다. 선택 펜은 크기 필압만 지원한다. 필압 곡선과 원본 그림은 유지한다. 크기는 로그 눈금, 불투명도는 선형 눈금이다. 숫자 클릭 후 Enter로 입력하고 슬라이더에서는 방향키, Shift+방향키, Home과 End를 쓴다. 세로로 긴 영역에서는 위쪽이 큰 값이다. 60pt 높이에서도 아이콘과 숫자를 유지한다.
+- 기본은 숨김이다. 환경 설정 v78과 배치 파일 v6에 적용했다. 이전 설정과 이름을 붙인 배치에는 끝에 추가하며 [배치 파일](../apps/parfait/src/workspace/saved/exchange.rs) v1~5의 팔레트 개수를 검사한 후 변환한다. 작품과 복구 형식은 유지한다.
+- macOS에서 `cargo test --offline --locked -j 1 -p parfait --bin parfait -- tool_sliders brush_widgets selection_brush palette_contents_fit_narrow palette_symbols header_context_menu palette_shortcuts localized_menu_commands workspace::saved history_migration_tests palette_opacity --test-threads=1` 40건 통과. [모의 입력](../apps/parfait/src/tool_sliders/tests.rs)으로 숫자·키보드·드래그, 필압 전환, 도구별 값과 재시작 복원, 별도 창으로 분리하는 메뉴 경로와 이전 설정을 확인했다. 별도 프로필의 `--edit tool-sliders --screenshot-once`로 [플럼 가로형](images/tool-sliders-2026-12-27.png)과 [밝은 그래파이트 세로형](images/tool-sliders-tall-2026-12-27.png)에서 도구 속성과 37.5px·72%가 일치하고 정상 종료 표시가 각각 1임을 확인했다. 실제 타블렛과 분리 창의 모니터 간 조작, Windows와 Linux는 미확인이다.
