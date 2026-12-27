@@ -73,7 +73,8 @@
 - [x] **새 그림 저장 상태** — 초기 빈 탭에 수정 표시와 저장 필요 문구가 붙는지 확인한다. 빈 상태에서 저장·닫기·복구 동작을 바꾸지 않고 실제 변경 표시가 일관되게 보이도록 한다.
 - [x] **저장 상태로 되돌리기** — 고정 폭 확인 창을 반응형으로 바꾸고, 원본 위치와 현재 그림, 읽는 중과 대기 중, 실행 취소 가능 여부를 구분한다. 원본 다시 읽기와 취소를 공통 아이콘으로 표시하고 복구와 Undo를 검증한다.
 - [x] **PSD 열기 선택** — 레이어를 유지한 결과와 통합 그림의 차이와 손실 안내를 확인하고 선택지와 확대 보기, 열기·취소 동작을 다듬는다. 실제 Photoshop 및 CSP 왕복 검증은 별도 과제로 남긴다.
-- [ ] **PSD 출력 선택** — 가져오기와 내보내기에서 같은 레이어·통합 아이콘을 사용한다. 다시 메뉴로 가지 않고 PSD 출력 방식을 바꾸고, 밑그림과 저장 선택, 픽셀로 변환되는 요소와 숨겨진 내용의 처리 차이를 확인할 수 있게 한다.
+- [x] **PSD 출력 선택** — 가져오기와 내보내기에서 같은 레이어·통합 아이콘을 사용한다. 다시 메뉴로 가지 않고 PSD 출력 방식을 바꾸고, 밑그림과 저장 선택, 픽셀로 변환되는 요소와 숨겨진 내용의 처리 차이를 확인할 수 있게 한다.
+- [ ] **PSD 저장 선택 제외** — 외부 전달용 PSD에서 숨겨진 저장 선택 영역까지 제외할 수 있게 한다. 기존 기본값을 유지하고 옵션 해제 시 레이어·통합 두 방식의 채널과 원본 보존을 확인한다.
 - [ ] **마감** — 남은 구현과 타블렛, 다중 모니터, PSD 왕복 등 별도 장비·앱 검증을 구분한다. 최종 코드와 원격 커밋을 확인하고 인계를 갱신한다.
 
 ## 검증 기록
@@ -760,3 +761,8 @@ macOS에서 `cargo test --offline --locked -j 1 -p parfait --bin parfait -- new_
 
 - [PSD 검토 창](../apps/parfait/src/psd_import/review.rs)에서 레이어 유지와 통합 이미지 아이콘으로 결과를 바꿔 본다. 열 수 없는 방식은 비활성화한다. 돋보기는 기존 240×160px 이내 썸네일의 표시 크기를 키운다. 원본 크기와 레이어 수, 캔버스 확장과 선택 보존 여부를 표시하고 주의 사항은 스크롤 중에도 하단에 알린다.
 - macOS에서 `cargo test --offline --locked -j 1 -p parfait --bin parfait -- psd_import::tests file_opens::tests multi_document_admission_and_last_close stage3_normal_shutdown --test-threads=1` **11건 통과**. [작은 화면 조작](../apps/parfait/src/psd_import/tests.rs)에서 410×520pt·24pt 설정, 두 방식의 캐시와 확대·열기, 원본 바이트 및 레이어·선택 보존과 복구를 확인했다. [실행 화면](images/psd-review-2026-12-27.png)은 별도 프로필에서 `export_psd_fixture`의 합성 예제와 `--preview-psd …/layered.psd --screenshot-once`를 사용했다. 정상 종료 표시 1. 실제 Photoshop 및 CSP 왕복 검증은 남았다.
+
+### PSD 출력 선택
+
+- [PSD 출력 창](../apps/parfait/src/file_exports/options.rs)에서 [열기와 같은 아이콘](../apps/parfait/src/widgets.rs)으로 레이어 유지와 통합 이미지를 바꾼다. 두 기존 명령은 각 방식으로 시작하며 초기화는 처음 선택으로 돌아간다. 실제 문서의 밑그림과 저장 선택, 픽셀로 바뀌는 항목을 표시한다. **레이어 유지에서 밑그림 포함을 꺼도 밑그림 픽셀은 숨김 레이어로 남는다.** [교환 형식 설명](psd-interoperability.md)을 바로잡았다.
+- macOS에서 `cargo test --offline --locked -j 1 -p parfait --bin parfait -- psd_import::tests file_exports::copy_tests file_exports::tests --test-threads=1` **13건 통과**. [410×520pt·24pt 모의 조작](../apps/parfait/src/file_exports/copy_tests.rs)에서 전환과 초기화, 두 방식의 실제 저장 파일을 다시 읽어 밑그림의 숨김과 제외, 문서 보존을 확인했다. [별도 프로필 실행 화면](images/psd-output-2026-12-27.png)은 28일 0시경 `--edit psd-output --screenshot-once`로 확인했다. 정상 종료 표시 1.

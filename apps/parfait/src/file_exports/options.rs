@@ -30,6 +30,7 @@ impl Parfait {
         self.exports.dialog = Some(ExportDialog {
             keys: Default::default(),
             owner,
+            initial_layered: false,
             format,
             copy: matches!(
                 command,
@@ -96,7 +97,11 @@ impl ExportDialog {
             "{} × {} px · RGB / 8비트",
             document.width, document.height
         ));
-        if self.copy {
+        if self.format == Format::Psd {
+            crate::widgets::psd_mode(ui, &mut self.options.layered, true, true);
+            self.copy = self.options.layered;
+        }
+        if self.copy || self.format == Format::Psd {
             let suggested = self.filename(&document.name);
             ui.add(egui::Label::new(suggested.as_str()).truncate())
                 .on_hover_text(suggested);
@@ -121,20 +126,12 @@ impl ExportDialog {
             }
             Format::Jpeg(jpeg) => jpeg.controls(ui),
             Format::Flat(flat) => flat.controls(ui),
-            Format::Psd if self.options.layered => {
-                ui.label("레이어·폴더·이름·표시·불투명도·합성 모드·마스크를 보존합니다.");
-                ui.label("텍스트·벡터·용지·채우기는 모양을 유지한 픽셀 레이어로 전달합니다.");
-            }
             Format::Psd => {
-                ui.label("보이는 결과를 하나의 픽셀 레이어로 전달합니다.");
+                psd_summary(ui, document, self.options);
             }
         }
-        if document.has_selection_layers() {
-            if self.format == Format::Psd {
-                ui.weak("선택 레이어의 이름과 영역을 PSD 알파 채널로 보존합니다. 표시색과 폴더 배치는 작업 파일에 보존됩니다.");
-            } else {
-                ui.weak("선택 레이어는 그림 출력에 포함되지 않습니다. 영역을 보존하려면 Parfait 작업 파일을 저장해 주세요.");
-            }
+        if self.format != Format::Psd && document.has_selection_layers() {
+            ui.weak("선택 레이어는 그림 출력에 포함되지 않습니다. 영역을 보존하려면 Parfait 작업 파일을 저장해 주세요.");
         }
         ui.weak("원본의 경로와 저장 상태는 그대로입니다. 편집 내용은 Parfait 작업 파일에 따로 저장하세요.");
     }
@@ -158,12 +155,20 @@ impl ExportDialog {
             ui.set_width(width);
             let action =
                 if self.copy { "복제 저장" } else { "통합 내보내기" };
-            ui.heading(format!("{} {action}", self.format.label()));
+            if self.format == Format::Psd {
+                ui.heading("PSD 저장 방식");
+            } else {
+                ui.heading(format!("{} {action}", self.format.label()));
+            }
             ui.separator();
             let line = ui.text_style_height(&egui::TextStyle::Button);
             let start = ui.cursor().top();
             let body = egui::ScrollArea::vertical()
-                .id_salt(("output_options", self.format.extension(), self.copy))
+                .id_salt((
+                    "output_options",
+                    self.format.extension(),
+                    self.copy && self.format != Format::Psd,
+                ))
                 .max_height(
                     (ctx.content_rect().height() - 3. * line - 85.).max(60.),
                 )
@@ -213,6 +218,10 @@ impl ExportDialog {
                         .clicked()
                 {
                     self.options.include_drafts = false;
+                    if self.format == Format::Psd {
+                        self.copy = self.initial_layered;
+                        self.options.layered = self.initial_layered;
+                    }
                     if let Format::Flat(flat) = &mut self.format {
                         *flat = Flat::new(flat.codec);
                     }
@@ -239,5 +248,56 @@ impl ExportDialog {
             });
         }
         (accept, cancel)
+    }
+}
+
+/// Inspect layer metadata only. Pixel conversion and size validation stay in the writer.
+fn psd_summary(ui: &mut egui::Ui, document: &Document, options: psd::Options) {
+    let mut layers = 0;
+    let mut drafts = 0;
+    let mut saved = 0;
+    let mut rasterized = 0;
+    for (index, layer) in document.layers.iter().enumerate() {
+        if document.is_quick_mask_layer(index) {
+            continue;
+        }
+        if layer.kind.is_selection() {
+            saved += 1;
+            continue;
+        }
+        layers += 1;
+        drafts += usize::from(layer.draft);
+        rasterized += usize::from(
+            layer.kind.solid_color().is_some()
+                || document.contents.iter().any(|node| node.layer == layer.id),
+        );
+    }
+    if layers == 0 {
+        ui.label("그림 레이어가 없어 투명한 이미지로 저장합니다.");
+    } else if options.layered {
+        ui.strong(format!(
+            "레이어와 폴더 {layers}개 · 숨긴 레이어도 파일에 남습니다."
+        ));
+        ui.label("이름·표시·불투명도·합성 모드·마스크를 보존합니다.");
+        if rasterized > 0 {
+            ui.label(format!("텍스트·벡터·용지·채우기 중 {rasterized}개는 픽셀 레이어로 바뀝니다."));
+        }
+        if drafts > 0 && !options.include_drafts {
+            ui.strong(format!("밑그림 {drafts}개는 숨김 상태로 저장됩니다. 픽셀을 빼려면 통합 이미지를 선택하세요."));
+        }
+    } else {
+        ui.strong("보이는 결과만 한 장으로 저장합니다.");
+        ui.label(
+            "숨긴 레이어는 빠지고 레이어와 마스크를 따로 편집할 수 없습니다.",
+        );
+        if drafts > 0 && !options.include_drafts {
+            ui.label(format!("밑그림 {drafts}개는 제외합니다."));
+        }
+    }
+    if saved > 0 {
+        ui.label(format!("저장 선택 {saved}개는 두 방식 모두 이름과 영역을 알파 채널로 보존합니다. 표시색과 폴더 배치는 제외됩니다."));
+    }
+    if document.quick_mask.is_some() || document.selection.is_some() {
+        ui.weak("현재 선택을 채널로 전달하려면 먼저 선택 레이어로 저장하세요.");
     }
 }
