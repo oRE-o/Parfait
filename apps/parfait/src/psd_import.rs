@@ -1,4 +1,5 @@
 //! Serial, cancellable PSD reading with an explicit preservation review.
+mod review;
 use crate::{app::Parfait, file_opens::Kind};
 use anyhow::{Context, ensure};
 use eframe::egui;
@@ -49,6 +50,7 @@ struct Review {
     path: PathBuf,
     imported: Imported,
     layered: bool,
+    large: bool,
     error: Option<String>,
     layered_preview: Option<Preview>,
     merged_preview: Option<Preview>,
@@ -58,6 +60,7 @@ pub(crate) struct PsdImport {
     job: Option<Job>,
     review: Option<Review>,
     applying: bool,
+    capture_only: bool,
 }
 impl PsdImport {
     pub(crate) fn reserved_bytes(&self) -> u64 {
@@ -73,6 +76,14 @@ impl PsdImport {
                 .job
                 .as_ref()
                 .is_some_and(|j| !j.cancel.load(Ordering::Acquire))
+    }
+    pub(crate) fn preview_pending(&self) -> bool {
+        self.job.is_some()
+    }
+    pub(crate) fn dismiss_capture_preview(&mut self) {
+        if self.capture_only {
+            self.cancel();
+        }
     }
     fn cancel(&mut self) {
         if let Some(job) = &self.job {
@@ -151,9 +162,8 @@ fn preview_ui(
     ui: &mut egui::Ui,
     texture: &egui::TextureHandle,
     original: Option<egui::Rect>,
+    rect: egui::Rect,
 ) {
-    let (rect, _) =
-        ui.allocate_exact_size(texture.size_vec2(), egui::Sense::hover());
     let painter = ui.painter_at(rect);
     for y in 0..(rect.height() / 10.).ceil() as usize {
         for x in 0..(rect.width() / 10.).ceil() as usize {
@@ -194,6 +204,14 @@ fn saved_count(doc: &Document) -> usize {
     doc.layers.iter().filter(|l| l.kind == LayerKind::Selection).count()
 }
 impl Parfait {
+    pub(crate) fn preview_psd_file(
+        &mut self,
+        path: PathBuf,
+    ) -> anyhow::Result<()> {
+        self.queue_psd_import(path)?;
+        self.psd_import.capture_only = true;
+        Ok(())
+    }
     pub(crate) fn queue_psd_import(
         &mut self,
         path: PathBuf,
@@ -236,6 +254,7 @@ impl Parfait {
                 .and_then(|r| r.map_err(|e| format!("{e:#}")));
                 let _ = sender.send(result);
             })?;
+        self.psd_import.capture_only = false;
         self.psd_import.job =
             Some(Job { path, cancel, receiver, thread: Some(thread) });
         Ok(())
@@ -263,6 +282,7 @@ impl Parfait {
                     path: job.path.clone(),
                     imported: decoded.imported,
                     layered,
+                    large: false,
                     error: None,
                     layered_preview: decoded.layered_preview.map(Preview::new),
                     merged_preview: decoded.merged_preview.map(Preview::new),
@@ -274,6 +294,7 @@ impl Parfait {
         }
     }
     fn accept_psd_import(&mut self) -> anyhow::Result<()> {
+        ensure!(!self.psd_import.capture_only, "미리보기 전용입니다.");
         let Some(mut review) = self.psd_import.review.take() else {
             return Ok(());
         };
@@ -315,17 +336,35 @@ impl Parfait {
             let response = egui::Modal::new(egui::Id::new("psd_loading")).show(
                 ctx,
                 |ui| {
-                    ui.set_width((ctx.content_rect().width() - 48.).clamp(1., 380.));
+                    ui.set_width(
+                        (ctx.content_rect().width() - 48.).clamp(1., 380.),
+                    );
                     ui.horizontal(|ui| {
                         ui.spinner();
                         ui.label("PSD 읽는 중…");
                     });
                     if let Some(job) = &self.psd_import.job {
-                        ui.add(egui::Label::new(crate::ui_text::display_name(&job.path.file_name().unwrap_or_default().to_string_lossy())).truncate())
-                            .on_hover_text(job.path.display().to_string());
+                        ui.add(
+                            egui::Label::new(crate::ui_text::display_name(
+                                &job.path
+                                    .file_name()
+                                    .unwrap_or_default()
+                                    .to_string_lossy(),
+                            ))
+                            .truncate(),
+                        )
+                        .on_hover_text(job.path.display().to_string());
                     }
                     self.file_opens.hint_ui(ui);
-                    ui.button("취소").on_hover_text("현재 PSD와 나머지 대기 파일을 취소합니다. 열린 그림은 유지합니다.").clicked()
+                    crate::widgets::labeled_action(
+                        ui,
+                        crate::widgets::Icon::Undo,
+                        "취소",
+                        "현재 PSD와 대기 중인 파일 열기 취소 · Cancel · Esc",
+                        false,
+                        true,
+                    )
+                    .clicked()
                 },
             );
             if response.inner || response.should_close() {
@@ -337,97 +376,12 @@ impl Parfait {
         let Some(review) = &mut self.psd_import.review else {
             return;
         };
-        let preview = if review.layered {
-            &mut review.layered_preview
-        } else {
-            &mut review.merged_preview
-        };
-        let Some(preview) = preview else {
-            return;
-        };
-        let texture = preview
-            .texture
-            .get_or_insert_with(|| {
-                ctx.load_texture(
-                    "psd_import_preview",
-                    preview.image.clone(),
-                    egui::TextureOptions::LINEAR,
-                )
-            })
-            .clone();
-        let original = review
-            .imported
-            .layered
-            .as_ref()
-            .filter(|doc| {
-                review.layered
-                    && [doc.width, doc.height] != review.imported.original_size
-            })
-            .map(|doc| {
-                let [x, y] = review.imported.origin;
-                let [w, h] = review.imported.original_size;
-                egui::Rect::from_min_max(
-                    egui::pos2(
-                        x as f32 / doc.width as f32,
-                        y as f32 / doc.height as f32,
-                    ),
-                    egui::pos2(
-                        (x + w) as f32 / doc.width as f32,
-                        (y + h) as f32 / doc.height as f32,
-                    ),
-                )
-            });
-        let mut accept = false;
-        let mut cancel = false;
-        let response = egui::Modal::new(egui::Id::new("psd_review")).show(ctx, |ui| {
-            ui.set_width(460.);
-            ui.heading("PSD 열기");
-            ui.label(crate::ui_text::display_name(&review.path.file_name().unwrap_or_default().to_string_lossy())).on_hover_text(review.path.display().to_string());
-            self.file_opens.hint_ui(ui);
-            ui.horizontal(|ui| {
-                preview_ui(ui, &texture, original);
-                ui.vertical(|ui| {
-                    let [width, height] = review.imported.original_size;
-                    ui.label(format!("원본  {width} × {height} px"));
-                    ui.weak(if review.layered { "가져올 레이어의 합성 미리보기" } else { "PSD에 저장된 통합 이미지" });
-                    if original.is_some() { ui.weak("테두리: 원래 캔버스 영역"); }
-                });
-            });
-            ui.separator();
-            if let Some(doc) = &review.imported.layered {
-                let saved = saved_count(doc);
-                let count = doc.layers.len() - saved;
-                let selection = if saved == 0 { String::new() } else { format!(" · 저장 선택 {saved}개") };
-                ui.radio_value(&mut review.layered, true, format!("레이어 유지 · {count}개{selection} · {} × {} px", doc.width, doc.height));
-                if [doc.width, doc.height] != review.imported.original_size {
-                    ui.label("캔버스 밖의 픽셀을 보존하도록 작업 크기를 넓힙니다.");
-                }
-            }
-            if let Some(doc) = &review.imported.merged {
-                let saved = saved_count(doc);
-                let selection = if saved == 0 { "한 개의 레이어".to_owned() } else { format!("저장 선택 {saved}개") };
-                ui.radio_value(&mut review.layered, false, format!("통합 이미지 · 원본 크기 · {selection}"));
-            }
-            let chosen = if review.layered { &review.imported.layered } else { &review.imported.merged };
-            if chosen.as_ref().is_some_and(|doc| saved_count(doc) > 0) {
-                ui.weak("저장 선택은 숨겨진 선택 레이어로 보관합니다. 레이어 메뉴에서 선택 영역으로 복원할 수 있습니다.");
-            }
-            if !review.imported.warnings.is_empty() {
-                ui.add_space(4.);
-                egui::ScrollArea::vertical().max_height(140.).show(ui, |ui| {
-                    for warning in &review.imported.warnings { ui.label(format!("• {warning}")); }
-                });
-            }
-            if let Some(error) = &review.error { ui.colored_label(egui::Color32::LIGHT_RED, error); }
-            ui.add_space(6.);
-            ui.weak("원본 PSD는 변경하지 않습니다. 편집 내용은 Parfait 파일에 저장합니다.");
-            ui.separator();
-            crate::widgets::action_row(ui, |ui| {
-                accept = ui.add_sized([90., 24.], egui::Button::new(egui::RichText::new("열기").color(egui::Color32::WHITE)).fill(ui.visuals().selection.bg_fill)).clicked();
-                cancel = crate::widgets::action_button(ui, "취소", 80.).clicked();
-            });
-        });
+        let response = egui::Modal::new(egui::Id::new("psd_review"))
+            .show(ctx, |ui| review.show(ui, &self.file_opens));
+        let (mut accept, cancel) = response.inner;
         accept |= response.is_top_modal
+            && !response.any_popup_open
+            && ctx.memory(|m| m.focused().is_none())
             && ctx.input_mut(|i| {
                 i.consume_key(egui::Modifiers::NONE, egui::Key::Enter)
             });
