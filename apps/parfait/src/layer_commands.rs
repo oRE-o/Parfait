@@ -653,7 +653,7 @@ impl Parfait {
                 widgets::flat_icon(
                     ui,
                     icon,
-                    false,
+                    self.command_selected(command),
                     self.keymap.tooltip(command),
                     22.,
                 )

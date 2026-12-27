@@ -16,6 +16,84 @@ pub(super) fn paint(
         Rect::from_min_max(point(x, y), point(x + width, y + height))
     };
     match kind {
+        Icon::Raster => {
+            // A pixel grid identifies an existing layer. Only creation has a +.
+            for (x, y) in [(-8., -8.), (1., -8.), (-8., 1.), (1., 1.)] {
+                let tile = rectangle(x, y, 7., 7.);
+                if x == y {
+                    painter.rect_filled(tile, 0.5, color);
+                } else {
+                    painter.rect_stroke(
+                        tile,
+                        0.5,
+                        stroke,
+                        egui::StrokeKind::Inside,
+                    );
+                }
+            }
+        }
+        Icon::LayerDetails => {
+            // Two handles in a layer frame, distinct from the toolbar wrench.
+            painter.rect_stroke(
+                rectangle(-10., -8., 20., 16.),
+                2.,
+                stroke,
+                egui::StrokeKind::Inside,
+            );
+            for (x, y) in [(-3., -3.), (3., 3.)] {
+                painter.line_segment([point(-6., y), point(6., y)], stroke);
+                painter.circle_filled(point(x, y), 2. * scale, color);
+            }
+        }
+        Icon::LayerDraft => {
+            // Broken page border and a loose ink line, without the tool pencil.
+            for (x, y) in [(-8., -8.), (8., -8.), (8., 8.), (-8., 8.)] {
+                painter.add(egui::Shape::line(
+                    vec![point(x * 0.36, y), point(x, y), point(x, y * 0.36)],
+                    stroke,
+                ));
+            }
+            painter.add(egui::Shape::line(
+                vec![
+                    point(-8., 3.),
+                    point(-3., -2.),
+                    point(0., 2.),
+                    point(5., -4.),
+                    point(8., 0.),
+                ],
+                stroke,
+            ));
+        }
+        Icon::MaskInside | Icon::MaskOutside | Icon::MaskHideAll => {
+            // Filled areas show what is hidden. Keep the two complementary
+            // masks legible without relying on hue or the background color.
+            painter.rect_stroke(
+                rectangle(-9., -8., 18., 16.),
+                1.,
+                stroke,
+                egui::StrokeKind::Inside,
+            );
+            match kind {
+                Icon::MaskHideAll => {
+                    painter.circle_filled(point(0., 0.), 5. * scale, color);
+                    painter
+                        .line_segment([point(-8., 7.), point(8., -7.)], stroke);
+                }
+                Icon::MaskInside => {
+                    painter.rect_filled(rectangle(-4., -3., 8., 6.), 0., color);
+                }
+                _ => {
+                    for band in [
+                        rectangle(-9., -8., 18., 5.),
+                        rectangle(-9., 3., 18., 5.),
+                        rectangle(-9., -3., 5., 6.),
+                        rectangle(4., -3., 5., 6.),
+                    ] {
+                        painter.rect_filled(band, 0., color);
+                    }
+                }
+            }
+        }
         Icon::WorkspacePresets
         | Icon::RegisterWorkspace
         | Icon::PreviousWorkspace => {

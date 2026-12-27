@@ -56,7 +56,11 @@
 - [x] **보기와 변형 아이콘** — 확대율, 회전, 좌우 반전과 도구 크기 명령에 일관된 기호를 붙인다. 화면만 바꾸는 동작과 픽셀을 편집하는 동작, 묶음과 단일 명령을 구별하고 설정 목록에서도 확인한다.
 - [x] **도구 슬라이더** — 창 메뉴의 미구현 항목을 실제 팔레트로 연결한다. 펜 크기와 불투명도를 빠르게 바꾸고 세로·가로 배치와 도구 전환, 키보드와 숫자 입력, 분리 창을 점검한다.
 - [x] **작업 공간 시작 배치** — 선화·채색 등 목적별 배치를 검토하고 사용자 배치 보존, 미리보기·취소와 이전 배치 복원을 확인한다.
-- [ ] **레이어 속성 접근** — 선택 레이어의 편집 가능한 설정을 찾기 쉽게 하고 마스크·잠금·여러 레이어 선택과 작업 취소를 점검한다.
+- [x] **레이어 속성 접근** — 선택 레이어의 편집 가능한 설정을 찾기 쉽게 하고 마스크·잠금·여러 레이어 선택과 작업 취소를 점검한다.
+- [ ] **선택 런처 아이콘** — 선택 해제와 창 닫기, 선택 반전과 레이어 전송, 변형과 벡터 레이어를 서로 구별한다. 선택 런처와 설정, 커맨드 바, 퀵 메뉴의 아이콘과 설명을 공유한다. 스킨별 바탕·경계·비활성 대비와 좁은 캔버스, 단축키·순서 복원을 확인한다.
+- [ ] **선택 런처 사용자화** — 기존 11개 동작의 순서·표시를 지키면서 선택 안팎 마스크와 자주 쓰는 선택 명령을 직접 넣을 수 있게 한다. 숨긴 항목, 순서 이동, 취소·초기화와 이전 설정 읽기를 점검한다.
+- [ ] **변형 런처** — 변형 중 확인·취소와 필요한 조작을 그림 가까이에서 접근하도록 한다. 표시 메뉴에서 켜고 끄며 기존 변형 편집기와 같은 적용 경로를 사용한다. 좁은 화면, 키보드 취소와 캔버스 포인터 충돌을 확인한다.
+- [ ] **배치 파일 접근** — 현재 창 → 워크스페이스에서 배치 파일 가져오기와 내보내기까지의 단계를 줄인다. 기존 관리 창의 미리보기·이름 충돌·취소·새 파일 보호 규칙을 재사용한다.
 - [ ] **마감** — 남은 구현과 타블렛, 다중 모니터, PSD 왕복 등 별도 장비·앱 검증을 구분한다. 최종 코드와 원격 커밋을 확인하고 인계를 갱신한다.
 
 ## 검증 기록
@@ -650,3 +654,10 @@ cargo test --offline --locked -j 1 -p parfait --bin parfait -- \
 - 창 → 워크스페이스의 일러스트 배치·코믹 배치·카테고리별 배치와 시작 안내를 같은 [추천 배치 선택기](../apps/parfait/src/workspace/saved/presets.rs)로 연결했다. 내 배치가 있어도 미리보기부터 연다. 기존 선화·채색·레이어 편집·넓은 캔버스에 일러스트와 코믹을 추가했다. 일러스트는 참조 그림과 도구 슬라이더를, 코믹은 내비게이터와 정렬·퀵 액세스를 가까이 둔다. 코믹은 팔레트 조합이며 페이지 관리 기능은 포함하지 않는다.
 - 각 칸에 팔레트 아이콘과 선택 표시를 넣었다. 마우스를 올리면 양쪽 팔레트 이름이 보인다. ‘좌우 배치 바꾸기’는 팔레트 열과 폭을 함께 바꾸고 도구 아이콘과 작품 방향은 유지한다. 선택한 배치가 현재 구성과 정확히 일치하면 방향도 다시 인식한다. 전환 전에 Esc로 취소하거나 전환 후 직전 팔레트 배치로 돌아갈 수 있다. 명령 등록 화면과 커맨드 바에는 [작업 공간 아이콘 5종](../apps/parfait/src/widgets/tool_icons.rs)을 추가했다.
 - macOS에서 `cargo test --offline --locked -j 1 -p parfait --bin parfait -- workspace::saved menus::tests command_bar shortcut_search start_guide shortcuts::keymap --test-threads=1` 61건 통과. 작은 미리보기의 아이콘 크기와 체크 표시, 좌우 전환 후 키보드 초점을 다듬고 `cargo test --offline --locked -j 1 -p parfait --bin parfait -- workspace::saved::tests::template_ workspace_dialog_compact workspace_shortcuts_preview start_guide named_workspace_submenu --test-threads=1` 7건을 다시 확인했다. [모의 입력](../apps/parfait/src/workspace/saved/tests.rs)으로 한영 검색, 메뉴·방향키·Enter, 취소와 직전 배치, 개인 배치와 그림·키 보존, 재시작 복원, 네 스킨의 410×520pt 창을 확인했다. 별도 프로필의 `--edit illustration-workspace --screenshot-once`로 [라군 실행 화면](images/layout-chooser-2026-12-27.png)과 정상 종료 표시 1을 확인했다. 실제 다중 모니터와 Windows·Linux는 미확인이다.
+
+### 레이어 속성 접근
+
+- 창 → [레이어 속성](../apps/parfait/src/layer_properties.rs)을 분리하거나 다른 팔레트와 나란히 둘 수 있다. 기본 배치는 그대로 두고 설정 v79와 .playout v7에서 숨긴 팔레트 하나를 추가한다. 이전 파일 v1~6에서 기존 순서와 위치를 유지한다. 레이어 이름이 길면 줄이고 마우스를 올리면 종류와 폴더 경로를 보여 준다.
+- 레이어 팔레트와 동일한 잠금·밑그림·참조·클리핑 명령을 사용한다. 여러 레이어 선택 시 선택 수를 표시하고 편집 대상 전환을 막는다. 기본 설정은 활성 레이어 하나의 초안에만 반영하며 확인할 때 적용한다. 캔버스 실시간 합성 미리보기는 제공하지 않는다. 용지와 선택 레이어에는 일반 설정·마스크 편집기를 열지 않는다. 폭이 충분하면 레이어 위아래 이동과 아래로 전송을 더보기 밖에도 표시한다.
+- 그래파이트에서 처음 확인한 래스터 표시의 +와 커맨드 바의 중복 렌치를 각각 픽셀 격자와 조정 핸들로 바꿨다. 밑그림과 연필도 구별한다. 마스크 전체 표시·숨기기와 선택 범위 안팎을 가리는 [도형 아이콘](../apps/parfait/src/widgets/tool_icons.rs), 마스크 활성화와 범위 표시, 한영 설명을 추가했다. 적용·삭제는 이름이 있는 메뉴에 남겼다.
+- macOS에서 `cargo test --offline --locked -j 1 -p parfait --bin parfait -- layer_details layer_mask layer_controls layer_properties paper_controls layer_commands palette_contents_fit_narrow palette_symbols header_context_menu command_bar layers::search pixel_selection localized_menu_commands workspace::saved history_migration_tests palette_opacity --test-threads=1` 121건 통과. 기본 제외된 릴리스 선택 경계 부하 검사 1건은 실행하지 않았다. [포인터 입력 검사](../apps/parfait/src/layer_properties/tests.rs)로 170pt에서 다중 잠금·실행 취소, 마스크 편집 대상, 영역 표시, 설정 취소 후 재실행, 선택 농도 78과 반전 177, 픽셀 공유를 확인했다. 별도 프로필에서 `--edit layer-properties --screenshot-once`로 [어두운 라군의 팔레트와 16개 명령](images/layer-properties-panel-2026-12-27.png)을 확인했다. 정상 종료 표시 1. 분리 창에서 실물 펜과 화면 읽기 프로그램, Windows·Linux의 대비는 미확인이다.

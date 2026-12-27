@@ -10,6 +10,15 @@ pub enum Icon {
     Properties,
     Sizes,
     ToolSliders,
+    LayerProperties,
+    LayerDetails,
+    LayerDraft,
+    Raster,
+    MaskOutside,
+    MaskInside,
+    MaskHideAll,
+    MaskEnabled,
+    MaskOverlay,
     Palette,
     Navigator,
     Layers,
@@ -133,6 +142,9 @@ impl Icon {
     pub fn glyph(self) -> &'static str {
         match self {
             Icon::Properties => "\u{f1de}",
+            Icon::MaskEnabled => "\u{f205}",
+            Icon::MaskOverlay => "\u{f24d}",
+            Icon::LayerProperties => "\u{f022}",
             Icon::ToolSliders => "\u{f012}",
             Icon::Sizes => "\u{f192}",
             Icon::Palette => "\u{f53f}",
@@ -229,6 +241,12 @@ impl Icon {
             | Icon::AlphaLock
             | Icon::Clipping
             | Icon::Reference
+            | Icon::LayerDetails
+            | Icon::LayerDraft
+            | Icon::Raster
+            | Icon::MaskOutside
+            | Icon::MaskInside
+            | Icon::MaskHideAll
             | Icon::NewLayer
             | Icon::LayerMask
             | Icon::SelectEllipse

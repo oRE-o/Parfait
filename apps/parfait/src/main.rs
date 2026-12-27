@@ -31,6 +31,7 @@ mod layer_controls;
 mod layer_details;
 mod layer_mask;
 mod layer_organize;
+mod layer_properties;
 mod layers;
 mod local_materials;
 mod mask_area;
@@ -214,6 +215,9 @@ fn run() -> anyhow::Result<()> {
                 }
                 "swatch-panel" if once.is_some() => {
                     shortcuts::Command::PaletteSwatches
+                }
+                "layer-properties" if once.is_some() => {
+                    shortcuts::Command::PaletteLayerProperties
                 }
                 "tool-sliders" if once.is_some() => {
                     shortcuts::Command::PaletteToolSliders

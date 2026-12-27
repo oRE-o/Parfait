@@ -711,3 +711,29 @@ fn view_buttons_are_distinct_from_canvas_edits_and_history() {
         );
     }
 }
+
+#[test]
+fn layer_actions_avoid_lookalikes_in_the_same_bar() {
+    let (_dir, mut app, ctx) = setup(780.);
+    app.options.toolbar = vec![
+        NewLayer,
+        LayerDetails,
+        EditCommandBarSettings,
+        PaletteLayerProperties,
+        LayerDraft,
+        ToolSketch,
+        LayerMaskRevealAll,
+        LayerMaskHideAll,
+        LayerMaskOutsideSelection,
+        LayerMaskSelection,
+        LayerMaskEnabled,
+        ShowMaskArea,
+        LayerSelectionCreate,
+    ];
+    frame(&mut app, &ctx, 780., vec![]);
+    let mut seen = std::collections::HashSet::from([Icon::Raster]);
+    for &cmd in &app.options.toolbar {
+        assert!(seen.insert(command_icon(cmd).unwrap()), "{cmd:?}");
+        assert_eq!(rect(&ctx, cmd).width(), 25., "{cmd:?}");
+    }
+}

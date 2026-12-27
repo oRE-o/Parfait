@@ -197,7 +197,7 @@ fn clipping_property_menu_and_key_share_undo_and_durable_state() {
             render(&mut app, vec![key(egui::Key::F8, false)]);
         } else {
             let id = if route == 0 {
-                egui::Id::new(("layer_property", Command::LayerClipping))
+                egui::Id::new(("layer_command", Command::LayerClipping))
             } else {
                 egui::Id::new(("command_toggle", Command::LayerClipping))
             };

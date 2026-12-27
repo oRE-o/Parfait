@@ -101,9 +101,10 @@ pub enum Palette {
     WorkInfo,
     SubView,
     ToolSliders,
+    LayerProperties,
 }
 impl Palette {
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 16] = [
         Self::Brushes,
         Self::Properties,
         Self::Sizes,
@@ -119,6 +120,7 @@ impl Palette {
         Self::WorkInfo,
         Self::SubView,
         Self::ToolSliders,
+        Self::LayerProperties,
     ];
     pub fn title(self) -> &'static str {
         match self {
@@ -130,6 +132,7 @@ impl Palette {
             Self::Alignment => "정렬 / 분포",
             Self::WorkInfo => "작업 정보",
             Self::SubView => "서브 뷰",
+            Self::LayerProperties => "레이어 속성",
             Self::ToolSliders => "도구 슬라이더",
             Self::Sliders => "컬러 슬라이더",
             Self::Swatches => "색상 견본",
@@ -295,6 +298,7 @@ impl Default for Workspace {
                             | Palette::WorkInfo
                             | Palette::SubView
                             | Palette::ToolSliders
+                            | Palette::LayerProperties
                     ),
                     collapsed: p == Palette::Sizes,
                     row: None,
@@ -305,7 +309,7 @@ impl Default for Workspace {
                     scroll_offset: 0.,
                     height: [
                         250., 265., 115., 190., 190., 400., 200., 300., 190.,
-                        182., 236., 272., 224., 280., 136.,
+                        182., 236., 272., 224., 280., 136., 155.,
                     ][i],
                     width_weight: 1.,
                     rect: [
@@ -366,6 +370,7 @@ impl Workspace {
             (76, Palette::WorkInfo),
             (77, Palette::SubView),
             (78, Palette::ToolSliders),
+            (79, Palette::LayerProperties),
         ] {
             if version < since
                 && !self.panels.iter().any(|p| p.palette == panel)
@@ -2559,6 +2564,7 @@ mod tests {
             Palette::WorkInfo,
             Palette::SubView,
             Palette::ToolSliders,
+            Palette::LayerProperties,
         ] {
             let dir = tempfile::tempdir().unwrap();
             let mut app =

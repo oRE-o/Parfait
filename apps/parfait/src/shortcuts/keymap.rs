@@ -397,7 +397,15 @@ impl Keymap {
                     | Command::EditCanvasFlipX | Command::EditCanvasFlipY => {
                         tooltip.push_str(&format!(" · {}\n그림 전체와 모든 레이어를 변경합니다.", command.label()));
                     }
-                    Command::BrushLarger | Command::BrushSmaller => tooltip.push_str(&format!(" · {}",command.label())),
+                    Command::LayerMaskOutsideSelection => tooltip.push_str(&format!(" · {}\n선택한 부분을 남기고 바깥을 가립니다. 선택이 없으면 모두 표시합니다.",command.label())),
+                    Command::LayerMaskSelection => tooltip.push_str(&format!(" · {}\n선택한 부분을 가리고 바깥을 남깁니다. 선택이 없으면 모두 표시합니다.",command.label())),
+                    Command::LayerMaskHideAll | Command::LayerSelectionCreate
+                    | Command::MoveLayerUp | Command::MoveLayerDown | Command::TransferLayerDown
+                    | Command::LayerDetails | Command::LayerLock | Command::LayerDraft
+                    | Command::LayerVisibility | Command::LayerAlphaLock | Command::LayerClipping
+                    | Command::LayerReference | Command::LayerMaskRevealAll | Command::LayerMaskEnabled
+                    | Command::ShowMaskArea | Command::PaletteLayerProperties
+                    | Command::BrushLarger | Command::BrushSmaller => tooltip.push_str(&format!(" · {}",command.label())),
                     _ => {}
                 }
                 if matches!(command, Command::IllustrationWorkspace | Command::ComicWorkspace | Command::WorkspacePresets) {

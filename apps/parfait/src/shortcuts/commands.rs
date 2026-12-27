@@ -305,6 +305,7 @@ pub enum Command {
     IllustrationWorkspace,
     ComicWorkspace,
     WorkspacePresets,
+    PaletteLayerProperties,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -643,6 +644,7 @@ impl Command {
         Self::IllustrationWorkspace,
         Self::ComicWorkspace,
         Self::WorkspacePresets,
+        Self::PaletteLayerProperties,
     ];
 
     pub fn label(self) -> &'static str {
@@ -845,6 +847,7 @@ impl Command {
             Self::PaletteWorkInfo => "Document info panel",
             Self::PaletteSubView => "Reference image panel",
             Self::PaletteToolSliders => "Tool sliders",
+            Self::PaletteLayerProperties => "Layer properties panel",
             Self::PaletteNavigator => "Navigator palette",
             Self::PaletteLayers => "Layers palette",
             Self::PaletteHistory => "History palette",
@@ -1066,6 +1069,7 @@ impl Command {
             | Self::PaletteWorkInfo
             | Self::PaletteSubView
             | Self::PaletteToolSliders
+            | Self::PaletteLayerProperties
             | Self::PaletteNavigator
             | Self::PaletteLayers
             | Self::PaletteHistory => Category::Window,
@@ -1375,6 +1379,7 @@ impl Command {
             Self::PaletteWorkInfo => Palette::WorkInfo,
             Self::PaletteSubView => Palette::SubView,
             Self::PaletteToolSliders => Palette::ToolSliders,
+            Self::PaletteLayerProperties => Palette::LayerProperties,
             Self::PaletteNavigator => Palette::Navigator,
             Self::PaletteLayers => Palette::Layers,
             Self::PaletteHistory => Palette::History,
