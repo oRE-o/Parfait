@@ -256,3 +256,37 @@ fn guide_reflects_custom_pen_gesture_and_returns_to_its_override_in_narrow_windo
     assert!(app.gesture_enabled(Gesture::Pan));
     assert!(!app.options.modifier_overrides.custom(app.tools.category));
 }
+
+#[test]
+fn native_tool_english_and_korean_names_open_shortcut_editor_from_guide() {
+    let (_dir, mut app, ctx) = setup();
+    for (term, command) in [
+        ("Rectangular Marquee Tool", Command::ToolRectangleSelect),
+        ("다각형 올가미", Command::ToolPolylineSelect),
+        ("Magic Wand", Command::ToolAutoAll),
+        ("Paint Bucket", Command::ToolFillAll),
+        ("문자 도구", Command::ToolText),
+    ] {
+        let out = search(&mut app, &ctx, term);
+        assert_eq!(
+            app.guide_search.results.first(),
+            Some(&Hit::Command(command)),
+            "{term}"
+        );
+        // At 24 pt these longer labels wrap with their key on a second line.
+        let label = menu_label(command);
+        let stacked = format!("{label}\n{}", app.keymap.hint(command));
+        let text = if super::find_text(&out, label).is_some() {
+            label
+        } else {
+            &stacked
+        };
+        visible(&ctx, &out, &[text]);
+    }
+    input(&mut app, &ctx, Key::Enter, Modifiers::NONE);
+    assert_eq!(
+        app.shortcut_editor.as_ref().unwrap().selected,
+        Command::ToolText
+    );
+    assert!(app.native_dialog.is_none());
+}

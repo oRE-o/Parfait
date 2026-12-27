@@ -172,3 +172,101 @@ fn spring_focus_loss_modal_and_tab_change_clear_pending_return() {
     frame(&mut app, &ctx, 3.4, vec![key(Key::E, false)]);
     assert!(!app.brush.erase);
 }
+
+#[test]
+fn native_shortcuts_cycle_and_return_to_exact_operation_without_drawing() {
+    use crate::tools::ToolKind::*;
+    let (_dir, mut app, ctx) = setup();
+    let before = app.documents.active_session.document.clone();
+    let mut time = 1.;
+    for (shortcut, expected) in [
+        (Key::M, RectangleSelect),
+        (Key::M, EllipseSelect),
+        (Key::M, RectangleSelect),
+        (Key::L, Lasso),
+        (Key::L, PolylineSelect),
+        (Key::W, AutoAll),
+        (Key::G, FillAll),
+        (Key::G, LinearGradient),
+        (Key::U, Rectangle),
+        (Key::U, Ellipse),
+    ] {
+        frame(&mut app, &ctx, time, vec![key(shortcut, true)]);
+        frame(&mut app, &ctx, time + 0.05, vec![key(shortcut, false)]);
+        assert_eq!(app.active_tool(), Some(expected));
+        assert_eq!(app.active_tool_command(), Some(expected.command()));
+        time += 0.1;
+    }
+    let id = app.tools.active_id;
+    frame(&mut app, &ctx, 3., vec![key(Key::M, true)]);
+    assert_eq!(app.active_tool(), Some(RectangleSelect));
+    frame(&mut app, &ctx, 4., vec![key(Key::M, false)]);
+    assert_eq!(app.tools.active_id, id);
+    assert_eq!(app.active_tool(), Some(Ellipse));
+    assert_eq!(app.documents.active_session.document, before);
+}
+
+#[test]
+fn native_commands_follow_moved_subtools_and_reject_missing_entries() {
+    let (_dir, mut app, ctx) = setup();
+    let mut count = 0;
+    for command in Command::ALL.iter().copied() {
+        if let Some(kind) = command.native_kind() {
+            assert_eq!(kind.command(), command);
+            assert!(command.is_tool());
+            app.execute_command(command, &ctx);
+            assert_eq!(app.active_tool(), Some(kind));
+            assert_eq!(app.active_tool_command(), Some(command));
+            count += 1;
+        }
+    }
+    assert_eq!(count, 24);
+    let command = Command::ToolAutoLayer;
+    let kind = command.native_kind().unwrap();
+    let mut twin =
+        app.tools.subtools.iter().find(|t| t.kind == kind).unwrap().clone();
+    twin.id = 1001;
+    twin.name = "내 자동 선택".to_owned();
+    twin.category = ToolCategory::Pen;
+    app.tools.subtools.push(twin);
+    app.select_brush_group(BrushGroup::Ink);
+    app.execute_command(command, &ctx);
+    assert_eq!(app.tools.active_id, Some(1001));
+    assert_eq!(app.tools.category, ToolCategory::Pen);
+    app.select_brush_group(BrushGroup::Eraser);
+    app.tools.subtools.retain(|t| t.kind != kind);
+    assert!(app.command_disabled_reason(command).is_some());
+    app.execute_command(command, &ctx);
+    assert!(app.brush.erase);
+    assert!(app.notice.as_ref().unwrap().contains("보조 도구"));
+}
+
+#[test]
+fn native_shortcut_editor_targets_one_operation_and_preserves_removed_key() {
+    let (dir, mut app, ctx) = setup();
+    app.open_tool_shortcut(Command::ToolLasso);
+    let editor = app.shortcut_editor.take().unwrap();
+    assert_eq!(editor.selected, Command::ToolLasso);
+    assert_eq!(editor.query, "올가미 선택");
+    app.keymap
+        .remove(Command::ToolLasso, Chord::new(Key::L, false, false, false));
+    app.keymap
+        .assign(
+            Command::ToolText,
+            None,
+            Chord::new(Key::F6, false, false, false),
+            false,
+        )
+        .unwrap();
+    app.options.quick.push(Command::ToolText);
+    app.options.toolbar.push(Command::ToolFillReference);
+    app.persist_preferences(true);
+    drop(app);
+    let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+    assert!(!app.preferences_read_failed);
+    assert_eq!(app.keymap.hint(Command::ToolLasso), "");
+    assert!(app.options.toolbar.contains(&Command::ToolFillReference));
+    assert!(app.options.quick.contains(&Command::ToolText));
+    frame(&mut app, &ctx, 1., vec![key(Key::F6, true), key(Key::F6, false)]);
+    assert_eq!(app.active_tool(), Some(crate::tools::ToolKind::Text));
+}

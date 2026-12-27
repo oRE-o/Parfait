@@ -142,6 +142,38 @@ pub enum ToolKind {
     SelectionEraser = 26,
 }
 impl ToolKind {
+    pub(crate) fn command(self) -> crate::shortcuts::Command {
+        use crate::shortcuts::Command;
+        match self {
+            Self::Hand => Command::ToolHand,
+            Self::Picker => Command::ToolPicker,
+            Self::Rotate => Command::ToolRotate,
+            Self::ZoomIn => Command::ToolZoomIn,
+            Self::ZoomOut => Command::ToolZoomOut,
+            Self::Object => Command::ToolObject,
+            Self::MoveLayer => Command::ToolMoveLayer,
+            Self::RectangleSelect => Command::ToolRectangleSelect,
+            Self::EllipseSelect => Command::ToolEllipseSelect,
+            Self::Lasso => Command::ToolLasso,
+            Self::PolylineSelect => Command::ToolPolylineSelect,
+            Self::SelectionPen => Command::ToolSelectionPen,
+            Self::SelectionEraser => Command::ToolSelectionEraser,
+            Self::AutoAll => Command::ToolAutoAll,
+            Self::AutoLayer => Command::ToolAutoLayer,
+            Self::AutoReference => Command::ToolAutoReference,
+            Self::PickerLayer => Command::ToolPickerLayer,
+            Self::FillAll => Command::ToolFillAll,
+            Self::FillLayer => Command::ToolFillLayer,
+            Self::FillReference => Command::ToolFillReference,
+            Self::LinearGradient => Command::ToolLinearGradient,
+            Self::RadialGradient => Command::ToolRadialGradient,
+            Self::Line => Command::ToolLine,
+            Self::Rectangle => Command::ToolRectangle,
+            Self::Ellipse => Command::ToolEllipse,
+            Self::Text => Command::ToolText,
+        }
+    }
+
     pub fn icon(self) -> Icon {
         match self {
             Self::Hand => Icon::Hand,
@@ -542,6 +574,30 @@ impl ToolSettings {
     }
 }
 impl Parfait {
+    // Native commands target an operation even after renaming or moving
+    // its subtool. Prefer the active or last-used duplicate within a group.
+    pub(crate) fn native_tool_target(
+        &self,
+        kind: ToolKind,
+    ) -> Option<(ToolCategory, u64)> {
+        self.tools
+            .subtools
+            .iter()
+            .filter(|t| t.kind == kind)
+            .min_by_key(|t| {
+                (
+                    Some(t.id) != self.tools.active_id,
+                    t.category != self.tools.category,
+                    !self
+                        .tools
+                        .remembered
+                        .iter()
+                        .any(|(c, name)| *c == t.category && name == &t.name),
+                )
+            })
+            .map(|t| (t.category, t.id))
+    }
+
     pub(crate) fn active_tool(&self) -> Option<ToolKind> {
         if self.navigation_tool == 0 {
             return None;
@@ -1090,7 +1146,8 @@ impl Parfait {
                 if response.clicked() {
                     self.choose_subtool(id);
                 }
-                response.context_menu(|ui| {
+                let command = t.kind.command();
+                response.on_hover_text(self.command_tooltip(command).as_ref()).context_menu(|ui| {
                     if let Some(tool) =
                         self.tools.subtools.iter_mut().find(|s| s.id == id)
                     {
@@ -1098,6 +1155,10 @@ impl Parfait {
                             egui::TextEdit::singleline(&mut tool.name)
                                 .char_limit(40),
                         );
+                    }
+                    if ui.button("도구 단축키 설정…").on_hover_text("같은 종류의 보조 도구가 공유하는 단축키를 편집합니다.").clicked() {
+                        self.open_tool_shortcut(command);
+                        ui.close();
                     }
                     ui.menu_button("다른 분류로 이동", |ui| {
                         for c in ToolCategory::ALL {

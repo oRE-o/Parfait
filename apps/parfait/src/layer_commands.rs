@@ -171,6 +171,11 @@ impl Parfait {
         if self.documents.active_session.editing.stroke.is_some() {
             return Some("Finish the current stroke first.");
         }
+        if let Some(kind) = command.native_kind()
+            && self.native_tool_target(kind).is_none()
+        {
+            return Some("이 종류의 보조 도구가 없습니다.");
+        }
         if let Some(reason) = self.tree_command_disabled_reason(command) {
             return Some(reason);
         }
