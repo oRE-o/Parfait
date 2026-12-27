@@ -314,6 +314,30 @@ impl Icon {
     }
 }
 
+/// Keep a visible verb alongside the symbol for actions with consequences.
+pub(crate) fn labeled_action(
+    ui: &mut egui::Ui,
+    icon: Icon,
+    label: &str,
+    hint: &str,
+    primary: bool,
+    enabled: bool,
+) -> egui::Response {
+    let glyph = egui::RichText::new(icon.glyph())
+        .family(egui::FontFamily::Name("icons".into()));
+    let button =
+        egui::Button::new((glyph, label)).min_size(egui::vec2(0., 25.));
+    let response = ui.add_enabled(enabled, style_action(ui, button, primary));
+    response.widget_info(|| {
+        egui::WidgetInfo::labeled(
+            egui::WidgetType::Button,
+            response.enabled(),
+            format!("{label} · {hint}"),
+        )
+    });
+    response.on_hover_text(hint)
+}
+
 pub fn action_button(
     ui: &mut egui::Ui,
     label: &str,
@@ -336,18 +360,26 @@ fn dialog_button(
     width: f32,
     primary: bool,
 ) -> egui::Response {
-    let mut button = egui::Button::new(label);
-    if primary && !crate::theme::classic_defaults(ui) {
-        button = button
-            .fill(ui.visuals().selection.bg_fill)
-            .stroke(ui.visuals().selection.stroke);
-    }
+    let button = style_action(ui, egui::Button::new(label), primary);
     let response = ui.add_sized([width, 24.], button);
     #[cfg(test)]
     ui.data_mut(|data| {
         data.insert_temp(egui::Id::new(("action_button", label)), response.rect)
     });
     response
+}
+
+fn style_action<'a>(
+    ui: &egui::Ui,
+    mut button: egui::Button<'a>,
+    primary: bool,
+) -> egui::Button<'a> {
+    if primary && !crate::theme::classic_defaults(ui) {
+        button = button
+            .fill(ui.visuals().selection.bg_fill)
+            .stroke(ui.visuals().selection.stroke);
+    }
+    button
 }
 
 pub fn action_row<Result>(
