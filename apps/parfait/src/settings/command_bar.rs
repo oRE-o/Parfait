@@ -147,12 +147,13 @@ impl Parfait {
         for &command in &self.options.toolbar {
             let icon = command_icon(command);
             let reason = self.command_disabled_reason(command);
+            let selected = self.command_selected(command);
             let response = if let Some(icon) = icon {
                 ui.add_enabled_ui(reason.is_none(), |ui| {
                     widgets::icon(
                         ui,
                         icon,
-                        false,
+                        selected,
                         &self.command_tooltip(command),
                     )
                 })
@@ -181,13 +182,30 @@ impl Parfait {
                     |ui| {
                         ui.add_enabled(
                             reason.is_none(),
-                            egui::Button::new(label).truncate(),
+                            egui::Button::new(label)
+                                .selected(selected)
+                                .truncate(),
                         )
                     },
                 )
                 .inner
                 .on_hover_text(self.command_tooltip(command).as_ref())
             };
+            if selected {
+                let rect = response.rect.shrink(3.);
+                ui.painter().hline(
+                    rect.x_range(),
+                    rect.bottom(),
+                    egui::Stroke::new(1.5, ui.visuals().selection.stroke.color),
+                );
+            }
+            #[cfg(test)]
+            ui.data_mut(|d| {
+                d.insert_temp(
+                    egui::Id::new(("bar_selected", command)),
+                    selected,
+                )
+            });
             // A row break already separates commands. Paint in the gap only
             // when both neighbors are on the same row, never as a wrap item.
             if let Some(&(previous, rect)) = buttons.last()
@@ -200,7 +218,7 @@ impl Parfait {
                 ui.painter().vline(
                     x,
                     range,
-                    egui::Stroke::new(1., ui.visuals().weak_text_color()),
+                    ui.visuals().widgets.noninteractive.bg_stroke,
                 );
                 #[cfg(test)]
                 ui.data_mut(|d| {

@@ -2,6 +2,7 @@
 use crate::app::Parfait;
 use eframe::egui::{self, Color32, Pos2, Rect};
 use serde::{Deserialize, Serialize};
+mod header;
 #[cfg(any(target_os = "macos", test))]
 mod native_drag;
 mod opacity;
@@ -799,34 +800,28 @@ impl Workspace {
         });
         #[cfg(test)]
         self.headers.push((palette, drag_rect));
-        ui.painter().rect_filled(
-            rect,
-            0.,
-            crate::theme::tone(ui, 48, ui.visuals().extreme_bg_color),
-        );
-        let painter = ui.painter().with_clip_rect(drag_rect);
-        painter.text(
-            rect.left_center() + egui::vec2(6., 0.),
-            egui::Align2::LEFT_CENTER,
-            crate::widgets::Icon::Grip.glyph(),
-            egui::FontId::new(10., egui::FontFamily::Name("icons".into())),
-            ui.visuals().weak_text_color(),
-        );
-        if !compact {
-            painter.text(
-                rect.left_center() + egui::vec2(22., 0.),
-                egui::Align2::LEFT_CENTER,
-                palette.title(),
-                egui::FontId::proportional(11.),
-                ui.visuals().text_color(),
-            );
-        }
         let i = self.panels.iter().position(|p| p.palette == palette).unwrap();
+        header::paint(
+            ui,
+            rect,
+            &response,
+            palette,
+            compact,
+            self.panels[i].collapsed,
+        );
         #[cfg(target_os = "macos")]
         let native_original = (self.panels[i].location == Location::Window
             && ui.ctx().viewport_id() != egui::ViewportId::ROOT)
             .then(|| self.panels[i].clone());
         if !compact {
+            // Keyboard activation and a double click use only the draggable portion.
+            // A single pen click must remain available to start a move.
+            if response.double_clicked()
+                || (response.clicked()
+                    && !response.clicked_by(egui::PointerButton::Primary))
+            {
+                self.panels[i].collapsed = !self.panels[i].collapsed;
+            }
             let collapse = Rect::from_min_size(
                 rect.right_top() - egui::vec2(42., 0.),
                 egui::vec2(21., 23.),
@@ -1046,9 +1041,17 @@ impl Workspace {
                 }
             }
         }
-        response.on_hover_cursor(egui::CursorIcon::Grab).on_hover_text(
-            "드래그하여 이동 / 도킹 · 우클릭하여 배치 선택 · Esc로 이동 취소",
-        );
+        let cursor = if response.dragged() {
+            egui::CursorIcon::Grabbing
+        } else {
+            egui::CursorIcon::Grab
+        };
+        response.on_hover_cursor(cursor).on_hover_text(if compact {
+            "도구 · 드래그하여 이동 / 도킹 · 우클릭하여 배치 선택"
+        } else {
+            "드래그하여 이동 / 도킹 · 더블클릭 또는 Enter로 접기 / 펼치기
+우클릭하여 배치 선택 · Esc로 이동 취소"
+        });
     }
     /// Identical header, content and resize grip in both docked and floating hosts.
     fn shell(
@@ -2775,7 +2778,8 @@ mod tests {
             .find(|p| p.palette == Palette::Brushes)
             .unwrap();
         assert_eq!(detached.location, Location::Floating);
-        assert_eq!(detached.height, Workspace::default().panels[0].height);
+        // Preserve the actual docked size, including the header and grip.
+        assert!((detached.height + 29. - r.height()).abs() < 1.);
         assert!((detached.rect[2] - r.width()).abs() < 2.);
         assert!(app.workspace.dragging.is_some());
         frame(&mut app, vec![button(end, false)]);

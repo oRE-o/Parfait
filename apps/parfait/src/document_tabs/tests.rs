@@ -170,7 +170,15 @@ fn full_workspace_places_tabs_between_command_bar_and_canvas_inside_docks() {
     assert!(strip.left() > 200. && strip.right() < 1440. - 150., "{strip:?}");
     assert!(strip.bottom() <= canvas.top());
     assert!(strip.contains_rect(tab));
-    assert!(strip.top() > 60.);
+    let bar = ctx
+        .data(|d| {
+            d.get_temp::<egui::Rect>(egui::Id::new("command_bar_background"))
+        })
+        .unwrap();
+    assert!(
+        bar.is_positive() && bar.bottom() <= strip.top(),
+        "{bar:?} {strip:?}"
+    );
     assert!(canvas.height() > 300.);
 }
 #[test]

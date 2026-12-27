@@ -64,7 +64,7 @@ impl Parfait {
                     let _ = response;
                 }
                 let status_width = if !self.source_saves.pending.is_empty() && self.region_tools_busy() { 430. } else { 310. };
-                self.window_drag(ui, (ui.available_width() - status_width).max(1.), false);
+                self.window_drag(ui, (ui.available_width() - status_width).max(1.));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     self.window_controls(ui);
                     let color = if self.documents.is_empty() || self.tabs.enabled { crate::theme::tone(ui, 184, ui.visuals().weak_text_color()) } else if self.documents.active_session.recovery.failed {
@@ -143,19 +143,15 @@ impl Parfait {
                 self.top_menu_command(ui, Command::Quit);
             });
         });
-        let center = response.response.rect.center();
-        ui.painter().circle_filled(
-            center,
-            9.,
-            ui.visuals().selection.stroke.color,
+        let trigger = &response.response;
+        crate::chrome::mark::paint(
+            ui,
+            trigger.rect,
+            trigger.hovered()
+                || trigger.has_focus()
+                || response.inner.is_some(),
         );
-        ui.painter().text(
-            center,
-            egui::Align2::CENTER_CENTER,
-            "P",
-            egui::FontId::proportional(13.),
-            Color32::from_gray(34),
-        );
+        trigger.clone().on_hover_text("Parfait · 환경설정과 단축키");
         response.response.widget_info(|| {
             egui::WidgetInfo::labeled(
                 egui::WidgetType::Button,
@@ -232,7 +228,7 @@ impl Parfait {
                             }
                         }
                         catalog::MenuItem::Toggle(command) => {
-                            let selected = self.menu_selected(*command);
+                            let selected = self.command_selected(*command);
                             self.top_menu_toggle(ui, *command, selected);
                         }
                         catalog::MenuItem::Planned(label) => {
@@ -291,9 +287,12 @@ impl Parfait {
         let _ = output;
     }
 
-    fn menu_selected(&self, command: Command) -> bool {
+    pub(crate) fn command_selected(&self, command: Command) -> bool {
         if self.documents.is_empty() {
             return false;
+        }
+        if command.is_tool() {
+            return self.active_tool_command() == Some(command);
         }
         if let Some(reference) = command.align_reference() {
             return self.documents.active_session.editing.align.reference
@@ -362,9 +361,10 @@ impl Parfait {
                 self.documents.active_session.view.flip_vertical
             }
             Command::HidePalettes => self.hide_panels,
-            _ => self.workspace.panels.iter().any(|placement| {
-                Some(placement.palette) == command.palette()
-                    && placement.visible
+            _ => command.palette().is_some_and(|palette| {
+                self.workspace.panels.iter().any(|placement| {
+                    placement.palette == palette && placement.visible
+                })
             }),
         }
     }

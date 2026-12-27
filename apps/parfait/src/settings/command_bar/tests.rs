@@ -346,3 +346,38 @@ fn toolbar_version_44_keeps_original_order_and_rejects_duplicate_dividers() {
     app.persist_preferences(true);
     assert_eq!(app.saved_preferences_json(), invalid);
 }
+
+#[test]
+fn command_bar_tracks_active_tool_view_and_layer_without_changing_pixels() {
+    let (_dir, mut app, ctx) = setup(960.);
+    let original = app.documents.active_session.document.clone();
+    app.options.toolbar = vec![
+        ToolInk,
+        ToolEraser,
+        ToolRectangleSelect,
+        FlipHorizontal,
+        LayerVisibility,
+    ];
+    let marked = |cmd: Command| {
+        ctx.data(|d| d.get_temp::<bool>(egui::Id::new(("bar_selected", cmd))))
+            .unwrap()
+    };
+    for chosen in [ToolInk, ToolEraser, ToolRectangleSelect] {
+        app.execute_command(chosen, &ctx);
+        frame(&mut app, &ctx, 960., vec![]);
+        for candidate in [ToolInk, ToolEraser, ToolRectangleSelect] {
+            assert_eq!(
+                marked(candidate),
+                chosen == candidate,
+                "{chosen:?} / {candidate:?}"
+            );
+        }
+        assert!(marked(LayerVisibility));
+    }
+    for flipped in [true, false] {
+        app.execute_command(FlipHorizontal, &ctx);
+        frame(&mut app, &ctx, 960., vec![]);
+        assert_eq!(marked(FlipHorizontal), flipped);
+    }
+    assert!(app.documents.active_session.document.same_edit_state(&original));
+}

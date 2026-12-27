@@ -1036,8 +1036,27 @@ fn parent_color_and_canvas_color_toggle_from_the_layer_settings_menu() {
             rect(ctx, ("command_toggle", cmd))
         });
         click(&mut app, &ctx, target);
-        assert!(app.menu_selected(cmd));
+        assert!(app.command_selected(cmd));
         assert_eq!(app.documents.active_session.document, before);
         escape(&mut app, &ctx);
     }
+}
+
+#[test]
+fn application_mark_opens_settings_menu_and_escape_preserves_work() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+    let original = app.documents.active_session.document.clone();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    for _ in 0..3 {
+        frame(&mut app, &ctx, vec![], 960.);
+    }
+    let mark = rect(&ctx, "application_menu");
+    assert!(mark.right() <= rect(&ctx, ("top_menu", TopMenu::File)).left());
+    click(&mut app, &ctx, mark);
+    assert!(egui::Popup::is_any_open(&ctx));
+    escape(&mut app, &ctx);
+    assert!(!egui::Popup::is_any_open(&ctx));
+    assert!(app.documents.active_session.document.same_edit_state(&original));
 }

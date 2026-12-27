@@ -87,7 +87,9 @@ impl Parfait {
                                 let title=if pending.is_some(){format!("저장 중 · {title}")}else{title};
                                 let source=session.project.as_ref().map(|p|p.display().to_string()).unwrap_or_else(||"아직 파일로 저장하지 않은 그림".into());
                                 ui.push_id(id,|ui|{
-                                    let button=egui::Button::new(&title).truncate().selected(active==Some(id)).sense(egui::Sense::click_and_drag());
+                                    let button=egui::Button::new(&title).truncate().selected(active==Some(id))
+                                        .frame_when_inactive(active==Some(id))
+                                        .sense(egui::Sense::click_and_drag());
                                     let tab=ui.add_sized([140.,24.],button).on_hover_text(format!("{title}\n{source}\n{save_hint}\n드래그: 순서 변경 · 가운데 클릭: 닫기"));
                                     #[cfg(test)]ui.data_mut(|d|d.insert_temp(egui::Id::new(("tab",id)),tab.rect));
                                     if tab.clicked(){activate=Some(id);}
@@ -108,7 +110,9 @@ impl Parfait {
                                     #[cfg(test)]ui.data_mut(|d|d.insert_temp(egui::Id::new(("tab_close",id)),exit.rect));
                                     if exit.clicked(){close=Some(id);}
                                     let r=tab.rect.union(exit.rect);rects.push((id,r));
-                                    if active==Some(id){ui.painter().hline(r.x_range(),r.bottom(),egui::Stroke::new(2.,ui.visuals().selection.stroke.color));}
+                                    if active==Some(id){
+                                        ui.painter().hline(r.shrink(3.).x_range(),r.bottom()-0.5,egui::Stroke::new(2.,ui.visuals().selection.stroke.color));
+                                    }
                                 });
                             }
                             for (id, path, cancelled) in self.tabs.pending.iter().map(|p| (p.id, p.path.clone(), p.cancelled)).collect::<Vec<_>>() {
