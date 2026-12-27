@@ -470,12 +470,13 @@ pub(super) const VIEW: &[MenuItem] = &[
     Group(
         "스냅",
         &[
-            Planned("스냅 중 가이드 표시"),
+            Toggle(Command::ShowSnapGuides),
             Planned("자에 스냅"),
             Planned("특수 자에 스냅"),
             Toggle(Command::SnapGrid),
             Planned("스냅 대상 특수 자 전환"),
-            Planned("캔버스 / 기본 테두리에 스냅"),
+            Toggle(Command::SnapCanvasEdges),
+            Toggle(Command::SnapCanvasCenter),
             Planned("컷 테두리만 캔버스에 스냅"),
             Planned("오브젝트끼리 스냅"),
             Planned("제어점끼리 스냅"),

@@ -64,13 +64,13 @@ impl Parfait {
                         let hint = match ui.available_width() {
                             w if w > 160.
                                 && spring.is_none()
-                                && self.display.grid.snap
+                                && self.display.grid.snap_enabled()
                                 && self
                                     .display
                                     .grid
                                     .supports_snap(self.active_tool()) =>
                             {
-                                crate::display::grid::Grid::snap_hint()
+                                self.display.grid.snap_hint()
                             }
                             w if w > 260. => {
                                 spring.as_deref().unwrap_or_else(|| {

@@ -363,6 +363,9 @@ impl Parfait {
             Command::ShowMaskArea => self.active_mask_overlay().is_some(),
             Command::DrawingGrid => self.display.grid.visible,
             Command::SnapGrid => self.display.grid.snap,
+            Command::SnapCanvasEdges => self.display.grid.snap_edges,
+            Command::SnapCanvasCenter => self.display.grid.snap_center,
+            Command::ShowSnapGuides => self.display.grid.show_guides,
             Command::SelectionEdges => {
                 !self.documents.active_session.view.hide_selection_edges
             }
@@ -506,6 +509,9 @@ pub(crate) fn menu_label(command: Command) -> &'static str {
         Command::FlipVertical => "상하 반전",
         Command::DrawingGrid => "그리드",
         Command::SnapGrid => "그리드에 스냅",
+        Command::SnapCanvasEdges => "캔버스 가장자리에 스냅",
+        Command::SnapCanvasCenter => "캔버스 중심선에 스냅",
+        Command::ShowSnapGuides => "스냅 중 안내선 표시",
         Command::SelectionEdges => "선택 범위 경계선",
         Command::GridSettings => "그리드 / 눈금자 설정…",
         Command::RulerBar => "눈금자",
