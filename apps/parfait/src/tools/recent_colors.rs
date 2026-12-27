@@ -287,7 +287,7 @@ fn tile(
     let line = if highlight {
         Color32::WHITE
     } else if selected {
-        crate::theme::ACCENT
+        ui.visuals().selection.stroke.color
     } else {
         Color32::from_gray(48)
     };

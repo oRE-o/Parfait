@@ -103,7 +103,11 @@ impl ShortcutEditor {
         let saved = self.draft == *active;
         ui.label(
             egui::RichText::new(if saved { "저장됨" } else { "변경됨" }).color(
-                if saved { ui.visuals().weak_text_color() } else { ACCENT },
+                if saved {
+                    ui.visuals().weak_text_color()
+                } else {
+                    ui.visuals().selection.stroke.color
+                },
             ),
         );
     }
@@ -143,7 +147,7 @@ impl ShortcutEditor {
         let row =
             (ui.text_style_height(&egui::TextStyle::Button) + 6.).max(27.);
         if let Some(capture) = &self.capture {
-            ui.strong(crate::menus::menu_label(self.selected));
+            ui.strong(self.draft.label(self.selected));
             ui.label(capture.old.map_or_else(
                 || "키 추가".to_owned(),
                 |chord| format!("키 변경 · {}", chord.label()),

@@ -1,5 +1,5 @@
 use super::{Category, Chord, Command, Keymap};
-use crate::{app::Parfait, theme::ACCENT, widgets};
+use crate::{app::Parfait, widgets};
 mod changes;
 mod navigation;
 mod presets;

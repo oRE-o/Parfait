@@ -1,5 +1,5 @@
 //! A bounded, serial opening queue shared by the picker and native file drops.
-use crate::{app::Parfait, theme::ACCENT};
+use crate::app::Parfait;
 use anyhow::Context;
 use eframe::egui;
 mod ui;

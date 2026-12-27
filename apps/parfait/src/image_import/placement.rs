@@ -117,7 +117,7 @@ impl Placement {
         p.rect_stroke(
             layer,
             0.,
-            (1., crate::theme::ACCENT),
+            (1., ui.visuals().selection.stroke.color),
             egui::StrokeKind::Outside,
         );
     }

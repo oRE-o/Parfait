@@ -185,7 +185,7 @@ fn preview_ui(
                 rect.min + original.max.to_vec2() * rect.size(),
             ),
             0.,
-            egui::Stroke::new(1., crate::theme::ACCENT),
+            egui::Stroke::new(1., ui.visuals().selection.stroke.color),
             egui::StrokeKind::Inside,
         );
     }
@@ -423,7 +423,7 @@ impl Parfait {
             ui.weak("원본 PSD는 변경하지 않습니다. 편집 내용은 Parfait 파일에 저장합니다.");
             ui.separator();
             crate::widgets::action_row(ui, |ui| {
-                accept = ui.add_sized([90., 24.], egui::Button::new(egui::RichText::new("열기").color(egui::Color32::WHITE)).fill(crate::theme::ACCENT)).clicked();
+                accept = ui.add_sized([90., 24.], egui::Button::new(egui::RichText::new("열기").color(egui::Color32::WHITE)).fill(ui.visuals().selection.bg_fill)).clicked();
                 cancel = crate::widgets::action_button(ui, "취소", 80.).clicked();
             });
         });

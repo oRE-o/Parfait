@@ -309,3 +309,92 @@ fn compact_spring_tools_search_reset_cancel_and_old_profile() {
     );
     assert_eq!(restored.options.spring_delay_ms, 300);
 }
+
+#[test]
+fn theme_skin_preview_revert_reset_cancel_and_reopen() {
+    use crate::theme::Skin;
+    let (dir, mut app, ctx) = setup();
+    let before = app.options.clone();
+    let canvas = app.display;
+    let ink = app.brush.color;
+    let doc = app.documents.active_session.document.clone();
+    let panel = || ctx.style_of(egui::Theme::Dark).visuals.panel_fill;
+    let sample = |skin: Skin| Id::new(("skin_sample", skin));
+    for query in ["Theme", "UI Skin", "자두", "Lagoon", "클래식"] {
+        narrow(&mut app, &ctx, vec![key(Key::F)]);
+        narrow(&mut app, &ctx, vec![Event::Text(query.into())]);
+        let out = narrow(&mut app, &ctx, vec![]);
+        assert!(visible(&out, "UI 스킨"), "{query}");
+        assert!(!visible(&out, "분리 팔레트"));
+    }
+    for skin in Skin::ALL {
+        tap(&mut app, &ctx, sample(skin));
+        assert_eq!(panel(), skin.visuals().panel_fill);
+        assert_eq!(app.options, before);
+    }
+    tap(&mut app, &ctx, Id::new("skin_reset"));
+    assert_eq!(panel(), Skin::Graphite.visuals().panel_fill);
+    tap(&mut app, &ctx, sample(Skin::Plum));
+    tap(&mut app, &ctx, Id::new("settings_cancel"));
+    assert_eq!(panel(), Skin::Graphite.visuals().panel_fill);
+    assert_eq!(app.options, before);
+    app.execute_command(Command::EditPreferences, &ctx);
+    for _ in 0..4 {
+        narrow(&mut app, &ctx, vec![]);
+    }
+    tap(&mut app, &ctx, sample(Skin::Lagoon));
+    narrow(&mut app, &ctx, vec![apply(), release()]);
+    assert_eq!(app.options.skin, Skin::Lagoon);
+    assert_eq!(app.display, canvas);
+    assert_eq!(app.brush.color, ink);
+    assert!(app.documents.active_session.document.same_edit_state(&doc));
+    assert_eq!(
+        ctx.style_of(egui::Theme::Dark).text_styles[&egui::TextStyle::Body]
+            .size,
+        24.
+    );
+    drop(app);
+    let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+    assert_eq!(app.options.skin, Skin::Lagoon);
+    crate::theme::apply(&ctx);
+    app.apply_font_options(&ctx).unwrap();
+    assert_eq!(panel(), Skin::Lagoon.visuals().panel_fill);
+    app.execute_command(Command::EditPreferences, &ctx);
+    for _ in 0..4 {
+        narrow(&mut app, &ctx, vec![]);
+    }
+    tap(&mut app, &ctx, sample(Skin::Graphite));
+    tap(&mut app, &ctx, Id::new("skin_revert"));
+    assert_eq!(panel(), Skin::Lagoon.visuals().panel_fill);
+}
+
+#[test]
+fn theme_skin_preserves_legacy_profile_and_rejects_unknown_values() {
+    use crate::theme::Skin;
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+    app.options.font_size = 15.;
+    app.persist_preferences(true);
+    let mut json: serde_json::Value =
+        serde_json::from_str(&app.saved_preferences_json()).unwrap();
+    drop(app);
+    let path = dir.path().join("preferences.sqlite");
+    json["version"] = 58.into();
+    json["options"].as_object_mut().unwrap().remove("skin");
+    parfait_storage::save_preferences(&path, &json.to_string()).unwrap();
+    let app = Parfait::open_legacy(dir.path().into()).unwrap();
+    assert!(!app.preferences_read_failed);
+    assert_eq!(app.options.skin, Skin::Classic);
+    assert_eq!(app.options.font_size, 15.);
+    drop(app);
+    json["version"] = crate::preferences::VERSION.into();
+    json["options"]["skin"] = "unknown".into();
+    parfait_storage::save_preferences(&path, &json.to_string()).unwrap();
+    let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+    assert!(app.preferences_read_failed);
+    app.persist_preferences(true);
+    assert_eq!(
+        parfait_storage::load_preferences(&path).unwrap().unwrap(),
+        json.to_string()
+    );
+}

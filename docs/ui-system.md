@@ -1,5 +1,7 @@
 # Workspace UI system
 
+For current skins and verification, see the [UI development log](ui-development-2026-12-27.md). The counts and preference versions in earlier sections describe the specific milestones when they were recorded. New profiles use Graphite. Existing profiles through version 58 keep Classic. Use the active egui visuals for interface colors and keep artwork and canvas color management independent.
+
 Layer rows calculate the same indentation for thumbnails, mask targets, labels and name editors. Below 210 points of row width they use 24-point thumbnails and a single inline lock column; transparent-pixel locking stays available in the shared upper controls. Wider rows retain 36-point thumbnails and both inline lock columns. Indentation is capped before consuming text space, while eye/check columns stay fixed. Long labels are clipped rather than painted over adjacent content.
 
 The menu bar separates 파일 저장 필요 / 파일 수정됨 / 파일 저장됨 from 복구 저장 중 / 복구 저장됨 / 복구 저장 실패. Tooltips explain the distinction. The document tab and custom-painted title append ` *` for unsaved project edits, even after recovery completes. Save/Open success establish a baseline; Undo back to that state clears the marker. Selection and view/tool settings do not affect it. Recovery restart requires explicit file selection before it can claim a saved project association. Native OS title text is not changed by this indicator. Original Save uses the shared asynchronous storage worker; PNG export still performs synchronous work.

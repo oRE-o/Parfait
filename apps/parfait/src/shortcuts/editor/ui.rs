@@ -366,7 +366,7 @@ impl ShortcutEditor {
             .show(ui, |ui| {
                 ui.label(
                     egui::RichText::new(self.draft.label(self.selected))
-                        .color(ACCENT),
+                        .color(ui.visuals().selection.stroke.color),
                 );
                 if chords.is_empty() {
                     ui.weak("미지정");
@@ -456,7 +456,7 @@ impl ShortcutEditor {
                 if let Some(message) = &self.message {
                     ui.colored_label(egui::Color32::LIGHT_RED,message);
                 } else if self.capture.is_some() {
-                    ui.label(egui::RichText::new(candidate.map_or_else(|| "지정할 키를 누르세요…".into(), Chord::label)).color(ACCENT));
+                    ui.label(egui::RichText::new(candidate.map_or_else(|| "지정할 키를 누르세요…".into(), Chord::label)).color(ui.visuals().selection.stroke.color));
                     if let Some(chord) = candidate {
                         let owners = self.draft.owners(chord).filter(|owner| *owner != self.selected)
                             .map(|cmd|self.draft.label(cmd)).collect::<Vec<_>>().join(", ");

@@ -174,14 +174,14 @@ impl ColorGrid {
         if let Some(xy) = hover
             && xy != self.cursor
         {
-            highlight(cell(xy), crate::theme::ACCENT);
+            highlight(cell(xy), ui.visuals().selection.stroke.color);
         }
         highlight(cell(self.cursor), Color32::WHITE);
         if response.has_focus() {
             ui.painter().rect_stroke(
                 rect.expand(1.),
                 1.,
-                Stroke::new(1., crate::theme::ACCENT),
+                Stroke::new(1., ui.visuals().selection.stroke.color),
                 egui::StrokeKind::Outside,
             );
         }

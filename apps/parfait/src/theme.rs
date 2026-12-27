@@ -1,56 +1,64 @@
 use eframe::egui::{self, Color32};
-pub const ACCENT: Color32 = Color32::from_rgb(179, 194, 214);
-pub fn apply(ctx: &egui::Context) {
-    ctx.options_mut(|o| o.zoom_with_keyboard = false);
-    let mut style = (*ctx.style_of(egui::Theme::Dark)).clone();
-    style.visuals = egui::Visuals::dark();
-    style.visuals.panel_fill = Color32::from_gray(61);
-    style.visuals.window_fill = Color32::from_gray(65);
-    style.visuals.extreme_bg_color = Color32::from_gray(43);
-    style.visuals.faint_bg_color = Color32::from_gray(56);
-    style.visuals.override_text_color = Some(Color32::from_gray(209));
-    style.visuals.selection.bg_fill = Color32::from_rgb(91, 105, 126);
-    style.visuals.selection.stroke.color = ACCENT;
-    style.visuals.window_corner_radius = egui::CornerRadius::ZERO;
-    style.visuals.menu_corner_radius = egui::CornerRadius::ZERO;
-    style.visuals.window_shadow = egui::epaint::Shadow {
+mod skin;
+pub(crate) use skin::Skin;
+
+const ACCENT: Color32 = Color32::from_rgb(179, 194, 214);
+fn classic() -> egui::Visuals {
+    let mut v = egui::Visuals::dark();
+    v.panel_fill = Color32::from_gray(61);
+    v.window_fill = Color32::from_gray(65);
+    v.extreme_bg_color = Color32::from_gray(43);
+    v.faint_bg_color = Color32::from_gray(56);
+    v.override_text_color = Some(Color32::from_gray(209));
+    v.selection.bg_fill = Color32::from_rgb(91, 105, 126);
+    v.selection.stroke.color = ACCENT;
+    v.window_corner_radius = egui::CornerRadius::ZERO;
+    v.menu_corner_radius = egui::CornerRadius::ZERO;
+    v.window_shadow = egui::epaint::Shadow {
         offset: [0, 4],
         blur: 12,
         spread: 0,
         color: Color32::from_black_alpha(72),
     };
-    style.visuals.popup_shadow = egui::epaint::Shadow {
+    v.popup_shadow = egui::epaint::Shadow {
         offset: [0, 2],
         blur: 6,
         spread: 0,
         color: Color32::from_black_alpha(64),
     };
     for widget in [
-        &mut style.visuals.widgets.noninteractive,
-        &mut style.visuals.widgets.inactive,
-        &mut style.visuals.widgets.hovered,
-        &mut style.visuals.widgets.active,
-        &mut style.visuals.widgets.open,
+        &mut v.widgets.noninteractive,
+        &mut v.widgets.inactive,
+        &mut v.widgets.hovered,
+        &mut v.widgets.active,
+        &mut v.widgets.open,
     ] {
         widget.corner_radius = egui::CornerRadius::ZERO;
     }
-    style.visuals.button_frame = true;
-    style.visuals.widgets.inactive.bg_stroke =
+    v.button_frame = true;
+    v.widgets.inactive.bg_stroke =
         egui::Stroke::new(1., Color32::from_gray(133));
-    style.visuals.widgets.hovered.bg_stroke =
+    v.widgets.hovered.bg_stroke =
         egui::Stroke::new(1., Color32::from_gray(183));
-    style.visuals.widgets.active.bg_stroke = egui::Stroke::new(1., ACCENT);
-    style.visuals.widgets.open.bg_stroke = egui::Stroke::new(1., ACCENT);
-    style.visuals.widgets.active.bg_fill = Color32::from_gray(58);
-    style.visuals.widgets.active.weak_bg_fill = Color32::from_gray(58);
-    style.visuals.widgets.open.bg_fill = Color32::from_gray(74);
-    style.visuals.widgets.open.weak_bg_fill = Color32::from_gray(74);
-    style.visuals.widgets.inactive.bg_fill = Color32::from_gray(87);
-    style.visuals.widgets.inactive.weak_bg_fill = Color32::from_gray(87);
-    style.visuals.widgets.hovered.bg_fill = Color32::from_gray(88);
-    style.visuals.widgets.hovered.weak_bg_fill = Color32::from_gray(82);
-    style.visuals.widgets.noninteractive.bg_stroke =
+    v.widgets.active.bg_stroke = egui::Stroke::new(1., ACCENT);
+    v.widgets.open.bg_stroke = egui::Stroke::new(1., ACCENT);
+    v.widgets.active.bg_fill = Color32::from_gray(58);
+    v.widgets.active.weak_bg_fill = Color32::from_gray(58);
+    v.widgets.open.bg_fill = Color32::from_gray(74);
+    v.widgets.open.weak_bg_fill = Color32::from_gray(74);
+    v.widgets.inactive.bg_fill = Color32::from_gray(87);
+    v.widgets.inactive.weak_bg_fill = Color32::from_gray(87);
+    v.widgets.hovered.bg_fill = Color32::from_gray(88);
+    v.widgets.hovered.weak_bg_fill = Color32::from_gray(82);
+    v.widgets.noninteractive.bg_stroke =
         egui::Stroke::new(1., Color32::from_gray(46));
+    v
+}
+
+pub fn apply(ctx: &egui::Context) {
+    ctx.options_mut(|o| o.zoom_with_keyboard = false);
+    let mut style = (*ctx.style_of(egui::Theme::Dark)).clone();
+    style.visuals = Skin::default().visuals();
     style.spacing.item_spacing = egui::vec2(4., 4.);
     style.spacing.button_padding = egui::vec2(5., 2.);
     style.spacing.interact_size = egui::vec2(20., 20.);
@@ -184,5 +192,14 @@ mod tests {
             out.textures_delta.clear();
         }
         assert_eq!(ctx.zoom_factor(), 1.);
+    }
+}
+
+/// Custom painters retain their original neutral tones in the square Classic skin.
+pub(crate) fn tone(ui: &egui::Ui, classic: u8, modern: Color32) -> Color32 {
+    if ui.visuals().window_corner_radius == egui::CornerRadius::ZERO {
+        Color32::from_gray(classic)
+    } else {
+        modern
     }
 }

@@ -14,7 +14,11 @@ impl Parfait {
         egui::Panel::top("document_tab")
             .frame(
                 egui::Frame::NONE
-                    .fill(Color32::from_gray(46))
+                    .fill(crate::theme::tone(
+                        ui,
+                        46,
+                        ui.visuals().extreme_bg_color,
+                    ))
                     .inner_margin(egui::Margin::symmetric(5, 0)),
             )
             .show(ui, |ui| {
@@ -27,7 +31,7 @@ impl Parfait {
                             if self.project_is_modified() { " *" } else { "" }
                         ))
                         .truncate()
-                        .fill(Color32::from_rgb(81, 88, 101)),
+                        .fill(ui.visuals().selection.bg_fill),
                     )
                     .on_hover_text(
                         &self.documents.active_session.document.name,
@@ -47,7 +51,11 @@ impl Parfait {
         egui::Panel::bottom("status")
             .frame(
                 egui::Frame::NONE
-                    .fill(Color32::from_gray(48))
+                    .fill(crate::theme::tone(
+                        ui,
+                        48,
+                        ui.visuals().extreme_bg_color,
+                    ))
                     .inner_margin(egui::Margin::symmetric(4, 1)),
             )
             .show(ui, |ui| {
@@ -328,7 +336,11 @@ impl Parfait {
                                 if selected {
                                     ui.visuals().selection.bg_fill
                                 } else {
-                                    Color32::from_gray(68)
+                                    crate::theme::tone(
+                                        ui,
+                                        68,
+                                        ui.visuals().faint_bg_color,
+                                    )
                                 },
                             );
                             ui.painter().circle_filled(

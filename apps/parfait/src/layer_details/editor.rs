@@ -151,7 +151,7 @@ impl LayerDetails {
                     let border = if r.has_focus() || r.hovered() {
                         Color32::WHITE
                     } else {
-                        crate::theme::ACCENT
+                        ui.visuals().selection.stroke.color
                     };
                     p.rect_stroke(
                         rect,

@@ -46,6 +46,7 @@ pub(crate) struct Options {
     pub autosave_delay_ms: u32,
     pub font_path: Option<PathBuf>,
     pub font_size: f32,
+    pub skin: crate::theme::Skin,
     pub controllers: ControllerOptions,
     pub new_canvas: crate::new_drawing::Defaults,
 }
@@ -105,6 +106,7 @@ impl Default for Options {
             autosave_delay_ms: 400,
             font_path: None,
             font_size: 12.,
+            skin: Default::default(),
             controllers: Default::default(),
             new_canvas: Default::default(),
         }
@@ -198,6 +200,7 @@ impl Parfait {
         &mut self,
         ctx: &egui::Context,
     ) -> anyhow::Result<()> {
+        self.options.skin.install(ctx);
         apply_font(ctx, &self.options)
     }
     pub(crate) fn execute_settings(
@@ -257,7 +260,24 @@ impl Parfait {
             zoom_editor: Default::default(),
         });
     }
+    fn preview_skin(&self) -> crate::theme::Skin {
+        self.settings
+            .dialog
+            .as_ref()
+            .filter(|d| d.command == Command::EditPreferences)
+            .map_or(self.options.skin, |d| d.candidate.skin)
+    }
+
     pub(crate) fn settings_ui(&mut self, ctx: &egui::Context) {
+        let previous = self.preview_skin();
+        self.settings_contents(ctx);
+        let skin = self.preview_skin();
+        if skin != previous {
+            skin.install(ctx);
+        }
+    }
+
+    fn settings_contents(&mut self, ctx: &egui::Context) {
         if self.settings.about_open {
             let mut open = true;
             let mut close = false;

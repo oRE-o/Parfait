@@ -235,7 +235,11 @@ fn paint_ramp(
         0.,
         Stroke::new(
             1.,
-            if focused { crate::theme::ACCENT } else { Color32::from_gray(35) },
+            if focused {
+                ui.visuals().selection.stroke.color
+            } else {
+                Color32::from_gray(35)
+            },
         ),
         egui::StrokeKind::Outside,
     );
@@ -274,7 +278,7 @@ impl Sliders {
                     Stroke::new(
                         1.,
                         if self.active == slot {
-                            crate::theme::ACCENT
+                            ui.visuals().selection.stroke.color
                         } else {
                             Color32::from_gray(32)
                         },

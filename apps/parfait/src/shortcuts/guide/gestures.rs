@@ -53,7 +53,7 @@ pub(super) fn row(
             egui::Align2::RIGHT_CENTER,
             state,
             font.clone(),
-            if enabled { crate::theme::ACCENT } else { weak },
+            if enabled { ui.visuals().selection.stroke.color } else { weak },
         );
         let pos = if compact {
             egui::pos2(rect.left() + 14., y + line + 2.)
