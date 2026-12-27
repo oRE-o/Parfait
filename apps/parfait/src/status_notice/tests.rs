@@ -243,3 +243,39 @@ fn canvas_label_status_clears_all_marks_after_switching_layers_without_reflow()
     app.select_layer(1);
     assert!(!app.palette_display_checked(Command::CanvasPaletteColor));
 }
+
+#[test]
+fn selection_edges_are_local_to_each_view_and_status_restores_without_editing()
+{
+    use crate::shortcuts::Command;
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_document_tabs(dir.path().into()).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    let size = egui::vec2(960., 640.);
+    let first = app.documents.active_id().unwrap();
+    app.execute_command(Command::SelectAll, &ctx);
+    settle(&mut app, &ctx, size);
+    let original = app.documents.active_session.document.clone();
+    assert!(original.selection.is_some());
+    let before = rect(&ctx, "canvas_rect");
+    let rows = app.documents.active_session.history.rows().count();
+    app.execute_command(Command::SelectionEdges, &ctx);
+    assert!(!app.command_selected(Command::SelectionEdges));
+    assert!(Command::SelectionEdges.matches_search("marchingants"));
+    let second = app.new_document_tab(Document::new(16, 16)).unwrap();
+    assert_eq!(app.documents.active_id(), Some(second));
+    assert!(app.command_selected(Command::SelectionEdges));
+    assert!(app.activate_document(first, true));
+    assert!(!app.command_selected(Command::SelectionEdges));
+    app.notice = Some("저장했습니다".into());
+    settle(&mut app, &ctx, size);
+    let badge = rect(&ctx, "hidden_selection_status");
+    assert!(badge.right() <= size.x && badge.bottom() <= size.y);
+    assert_eq!(before, rect(&ctx, "canvas_rect"));
+    click(&mut app, &ctx, size, badge.center());
+    assert!(app.command_selected(Command::SelectionEdges));
+    assert_eq!(app.documents.active_session.document, original);
+    assert_eq!(app.documents.active_session.history.rows().count(), rows);
+    assert_eq!(app.notice.as_deref(), Some("저장했습니다"));
+}

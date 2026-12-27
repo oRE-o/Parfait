@@ -434,7 +434,7 @@ pub(super) const VIEW: &[MenuItem] = &[
     Planned("인쇄 크기 표시"),
     Separator,
     Planned("스크롤 바"),
-    Planned("선택 범위 경계선"),
+    Toggle(Command::SelectionEdges),
     MenuItem::SelectionLauncher(false),
     MenuItem::SelectionLauncher(true),
     Planned("변형 런처"),

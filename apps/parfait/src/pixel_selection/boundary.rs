@@ -378,6 +378,11 @@ impl BoundaryCache {
         view: &View,
         rect: Rect,
     ) {
+        // This flag belongs only to the view. A hidden contour needs
+        // neither mesh updates nor an animation timer.
+        if view.hide_selection_edges {
+            return;
+        }
         let key = GeometryKey {
             rect,
             dimensions: [document.width, document.height],

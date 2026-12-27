@@ -281,3 +281,24 @@ fn selection_boundary_release_workload() {
         );
     }
 }
+
+#[test]
+fn hidden_edges_skip_contour_updates_until_shown_again() {
+    let mut doc = Document::new(32, 24);
+    doc.set_selection(Some(MaskCoverage::Uniform(255)));
+    let mut view = View::default();
+    let mut cache = BoundaryCache::default();
+    let ctx = egui::Context::default();
+    frame(&mut cache, &doc, &view, &ctx);
+    assert_eq!(cache.rebuilds, 1);
+    view.hide_selection_edges = true;
+    doc.set_selection(Some(MaskCoverage::Dense(Arc::new(
+        (0..768).map(|i| if i < 320 { 255 } else { 0 }).collect(),
+    ))));
+    frame(&mut cache, &doc, &view, &ctx);
+    assert_eq!(cache.rebuilds, 1);
+    view.hide_selection_edges = false;
+    frame(&mut cache, &doc, &view, &ctx);
+    assert_eq!(cache.rebuilds, 2);
+    assert!(!cache.meshes[0].vertices.is_empty());
+}

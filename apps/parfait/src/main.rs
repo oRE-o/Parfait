@@ -200,6 +200,9 @@ fn run() -> anyhow::Result<()> {
                 "resize" => shortcuts::Command::EditResolution,
                 "canvas" => shortcuts::Command::EditCanvasSize,
                 "grid" if once.is_some() => shortcuts::Command::GridSettings,
+                "hidden-edges" if once.is_some() => {
+                    shortcuts::Command::SelectionEdges
+                }
                 "preferences" => shortcuts::Command::EditPreferences,
                 "swatches" => shortcuts::Command::ColorSet,
                 "slider-panel" if once.is_some() => {
@@ -297,6 +300,12 @@ fn run() -> anyhow::Result<()> {
                 }
             }
             if let Some(command) = transform_command.or(edit_command) {
+                if command == shortcuts::Command::SelectionEdges {
+                    app.execute_command(
+                        shortcuts::Command::SelectAll,
+                        &cc.egui_ctx,
+                    );
+                }
                 app.execute_command(command, &cc.egui_ctx);
                 if let Some(values) = hsv_preview {
                     app.configure_hsv_preview(values);

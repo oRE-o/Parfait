@@ -3,6 +3,44 @@ use crate::app::Parfait;
 use eframe::egui;
 
 impl Parfait {
+    pub(crate) fn hidden_selection_status(&mut self, ui: &mut egui::Ui) {
+        let session = &self.documents.active_session;
+        if !session.view.hide_selection_edges
+            || session.document.selection.is_none()
+        {
+            return;
+        }
+        let width = ui.available_width();
+        let label = if width > 190. {
+            "선택 중 · 경계선 표시"
+        } else if width > 100. {
+            "선택 중"
+        } else {
+            "!"
+        };
+        let button =
+            egui::Button::new(egui::RichText::new(label).size(11.).strong())
+                .selected(true)
+                .min_size(egui::vec2(18., 18.));
+        let response = ui.add(button).on_hover_text(concat!(
+            "경계선을 숨겨도 선택 범위는 유지됩니다. ",
+            "클릭하면 이 탭의 경계선을 다시 표시합니다."
+        ));
+        #[cfg(test)]
+        ui.data_mut(|d| {
+            d.insert_temp(
+                egui::Id::new("hidden_selection_status"),
+                response.rect,
+            )
+        });
+        if response.clicked() {
+            self.execute_command(
+                crate::shortcuts::Command::SelectionEdges,
+                ui.ctx(),
+            );
+        }
+    }
+
     pub(crate) fn status_notice_ui(&mut self, ui: &mut egui::Ui) {
         let mut dismiss = false;
         let slot = ui.allocate_ui_with_layout(
