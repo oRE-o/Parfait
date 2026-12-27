@@ -57,6 +57,7 @@ pub struct Parfait {
     pub(crate) selection_launcher: crate::selection_launcher::Launcher,
     pub show_display_settings: bool,
     pub keymap: crate::shortcuts::Keymap,
+    pub(crate) spring_tool: Option<Box<crate::shortcuts::SpringTool>>,
     pub shortcut_editor: Option<crate::shortcuts::ShortcutEditor>,
     pub(crate) palette_shortcuts: crate::shortcuts::PaletteShortcuts,
     pub autosave: Autosave,
@@ -159,6 +160,7 @@ impl Parfait {
             selection_launcher: Default::default(),
             show_display_settings: false,
             keymap: Default::default(),
+            spring_tool: None,
             shortcut_editor: None,
             palette_shortcuts: Default::default(),
             autosave,
@@ -776,6 +778,7 @@ impl Parfait {
                 self.show_licenses &= licenses_open;
             }
         }
+        self.update_spring_tool(&ctx);
         self.error_dialog_ui(&ctx);
         self.file_open_ui(&ctx);
         ctx.request_repaint_after(self.maintenance_interval());

@@ -425,7 +425,7 @@ fn stroke_preview(
 }
 
 impl Parfait {
-    fn remember_brush(&mut self) {
+    pub(crate) fn remember_brush(&mut self) {
         let group = BrushGroup::of(&self.brush);
         if let Some(saved) = self
             .brush_library
@@ -449,6 +449,7 @@ impl Parfait {
         }
     }
     pub fn select_brush_group(&mut self, group: BrushGroup) {
+        self.spring_tool = None;
         self.remember_native_options();
         self.tools.category = crate::tools::ToolCategory::from_brush(group);
         self.tools.active_id = None;
@@ -505,6 +506,7 @@ impl Parfait {
         self.brush.color = color;
     }
     pub(crate) fn select_preset(&mut self, index: usize) {
+        self.spring_tool = None;
         self.tools.drag = None;
         self.remember_native_options();
         self.brush_details.clear_help();

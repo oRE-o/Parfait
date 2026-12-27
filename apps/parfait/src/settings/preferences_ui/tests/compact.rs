@@ -251,3 +251,56 @@ fn compact_preferences_gesture_aliases_and_filtered_reset_preserve_other_edits()
     assert!(app.settings.dialog.is_none());
     assert_eq!(app.options, before);
 }
+
+#[test]
+fn compact_spring_tools_search_reset_cancel_and_old_profile() {
+    let (dir, mut app, ctx) = setup();
+    for query in ["Tool Shift", "길게 누르기", "Spring-loaded Tool Shortcuts"]
+    {
+        narrow(&mut app, &ctx, vec![key(Key::F)]);
+        narrow(&mut app, &ctx, vec![Event::Text(query.into())]);
+        for _ in 0..3 {
+            narrow(&mut app, &ctx, vec![]);
+        }
+        let out = narrow(&mut app, &ctx, vec![]);
+        assert!(visible(&out, Section::ToolShift.title()), "{query}");
+        assert!(!visible(&out, Section::Modifiers.title()));
+    }
+    tap(&mut app, &ctx, Id::new("spring_toggle"));
+    assert!(!app.settings.dialog.as_ref().unwrap().candidate.spring_tools);
+    assert!(app.options.spring_tools);
+    app.settings.dialog.as_mut().unwrap().candidate.spring_delay_ms = 900;
+    tap(&mut app, &ctx, Id::new("spring_reset"));
+    let draft = &app.settings.dialog.as_ref().unwrap().candidate;
+    assert!(draft.spring_tools);
+    assert_eq!(draft.spring_delay_ms, 300);
+    tap(&mut app, &ctx, Id::new("spring_toggle"));
+    tap(&mut app, &ctx, Id::new("settings_cancel"));
+    assert!(app.options.spring_tools);
+    assert!(app.command_tooltip(Command::ToolEraser).contains("300 ms"));
+    app.options.spring_delay_ms = 99;
+    assert!(!app.options.validate());
+    app.options.spring_delay_ms = 720;
+    app.persist_preferences(true);
+    let mut json: serde_json::Value =
+        serde_json::from_str(&app.saved_preferences_json()).unwrap();
+    drop(app);
+    let restored = Parfait::open_legacy(dir.path().into()).unwrap();
+    assert!(restored.options.spring_tools);
+    assert_eq!(restored.options.spring_delay_ms, 720);
+    drop(restored);
+    json["version"] = 54.into();
+    let options = json["options"].as_object_mut().unwrap();
+    options.remove("spring_tools");
+    options.remove("spring_delay_ms");
+    parfait_storage::save_preferences(
+        &dir.path().join("preferences.sqlite"),
+        &json.to_string(),
+    )
+    .unwrap();
+    let restored = Parfait::open_legacy(dir.path().into()).unwrap();
+    assert!(
+        !restored.preferences_read_failed && !restored.options.spring_tools
+    );
+    assert_eq!(restored.options.spring_delay_ms, 300);
+}
