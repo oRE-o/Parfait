@@ -1,5 +1,5 @@
 //! Stage-3 durability integration. Original binding validation remains stage 4.
-use crate::file_dialog::GuardedDialog;
+mod queue;
 use crate::{
     app::Parfait,
     document_session::{DocumentId, DocumentSession, SessionKey},
@@ -61,8 +61,7 @@ impl Parfait {
             if documents.tab_order.len() >= documents.max_tabs {
                 pending_restore.push(RestoreItem {
                     record,
-                    error: "Tab limit reached; preserved for later restoration"
-                        .into(),
+                    error: queue::TAB_LIMIT.into(),
                 });
                 continue;
             }
@@ -515,53 +514,6 @@ impl Parfait {
             }
         }
     }
-    pub(crate) fn recovery_items_ui(&mut self, ui: &mut eframe::egui::Ui) {
-        let items: Vec<_> = self
-            .recovery_runtime
-            .as_ref()
-            .map(|r| {
-                r.pending_restore
-                    .iter()
-                    .map(|item| (item.record.document_id, item.error.clone()))
-                    .collect()
-            })
-            .unwrap_or_default();
-        if items.is_empty() {
-            return;
-        }
-        eframe::egui::CollapsingHeader::new(format!(
-            "Recovery items waiting ({})",
-            items.len()
-        ))
-        .show(ui, |ui| {
-            for (id, error) in items {
-                ui.label(format!(
-                    "{}: {error}",
-                    parfait_storage::document_hex(id)
-                ));
-                ui.horizontal(|ui| {
-                    if ui.button("Retry").clicked() {
-                        self.retry_recovery_item(id, None);
-                    }
-                    if ui.button("Locate source").clicked()
-                        && let Some(path) = rfd::FileDialog::new()
-                            .add_filter("Parfait project", &["parfait"])
-                            .guarded(ui.ctx())
-                            .pick_file()
-                    {
-                        self.retry_recovery_item(id, Some(path));
-                    }
-                    if ui.button("Skip for this run").clicked() {
-                        self.recovery_runtime
-                            .as_mut()
-                            .unwrap()
-                            .pending_restore
-                            .retain(|item| item.record.document_id != id);
-                    }
-                });
-            }
-        });
-    }
     fn retry_recovery_item(
         &mut self,
         id: [u8; 16],
@@ -592,11 +544,11 @@ impl Parfait {
         }
         if !self.reserve_pixel_headroom(512 * 1024 * 1024) {
             self.notice =
-                Some("Not enough pixel budget to retry recovery.".into());
+                Some("복구에 사용할 메모리가 부족합니다. 다른 그림을 닫고 다시 시도하세요.".into());
             return;
         }
         let result=restore_session(self.recovery_path.parent().unwrap(),&record,false).and_then(|mut session| {
-            self.documents.check_admission(&session.document,0)?;
+            self.documents.check_admission(&session.document,self.tabs.pending.len())?;
             if let Err(error)=validate_restored_source(self.recovery_path.parent().unwrap(),&mut session,false){self.notice=Some(format!("Recovered artwork retained without original binding: {error:#}"));}
             if session.project.as_ref().is_some_and(|p|self.documents.sessions().any(|s|s.project.as_ref().is_some_and(|other|crate::project_paths::same_source(p,other)))){session.project=None;session.saved_edit_state=None;session.saved_digest=None;session.project_saved_state=None;session.source_head=None;}
             self.documents.insert(session,self.documents.tab_order.len())
@@ -1055,7 +1007,11 @@ mod extra_tests {
         let saved = app.documents.get(first).unwrap().document.clone();
         app.documents.get_mut(first).unwrap().project_saved_state = Some(saved);
         assert!(app.close_document_tab(first));
-        app.retry_recovery_item([9; 16], None);
+        let ctx = eframe::egui::Context::default();
+        crate::theme::apply(&ctx);
+        ctx.style_mut_of(eframe::egui::Theme::Dark, |s| s.animation_time = 0.);
+        queue::tests::click(&mut app, &ctx, "header");
+        queue::tests::click(&mut app, &ctx, "다시 시도");
         assert_eq!(app.documents.tab_order.len(), 8);
         assert!(
             app.recovery_runtime.as_ref().unwrap().pending_restore.is_empty()
