@@ -34,6 +34,8 @@ impl Filter {
                     Source::Psd => {
                         "Photoshop 포토샵 통합 이미지 합성 그림 composite image"
                     }
+                    Source::Painting(crate::image_import::Painting::Krita) => "Krita 크리타 통합 이미지 합성 그림 composite image",
+                    Source::Painting(_) => "OpenRaster 오픈래스터 통합 이미지 합성 그림 composite image",
                     Source::Zip => "ZIP 압축",
                     Source::Bundle => "Krita 크리타",
                     Source::Canvas | Source::Image => "Image 그림",

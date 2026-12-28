@@ -4,6 +4,7 @@ use super::{Arc, AtomicBool, Brush, BrushTip, Item, Ordering, Preset};
 use crate::{image_import, ui_text};
 use anyhow::{Context, Result, bail, ensure};
 use image::{GrayImage, ImageDecoder};
+use image_import::Painting;
 use parfait_storage::abr::{self, Sample};
 use std::{
     io::{Cursor, Read},
@@ -20,6 +21,7 @@ pub(super) enum Source {
     Canvas,
     Abr,
     Psd,
+    Painting(Painting),
     Bundle,
     Gbr,
     Gih,
@@ -57,6 +59,8 @@ impl Source {
             Some(Self::Preset)
         } else if ext.eq_ignore_ascii_case("psd") {
             Some(Self::Psd)
+        } else if let Some(kind) = Painting::from_path(path) {
+            Some(Self::Painting(kind))
         } else if is_image(path) {
             Some(Self::Image)
         } else {
@@ -69,6 +73,7 @@ impl Source {
             Self::Canvas => "레이어",
             Self::Abr => "ABR",
             Self::Psd => "PSD",
+            Self::Painting(kind) => kind.label(),
             Self::Bundle => "Krita",
             Self::Gbr => "GBR",
             Self::Gih => "GIH",
@@ -98,8 +103,8 @@ pub(super) fn read_files(
     };
     let mut out = Batch { items: vec![], warnings: vec![], files: paths.len() };
     let mut remaining = MAX_INPUT;
-    // Bound the aggregate expansion of compressed PSDs, including ZIP members.
-    let mut psd_remaining = 256 * 1024 * 1024;
+    // Bound the aggregate expansion of PSD/ORA/KRA, including PSDs inside ZIPs.
+    let mut composite_remaining = 256 * 1024 * 1024;
     for (index, path) in paths.iter().enumerate() {
         check()?;
         let file = display(path.file_name().unwrap_or_default());
@@ -132,7 +137,7 @@ pub(super) fn read_files(
                 &file,
                 &check,
                 &mut warnings,
-                &mut psd_remaining,
+                &mut composite_remaining,
             )?;
             ensure!(
                 items.len() + out.items.len() <= MAX_TIPS,
@@ -170,15 +175,38 @@ fn read_file(
     filename: &str,
     check: &impl Fn() -> Result<()>,
     warnings: &mut Vec<String>,
-    psd_remaining: &mut u64,
+    composite_remaining: &mut u64,
 ) -> Result<(Vec<Item>, usize)> {
+    if let Source::Painting(kind) = source {
+        let png = kind.composite(std::fs::File::open(path)?, check)?;
+        let (sample, masks) = image_sample(
+            Path::new("mergedimage.png"),
+            png,
+            check,
+            composite_remaining,
+        )
+        .context("통합 PNG를 브러시로 변환할 수 없습니다.")?;
+        return Ok((
+            make_items(
+                source,
+                stem,
+                filename,
+                vec![(sample, None, None)],
+                Some(masks),
+            ),
+            0,
+        ));
+    }
     if source == Source::Psd {
         let file = std::fs::File::open(path)?;
         ensure!(
             file.metadata()?.len() <= MAX_INPUT,
             "PSD는 최대 128 MiB입니다."
         );
-        return Ok((psd_tip(file, stem, filename, check, psd_remaining)?, 0));
+        return Ok((
+            psd_tip(file, stem, filename, check, composite_remaining)?,
+            0,
+        ));
     }
     if matches!(source, Source::Bundle | Source::Zip) {
         let mut items = Vec::new();
@@ -200,12 +228,12 @@ fn read_file(
                 })
             } else if inner == Source::Psd {
                 // Count PSD work against both the archive and the whole job.
-                let limit = decoded.min(*psd_remaining);
+                let limit = decoded.min(*composite_remaining);
                 let mut left = limit;
                 let result =
                     psd_tip(Cursor::new(data), &stem, name, check, &mut left);
                 decoded -= limit - left;
-                *psd_remaining -= limit - left;
+                *composite_remaining -= limit - left;
                 result
             } else {
                 from_bytes(inner, path, data, &stem, name, check, &mut decoded)
@@ -598,7 +626,7 @@ pub(super) fn image_sample(
     );
     *decoded = decoded
         .checked_sub(decoder.total_bytes())
-        .context("묶음의 이미지 픽셀 데이터 합계는 최대 256 MiB입니다.")?;
+        .context("이미지 픽셀 데이터 합계는 최대 256 MiB입니다.")?;
     let orientation = decoder.orientation()?;
     let mut img = image::DynamicImage::from_decoder(decoder)?;
     drop(data);

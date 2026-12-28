@@ -17,6 +17,7 @@ struct Contents {
     count: usize,
     images: usize,
     has_psd: bool,
+    has_painting: bool,
     tips: usize,
     layout: bool,
     sut: usize,
@@ -40,6 +41,8 @@ impl Contents {
                 c.layout = true;
             } else if crate::brushes::is_tip_image(path) {
                 c.images += 1;
+                c.has_painting |=
+                    crate::image_import::Painting::from_path(path).is_some();
                 c.has_psd |= path
                     .extension()
                     .is_some_and(|e| e.eq_ignore_ascii_case("psd"));
@@ -216,7 +219,7 @@ impl Parfait {
                 || pointer(ctx).is_some_and(|p| self.over_brush_palette(ctx, p))
         });
         let route = content.route(target.is_some());
-        let (title, hint) = match route {
+        let (title, hint): (String, &str) = match route {
             Route::Tips => {
                 let title = if let Some(reason) = self.tip_import_reason() {
                     reason.into()
@@ -225,26 +228,27 @@ impl Parfait {
                 };
                 let hint = if content.sut > 0 {
                     "SUT 제외 · 지원하는 팁만 검토"
+                } else if content.has_painting {
+                    "ORA·KRA 통합 이미지만 사용\nStored composite only"
                 } else if content.has_psd {
                     "PSD 통합 이미지만 사용\nStored composite only"
                 } else {
                     "끝 모양과 획 미리보기\nImport brush tips"
                 };
-                (title, hint.into())
+                (title, hint)
             }
-            Route::Reject(reason) => (
-                reason.into(),
-                "보조 도구 → 가져오기 · Import brush tips".into(),
-            ),
+            Route::Reject(reason) => {
+                (reason.into(), "보조 도구 → 가져오기 · Import brush tips")
+            }
             _ if detached => (
                 "그림과 배치 파일은 메인 창에 놓아 주세요.".into(),
-                "보조 도구 · Brush tips".into(),
+                "보조 도구 · Brush tips",
             ),
             Route::Layout => (
                 self.layout_drop_reason(count)
                     .unwrap_or("워크스페이스 배치 미리 보기")
                     .into(),
-                ".playout · Workspace files".into(),
+                ".playout · Workspace files",
             ),
             Route::Art => (
                 if !self.dialog_open() && self.tabs.enabled {
@@ -252,7 +256,11 @@ impl Parfait {
                 } else {
                     "현재 편집 창을 마친 뒤 파일을 놓아 주세요".into()
                 },
-                format!("Parfait · PSD · {}", crate::image_import::FILTER),
+                if content.has_painting {
+                    "ORA·KRA 통합 이미지만 열기\nStored composite only"
+                } else {
+                    "Parfait · PSD · PNG · JPEG · BMP · TIFF · TGA · WebP · ORA · KRA"
+                },
             ),
         };
         let painter = ctx.layer_painter(egui::LayerId::new(
@@ -274,7 +282,7 @@ impl Parfait {
                 &painter,
                 rect,
                 &title,
-                &hint,
+                hint,
                 accent,
                 route == Route::Tips,
             );
@@ -291,7 +299,7 @@ impl Parfait {
                 &painter,
                 rect,
                 &title,
-                &hint,
+                hint,
                 accent,
                 route == Route::Tips,
             );

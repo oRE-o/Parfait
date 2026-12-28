@@ -511,6 +511,7 @@ impl Parfait {
             .add_filter("지원하는 그림", &extensions)
             .add_filter("Parfait 작업 파일", &["parfait"])
             .add_filter("Photoshop 문서", &["psd"])
+            .add_filter("OpenRaster · Krita 통합 이미지", &["ora", "kra"])
             .add_filter(
                 crate::image_import::FILTER,
                 crate::image_import::EXTENSIONS,

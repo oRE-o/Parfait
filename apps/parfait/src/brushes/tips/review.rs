@@ -32,7 +32,7 @@ impl Item {
             self.source.label(),
             self.preset.brush.spacing * 100.
         );
-        if self.source == Source::Psd {
+        if matches!(self.source, Source::Psd | Source::Painting(_)) {
             label.push_str("\n저장된 통합 이미지 · 레이어와 저장 선택 제외\nStored composite only · No layers or saved selections");
         }
         if let Some(other) = &self.duplicate {
@@ -337,6 +337,14 @@ impl Review {
             for (source, note) in [
                 (Source::Abr, "ABR 모양만"),
                 (Source::Psd, "PSD 통합 이미지만"),
+                (
+                    Source::Painting(crate::image_import::Painting::OpenRaster),
+                    "ORA 통합 이미지만",
+                ),
+                (
+                    Source::Painting(crate::image_import::Painting::Krita),
+                    "KRA 통합 이미지만",
+                ),
                 (Source::Gih, "GIH 낱개로 분리"),
                 (Source::Gbr, "GBR 모양과 간격"),
                 (Source::Image, "이미지별 알파·명암 선택"),
@@ -367,9 +375,9 @@ impl Review {
                     "순환과 무작위 전환은 제외됩니다."
                 )
                 .into(),
-                Source::Psd => concat!(
+                Source::Psd | Source::Painting(_) => concat!(
                     "저장된 통합 이미지의 알파나 명암을 선택합니다. ",
-                    "레이어·저장 선택·ICC 변환은 제외됩니다."
+                    "레이어·애니메이션·저장 선택·ICC 변환은 제외됩니다."
                 ).into(),
                 Source::Image => "각 이미지 아래에서 알파·어두운 부분·밝은 부분을 선택합니다."
                 .into(),
