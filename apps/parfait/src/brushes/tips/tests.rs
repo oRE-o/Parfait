@@ -1446,3 +1446,78 @@ fn psd_tip_picker_skips_bad_data_and_saves_only_the_chosen_mask() {
     assert_eq!(saved.name, "leaf");
     assert_eq!(coverage(&saved.brush).as_slice(), [128, 0, 145, 0]);
 }
+
+#[test]
+fn filtered_mask_changes_preserve_hidden_and_empty_channels_and_restore_defaults()
+ {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().join("profile")).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    app.options.font_size = 24.;
+    app.apply_font_options(&ctx).unwrap();
+    let before = app.presets.clone();
+    let psd = dir.path().join("source.psd");
+    std::fs::write(&psd, psd_bytes()).unwrap();
+    let png = dir.path().join("copy.png");
+    image::save_buffer(
+        &png,
+        &[0, 0, 0, 128, 255, 255, 255, 200, 110, 110, 110, 255, 0, 0, 0, 0],
+        2,
+        2,
+        image::ColorType::Rgba8,
+    )
+    .unwrap();
+    let white = dir.path().join("white.png");
+    image::save_buffer(&white, &[255; 4], 2, 2, image::ColorType::L8).unwrap();
+    app.queue_tips(&[psd, png, white, sample(dir.path())], &ctx).unwrap();
+    ready(&mut app);
+    let channels = |app: &Parfait| {
+        let review = app.tip_import.review.as_ref().unwrap();
+        review
+            .items
+            .iter()
+            .filter_map(|i| i.masks.as_ref().map(|m| m.active))
+            .collect::<Vec<_>>()
+    };
+    let apply = |app: &mut Parfait, label| {
+        click(app, &ctx, ("tip-filter", "masks"));
+        click(app, &ctx, ("tip-batch", label));
+        for _ in 0..3 {
+            frame(app, &ctx, vec![], vec![]);
+        }
+    };
+    for _ in 0..3 {
+        frame(&mut app, &ctx, vec![], vec![]);
+    }
+    assert_eq!(channels(&app), [0, 0, 2]);
+    assert_eq!(app.tip_import.review.as_ref().unwrap().repeats, 1);
+    frame(&mut app, &ctx, keys(Key::F, Modifiers::COMMAND), vec![]);
+    frame(&mut app, &ctx, vec![Event::Text("통합 이미지".into())], vec![]);
+    apply(&mut app, "어두운 부분");
+    assert_eq!(channels(&app), [1, 0, 2]);
+    assert_eq!(app.tip_import.review.as_ref().unwrap().repeats, 0);
+    frame(&mut app, &ctx, keys(Key::F, Modifiers::COMMAND), vec![]);
+    frame(&mut app, &ctx, keys(Key::Escape, Modifiers::NONE), vec![]);
+    apply(&mut app, "어두운 부분");
+    assert_eq!(channels(&app), [1, 1, 2]);
+    assert_eq!(app.tip_import.review.as_ref().unwrap().repeats, 1);
+    apply(&mut app, "자동");
+    assert_eq!(channels(&app), [0, 0, 2]);
+    assert!(
+        app.tip_import
+            .review
+            .as_ref()
+            .unwrap()
+            .items
+            .iter()
+            .all(|i| !i.selected)
+    );
+    click(&mut app, &ctx, ("brush-tip", "copy"));
+    click(&mut app, &ctx, ("tip-filter", "selected"));
+    apply(&mut app, "밝은 부분");
+    assert_eq!(channels(&app), [0, 2, 2]);
+    assert!(app.tip_import.review.as_ref().unwrap().items[1].selected);
+    click(&mut app, &ctx, ("action_button", "취소"));
+    assert!(app.presets == before && !app.dialog_open());
+}

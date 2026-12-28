@@ -240,7 +240,11 @@ impl Review {
             format!("파일 {}개", self.files)
         };
         ui.horizontal_wrapped(|ui| {
-            let count = format!("{}개", self.items.len());
+            let count = format!(
+                "{} {}개",
+                if packing { "프리셋" } else { "브러시" },
+                self.items.len()
+            );
             ui.label(count);
             if !self.warnings.is_empty() {
                 let text = egui::RichText::new(format!(
@@ -560,7 +564,7 @@ impl Review {
         };
         let row_height = tile.y + picker_height;
         let mut stroke_budget = 2;
-        let mut changed = false;
+        let mut changed = results.masks_changed;
         let rows = visible.len().div_ceil(columns);
         let room = screen.y
             - (ui.cursor().top() - ui.min_rect().top())
@@ -643,6 +647,7 @@ impl Review {
             ui.ctx().request_repaint();
         }
         if changed {
+            ui.ctx().request_repaint();
             self.repeats = super::duplicates::annotate(&mut self.items);
         }
         ui.separator();
