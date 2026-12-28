@@ -15,7 +15,7 @@
 - [단축키 프리셋](brush-workflow-2026-12-28.md#단축키-프리셋)은 [프리셋·파일](images/shortcut-presets-2026-12-28.png)에서 로컬 배치를 이름으로 저장·비교·전환한다. 관련 검사 30건 통과. 브러시를 이름으로 연결하므로 이름 변경 후 원래 이름 재사용은 주의가 필요하다.
 - [환경 설정 프리셋](brush-workflow-2026-12-28.md#환경-설정-프리셋)을 저장하고 화면·도구·캔버스·레이어 중 원하는 분류만 반영한다. 12건 통과. [macOS 화면](images/preference-presets-2026-12-28.png)
 - [이미지별 브러시 마스크](brush-workflow-2026-12-28.md#이미지별-브러시-마스크)는 알파·어두운 부분·밝은 부분을 골라 등록한다. [macOS 화면](images/brush-image-masks-2026-12-28.png)과 검사 11건 통과. 원본 색을 유지하는 컬러 스탬프와 등록 후 마스크 재편집은 미지원이다.
-- [Krita 자원 묶음](brush-workflow-2026-12-28.md#krita-자원-묶음)의 PNG·GBR·GIH 팁을 [같은 창](images/krita-bundle-2026-12-28.png)에서 검토한다. 저장소 4건, 앱 12건 통과. KPP 설정, 패턴, SVG, 실제 Krita 내보내기 대조는 남아 있다.
+- [Krita 자원 묶음](brush-workflow-2026-12-28.md#krita-자원-묶음)의 PNG·GBR·GIH 팁을 [같은 창](images/krita-bundle-2026-12-28.png)에서 검토한다. 저장소 4건, 앱 12건 통과. KPP 설정, 패턴 반복, SVG, 실제 Krita 내보내기 대조는 남아 있다.
 - [같은 모양 찾기](brush-workflow-2026-12-28.md#같은-모양-찾기)는 저장한 팁과 이번 목록을 비교해 [복사 아이콘](images/tip-duplicates-2026-12-28.png)으로 표시한다. 관련 검사 13건 통과. 같은 모양을 쓰는 다른 설정도 수동 등록할 수 있다.
 - [묶음에서 읽지 못한 팁](brush-workflow-2026-12-28.md#묶음에서-읽지-못한-팁)의 이름과 제외 이유를 확인하고 [정상 팁을 계속 선택](images/bundle-issues-2026-12-28.png)한다. 관련 검사 13건 통과. ZIP 구조·CRC 오류는 묶음 단위로 거부한다.
 - [보조 도구에서 바로 가져오기](brush-workflow-2026-12-28.md#보조-도구에서-바로-가져오기)에 [팔레트 버튼](images/tip-import-footer-2026-12-28.png)과 [큰 글꼴 검토 창](images/large-keys-2026-12-28.png)의 획 보기·선택·저장 단축키를 추가했다. 최종 관련 검사 15건 통과.
@@ -29,7 +29,8 @@
 - [보조 도구 견본](brush-workflow-2026-12-28.md#보조-도구-견본)은 [획](images/sampleink-2026-12-28.png)·[끝 모양](images/sampletips-2026-12-28.png)·[이름](images/samplefinder-2026-12-28.png)을 전환하고 프리셋으로 저장한다. 여러 열과 검색 결과의 끝 번호, 같은 항목 재선택 시 편집 보존 등 49건 통과.
 - [PSD 통합 이미지와 마스크 일괄 변경](brush-workflow-2026-12-28.md#psd-통합-이미지와-마스크-일괄-변경)으로 PSD를 보조 도구에 놓아 팁을 만들고 검색 결과의 마스크를 한꺼번에 바꾼다. [Graphite 16 pt](images/psd-tips-2026-12-28.png)와 [Plum 24 pt](images/psd-tips-large-2026-12-28.png), 저장소 14건·앱 34건 통과. 실물 Photoshop·CSP 왕복은 미검증이다.
 - [OpenRaster와 Krita 통합 이미지](brush-workflow-2026-12-28.md#openraster와-krita-통합-이미지)를 [보조 도구](images/paintingtips-2026-12-28.png), 새 탭, [레이어 배치](images/paintinglayer-2026-12-28.png), 참조로 읽는다. 저장소 8건과 앱 35건 통과. 원본 레이어 복원과 실물 앱 대조는 남았다.
-- 다음은 [GIMP PAT v1](https://developer.gimp.org/core/standards/pat/)의 타일 한 장을 팁으로 읽는다. Photoshop PAT 구별, 알파·명암 선택, 손상 거부와 다시 열기를 확인한다.
+- [GIMP PAT v1](brush-workflow-2026-12-28.md#gimp-pat-패턴)과 Krita 묶음의 PNG·PAT 패턴에서 [타일 한 칸](images/patterntips-2026-12-28.png)을 브러시로 등록한다. 저장소 8건·앱 34건 통과. Photoshop PAT, 반복 채우기, 실물 앱 대조는 남았다.
+- 다음은 파일을 고르기 전과 가져오기 검토 중에 열 수 있는 브러시 형식 안내다. 지원 설정·변환 방법·드롭 위치를 한영으로 검색하고 작은 창·큰 글자·키보드에서 확인한다.
 
 ## 12월 27~28일 스킨과 기능 개발
 

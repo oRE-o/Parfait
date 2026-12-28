@@ -29,7 +29,8 @@
 - [x] [보조 도구 견본](#보조-도구-견본)에서 획·끝 모양·이름 표시 전환, 설정 저장, 큰 글꼴과 여러 열의 이름 끝 번호·선택 상태를 확인했다.
 - [x] [PSD 통합 이미지와 마스크 일괄 변경](#psd-통합-이미지와-마스크-일괄-변경). 저장된 합성만 읽고 가져오기·드롭 위치·ZIP·검색·마스크 복원·재시작을 확인했다.
 - [x] [OpenRaster와 Krita 통합 이미지](#openraster와-krita-통합-이미지). 저장된 합성을 팁·새 그림·레이어·참조로 사용하고 누락, 손상, 크기 제한과 원본 보존을 확인했다.
-- [ ] GIMP PAT v1의 타일 하나를 브러시 끝으로 읽고 Photoshop PAT와 구별한다. 색상·알파별 마스크 선택과 손상 파일을 확인한다.
+- [x] [GIMP PAT 패턴](#gimp-pat-패턴). 네 가지 채널 구성, ZIP·Krita 묶음, 드롭·오류·재등록과 픽셀 확인.
+- [ ] 브러시 관리와 가져오기 검토 창에서 지원 형식과 보존되는 설정, 대체 형식, 놓을 위치를 찾을 수 있는 한영 안내를 넣는다. 좁은 창과 큰 글자, 키보드로 열고 닫을 때 선택 유지를 확인한다.
 - [ ] 마감 시 검증한 범위와 외부 앱·실기에서 남은 확인을 나눠 인계하고 원격 상태를 대조한다.
 
 ## ABR 샘플 읽기
@@ -164,15 +165,15 @@ cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline 
 
 ## Krita 자원 묶음
 
-[보조 도구의 가져오기 화면](images/krita-bundle-2026-12-28.png)에서 `.bundle`을 선택하거나 창에 놓는다. 다른 브러시 파일과 함께 검토할 수 있다. ‘Krita’, ‘크리타’, 묶음 이름, 내부 경로 또는 형식으로 필터링한다. PNG는 마스크를 선택하고 GBR은 간격을 가져오며 GIH는 낱개로 등록한다. KPP 엔진 설정, 패턴, 태그, SVG, GIH 순환 규칙은 가져오지 않는다. ZIP이나 자원 목록이 잘못되면 해당 묶음을 제외하고 경고한다. 내부 팁 자체의 읽기 오류는 아래와 같이 분리한다. 다른 파일의 정상 항목은 그대로 검토한다.
+[보조 도구의 가져오기 화면](images/krita-bundle-2026-12-28.png)에서 `.bundle`을 선택하거나 창에 놓는다. 다른 브러시 파일과 함께 검토할 수 있다. ‘Krita’, ‘크리타’, 묶음 이름, 내부 경로 또는 형식으로 필터링한다. PNG는 마스크를 선택하고 GBR은 간격을 가져오며 GIH는 낱개로 등록한다. [PNG·GIMP PAT 패턴](#gimp-pat-패턴)은 한 칸을 팁으로 읽는다. KPP 엔진 설정, 반복 배치, 태그, SVG, GIH 순환 규칙은 가져오지 않는다. ZIP이나 자원 목록이 잘못되면 해당 묶음을 제외하고 경고한다. 내부 팁 자체의 읽기 오류는 아래와 같이 분리한다. 다른 파일의 정상 항목은 그대로 검토한다.
 
-[Krita 자원 관리](https://docs.krita.org/en/reference_manual/resource_management.html)와 [브러시 공유 안내](https://docs.krita.org/en/user_manual/loading_saving_brushes.html), [공개 매니페스트 정의](https://github.com/KDE/krita/blob/master/libs/resources/KoResourceBundleManifest.cpp)를 참고했다. [로컬 읽기](../crates/parfait-storage/src/bundle.rs)는 ZIP 안의 `META-INF/manifest.xml`에서 Krita 자원 묶음 유형과 `brushes/` 아래 목록을 확인한다. 압축을 디스크에 풀지 않고 선택 대상만 순차적으로 읽는다. ZIP 항목의 CRC를 확인하며 매니페스트의 별도 해시 값은 대조하지 않는다. 압축 방식은 무압축과 Deflate를 지원한다.
+[Krita 자원 관리](https://docs.krita.org/en/reference_manual/resource_management.html)와 [브러시 공유 안내](https://docs.krita.org/en/user_manual/loading_saving_brushes.html), [공개 매니페스트 정의](https://github.com/KDE/krita/blob/master/libs/resources/KoResourceBundleManifest.cpp)를 참고했다. [로컬 읽기](../crates/parfait-storage/src/bundle.rs)는 ZIP 안의 `META-INF/manifest.xml`에서 Krita 자원 묶음 유형과 `brushes/`·`patterns/` 아래 목록을 확인한다. 압축을 디스크에 풀지 않고 선택 대상만 순차적으로 읽는다. ZIP 항목의 CRC를 확인하며 매니페스트의 별도 해시 값은 대조하지 않는다. 압축 방식은 무압축과 Deflate를 지원한다.
 
 | 범위 | 상한 |
 | --- | --- |
 | 선택 파일 합계와 검토할 팁 | 128 MiB, 128개 |
 | 묶음당 ZIP 항목과 목록 문서 | 4,096개, 1 MiB |
-| 묶음당 목록의 브러시 경로 | 128개 |
+| 묶음당 목록의 브러시·패턴 경로 | 128개 |
 | 압축 해제한 팁 파일 | 각각 16 MiB, 묶음당 합계 64 MiB |
 | PNG 픽셀 데이터 | 각각 64 MiB, 묶음당 누적 256 MiB |
 
@@ -289,7 +290,7 @@ cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline 
 
 - 파일 → 기타 내보내기 → 브러시 묶음 내보내기 또는 보조 도구 관리에서 [저장된 브러시를 선택](images/brush-pack-2026-12-28.png)한다. 이름과 분류를 검색하고 획을 비교해 최대 64개를 한 ZIP에 담는다. 단축키와 커맨드 바에도 등록할 수 있다. 활성 브러시의 미저장 편집까지 옮기려면 먼저 프리셋으로 저장하거나 단일 브러시 내보내기를 쓴다.
 - [내보내기](../apps/parfait/src/brushes/tips/pack.rs)는 묶음 전체에 같은 형식을 쓴다. PBRUSH는 이름·간격·필압·속성 배치를 보존한다. 즐겨찾기·분류와 단축키는 제외한다. 이미지 팁의 GBR은 이름과 반올림한 기본 간격을, PNG는 투명도 마스크를 보존한다. 이미지 팁이 없는 브러시가 섞이면 한 번에 선택 해제할 수 있다. 검색 중 숨은 선택도 포함한다. 저장은 한 번에 한 항목씩 별도 스레드에서 처리한다.
-- ZIP을 끌어놓거나 브러시 끝·프리셋 가져오기에서 연다. [지원 형식](../apps/parfait/src/brushes/tips/formats.rs)은 PNG·JPEG·BMP·TGA·TIFF·WebP, GBR·GIH, ABR 6·10의 지원되는 8비트 샘플, PBRUSH다. 폴더 안도 읽고 중첩 압축 파일은 건너뛴다. Krita BUNDLE은 따로 연다. 잘못된 브러시는 사유를 표시하고 정상 항목을 고를 수 있다. 대상 분류를 정해 등록하며 기존 이름과 겹치면 번호를 붙인다.
+- ZIP을 끌어놓거나 브러시 끝·프리셋 가져오기에서 연다. [지원 형식](../apps/parfait/src/brushes/tips/formats.rs)은 PNG·JPEG·BMP·TGA·TIFF·WebP, RGB 8비트 PSD 통합 이미지, GBR·GIH·GIMP PAT, ABR 6·10의 지원되는 8비트 샘플, PBRUSH다. 폴더 안도 읽고 중첩 압축 파일은 건너뛴다. Krita BUNDLE은 따로 연다. 잘못된 브러시는 사유를 표시하고 정상 항목을 고를 수 있다. 대상 분류를 정해 등록하며 기존 이름과 겹치면 번호를 붙인다.
 - [ZIP 읽기](../crates/parfait-storage/src/bundle/brush_zip.rs)는 디스크에 풀지 않는다. 경로 이상·중복, 링크, 암호화, 압축 구조나 읽은 항목의 무결성 오류는 ZIP 전체를 거절한다. 입력 합계 128 MiB, ZIP당 항목 1,024개 중 지원 파일 128개, 압축 해제 후 개별 16 MiB·합계 64 MiB, 이미지 디코딩 합계 256 MiB, 가져올 팁은 한 번에 128개까지다.
 - 저장소 검사 9건과 [앱 관련 검사](../apps/parfait/src/brushes/tips/tests.rs) 31건 통과. 직접 구성한 여러 형식의 ZIP, 손상 및 취소, 410×520 pt·글꼴 24의 저장 창 대역과 재시도, 세 형식의 재가져오기, 새 프로필에서 다시 연 설정을 확인했다. macOS 격리 프로필에서 Graphite·글꼴 15로 위 화면을 캡처했다. 프레임당 획 두 개 제한을 유지하고 보이는 획이 준비되면 캡처한다. 실제 OS 파일 대화상자, 타 앱과의 교환, Windows·Linux와 실물 펜은 별도 검증이 필요하다.
 
@@ -358,4 +359,17 @@ cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline 
 ```sh
 cargo test --locked --offline -j 1 -p parfait-storage --lib -- bundle:: --test-threads=1
 cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline -j 1 -p parfait --bin parfait -- brushes::tips:: file_opens:: image_import::tests::painting image_import::tests::malformed image_import::tests::encoded shortcut_search_uses_menu_names --test-threads=1
+```
+
+## GIMP PAT 패턴
+
+보조 도구의 가져오기에서 GIMP PAT를 선택하거나 파일을 창에 놓는다. 일반 ZIP의 PAT와 Krita 묶음에서 목록에 있는 `patterns/`의 PNG·PAT도 [같은 화면](images/patterntips-2026-12-28.png)에서 검토한다. 단축키에서 `.pat`, `GIMP Pattern`, `김프 패턴`을 검색할 수 있다.
+
+- [GIMP PAT v1 공개 규격](https://developer.gimp.org/core/standards/pat/)에 따라 [헤더, 이름, 픽셀 수를 검사](../apps/parfait/src/brushes/tips/pattern.rs)한다. 8비트 회색조와 RGB, 각각의 알파 포함 형식을 읽는다. 파일당 16 MiB, 한 변 8192 px, 이름 영역 4096바이트까지다. 전체 RGBA 복사본 없이 타일 한 칸을 최대 256 px 마스크로 줄인다.
+- 알파·어두운 부분·밝은 부분 중 한 가지를 골라 현재 그리기 색으로 쓴다. 원본 색과 반복 칠하기는 저장하지 않는다. Photoshop PAT는 지원하지 않으며 PNG로 변환해 가져올 수 있다.
+- 직접 만든 자료로 [저장소](../crates/parfait-storage/src/bundle/tests.rs) 8건, [앱](../apps/parfait/src/brushes/tips/tests.rs) 34건 통과. 네 가지 구성의 픽셀, 잘못된 서명·헤더·UTF-8·크기와 잘린 입력, 취소, ZIP·묶음, 선택한 마스크를 원본 없이 다시 열기까지 확인했다. macOS 별도 프로필에서 Plum 18 pt로 여섯 패턴을 확인했다. GIMP·Krita 실제 출력 파일과 Windows·Linux는 미검증이다.
+
+```sh
+cargo test --locked --offline -j 1 -p parfait-storage --lib -- bundle:: --test-threads=1
+cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline -j 1 -p parfait --bin parfait -- brushes::tips:: file_opens:: shortcut_search_uses_menu_names --test-threads=1
 ```
