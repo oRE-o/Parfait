@@ -134,7 +134,13 @@ fn frame(
             ..Default::default()
         },
         |ui| {
-            outcome = editor.ui(ui.ctx(), &Keymap::default(), &[], true);
+            outcome = editor.ui(
+                ui.ctx(),
+                &Keymap::default(),
+                &[],
+                true,
+                std::path::Path::new("unused"),
+            );
         },
     );
     output.textures_delta.clear();

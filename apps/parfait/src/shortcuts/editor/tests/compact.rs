@@ -475,3 +475,123 @@ fn portable_file_preview_cancel_undo_export_and_reload() {
     let restored = Parfait::open_legacy(dir.path().into()).unwrap();
     assert!(restored.keymap == source);
 }
+
+#[test]
+fn local_shortcut_presets_preview_undo_switch_reopen_and_delete() {
+    let (dir, mut app, ctx) = setup();
+    let original = app.keymap.clone();
+    let art = app.documents.active_session.document.clone();
+    let f8 = Chord::new(Key::F8, false, false, false);
+    let mut custom = original.clone();
+    custom.assign(Command::BrushPreset(0), None, f8, false).unwrap();
+    let open = |app: &mut Parfait| {
+        for _ in 0..4 {
+            narrow(app, &ctx, vec![]);
+        }
+        tap(app, &ctx, Id::new("shortcut_files"));
+        for _ in 0..4 {
+            narrow(app, &ctx, vec![]);
+        }
+    };
+    let save = |app: &mut Parfait, name: &str| {
+        tap(app, &ctx, Id::new("new_set_name"));
+        narrow(app, &ctx, vec![Event::Text(name.to_string())]);
+        button(app, &ctx, "초안 저장");
+    };
+    let choose = |app: &mut Parfait, i: usize| {
+        tap(app, &ctx, Id::new("named_sets"));
+        tap(app, &ctx, Id::new(("named_set", i)));
+    };
+    open(&mut app);
+    save(&mut app, "기본");
+    button(&mut app, &ctx, "돌아가기");
+    app.shortcut_editor.as_mut().unwrap().draft = custom.clone();
+    open(&mut app);
+    save(&mut app, "나의 펜");
+    let path = dir.path().join("shortcut-presets.json");
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(
+        text.contains("나의 펜")
+            && text.contains("Round pen")
+            && !text.contains("brush_preset")
+    );
+    choose(&mut app, 0);
+    let out = narrow(&mut app, &ctx, vec![]);
+    visible(&ctx, &out, &["변경 1개", "초안 저장", "초안 교체", "돌아가기"]);
+    assert!(app.shortcut_editor.as_ref().unwrap().draft == custom);
+    button(&mut app, &ctx, "초안 교체");
+    assert!(app.shortcut_editor.as_ref().unwrap().draft == original);
+    button(&mut app, &ctx, "되돌리기");
+    assert!(app.shortcut_editor.as_ref().unwrap().draft == custom);
+    button(&mut app, &ctx, "취소");
+    assert!(app.keymap == original);
+    assert_eq!(app.documents.active_session.document, art);
+    drop(app);
+    let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+    app.open_shortcut_settings();
+    open(&mut app);
+    choose(&mut app, 1);
+    button(&mut app, &ctx, "초안 교체");
+    assert!(app.shortcut_editor.as_ref().unwrap().draft == custom);
+    assert!(app.keymap == original);
+    button(&mut app, &ctx, "적용 후 닫기");
+    assert!(app.keymap == custom);
+    app.open_shortcut_settings();
+    open(&mut app);
+    choose(&mut app, 0);
+    tap(&mut app, &ctx, Id::new("remove_set"));
+    press(&mut app, &ctx, Key::Escape, Modifiers::NONE);
+    assert!(app.shortcut_editor.as_ref().unwrap().exchange.is_some());
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), text);
+    tap(&mut app, &ctx, Id::new("remove_set"));
+    button(&mut app, &ctx, "삭제 확인");
+    let saved = std::fs::read_to_string(&path).unwrap();
+    assert!(!saved.contains("기본") && saved.contains("나의 펜"));
+    assert!(app.keymap == custom);
+}
+
+#[test]
+fn local_shortcut_presets_reject_missing_or_ambiguous_brush_before_replacing() {
+    let (dir, mut app, ctx) = setup();
+    let original = app.keymap.clone();
+    let f8 = Chord::new(Key::F8, false, false, false);
+    app.shortcut_editor
+        .as_mut()
+        .unwrap()
+        .draft
+        .assign(Command::BrushPreset(0), None, f8, false)
+        .unwrap();
+    tap(&mut app, &ctx, Id::new("shortcut_files"));
+    tap(&mut app, &ctx, Id::new("new_set_name"));
+    narrow(&mut app, &ctx, vec![Event::Text("펜 모음".into())]);
+    press(&mut app, &ctx, Key::Enter, Modifiers::NONE);
+    let path = dir.path().join("shortcut-presets.json");
+    let saved = std::fs::read(&path).unwrap();
+    button(&mut app, &ctx, "돌아가기");
+    button(&mut app, &ctx, "취소");
+    let first = app.presets[0].clone();
+    app.presets[0].name = "이름 바뀜".into();
+    for duplicate in [false, true] {
+        if duplicate {
+            app.presets[0] = first.clone();
+            app.presets[1] = first.clone();
+        }
+        app.keymap.set_presets(&app.presets);
+        app.open_shortcut_settings();
+        for _ in 0..4 {
+            narrow(&mut app, &ctx, vec![]);
+        }
+        tap(&mut app, &ctx, Id::new("shortcut_files"));
+        tap(&mut app, &ctx, Id::new("named_sets"));
+        tap(&mut app, &ctx, Id::new(("named_set", 0usize)));
+        let frame = narrow(&mut app, &ctx, vec![]);
+        visible(&ctx, &frame, &["Round pen"]);
+        button(&mut app, &ctx, "초안 교체");
+        assert!(app.shortcut_editor.as_ref().unwrap().exchange.is_some());
+        assert!(app.shortcut_editor.as_ref().unwrap().draft == original);
+        button(&mut app, &ctx, "돌아가기");
+        button(&mut app, &ctx, "취소");
+        assert!(app.keymap == original);
+        assert_eq!(std::fs::read(&path).unwrap(), saved);
+    }
+}

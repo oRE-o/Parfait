@@ -150,8 +150,13 @@ impl Parfait {
         let Some(mut editor) = self.shortcut_editor.take() else {
             return;
         };
-        match editor.ui(ctx, &self.keymap, &self.presets, self.error.is_none())
-        {
+        match editor.ui(
+            ctx,
+            &self.keymap,
+            &self.presets,
+            self.error.is_none(),
+            &self.recovery_path,
+        ) {
             Outcome::Cancel => {}
             Outcome::Keep => self.shortcut_editor = Some(editor),
             Outcome::Apply => {
