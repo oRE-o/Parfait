@@ -104,11 +104,11 @@ const ENTRIES: &[Entry] = &[
     },
     Entry {
         title: "격자 분할  ·  Brush sheet",
-        aliases: "브러시 시트 격자 나누기 행 열 grid split sprite",
+        aliases: "브러시 시트 격자 나누기 행 열 여백 간격 grid split sprite margins gaps",
         icon: Icon::Grid,
         text: [
-            "이미지 한 장을 열고 마스크를 고른 뒤 격자 분할에서 열과 행을 지정하세요. 같은 크기의 칸을 최대 128개까지 나눕니다. 빈 칸은 건너뜁니다.",
-            "Open one image and choose its mask. Split the sheet into up to 128 equal cells by columns and rows. Empty cells are skipped.",
+            "이미지 한 장을 열고 마스크를 고른 뒤 격자 분할에서 열과 행을 지정하세요. 여백과 칸 간격을 뺀 뒤 같은 크기로 최대 128칸까지 나눕니다. 빈 칸은 건너뜁니다.",
+            "Open one image and choose its mask. Set margins and gaps in pixels, then split the sheet into up to 128 equal cells. Empty cells are skipped.",
         ],
     },
     Entry {
@@ -450,6 +450,7 @@ mod tests {
             "rename",
             "batch spacing",
             "brush sheet",
+            "margins",
             "Photoshop .PAT",
             "pressure",
             "KPP",

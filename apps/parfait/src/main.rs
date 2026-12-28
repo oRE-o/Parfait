@@ -405,7 +405,20 @@ fn run() -> anyhow::Result<()> {
                         d.insert_temp(
                             eframe::egui::Id::new("preview-sheet"),
                             [x, y],
-                        )
+                        );
+                        if let Some(pair) =
+                            args.windows(2).find(|p| p[0] == "--sheet-insets")
+                            && let Ok(values) = pair[1]
+                                .split(',')
+                                .map(str::parse::<u32>)
+                                .collect::<Result<Vec<_>, _>>()
+                            && let Ok(insets) = <[u32; 6]>::try_from(values)
+                        {
+                            d.insert_temp(
+                                eframe::egui::Id::new("preview-insets"),
+                                insets,
+                            );
+                        }
                     });
                 }
                 for (flag, key) in [

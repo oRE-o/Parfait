@@ -468,6 +468,11 @@ impl Parfait {
             }) && let Some(sheet) = &mut review.sheet
             {
                 sheet.grid = grid;
+                if let Some(insets) = ctx.data_mut(|d| {
+                    d.remove_temp::<[u32; 6]>(egui::Id::new("preview-insets"))
+                }) {
+                    sheet.set_insets(insets);
+                }
                 sheet.open = true;
                 review.preview_pending = false;
             }

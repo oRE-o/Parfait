@@ -2011,3 +2011,59 @@ fn sheet_split_preserves_original_pixels_channels_order_and_parent_review() {
     let BrushTip::Image { mask, .. } = &preset.brush.tip else { panic!() };
     assert_eq!((mask[0], mask[257]), (90, 0));
 }
+
+#[test]
+fn sheet_margins_reset_and_exclude_separator_pixels_on_a_small_screen() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().join("profile")).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    app.options.font_size = 24.;
+    app.apply_font_options(&ctx).unwrap();
+    let path = dir.path().join("꽃.png");
+    let mut img = image::GrayImage::new(13, 12);
+    for (index, (left, top)) in
+        [(2, 1), (7, 1), (2, 7), (7, 7)].into_iter().enumerate()
+    {
+        for y in 0..3 {
+            for x in 0..3 {
+                img.put_pixel(
+                    left + x,
+                    top + y,
+                    image::Luma([10 + index as u8 * 30 + (y * 3 + x) as u8]),
+                );
+            }
+        }
+    }
+    img.save(&path).unwrap();
+    let bytes = std::fs::read(&path).unwrap();
+    app.queue_tips(std::slice::from_ref(&path), &ctx).unwrap();
+    ready(&mut app);
+    click(&mut app, &ctx, ("action_button", "격자 분할…"));
+    let set = |app: &mut Parfait| {
+        let sheet =
+            app.tip_import.review.as_mut().unwrap().sheet.as_mut().unwrap();
+        sheet.grid = [2, 2];
+        sheet.set_insets([2, 1, 3, 2, 2, 3]);
+    };
+    set(&mut app);
+    click(&mut app, &ctx, ("sheet", "reset"));
+    click(&mut app, &ctx, ("action_button", "분할 검토"));
+    assert!(!app.tip_import.loading());
+    set(&mut app);
+    click(&mut app, &ctx, ("sheet", "options"));
+    click(&mut app, &ctx, ("action_button", "분할 검토"));
+    ready(&mut app);
+    let review = app.tip_import.review.as_ref().unwrap();
+    assert_eq!(review.items.len(), 4);
+    for (index, item) in review.items.iter().enumerate() {
+        assert_eq!(item.original, [3, 3]);
+        let BrushTip::Image { mask, .. } = &item.preset.brush.tip else {
+            panic!()
+        };
+        let start = 245 - index as u8 * 30;
+        assert_eq!((mask[0], mask[8]), (start, start - 8));
+        assert!(!mask.contains(&255));
+    }
+    assert_eq!(std::fs::read(path).unwrap(), bytes);
+}
