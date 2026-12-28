@@ -516,10 +516,11 @@ impl Profiles {
         let height = (screen.height() - 84.).clamp(290., 530.);
         let mut open = true;
         let mut close = false;
+        let editing = ctx.text_edit_focused();
         let apply_key = !confirming
             && self.preview.is_some()
             && self.keys.apply_shortcut(ctx)
-            && !ctx.text_edit_focused();
+            && !editing;
         let mut apply = false;
         let mut undo = false;
         egui::Window::new("환경 설정 프리셋")

@@ -92,14 +92,8 @@ impl Profiles {
             Ok(profile) => {
                 self.manager.clear();
                 let mut preview = Preview::new(&self.current, &profile);
-                let leaf =
-                    path.file_name().unwrap_or_default().to_string_lossy();
-                preview.filename = Some(
-                    crate::ui_text::display_name(&leaf)
-                        .chars()
-                        .filter(|ch| !ch.is_control())
-                        .collect(),
-                );
+                preview.filename =
+                    Some(crate::settings_file::display_filename(path));
                 self.preview = Some(preview);
                 None
             }
@@ -155,31 +149,7 @@ impl Profiles {
                 (import.clicked(), save.clicked())
             })
             .inner;
-        if ui.is_enabled()
-            && !egui::Popup::is_any_open(ui.ctx())
-            && !ui.ctx().text_edit_focused()
-        {
-            ui.input_mut(|i| {
-                if i.events.iter().any(|e| matches!(e, egui::Event::Ime(_))) {
-                    return;
-                }
-                i.events.retain(|e| {
-                    if let egui::Event::Key {
-                        key: egui::Key::O,
-                        pressed: true,
-                        modifiers,
-                        repeat,
-                        ..
-                    } = e
-                        && modifiers.command_only()
-                    {
-                        open |= !repeat;
-                        return false;
-                    }
-                    true
-                });
-            });
-        }
+        open |= crate::settings_file::open_shortcut(ui);
         if open {
             if let Some(path) = picker()
                 .set_title("환경 설정 파일 미리보기")
@@ -209,26 +179,8 @@ impl Profiles {
         else {
             return false;
         };
-        let clear = ui
-            .horizontal(|ui| {
-                let close = widgets::icon(
-                    ui,
-                    widgets::Icon::Close,
-                    false,
-                    "파일 미리보기 닫기 · Return to local presets",
-                );
-                #[cfg(test)]
-                ui.data_mut(|d| {
-                    d.insert_temp(egui::Id::new("pprefs_clear"), close.rect)
-                });
-                ui.add(
-                    egui::Label::new(egui::RichText::new(name).strong())
-                        .truncate(),
-                )
-                .on_hover_text(name);
-                close.clicked()
-            })
-            .inner;
+        let clear =
+            crate::settings_file::preview_header(ui, name, "pprefs_clear");
         if clear {
             self.preview = None;
             self.message = None;

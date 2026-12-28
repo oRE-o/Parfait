@@ -2,12 +2,15 @@
 use super::*;
 use crate::named_presets::{Change, Manager};
 use crate::shortcuts::keymap::exchange::{Import, ShortcutFile};
+use crate::{settings_file, widgets::dialog_keys};
 mod links;
 use crate::{brushes::Preset, file_dialog::GuardedDialog};
 use std::path::Path;
 
 #[derive(Default)]
 pub(super) struct Exchange {
+    filename: Option<String>,
+    keys: dialog_keys::DialogKeys,
     preview: Option<Keymap>,
     relink: Option<Import>,
     picker: links::Picker,
@@ -26,15 +29,90 @@ fn keys(map: &Keymap, command: Command) -> &str {
     if keys.is_empty() { "미지정" } else { keys }
 }
 
+impl Parfait {
+    pub(crate) fn keymap_drop_reason(
+        &self,
+        ctx: &egui::Context,
+    ) -> Option<&'static str> {
+        if self.file_opens.waiting()
+            || !self.tabs.pending.is_empty()
+            || self.tabs.in_flight.is_some()
+        {
+            return Some("파일 열기가 끝나면 단축키 파일을 놓아 주세요.");
+        }
+        if self.error.is_none()
+            && let Some(editor) = &self.shortcut_editor
+        {
+            if editor.is_capturing()
+                || editor.presets.is_some()
+                || editor.composing
+                || egui::Popup::is_any_open(ctx)
+            {
+                return Some("키 입력이나 하위 창을 먼저 마쳐 주세요.");
+            }
+            if let Some(exchange) = &editor.exchange {
+                if exchange.local.as_ref().is_some_and(Manager::confirming) {
+                    return Some("프리셋 삭제 확인을 마쳐 주세요.");
+                }
+                if exchange.relink.as_ref().is_some_and(|source| {
+                    source
+                        .links()
+                        .iter()
+                        .any(|link| !link.automatic && link.slot.is_some())
+                }) {
+                    return Some(
+                        "현재 브러시 연결을 반영하거나 미리보기를 닫아 주세요.",
+                    );
+                }
+            }
+            return None;
+        }
+        if self.dialog_open() {
+            return Some("현재 편집 창을 먼저 닫아 주세요.");
+        }
+        if self.documents.is_empty() {
+            return Some("그림을 연 뒤 단축키 파일을 놓아 주세요.");
+        }
+        self.command_disabled_reason(Command::ShortcutPresets)
+    }
+
+    pub(crate) fn preview_keymap_drop(
+        &mut self,
+        ctx: &egui::Context,
+        path: &Path,
+    ) {
+        if crate::file_dialog::input_blocked(ctx) {
+            return;
+        }
+        if let Some(reason) = self.keymap_drop_reason(ctx) {
+            self.notice = Some(reason.into());
+            return;
+        }
+        if self.shortcut_editor.is_none() {
+            self.execute_command(Command::ShortcutPresets, ctx);
+        }
+        if let Some(editor) = &mut self.shortcut_editor {
+            if editor.exchange.is_none() {
+                editor.show_exchange();
+            }
+            editor.preview_shortcut_file(path, &self.presets);
+            ctx.memory_mut(|m| m.stop_text_input());
+            ctx.request_repaint();
+        }
+    }
+}
+
 impl Exchange {
     pub(super) fn read(&mut self, path: &Path, brushes: &[Preset]) {
         if let Some(local) = &mut self.local {
             local.clear();
         }
         self.stage(Import::read(path, brushes), brushes);
+        self.filename = Some(settings_file::display_filename(path));
     }
 
     fn stage(&mut self, import: anyhow::Result<Import>, brushes: &[Preset]) {
+        self.picker = Default::default();
         self.preview = None;
         self.relink = None;
         self.include_same = false;
@@ -98,14 +176,17 @@ impl Exchange {
         draft: &Keymap,
         brushes: &[Preset],
     ) {
-        let width = (ui.available_width() - 8.) / 2.;
+        let compact = ui.available_width() < 350.;
         ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 8.;
-            let import = widgets::action_button(ui, "가져오기…", width)
-                .on_hover_text(
-                    "파일을 미리 봅니다. 편집 중인 키는 유지됩니다.",
-                );
-            if import.clicked()
+            let import = widgets::labeled_action(
+                ui,
+                widgets::Icon::Import,
+                if compact { "열기…" } else { "가져오기…" },
+                ".pkeys 파일을 미리 봅니다. · Preview shortcuts · Ctrl/Cmd+O",
+                false,
+                true,
+            );
+            if (import.clicked() || settings_file::open_shortcut(ui))
                 && let Some(path) = picker()
                     .set_title("단축키 가져오기")
                     .guarded(ui.ctx())
@@ -113,8 +194,24 @@ impl Exchange {
             {
                 self.read(&path, brushes);
             }
-            let export = widgets::action_button(ui, "초안 내보내기…", width)
-                .on_hover_text("현재 초안 전체를 새 .pkeys 파일에 저장합니다.");
+            let export = widgets::labeled_action(
+                ui,
+                widgets::Icon::SaveAs,
+                if compact {
+                    "내보내기…"
+                } else {
+                    "초안 내보내기…"
+                },
+                concat!(
+                    "현재 초안 전체를 새 .pkeys 파일에 저장합니다.",
+                    " · Export current draft"
+                ),
+                false,
+                true,
+            );
+            if ui.available_width() > 100. {
+                ui.weak(".pkeys");
+            }
             if export.clicked()
                 && let Some(path) = picker()
                     .set_title("단축키 내보내기")
@@ -244,6 +341,9 @@ impl Exchange {
         let mut open = true;
         let mut cancel = false;
         let mut accept = false;
+        let editing = ctx.text_edit_focused();
+        let apply_key =
+            enabled && !confirming && self.keys.apply_shortcut(ctx) && !editing;
         egui::Window::new("단축키 프리셋과 파일")
             .open(&mut open)
             .enabled(enabled)
@@ -258,12 +358,24 @@ impl Exchange {
                 ui.spacing_mut().item_spacing.y = 4.;
                 let top = ui.cursor().top();
                 let draft = &editor.draft;
-                self.presets(ui, draft, brushes, profile_file);
+                if !confirming {
+                    self.toolbar(ui, draft, brushes);
+                }
+                if let Some(name) = &self.filename {
+                    if settings_file::preview_header(ui, name, "pkeys_clear") {
+                        self.filename = None;
+                        self.preview = None;
+                        self.relink = None;
+                        self.picker = Default::default();
+                        self.feedback = None;
+                        self.reset_scroll = true;
+                        ctx.request_repaint();
+                    }
+                } else {
+                    self.presets(ui, draft, brushes, profile_file);
+                }
                 let deleting =
                     self.local.as_ref().is_some_and(Manager::confirming);
-                ui.add_enabled_ui(!deleting, |ui| {
-                    self.toolbar(ui, draft, brushes)
-                });
                 ui.separator();
                 let mut changes = 0;
                 if let Some(preview) = &self.preview {
@@ -307,17 +419,29 @@ impl Exchange {
                 }
                 list.show(ui, |ui| self.contents(ui, draft, brushes, deleting));
                 ui.separator();
-                widgets::action_row(ui, |ui| {
-                    let w = ((width - 6.) / 2.).min(164.);
-                    cancel =
-                        widgets::action_button(ui, "돌아가기", w).clicked();
-                    accept = ui
-                        .add_enabled_ui(changes > 0 && !deleting, |ui| {
-                            widgets::primary_button(ui, "초안 교체", w)
-                                .clicked()
-                        })
-                        .inner;
-                });
+                ui.with_layout(
+                    egui::Layout::right_to_left(egui::Align::Min),
+                    |ui| {
+                        ui.spacing_mut().item_spacing.x = 6.;
+                        let w = ((width - 6.) / 2.).min(164.);
+                        cancel =
+                            widgets::action_button(ui, "돌아가기", w).clicked();
+                        accept = ui
+                            .add_enabled_ui(changes > 0 && !deleting, |ui| {
+                                widgets::primary_button(ui, "초안 교체", w)
+                                    .on_hover_text(format!(
+                                        "초안 전체 교체 · Replace draft · {}",
+                                        dialog_keys::APPLY
+                                    ))
+                                    .clicked()
+                            })
+                            .inner;
+                        accept |= apply_key
+                            && changes > 0
+                            && !deleting
+                            && !crate::file_dialog::input_blocked(ctx);
+                    },
+                );
             });
         if enabled
             && !popup
