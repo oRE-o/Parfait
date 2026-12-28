@@ -233,29 +233,27 @@ impl Parfait {
                     files.iter().map(|f| f.path().to_owned()).collect();
                 self.start_tip_import(&paths, ctx);
             }
-            Route::Preset(kind) => {
+            Route::Preset(kind) => self.with_format_hub_closed(|app| {
                 let path = files[0].path();
                 match kind {
                     PresetKind::Preferences => {
-                        self.preview_preference_file(ctx, path)
+                        app.preview_preference_file(ctx, path)
                     }
-                    PresetKind::Shortcuts => {
-                        self.preview_keymap_drop(ctx, path)
-                    }
-                    PresetKind::Skin => self.preview_skin_drop(ctx, path),
-                    PresetKind::Swatches => self.preview_swatch_drop(ctx, path),
+                    PresetKind::Shortcuts => app.preview_keymap_drop(ctx, path),
+                    PresetKind::Skin => app.preview_skin_drop(ctx, path),
+                    PresetKind::Swatches => app.preview_swatch_drop(ctx, path),
                 }
-            }
-            Route::Layout => {
-                if let Some(reason) = self.layout_drop_reason(files.len()) {
-                    self.notice = Some(reason.into());
+            }),
+            Route::Layout => self.with_format_hub_closed(|app| {
+                if let Some(reason) = app.layout_drop_reason(files.len()) {
+                    app.notice = Some(reason.into());
                     return;
                 }
-                self.execute_command(Command::WorkspaceFiles, ctx);
-                if let Some(dialog) = self.layouts.dialog.as_mut() {
+                app.execute_command(Command::WorkspaceFiles, ctx);
+                if let Some(dialog) = app.layouts.dialog.as_mut() {
                     dialog.preview_file(files[0].path(), ctx.content_rect());
                 }
-            }
+            }),
             Route::Art => {
                 let paths = files
                     .into_iter()
@@ -269,7 +267,7 @@ impl Parfait {
         }
     }
 
-    pub(super) fn drop_overlay(&self, ctx: &egui::Context, detached: bool) {
+    pub(super) fn drop_overlay(&mut self, ctx: &egui::Context, detached: bool) {
         let preview = self.file_opens.preview_drop && !detached;
         let content = if preview {
             Contents { count: 3, tips: 1, images: 2, ..Default::default() }
@@ -302,6 +300,27 @@ impl Parfait {
                 || pointer(ctx).is_some_and(|p| self.over_brush_palette(ctx, p))
         });
         let route = content.route(target.is_some());
+        let mut message = None;
+        if !detached && matches!(route, Route::Preset(_) | Route::Layout) {
+            self.with_format_hub_closed(|app| {
+                message = match route {
+                    Route::Preset(PresetKind::Shortcuts) => {
+                        app.keymap_drop_reason(ctx)
+                    }
+                    Route::Preset(PresetKind::Preferences) => {
+                        app.profile_drop_reason()
+                    }
+                    Route::Preset(PresetKind::Swatches) => {
+                        app.swatch_drop_reason(ctx)
+                    }
+                    Route::Preset(PresetKind::Skin) => {
+                        app.skin_drop_reason(ctx)
+                    }
+                    Route::Layout => app.layout_drop_reason(count),
+                    _ => None,
+                };
+            });
+        }
         let (title, hint): (String, &str) = match route {
             Route::Tips => {
                 let reason = if adding {
@@ -336,7 +355,7 @@ impl Parfait {
                 (title, hint)
             }
             Route::Reject(reason) if content.preset.is_some() => {
-                (reason.into(), ".pprefs · .pkeys · .pskin")
+                (reason.into(), "Drop one swatch or settings file at a time")
             }
             Route::Reject(reason) => {
                 (reason.into(), "보조 도구 → 가져오기 · Import brush tips")
@@ -346,26 +365,18 @@ impl Parfait {
                 "보조 도구 · Brush tips",
             ),
             Route::Preset(kind) => {
-                let title = match kind {
-                    PresetKind::Shortcuts => self
-                        .keymap_drop_reason(ctx)
-                        .unwrap_or("단축키 변경 내용 미리보기"),
-                    PresetKind::Preferences => self
-                        .profile_drop_reason()
-                        .unwrap_or("환경 설정 변경 내용 미리보기"),
-                    PresetKind::Swatches => self
-                        .swatch_drop_reason(ctx)
-                        .unwrap_or("새 컬러 세트 미리보기 · 저장 시 적용"),
-                    PresetKind::Skin => self
-                        .skin_drop_reason(ctx)
-                        .unwrap_or("스킨·밝기·강조색 미리보기"),
-                };
+                let title = message.unwrap_or(match kind {
+                    PresetKind::Shortcuts => "단축키 변경 내용 미리보기",
+                    PresetKind::Preferences => "환경 설정 변경 내용 미리보기",
+                    PresetKind::Swatches => {
+                        "새 컬러 세트 미리보기 · 저장 시 적용"
+                    }
+                    PresetKind::Skin => "스킨·밝기·강조색 미리보기",
+                });
                 (title.into(), kind.hint())
             }
             Route::Layout => (
-                self.layout_drop_reason(count)
-                    .unwrap_or("워크스페이스 배치 미리 보기")
-                    .into(),
+                message.unwrap_or("워크스페이스 배치 미리 보기").into(),
                 ".playout · Workspace files",
             ),
             Route::Art => (

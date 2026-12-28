@@ -5,7 +5,7 @@ mod tips;
 pub(crate) const IMPORT_TIPS: &str = concat!(
     "브러시 끝·프리셋 가져오기 · Import brush tips and presets\n",
     "ABR · GBR · GIH · VBR · GIMP PAT · Krita BUNDLE · PBRUSH · ZIP\n",
-    "PSD · ORA · KRA 통합 이미지\nPNG · JPEG · BMP · TIFF · TGA · WebP · Netpbm\n",
+    "PSD · ORA · KRA 통합 이미지\nPNG · APNG · JPEG · BMP · TIFF · TGA · WebP · Netpbm\n",
     "보조 도구에 이미지와 브러시를 함께 놓아도 됩니다. · Drop files here",
 );
 pub(crate) use tips::{TipImport, is_image as is_tip_image, is_tip_file};
@@ -1067,9 +1067,9 @@ impl Parfait {
                         let guide = ui
                             .add_enabled(
                                 self.brush_exchange_reason().is_none(),
-                                egui::Button::new("브러시 형식 안내…"),
+                                egui::Button::new("파일 형식·가져오기 도구…"),
                             )
-                            .on_hover_text("지원하는 브러시와 변환 방법 · Brush formats");
+                            .on_hover_text("브러시·색상표·설정·배치 · File formats");
                         #[cfg(test)]
                         self.brush_library
                             .targets
@@ -1986,7 +1986,7 @@ mod tests {
         }
         for label in [
             "브러시 끝·프리셋 가져오기…",
-            "브러시 형식 안내…",
+            "파일 형식·가져오기 도구…",
             "현재 프리셋 내보내기…",
             "브러시 묶음 내보내기…",
             "프리셋 저장",

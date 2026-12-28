@@ -23,6 +23,7 @@ pub(crate) fn command_icon(command: Command) -> Option<Icon> {
         ExportWebP => Icon::Export("WebP"),
         ExportPsd => Icon::Export("PSD"),
         ImportImage => Icon::Import,
+        FormatHub => Icon::Guide,
         ImportBrushes => Icon::ImportBrushes,
         DefineBrush => Icon::DefineBrush,
         ExportBrushSet => Icon::ExportBrushSet,

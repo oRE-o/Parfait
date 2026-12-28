@@ -53,7 +53,7 @@
 - [x] [큰 묶음을 나눠 변환](#큰-묶음을-나눠-변환)할 때 남은 자리와 파일 한도, 숨긴 체크, 범위별 저장을 확인했다.
 - [x] [색상표 교환과 미리보기](#색상표-교환과-미리보기)로 5종의 RGB 견본을 창에 놓거나 파일로 열어 확인하고 다른 형식으로 저장한다.
 - [x] [마지막 색상표만 되돌리기](#마지막-색상표만-되돌리기)와 큰 글씨에서의 버튼 정렬을 확인했다.
-- [ ] 가져오기 전용 형식과 문서용 이미지의 드롭 경로 및 도구 안내를 비교한다.
+- [x] [파일 형식과 가져오기 도구](#파일-형식과-가져오기-도구)에서 확장자로 찾은 도구를 열거나 파일을 놓는다. 메뉴, 커맨드 바 등록과 재시작, 단축키 검색, 검토 내용 보호를 확인했다.
 - [ ] 마감 시 검증한 범위와 외부 앱·실기에서 남은 확인을 나눠 인계하고 원격 상태를 대조한다.
 
 ## ABR 샘플 읽기
@@ -399,7 +399,7 @@ cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline 
 
 ## 브러시 형식 안내
 
-**보조 도구 → … → 브러시 형식 안내**에서 앱 이름, 확장자, 옮기려는 설정이나 ‘끌어놓기’를 검색한다. **EN**과 **한글**로 안내 언어를 바꾼다. **파일 선택**에서 취소하면 안내로 돌아간다. 이 안내 창을 먼저 열었다면 이미지와 브러시를 함께 놓아도 된다. 안내를 닫은 상태에서는 보조 도구 팔레트로 놓으면 팁을 만들고 캔버스로 놓은 이미지는 새 그림으로 연다.
+**보조 도구 → … → 파일 형식·가져오기 도구**에서 앱 이름, 확장자, 옮기려는 설정이나 ‘끌어놓기’를 검색한다. **EN**과 **한글**로 안내 언어를 바꾼다. **브러시 파일 선택**에서 취소하면 안내로 돌아간다. 이 안내 창을 먼저 열었다면 이미지와 브러시를 함께 놓아도 된다. 안내를 닫은 상태에서는 보조 도구 팔레트로 놓으면 팁을 만들고 캔버스에 놓은 문서용 이미지는 새 그림으로 연다. .apng와 Netpbm은 항상 팁으로 검토한다.
 
 가져오기 검토 중에는 제목 옆 책 아이콘이나 F1로 안내를 연다. Ctrl/Cmd+F로 검색하고 위아래 화살표로 이동한다. 검색 중 Esc로 검색어를 지운 뒤 다시 누르거나 F1을 누르면 선택한 팁을 유지한 채 검토로 돌아간다. 기존 검토를 새 파일로 덮어쓸 수 없다. SUT와 KPP 설정은 직접 가져오지 않는다. KPP가 섞인 경우 변환 안내를 남기고 지원하는 항목은 계속 검토한다.
 
@@ -698,3 +698,15 @@ cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline 
 파일을 여러 번 추가한 뒤 미리보기 안내 줄의 **↶**를 누르면 마지막 파일로 생긴 세트들만 사라진다. 그 전에 고른 색과 세트, 내보내기 형식도 돌아온다. 세트를 둘러보거나 잘못된 파일을 다시 넣어도 취소할 수 있다. 견본이나 세트 내용을 직접 수정하면 이후 편집을 보호하기 위해 버튼이 사라진다. 이미 내보낸 파일은 유지된다.
 
 [구현](../apps/parfait/src/tools/recent_colors/swatches/manager.rs)은 창이 열려 있는 동안 최근 한 파일의 전후 상태만 보관한다. 위 색상표 검사 명령으로 27건 통과. [잘못된 파일 이후 복원과 견본 편집 보호](../apps/parfait/src/tools/recent_colors/tests/palette.rs), [410×520에서 24pt 하단 버튼 상단선과 경계](../apps/parfait/src/tools/recent_colors/tests/sets.rs)를 확인했다. [macOS Graphite 24pt](images/paletteundo-2026-12-29.png)는 별도 캐시 프로필에서 같은 Dusk 파일로 촬영했다.
+
+## 파일 형식과 가져오기 도구
+
+**파일 → 가져오기 → 파일 형식·가져오기 도구** 또는 **보조 도구 → …**에서 연다. 단축키와 커맨드 바 설정에서 ‘파일 형식’ 또는 ‘Format Hub’를 찾아 등록할 수 있다. 기존 키 배치와 커맨드 바에는 자동으로 추가하지 않는다.
+
+- 브러시와 이미지를 같이 놓거나 **브러시 파일 선택**을 누른다. 이 창과 보조 도구에서는 PNG·PSD도 브러시 팁으로 검토한다. 일반 캔버스에 문서용 이미지만 놓으면 그림으로 열린다. 애니메이션 PNG의 프레임을 분리하려면 보조 도구에 놓는다. 확장자가 .apng이거나 Netpbm인 파일은 캔버스에서도 팁으로 연다.
+- 그림을 연 채 색상표, 키, 설정, 스킨, 배치 중 하나를 누른다. 예를 들어 .HEX를 검색하면 색상표로 이동할 수 있다. [견본](samples/Dusk.hex), [환경 설정](samples/illustration.pprefs), [스킨](samples/sea-glass.pskin), .pkeys 또는 .playout을 이 창에 하나만 놓으면 해당 편집기에서 미리 본다. 섞어서 놓으면 거절한다. 브러시 검토 도중 F1로 연 안내에서는 다른 편집기로 전환하지 않는다.
+- [안내와 도구](../apps/parfait/src/brushes/tips/guide.rs), [드롭 판정](../apps/parfait/src/file_opens/drops.rs), [410×520 입력 검사](../apps/parfait/src/brushes/tips/tests.rs)를 함께 확인했다. macOS 격리 프로필에서 [Lagoon 18pt](images/filetools-2026-12-29.png), [Plum 24pt](images/formatsfinal-2026-12-29.png)를 확인했다. 아래 20건은 합성 입력을 포함한다. OS 파일 관리자 실제 드롭과 다른 OS에서의 표시·입력은 별도 확인이 필요하다.
+
+```sh
+cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline -j 1 -p parfait --bin parfait -- brushes::tips::guide:: guide_picker_cancel format_hub import_command_ drop_on_visible_brush detached_brush_window native_palette_drag_blocks shortcut_search_uses_menu preset_command_search_adds static_menu_catalog manage_menu_keeps file_opens::tests::swatch_drop file_opens::tests::preference_file file_opens::tests::skin_drop file_opens::tests::shortcut_drop file_opens::tests::raster_commands_and_narrow_drop --test-threads=1
+```

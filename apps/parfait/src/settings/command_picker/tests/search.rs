@@ -284,6 +284,7 @@ fn preset_command_search_adds_brush_and_settings_buttons_and_restores_after_rest
     for (term, command) in [
         ("Brush from selection", DefineBrush),
         ("ABR", ImportBrushes),
+        ("파일 형식", FormatHub),
         ("키맵", ShortcutPresets),
         ("settings profiles", PreferencePresets),
         ("클튜 단축키", ToolKeyPresets),

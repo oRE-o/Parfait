@@ -164,7 +164,7 @@ impl Parfait {
         }
         None
     }
-    pub(super) fn brush_exchange_reason(&self) -> Option<&'static str> {
+    pub(crate) fn brush_exchange_reason(&self) -> Option<&'static str> {
         if self.dialog_open() {
             return Some("현재 편집 창을 마쳐 주세요.");
         }

@@ -96,6 +96,7 @@ const FILE: &[MenuItem] = &[
             Action(Command::ImportImageLayer),
             Action(Command::PlaceImageLayer),
             Action(Command::ImportBrushes),
+            Action(Command::FormatHub),
             Planned("이미지에서 패턴…"),
             Planned("파일 오브젝트…"),
             Planned("3D 데이터…"),

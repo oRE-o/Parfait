@@ -329,6 +329,9 @@ impl Parfait {
             };
         }
         let note = match command {
+            Command::FormatHub => {
+                "브러시·색상표·설정·배치 파일을 놓거나 형식을 검색하세요. · Drop files or search formats"
+            }
             Command::DefineBrush => {
                 "선택 영역으로 브러시를 만듭니다. 선택이 없으면 현재 레이어의 빈 여백을 자릅니다."
             }

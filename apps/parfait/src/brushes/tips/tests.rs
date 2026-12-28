@@ -1704,9 +1704,9 @@ fn guide_picker_cancel_drop_and_keyboard_leave_the_pending_review_intact() {
     assert!(!app.dialog_open());
     app.open_brush_formats(&ctx);
     mock(&ctx, vec![None, Some(vec![path.clone()])]);
-    click(&mut app, &ctx, ("action_button", "파일 선택…"));
+    click(&mut app, &ctx, ("action_button", "브러시 파일 선택…"));
     assert!(app.tip_import.browsing_formats());
-    click(&mut app, &ctx, ("action_button", "파일 선택…"));
+    click(&mut app, &ctx, ("action_button", "브러시 파일 선택…"));
     ready(&mut app);
     click(&mut app, &ctx, ("brush-tip", "별빛 02"));
     click(&mut app, &ctx, ("tip-guide", "keyboard"));
@@ -3282,4 +3282,60 @@ fn batch_pages_single_click_replaces_overflow_and_restore_keeps_checks() {
     click(&mut app, &ctx, ("tip-filter", "toggle"));
     click(&mut app, &ctx, ("tip-filter", "toggle"));
     assert_eq!(marked_indices(&app), [0]);
+}
+
+#[test]
+fn format_hub_search_and_drop_route_to_staged_swatches_and_preserve_review() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().join("profile")).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    app.options.font_size = 24.;
+    app.apply_font_options(&ctx).unwrap();
+    let ink = app.brush.color;
+    let path = dir.path().join("sample.hex");
+    std::fs::write(&path, "0088FF").unwrap();
+    app.execute_command(Command::FormatHub, &ctx);
+    for _ in 0..3 {
+        frame(&mut app, &ctx, vec![], vec![]);
+    }
+    frame(&mut app, &ctx, vec![Event::Text(".HEX".into())], vec![]);
+    click(&mut app, &ctx, ("action_button", "색상표"));
+    assert!(app.settings.swatches.is_some() && !app.tip_import.is_open());
+    app.settings.swatches = None;
+    app.execute_command(Command::FormatHub, &ctx);
+    frame(&mut app, &ctx, vec![], vec![path.clone(), path.clone()]);
+    assert!(
+        app.tip_import.browsing_formats() && app.settings.swatches.is_none()
+    );
+    frame(&mut app, &ctx, vec![], vec![path.clone()]);
+    assert!(!app.tip_import.is_open() && app.settings.swatches.is_some());
+    assert_eq!(app.brush.color, ink);
+    app.settings.swatches = None;
+    app.queue_tips(&[sample(dir.path())], &ctx).unwrap();
+    ready(&mut app);
+    click(&mut app, &ctx, ("tip-guide", "open"));
+    frame(&mut app, &ctx, vec![], vec![path]);
+    assert!(app.tip_import.guide.is_some() && app.tip_import.review.is_some());
+    assert!(app.settings.swatches.is_none());
+}
+
+#[test]
+fn format_hub_routes_settings_and_layout_without_mutating_saved_options() {
+    for label in ["스킨", "단축키", "설정", "배치"] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = Parfait::open_legacy(dir.path().join("profile")).unwrap();
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx);
+        let original = app.options.clone();
+        app.execute_command(Command::FormatHub, &ctx);
+        click(&mut app, &ctx, ("action_button", label));
+        assert!(app.dialog_open() && !app.tip_import.is_open(), "{label}");
+        assert!(match label {
+            "단축키" => app.shortcut_editor.is_some(),
+            "배치" => app.layouts.dialog.is_some(),
+            _ => app.settings.dialog.is_some(),
+        });
+        assert_eq!(app.options, original);
+    }
 }

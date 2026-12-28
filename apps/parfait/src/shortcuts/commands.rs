@@ -317,6 +317,7 @@ pub enum Command {
     ExportBrush,
     DefineBrush,
     ExportBrushSet,
+    FormatHub,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -667,6 +668,7 @@ impl Command {
         Self::ExportBrush,
         Self::DefineBrush,
         Self::ExportBrushSet,
+        Self::FormatHub,
     ];
 
     pub fn label(self) -> &'static str {
@@ -716,6 +718,7 @@ impl Command {
             Self::DefineBrush => "Define Brush Preset…",
             Self::ExportBrushSet => "Export brush set…",
             Self::ExportBrush => "Export brush preset…",
+            Self::FormatHub => "File formats and import tools…",
             Self::ImportBrushes => "Import brush tips and presets…",
             Self::PreferencePresets => "Preference presets…",
             Self::ShortcutPresets => "Shortcut presets and files…",
@@ -1000,6 +1003,7 @@ impl Command {
             | Self::Quit
             | Self::ExportBrushSet
             | Self::ExportBrush
+            | Self::FormatHub
             | Self::ImportBrushes
             | Self::ImportImage
             | Self::ImportImageLayer
@@ -1441,6 +1445,10 @@ impl Parfait {
             if self.command_disabled_reason(command).is_none() {
                 self.show_app_information(command, ctx);
             }
+            return;
+        }
+        if command == Command::FormatHub {
+            self.open_brush_formats(ctx);
             return;
         }
         if command == Command::ImportBrushes {

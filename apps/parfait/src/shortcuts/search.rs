@@ -118,6 +118,18 @@ impl Command {
                 "gbr내보내기",
                 "브러시공유",
             ],
+            FormatHub => &[
+                "formatguide",
+                "brushformats",
+                "fileformats",
+                "importtools",
+                "formathub",
+                "파일형식",
+                "형식안내",
+                "브러시형식",
+                "가져오기도구",
+                "파일호환",
+            ],
             ImportBrushes => &[
                 "importbrushes",
                 "loadbrushes",

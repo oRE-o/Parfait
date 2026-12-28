@@ -75,6 +75,14 @@ pub(in crate::settings) struct SkinExchange {
 }
 
 impl Parfait {
+    pub(crate) fn open_skin_settings(&mut self, ctx: &egui::Context) {
+        self.execute_command(Command::EditPreferences, ctx);
+        if let Some(dialog) = &mut self.settings.dialog {
+            dialog.page_search.reveal = Some(Section::Skin);
+            dialog.page = Page::Interface;
+        }
+    }
+
     pub(crate) fn skin_drop_reason(
         &self,
         ctx: &egui::Context,
