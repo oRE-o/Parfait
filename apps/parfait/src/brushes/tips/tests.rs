@@ -215,7 +215,7 @@ fn raster_tip_formats_preserve_proportions_and_coverage() {
             format,
         )
         .unwrap();
-        let sample = formats::image_sample(&path).unwrap();
+        let (sample, _) = formats::image_sample(&path, &|| Ok(())).unwrap();
         assert_eq!(sample.side, 8);
         assert_eq!(&sample.mask[..16], &[0; 16]);
         assert_eq!(&sample.mask[16..48], &[255; 32], "{ext}");
@@ -232,9 +232,12 @@ fn raster_tip_formats_preserve_proportions_and_coverage() {
         )
         .unwrap();
         if alpha == 0 {
-            assert!(formats::image_sample(&path).is_err());
+            assert!(formats::image_sample(&path, &|| Ok(())).is_err());
         } else {
-            assert_eq!(formats::image_sample(&path).unwrap().mask, [alpha]);
+            assert_eq!(
+                formats::image_sample(&path, &|| Ok(())).unwrap().0.mask,
+                [alpha]
+            );
         }
     }
 }
@@ -489,4 +492,59 @@ fn filtering_keeps_hidden_selections_and_enter_does_not_import() {
     assert_eq!(selected(&app), vec![false, false, false]);
     click(&mut app, &ctx, ("action_button", "취소"));
     assert!(app.presets == before);
+}
+
+#[test]
+fn image_masks_survive_switching_previews_and_reopening() {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = ["ink.png", "leaf.png"].map(|file| dir.path().join(file));
+    for path in &paths {
+        image::save_buffer_with_format(
+            path,
+            &[0, 0, 0, 128, 255, 255, 255, 180, 100, 100, 100, 255, 0, 0, 0, 0],
+            2,
+            2,
+            image::ColorType::Rgba8,
+            image::ImageFormat::Png,
+        )
+        .unwrap();
+    }
+    let profile = dir.path().join("profile");
+    let mut app = Parfait::open_legacy(profile.clone()).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    app.options.font_size = 24.;
+    app.apply_font_options(&ctx).unwrap();
+    app.queue_tips(&paths, &ctx).unwrap();
+    ready(&mut app);
+    let coverage = |tip: &BrushTip| match tip {
+        BrushTip::Image { mask, .. } => Arc::clone(mask),
+        _ => unreachable!(),
+    };
+    click(&mut app, &ctx, ("brush-tip", "ink"));
+    for (label, expected) in [
+        ("어두운 부분", [128, 0, 155, 0]),
+        ("알파", [128, 180, 255, 0]),
+        ("밝은 부분", [0, 180, 100, 0]),
+    ] {
+        app.tip_import.review.as_mut().unwrap().strokes = label == "알파";
+        click(&mut app, &ctx, ("tip-mask", "ink"));
+        click(&mut app, &ctx, ("tip-channel", label));
+        let items = &app.tip_import.review.as_ref().unwrap().items;
+        assert_eq!(coverage(&items[0].preset.brush.tip).as_slice(), expected);
+        assert_eq!(
+            coverage(&items[1].preset.brush.tip).as_slice(),
+            [128, 180, 255, 0]
+        );
+        assert!(items[0].selected && !items[1].selected);
+        assert!(items[0].texture.is_none() && items[0].stroke.is_none());
+    }
+    click(&mut app, &ctx, ("action_button", "1개 추가"));
+    assert!(!app.dialog_open());
+    drop(app);
+    let app = Parfait::open_legacy(profile).unwrap();
+    assert_eq!(
+        coverage(&app.presets.last().unwrap().brush.tip).as_slice(),
+        [0, 180, 100, 0]
+    );
 }

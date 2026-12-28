@@ -189,6 +189,7 @@ impl Review {
         let large = ui.text_style_height(&egui::TextStyle::Body) > 20.;
         let compact = screen.y < 520. || (large && screen.y < 640.);
         let first = &self.items[0];
+        let has_images = self.items.iter().any(|i| i.masks.is_some());
         let mixed = self.items.iter().any(|item| item.source != first.source);
         ui.horizontal_wrapped(|ui| {
             ui.heading("브러시 가져오기");
@@ -243,7 +244,7 @@ impl Review {
                 (Source::Abr, "ABR 모양만"),
                 (Source::Gih, "GIH 낱개로 분리"),
                 (Source::Gbr, "GBR 모양과 간격"),
-                (Source::Image, "이미지 알파 또는 명암"),
+                (Source::Image, "이미지별 알파·명암 선택"),
                 (Source::Preset, "PBRUSH 설정 유지"),
             ] {
                 if self.items.iter().any(|item| item.source == source) {
@@ -270,10 +271,7 @@ impl Review {
                     "순환과 무작위 전환은 제외됩니다."
                 )
                 .into(),
-                Source::Image => concat!(
-                    "투명도가 있으면 알파를, ",
-                    "불투명하면 어두운 부분을 사용합니다."
-                )
+                Source::Image => "각 이미지 아래에서 알파·어두운 부분·밝은 부분을 선택합니다."
                 .into(),
                 Source::Preset => {
                     "필압·간격과 브러시 속성을 유지합니다.".into()
@@ -383,13 +381,22 @@ impl Review {
             (width + 6.) / columns as f32 - 6.,
             if compact { 99. } else { 130. },
         );
+        let picker_height = if has_images {
+            ui.spacing().interact_size.y.max(
+                ui.text_style_height(&egui::TextStyle::Button)
+                    + 2. * ui.spacing().button_padding.y,
+            ) + 5.
+        } else {
+            0.
+        };
+        let row_height = tile.y + picker_height;
         let mut stroke_budget = 2;
         let rows = visible.len().div_ceil(columns);
         let room = screen.y
             - (ui.cursor().top() - ui.min_rect().top())
             - if large { 117. } else { 95. };
         let height = room.clamp(60., 402.).min(
-            self.items.len().div_ceil(columns) as f32 * (tile.y + 6.) - 6.,
+            self.items.len().div_ceil(columns) as f32 * (row_height + 6.) - 6.,
         );
         let mut scroll = egui::ScrollArea::vertical()
             .id_salt("brush-tips")
@@ -402,16 +409,17 @@ impl Review {
         if results.scroll_to_cursor
             && let Some(index) = results.cursor
         {
-            let y = (index / columns) as f32 * (tile.y + 6.);
-            scroll = scroll
-                .vertical_scroll_offset((y - (height - tile.y) / 2.).max(0.));
+            let y = (index / columns) as f32 * (row_height + 6.);
+            scroll = scroll.vertical_scroll_offset(
+                (y - (height - row_height) / 2.).max(0.),
+            );
         }
         if visible.is_empty() {
             ui.allocate_ui(egui::vec2(width, height), |ui| {
                 ui.weak("일치하는 항목이 없습니다. ×로 필터를 지우세요.");
             });
         } else {
-            scroll.show_rows(ui, tile.y, rows, |ui, range| {
+            scroll.show_rows(ui, row_height, rows, |ui, range| {
                 for row in range {
                     ui.horizontal(|ui| {
                         let end = ((row + 1) * columns).min(visible.len());
@@ -420,17 +428,30 @@ impl Review {
                             let item = &mut self.items[index];
                             let old = item.selected;
                             ui.push_id(index, |ui| {
-                                item.tile(
-                                    ui,
-                                    tile,
-                                    count < slots,
-                                    self.strokes,
-                                    mixed,
-                                    &mut stroke_budget,
-                                    results.cursor == Some(pos),
-                                    results.scroll_to_cursor
-                                        && results.cursor == Some(pos),
-                                )
+                                ui.allocate_ui_with_layout(
+                                    egui::vec2(tile.x, row_height),
+                                    egui::Layout::top_down(egui::Align::Min),
+                                    |ui| {
+                                        ui.spacing_mut().item_spacing.y = 3.;
+                                        let size = if item.masks.is_some() {
+                                            tile
+                                        } else {
+                                            egui::vec2(tile.x, row_height)
+                                        };
+                                        item.tile(
+                                            ui,
+                                            size,
+                                            count < slots,
+                                            self.strokes,
+                                            mixed,
+                                            &mut stroke_budget,
+                                            results.cursor == Some(pos),
+                                            results.scroll_to_cursor
+                                                && results.cursor == Some(pos),
+                                        );
+                                        item.mask_picker(ui, tile.x);
+                                    },
+                                );
                             });
                             if item.selected != old {
                                 if old {

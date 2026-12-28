@@ -164,6 +164,7 @@ fn read_file(
         };
         return Ok((
             vec![Item {
+                masks: None,
                 source,
                 filename: filename.into(),
                 original,
@@ -176,6 +177,7 @@ fn read_file(
         ));
     }
     let mut skipped = 0;
+    let mut masks = None;
     let samples: Vec<GimpTip> = match source {
         Source::Abr => {
             let library = abr::read(std::fs::File::open(path)?, check)?;
@@ -184,7 +186,11 @@ fn read_file(
         }
         Source::Gbr => vec![gbr(&bytes(path)?)?],
         Source::Gih => gih(&bytes(path)?, check)?,
-        Source::Image => vec![(image_sample(path)?, None, None)],
+        Source::Image => {
+            let (sample, choices) = image_sample(path, check)?;
+            masks = Some(choices);
+            vec![(sample, None, None)]
+        }
         Source::Preset => unreachable!(),
     };
     let items = samples
@@ -217,6 +223,7 @@ fn read_file(
                 brush.spacing = spacing;
             }
             Item {
+                masks: masks.take(),
                 source,
                 filename: filename.into(),
                 original: [sample.width, sample.height],
@@ -362,7 +369,10 @@ fn next_gbr(remaining: &mut &[u8]) -> Result<GimpTip> {
     Ok((centered(w, h, mask)?, title, spacing))
 }
 
-pub(super) fn image_sample(path: &Path) -> Result<Sample> {
+pub(super) fn image_sample(
+    path: &Path,
+    check: &impl Fn() -> Result<()>,
+) -> Result<(Sample, super::masks::Masks)> {
     let data = bytes(path)?;
     let (format, associated) = image_import::formats::inspect(&data, path)?;
     let mut reader =
@@ -384,25 +394,5 @@ pub(super) fn image_sample(path: &Path) -> Result<Sample> {
         image_import::formats::straighten(&mut img)?;
     }
     img.apply_orientation(orientation);
-    let width = img.width();
-    let height = img.height();
-    let img =
-        if width.max(height) > 256 { img.thumbnail(256, 256) } else { img }
-            .into_rgba8();
-    let alpha = img.pixels().any(|p| p[3] < 255);
-    let mask = img
-        .pixels()
-        .map(|p| {
-            if alpha {
-                p[3]
-            } else {
-                255 - ((u32::from(p[0]) + u32::from(p[1]) + u32::from(p[2]))
-                    / 3) as u8
-            }
-        })
-        .collect();
-    let mut sample = centered(img.width(), img.height(), mask)?;
-    sample.width = width as usize;
-    sample.height = height as usize;
-    Ok(sample)
+    super::masks::prepare(&img, check)
 }

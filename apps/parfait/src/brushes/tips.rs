@@ -2,6 +2,7 @@
 mod filter;
 mod formats;
 use formats::{Batch, Source, is_image};
+mod masks;
 mod review;
 use super::{Brush, BrushTip, Parfait, Preset, widgets};
 use crate::{tools::ToolCategory, ui_text};
@@ -52,6 +53,7 @@ impl Drop for TipImport {
     }
 }
 struct Item {
+    masks: Option<masks::Masks>,
     source: Source,
     filename: String,
     preset: Preset,
