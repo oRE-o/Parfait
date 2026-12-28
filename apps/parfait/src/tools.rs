@@ -1219,8 +1219,18 @@ impl Parfait {
             });
         }
     }
-    pub(crate) fn subtool_add_menu(&mut self, ui: &mut egui::Ui) {
-        ui.menu_button("＋ 보조 도구 추가", |ui| {
+    pub(crate) fn subtool_add_menu(
+        &mut self,
+        ui: &mut egui::Ui,
+        label: &str,
+    ) -> egui::Response {
+        let glyph = egui::RichText::new(Icon::Plus.glyph()).font(
+            egui::FontId::new(13., egui::FontFamily::Name("icons".into())),
+        );
+        let menu = egui::containers::menu::MenuButton::from_button(
+            egui::Button::new((glyph, label)).min_size(egui::vec2(25., 25.)),
+        );
+        let (response, _) = menu.ui(ui, |ui| {
             ui.set_max_height(360.);
             egui::ScrollArea::vertical().show(ui, |ui| {
                 ui.strong("브러시 / 소재");
@@ -1258,6 +1268,15 @@ impl Parfait {
                 }
             });
         });
+        let hint = "이 분류에 보조 도구 추가 · Add sub tool";
+        response.widget_info(|| {
+            egui::WidgetInfo::labeled(
+                egui::WidgetType::Button,
+                response.enabled(),
+                hint,
+            )
+        });
+        response.on_hover_text(hint)
     }
 }
 fn tool_parameter(

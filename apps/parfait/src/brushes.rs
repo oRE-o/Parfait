@@ -1,5 +1,10 @@
 //! Portable brush presets and pressure controls; no platform-specific assets.
 mod tips;
+const IMPORT_TIPS: &str = concat!(
+    "브러시 끝·프리셋 가져오기 · Import brush tips and presets\n",
+    "ABR · GBR · GIH · Krita BUNDLE · PBRUSH\n",
+    "PNG · JPEG · BMP · TIFF · TGA · WebP",
+);
 pub(crate) use tips::{TipImport, is_tip_file};
 mod finder;
 mod naming;
@@ -598,6 +603,7 @@ impl Parfait {
         #[cfg(test)]
         self.brush_library.targets.clear();
         ui.spacing_mut().item_spacing = egui::vec2(2., 1.);
+        let start = ui.cursor().top();
         ui.horizontal(|ui| {
             let recent = !self.brush_library.imported.is_empty();
             let reserved = if recent { 81. } else { 54. };
@@ -615,7 +621,13 @@ impl Parfait {
         });
         ui.separator();
         self.remember_native_options();
-        let height = (body_height - 60.).max(24.);
+        let footer_height = ui.text_style_height(&egui::TextStyle::Button)
+            + ui.spacing().button_padding.y * 2.;
+        let height = (body_height
+            - (ui.cursor().top() - start)
+            - footer_height.max(25.)
+            - 4.)
+            .max(24.);
         egui::ScrollArea::vertical()
             .id_salt("subtool_list")
             .max_height(height)
@@ -831,7 +843,39 @@ impl Parfait {
                     self.delete_brush_preset(index);
                 }
             });
-        self.subtool_add_menu(ui);
+        ui.horizontal(|ui| {
+            let width = ui.available_width();
+            let font = egui::TextStyle::Button.resolve(ui.style()).size;
+            let labeled = width >= font * 6. + 68.;
+            let add = if width >= font * 11. + 72. {
+                "보조 도구 추가"
+            } else if width >= font * 2. + 60. {
+                "추가"
+            } else {
+                ""
+            };
+            let _menu = self.subtool_add_menu(ui, add);
+            let import = widgets::labeled_action(
+                ui,
+                widgets::Icon::Import,
+                if labeled { "가져오기" } else { "" },
+                IMPORT_TIPS,
+                false,
+                true,
+            );
+            #[cfg(test)]
+            {
+                self.brush_library
+                    .targets
+                    .push(("Add tool".into(), _menu.rect));
+                self.brush_library
+                    .targets
+                    .push(("Import tips".into(), import.rect));
+            }
+            if import.clicked() {
+                self.import_brushes(ui.ctx());
+            }
+        });
     }
     pub(crate) fn delete_brush_preset(&mut self, index: usize) {
         // Other windows can still have a draft or a pending command by slot.
@@ -899,8 +943,9 @@ impl Parfait {
                                 "현재 브러시 즐겨찾기",
                             );
                         }
-                        if ui.button("브러시 끝·프리셋 가져오기…")
-                            .on_hover_text("ABR · GBR · GIH · Krita BUNDLE · PBRUSH · PNG · JPEG · BMP · TIFF · TGA · WebP   /   Import brush tips and presets")
+                        if ui
+                            .button("브러시 끝·프리셋 가져오기…")
+                            .on_hover_text(IMPORT_TIPS)
                             .clicked()
                         {
                             self.import_brushes(ui.ctx());
@@ -1364,6 +1409,41 @@ mod tests {
         library_click(&mut app, &ctx, "Dotted pen");
         assert_eq!(app.tip_name, "Dotted pen");
         assert_eq!(app.documents.active_session.document, artwork);
+    }
+
+    #[test]
+    fn import_footer_and_add_tool_stay_visible_at_large_sizes() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx);
+        for size in [13., 18., 24.] {
+            app.options.font_size = size;
+            app.apply_font_options(&ctx).unwrap();
+            for width in [156., 190., 210., 246., 320., 560.] {
+                library_frame(&mut app, &ctx, width, vec![]);
+                let add = library_target(&app, "Add tool");
+                let import = library_target(&app, "Import tips");
+                let row = library_target(&app, "Round pen");
+                assert!(
+                    (add.height() - import.height()).abs() <= 1.,
+                    "{size}, {width}: {add:?} {import:?}"
+                );
+                assert!(
+                    add.right() < import.left()
+                        && import.right() <= row.left() + width + 0.5,
+                    "size {size} width {width} · {add:?} {import:?} {row:?}"
+                );
+                assert!(
+                    import.bottom()
+                        <= library_target(&app, "Finder").top() + 301.,
+                    "size {size} width {width} · {import:?}"
+                );
+            }
+        }
+        library_frame(&mut app, &ctx, 210., vec![]);
+        library_click(&mut app, &ctx, "Add tool");
+        assert!(egui::Popup::is_any_open(&ctx));
     }
 
     #[test]
