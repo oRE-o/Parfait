@@ -1,13 +1,15 @@
 //! Review imports independently of both the draft and the saved keymap.
 use super::*;
 use crate::named_presets::{Change, Manager};
-use crate::shortcuts::keymap::exchange::ShortcutFile;
+use crate::shortcuts::keymap::exchange::{Import, ShortcutFile};
+mod links;
 use crate::{brushes::Preset, file_dialog::GuardedDialog};
 use std::path::Path;
 
 #[derive(Default)]
 pub(super) struct Exchange {
     preview: Option<Keymap>,
+    relink: Option<Import>,
     local: Option<Manager<ShortcutFile>>,
     feedback: Option<anyhow::Result<&'static str>>,
     include_same: bool,
@@ -24,20 +26,28 @@ fn keys(map: &Keymap, command: Command) -> &str {
 }
 
 impl Exchange {
-    fn read(&mut self, path: &Path, brushes: &[Preset]) {
+    pub(super) fn read(&mut self, path: &Path, brushes: &[Preset]) {
         if let Some(local) = &mut self.local {
             local.clear();
         }
+        self.stage(Import::read(path, brushes), brushes);
+    }
+
+    fn stage(&mut self, import: anyhow::Result<Import>, brushes: &[Preset]) {
         self.preview = None;
+        self.relink = None;
         self.include_same = false;
         self.reset_scroll = true;
-        self.feedback = match Keymap::import_file(path, brushes) {
-            Ok(preview) => {
-                self.preview = Some(preview);
-                None
-            }
-            Err(error) => Some(Err(error)),
-        };
+        self.feedback = import
+            .and_then(|source| {
+                self.preview = source.resolve(brushes)?;
+                if self.preview.is_none() {
+                    self.relink = Some(source);
+                }
+                Ok(())
+            })
+            .err()
+            .map(Err);
     }
 
     fn presets(
@@ -54,14 +64,9 @@ impl Exchange {
         self.feedback = match change {
             Change::None => return,
             Change::Preview(file) => {
-                self.preview = None;
-                match Keymap::from_portable(file, brushes) {
-                    Ok(next) => {
-                        self.preview = Some(next);
-                        None
-                    }
-                    Err(e) => Some(Err(e)),
-                }
+                let source = Import::prepare(file, brushes);
+                self.stage(source, brushes);
+                return;
             }
             Change::Saved => {
                 self.preview = Some(draft.clone());
@@ -75,8 +80,13 @@ impl Exchange {
                 self.preview = None;
                 None
             }
-            Change::Failed(e) => Some(Err(e)),
+            Change::Failed(e) => {
+                self.feedback = Some(Err(e));
+                self.reset_scroll = true;
+                return;
+            }
         };
+        self.relink = None;
         self.include_same = false;
         self.reset_scroll = true;
     }
@@ -121,7 +131,13 @@ impl Exchange {
         });
     }
 
-    fn contents(&self, ui: &mut egui::Ui, draft: &Keymap) {
+    fn contents(
+        &mut self,
+        ui: &mut egui::Ui,
+        draft: &Keymap,
+        brushes: &[Preset],
+        deleting: bool,
+    ) {
         ui.set_width(ui.available_width());
         // Leave space for pixel rounding at the top of the scroll clip.
         ui.add_space(2.);
@@ -132,12 +148,34 @@ impl Exchange {
                 }
                 Err(error) => {
                     ui.colored_label(
-                        egui::Color32::LIGHT_RED,
+                        ui.visuals().error_fg_color,
                         error.to_string(),
                     );
                 }
             }
             ui.separator();
+        }
+        if let Some(source) = &mut self.relink {
+            if ui
+                .add_enabled_ui(!deleting, |ui| {
+                    links::show(ui, source, brushes, draft)
+                })
+                .inner
+            {
+                self.preview = None;
+                self.feedback = match source.resolve(brushes) {
+                    Ok(next) => {
+                        self.preview = next;
+                        None
+                    }
+                    Err(err) => Some(Err(err)),
+                };
+                ui.ctx().request_repaint();
+            }
+            if self.preview.is_none() {
+                ui.weak("연결할 브러시를 선택하세요. 이름이 같은 브러시가 여럿이면 먼저 이름을 바꿔 주세요.");
+                return;
+            }
         }
         if self.preview.as_ref() == Some(draft) {
             ui.weak("현재 초안과 같은 키 배치입니다. ‘전체 보기’로 키를 확인하세요.");
@@ -241,6 +279,13 @@ impl Exchange {
                             self.reset_scroll = true;
                         }
                     });
+                } else if let Some(source) = &self.relink {
+                    let unresolved = source
+                        .links()
+                        .iter()
+                        .filter(|link| link.slot.is_none())
+                        .count();
+                    ui.strong(format!("브러시 연결 필요 · {unresolved}개"));
                 } else {
                     let count = draft
                         .commands()
@@ -259,7 +304,7 @@ impl Exchange {
                 if std::mem::take(&mut self.reset_scroll) {
                     list = list.vertical_scroll_offset(0.);
                 }
-                list.show(ui, |ui| self.contents(ui, draft));
+                list.show(ui, |ui| self.contents(ui, draft, brushes, deleting));
                 ui.separator();
                 widgets::action_row(ui, |ui| {
                     let w = ((width - 6.) / 2.).min(164.);

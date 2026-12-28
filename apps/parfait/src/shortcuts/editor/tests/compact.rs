@@ -589,9 +589,90 @@ fn local_shortcut_presets_reject_missing_or_ambiguous_brush_before_replacing() {
         button(&mut app, &ctx, "초안 교체");
         assert!(app.shortcut_editor.as_ref().unwrap().exchange.is_some());
         assert!(app.shortcut_editor.as_ref().unwrap().draft == original);
-        button(&mut app, &ctx, "돌아가기");
+        tap(&mut app, &ctx, Id::new(("link_to", 0usize)));
+        if duplicate {
+            tap(&mut app, &ctx, Id::new(("link", 0usize, 0u8)));
+            assert!(egui::Popup::is_any_open(&ctx));
+            press(&mut app, &ctx, Key::Escape, Modifiers::NONE);
+            assert!(!egui::Popup::is_any_open(&ctx));
+            button(&mut app, &ctx, "초안 교체");
+            assert!(app.shortcut_editor.as_ref().unwrap().exchange.is_some());
+            button(&mut app, &ctx, "돌아가기");
+        } else {
+            tap(&mut app, &ctx, Id::new(("link", 0usize, 0u8)));
+            button(&mut app, &ctx, "초안 교체");
+            assert_eq!(
+                app.shortcut_editor.as_ref().unwrap().draft.resolve(f8, None),
+                Some(Command::BrushPreset(0))
+            );
+        }
         button(&mut app, &ctx, "취소");
         assert!(app.keymap == original);
         assert_eq!(std::fs::read(&path).unwrap(), saved);
     }
+}
+
+#[test]
+fn missing_file_brush_relinks_all_its_keys_without_overwriting_source() {
+    use crate::file_dialog::tests::mock;
+    let (dir, mut app, ctx) = setup();
+    let before = app.keymap.clone();
+    let mut source = before.clone();
+    let mut old = app.presets.clone();
+    old[0].name = "이전 붓".into();
+    let keys = [Key::F8, Key::F9].map(|k| Chord::new(k, false, false, false));
+    for key in keys {
+        source.assign(Command::BrushPreset(0), None, key, false).unwrap();
+    }
+    let path = dir.path().join("ink.pkeys");
+    source.export_file(path.clone(), &old).unwrap();
+    let bytes = std::fs::read(&path).unwrap();
+    mock(&ctx, vec![Some(vec![path.clone()]); 3]);
+    for cancel in [true, false] {
+        tap(&mut app, &ctx, Id::new("shortcut_files"));
+        button(&mut app, &ctx, "가져오기…");
+        let frame = narrow(&mut app, &ctx, vec![]);
+        visible(
+            &ctx,
+            &frame,
+            &["이전 붓", "브러시 연결 필요", "F8", "브러시 선택"],
+        );
+        tap(&mut app, &ctx, Id::new(("link_to", 0usize)));
+        tap(&mut app, &ctx, Id::new(("link", 0usize, 1u8)));
+        let frame = narrow(&mut app, &ctx, vec![]);
+        visible(&ctx, &frame, &["변경 1개"]);
+        assert!(app.shortcut_editor.as_ref().unwrap().draft == before);
+        if cancel {
+            tap(&mut app, &ctx, Id::new(("link_to", 0usize)));
+            tap(&mut app, &ctx, Id::new(("unlink", 0usize)));
+            button(&mut app, &ctx, "초안 교체");
+            assert!(app.shortcut_editor.as_ref().unwrap().exchange.is_some());
+            button(&mut app, &ctx, "돌아가기");
+        }
+    }
+    button(&mut app, &ctx, "초안 교체");
+    for key in keys {
+        assert_eq!(
+            app.shortcut_editor.as_ref().unwrap().draft.resolve(key, None),
+            Some(Command::BrushPreset(1))
+        );
+    }
+    assert!(app.keymap == before);
+    button(&mut app, &ctx, "되돌리기");
+    assert!(app.shortcut_editor.as_ref().unwrap().draft == before);
+    tap(&mut app, &ctx, Id::new("shortcut_files"));
+    button(&mut app, &ctx, "가져오기…");
+    tap(&mut app, &ctx, Id::new(("link_to", 0usize)));
+    tap(&mut app, &ctx, Id::new(("link", 0usize, 1u8)));
+    button(&mut app, &ctx, "초안 교체");
+    button(&mut app, &ctx, "적용 후 닫기");
+    drop(app);
+    let restored = Parfait::open_legacy(dir.path().into()).unwrap();
+    for key in keys {
+        assert_eq!(
+            restored.keymap.resolve(key, None),
+            Some(Command::BrushPreset(1))
+        );
+    }
+    assert_eq!(std::fs::read(&path).unwrap(), bytes);
 }

@@ -77,6 +77,16 @@ impl ShortcutEditor {
         self.capture = Some(Capture { old, candidate: None });
         self.message = None;
     }
+    pub(crate) fn preview_shortcut_file(
+        &mut self,
+        path: &std::path::Path,
+        brushes: &[crate::brushes::Preset],
+    ) {
+        if let Some(exchange) = &mut self.exchange {
+            exchange.read(path, brushes);
+        }
+    }
+
     pub(crate) fn preview_swap(&mut self) {
         let old = self.draft.chords(self.selected).next();
         self.begin_capture(old);
