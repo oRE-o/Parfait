@@ -23,7 +23,8 @@
 - [x] [브러시와 설정 바로가기](#브러시와-설정-바로가기)에서 한영 검색, 불러오기와 프리셋 편집 진입, 커맨드 바 등록·재시작을 확인했다.
 - [x] [브러시 내보내기](#브러시-내보내기). PNG 두 방식과 GBR, PBRUSH를 저장하고 다시 읽어 마스크와 경로 보호 확인.
 - [x] [선택 영역으로 브러시 만들기](#선택-영역으로-브러시-만들기). 활성 레이어의 선택 농도와 마스크, 등록 후 재시작, 선택 범위 런처 설정 이관을 확인했다.
-- [ ] 여러 브러시를 한 파일로 옮기는 로컬 교환 흐름을 검토한다. 여러 팁의 이름·간격과 설정 보존 범위를 구분하고 일부가 잘못된 경우와 저장 취소를 확인한다. 실제 외부 앱의 파일 대조는 별도다.
+- [x] [브러시 ZIP 묶음](#브러시-zip-묶음)으로 여러 프리셋을 옮기고 형식별 보존 범위와 일부 손상, 저장 취소와 재시도를 확인했다.
+- [ ] 보조 도구 팔레트에 이미지와 브러시 파일을 함께 끌어놓아 한 번에 팁으로 등록한다. 캔버스에 그림을 놓을 때는 문서 열기를 유지한다.
 - [ ] 마감 시 검증한 범위와 외부 앱·실기에서 남은 확인을 나눠 인계하고 원격 상태를 대조한다.
 
 ## ABR 샘플 읽기
@@ -277,4 +278,17 @@ macOS에서 코어 2건과 앱 34건 통과. [410×520pt·24pt 글꼴 입력 검
 ```sh
 cargo test --locked --offline -j 1 -p parfait-core --lib -- image_edit::sample:: clipboard_respects_selection_mask --test-threads=1
 cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline -j 1 -p parfait --bin parfait -- brushes::export:: brushes::tips:: manage_menu_keeps static_menu_catalog every_catalog_group palette_shortcuts_share_header defaults_cache_and_serialization_stay preset_command_search_adds shortcut_search_uses selection_launcher::tests display_settings_roundtrip legacy_cache_upgrades --test-threads=1
+```
+
+## 브러시 ZIP 묶음
+
+- 파일 → 기타 내보내기 → 브러시 묶음 내보내기 또는 보조 도구 관리에서 [저장된 브러시를 선택](images/brush-pack-2026-12-28.png)한다. 이름과 분류를 검색하고 획을 비교해 최대 64개를 한 ZIP에 담는다. 단축키와 커맨드 바에도 등록할 수 있다. 활성 브러시의 미저장 편집까지 옮기려면 먼저 프리셋으로 저장하거나 단일 브러시 내보내기를 쓴다.
+- [내보내기](../apps/parfait/src/brushes/tips/pack.rs)는 묶음 전체에 같은 형식을 쓴다. PBRUSH는 이름·간격·필압·속성 배치를 보존한다. 즐겨찾기·분류와 단축키는 제외한다. 이미지 팁의 GBR은 이름과 반올림한 기본 간격을, PNG는 투명도 마스크를 보존한다. 이미지 팁이 없는 브러시가 섞이면 한 번에 선택 해제할 수 있다. 검색 중 숨은 선택도 포함한다. 저장은 한 번에 한 항목씩 별도 스레드에서 처리한다.
+- ZIP을 끌어놓거나 브러시 끝·프리셋 가져오기에서 연다. [지원 형식](../apps/parfait/src/brushes/tips/formats.rs)은 PNG·JPEG·BMP·TGA·TIFF·WebP, GBR·GIH, ABR 6·10의 지원되는 8비트 샘플, PBRUSH다. 폴더 안도 읽고 중첩 압축 파일은 건너뛴다. Krita BUNDLE은 따로 연다. 잘못된 브러시는 사유를 표시하고 정상 항목을 고를 수 있다. 대상 분류를 정해 등록하며 기존 이름과 겹치면 번호를 붙인다.
+- [ZIP 읽기](../crates/parfait-storage/src/bundle/brush_zip.rs)는 디스크에 풀지 않는다. 경로 이상·중복, 링크, 암호화, 압축 구조나 읽은 항목의 무결성 오류는 ZIP 전체를 거절한다. 입력 합계 128 MiB, ZIP당 항목 1,024개 중 지원 파일 128개, 압축 해제 후 개별 16 MiB·합계 64 MiB, 이미지 디코딩 합계 256 MiB, 가져올 팁은 한 번에 128개까지다.
+- 저장소 검사 9건과 [앱 관련 검사](../apps/parfait/src/brushes/tips/tests.rs) 31건 통과. 직접 구성한 여러 형식의 ZIP, 손상 및 취소, 410×520 pt·글꼴 24의 저장 창 대역과 재시도, 세 형식의 재가져오기, 새 프로필에서 다시 연 설정을 확인했다. macOS 격리 프로필에서 Graphite·글꼴 15로 위 화면을 캡처했다. 프레임당 획 두 개 제한을 유지하고 보이는 획이 준비되면 캡처한다. 실제 OS 파일 대화상자, 타 앱과의 교환, Windows·Linux와 실물 펜은 별도 검증이 필요하다.
+
+```sh
+cargo test --locked --offline -j 1 -p parfait-storage --lib -- bundle:: abr::tests --test-threads=1
+cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline -j 1 -p parfait --bin parfait -- brushes::export:: brushes::tips:: manage_menu_keeps static_menu_catalog every_catalog_group palette_shortcuts_share_header defaults_cache_and_serialization_stay preset_command_search_adds shortcut_search_uses failed_cancelled_and_changed_targets --test-threads=1
 ```
