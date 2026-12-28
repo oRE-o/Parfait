@@ -844,9 +844,13 @@ fn import_command_checks_capacity_and_reuses_multifile_review() {
     mock(&ctx, vec![Some(vec![abr.clone(), png])]);
     let command = Command::ImportBrushes;
     app.presets.resize(64, before[0].clone());
-    assert!(app.command_disabled_reason(command).unwrap().contains("64"));
-    app.execute_command(command, &ctx);
-    assert!(app.queue_tips(std::slice::from_ref(&abr), &ctx).is_err());
+    assert!(app.command_disabled_reason(command).is_none());
+    assert!(app.canvas_brush_reason().unwrap().contains("64"));
+    app.queue_tips(std::slice::from_ref(&abr), &ctx).unwrap();
+    ready(&mut app);
+    let review = app.tip_import.review.take().unwrap();
+    assert!(review.converting());
+    assert!(app.apply_tips(&review).is_err());
     app.presets.truncate(before.len());
     app.preferences_read_failed = true;
     app.execute_command(command, &ctx);
@@ -2634,4 +2638,164 @@ fn append_rejects_whole_overflow_file_and_undo_restores_filter_and_budget() {
     let r = app.tip_import.review.as_ref().unwrap();
     assert_eq!(r.items.len(), 128);
     assert!(r.warnings.is_empty());
+}
+
+#[test]
+fn convert_selected_abr_without_registration_protects_sources_and_edits() {
+    use crate::file_dialog::tests::mock;
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().join("src")).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    app.options.font_size = 24.;
+    app.apply_font_options(&ctx).unwrap();
+    let before = app.presets.clone();
+    let tools = app.tools.clone();
+    let original = app.documents.active_session.document.clone();
+    let path = sample(dir.path());
+    let existing = dir.path().join("existing.zip");
+    std::fs::write(&existing, b"keep me").unwrap();
+    let target = dir.path().join("tips.zip");
+    mock(
+        &ctx,
+        vec![None, Some(vec![existing.clone()]), Some(vec![target.clone()])],
+    );
+    app.queue_tips(std::slice::from_ref(&path), &ctx).unwrap();
+    ready(&mut app);
+    std::fs::remove_file(&path).unwrap();
+    click(&mut app, &ctx, ("brush-tip", "별빛 02"));
+    let item = &mut app.tip_import.review.as_mut().unwrap().items[1];
+    item.set_spacing(0.38);
+    item.preset.name = "내 붓".to_owned();
+    let expected = item.preset.clone();
+    click(&mut app, &ctx, ("tip-convert", "toggle"));
+    assert!(app.tip_import.review.as_ref().unwrap().converting());
+    click(&mut app, &ctx, ("action_button", "저장 위치…"));
+    assert!(app.tip_import.saving.is_none());
+    click(&mut app, &ctx, ("action_button", "저장 위치…"));
+    assert!(app.error.take().unwrap().contains("새 이름"));
+    assert_eq!(std::fs::read(&existing).unwrap(), b"keep me");
+    click(&mut app, &ctx, ("action_button", "저장 위치…"));
+    finish_pack(&mut app, &ctx);
+    let r = app.tip_import.review.as_ref().unwrap();
+    assert!(
+        r.converted.is_some() && r.items[1].selected && !r.items[0].selected
+    );
+    assert!(r.items[1].preset == expected);
+    let mut reader = Parfait::open_legacy(dir.path().join("read")).unwrap();
+    reader.queue_tips(&[target], &ctx).unwrap();
+    ready(&mut reader);
+    let items = &reader.tip_import.review.as_ref().unwrap().items;
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0].preset.name, expected.name);
+    assert!(items[0].preset.brush == expected.brush);
+    click(&mut app, &ctx, ("tip-convert", "toggle"));
+    let r = app.tip_import.review.as_ref().unwrap();
+    assert!(
+        r.pack.is_none()
+            && r.items[1].selected
+            && r.items[1].preset == expected
+    );
+    assert!(app.presets == before && app.tools == tools);
+    assert_eq!(app.documents.active_session.document, original);
+}
+
+#[test]
+fn convert_at_capacity_writes_sheet_then_returns_to_review() {
+    use crate::file_dialog::tests::mock;
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().join("full")).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    app.options.font_size = 24.;
+    app.apply_font_options(&ctx).unwrap();
+    app.presets.resize(64, app.presets[0].clone());
+    let before = app.presets.clone();
+    let path = sample(dir.path());
+    app.queue_tips(&[path], &ctx).unwrap();
+    ready(&mut app);
+    let out = dir.path().join("sheet.png");
+    mock(&ctx, vec![Some(vec![out.clone()])]);
+    click(&mut app, &ctx, ("tip-filter", "toggle"));
+    click(&mut app, &ctx, ("pack", "output"));
+    click(&mut app, &ctx, ("pack", "sheet"));
+    click(&mut app, &ctx, ("action_button", "시트 배치…"));
+    click(&mut app, &ctx, ("action_button", "PNG 저장…"));
+    finish_pack(&mut app, &ctx);
+    let img = image::open(&out).unwrap().to_rgba8();
+    let mut alpha: Vec<_> =
+        img.pixels().map(|p| p[3]).filter(|v| *v > 0).collect();
+    alpha.sort_unstable();
+    assert_eq!(alpha, [70, 70, 210, 210]);
+    let r = app.tip_import.review.as_ref().unwrap();
+    assert!(
+        r.converting()
+            && r.output_layout.is_none()
+            && r.items.iter().all(|i| i.selected)
+    );
+    assert!(app.presets == before);
+    click(&mut app, &ctx, ("action_button", "취소"));
+    assert!(!app.dialog_open());
+}
+
+#[test]
+fn convert_over_available_slots_never_installs_a_partial_selection() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().join("partial")).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    app.presets.resize(63, app.presets[0].clone());
+    let before = app.presets.clone();
+    app.queue_tips(&[sample(dir.path())], &ctx).unwrap();
+    ready(&mut app);
+    click(&mut app, &ctx, ("tip-convert", "toggle"));
+    click(&mut app, &ctx, ("tip-filter", "toggle"));
+    click(&mut app, &ctx, ("tip-convert", "toggle"));
+    click(&mut app, &ctx, ("action_button", "1개까지"));
+    let r = app.tip_import.review.as_ref().unwrap();
+    assert!(r.pack.is_none() && r.items.iter().all(|i| i.selected));
+    assert!(app.presets == before);
+    click(&mut app, &ctx, ("tip-filter", "toggle"));
+    assert!(
+        app.tip_import
+            .review
+            .as_ref()
+            .unwrap()
+            .items
+            .iter()
+            .all(|i| !i.selected)
+    );
+}
+
+#[test]
+fn convert_oversize_rectangular_image_uses_bounded_mask_for_layout() {
+    use crate::file_dialog::tests::mock;
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().join("library")).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    let path = dir.path().join("wide.png");
+    image::RgbaImage::from_pixel(1024, 256, image::Rgba([0, 0, 0, 255]))
+        .save(&path)
+        .unwrap();
+    let output = dir.path().join("wide-sheet.png");
+    mock(&ctx, vec![Some(vec![output.clone()])]);
+    app.queue_tips(&[path], &ctx).unwrap();
+    ready(&mut app);
+    let item = &app.tip_import.review.as_ref().unwrap().items[0];
+    assert_eq!(item.original, [1024, 256]);
+    let BrushTip::Image { width, height, mask } = &item.preset.brush.tip else {
+        panic!()
+    };
+    let expected = (*width, *height, mask.clone());
+    assert_eq!((expected.0, expected.1), (256, 256));
+    click(&mut app, &ctx, ("tip-convert", "toggle"));
+    click(&mut app, &ctx, ("pack", "output"));
+    click(&mut app, &ctx, ("pack", "sheet"));
+    click(&mut app, &ctx, ("action_button", "시트 배치…"));
+    click(&mut app, &ctx, ("action_button", "PNG 저장…"));
+    finish_pack(&mut app, &ctx);
+    let img = image::open(output).unwrap().to_rgba8();
+    assert_eq!(img.dimensions(), (expected.0, expected.1));
+    assert!(img.pixels().map(|p| p[3]).eq(expected.2.iter().copied()));
 }
