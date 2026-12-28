@@ -345,6 +345,8 @@ fn run() -> anyhow::Result<()> {
         .collect();
     let preview_rename =
         once.is_some() && args.iter().any(|s| s == "--brush-rename");
+    let preview_recent =
+        once.is_some() && args.iter().any(|s| s == "--brush-recent");
     let preview_finder =
         once.is_some() && args.iter().any(|s| s == "--brush-finder");
     eframe::run_native(
@@ -361,7 +363,9 @@ fn run() -> anyhow::Result<()> {
             if preview_rename {
                 app.begin_brush_name(Some(0), &cc.egui_ctx);
             }
-            if preview_finder {
+            if preview_recent {
+                app.preview_recent_brushes(&cc.egui_ctx);
+            } else if preview_finder {
                 cc.egui_ctx.data_mut(|d| {
                     d.insert_temp(
                         eframe::egui::Id::new("capture_brush_finder"),

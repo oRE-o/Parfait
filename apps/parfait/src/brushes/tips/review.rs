@@ -162,36 +162,13 @@ impl Item {
         if self.selected {
             ui.painter().rect_filled(footer, 3., style.selection.bg_fill);
         }
-        // Preserve sequence numbers and collision suffixes even on narrow tiles.
-        let text = ui.fonts_mut(|f| {
-            let width = footer.width() - 6.;
-            let full = f.layout_no_wrap(name.clone(), font.clone(), color);
-            if full.size().x <= width {
-                return full;
-            }
-            let chars: Vec<_> = name.chars().collect();
-            let suffix = chars.len().min(5);
-            let end: String = chars[chars.len() - suffix..].iter().collect();
-            let mut best =
-                f.layout_no_wrap(format!("…{end}"), font.clone(), color);
-            let mut start = 1;
-            let mut stop = chars.len() - suffix;
-            while start < stop {
-                let mid = (start + stop) / 2;
-                let text = format!(
-                    "{}…{end}",
-                    chars[..mid].iter().collect::<String>()
-                );
-                let candidate = f.layout_no_wrap(text, font.clone(), color);
-                if candidate.size().x <= width {
-                    best = candidate;
-                    start = mid + 1;
-                } else {
-                    stop = mid;
-                }
-            }
-            best
-        });
+        let text = super::super::fit_brush_name(
+            ui,
+            name,
+            footer.width() - 6.,
+            font,
+            color,
+        );
         ui.painter().with_clip_rect(footer).galley(
             footer.center() - text.size() / 2.,
             text,

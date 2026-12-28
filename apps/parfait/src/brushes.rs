@@ -12,6 +12,41 @@ use parfait_core::{Brush, BrushOperation, BrushTip, Document, Point, Stroke};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
+fn fit_brush_name(
+    ui: &egui::Ui,
+    name: &str,
+    width: f32,
+    font: egui::FontId,
+    color: egui::Color32,
+) -> Arc<egui::Galley> {
+    // Preserve sequence numbers and collision suffixes even on narrow tiles.
+    ui.fonts_mut(|f| {
+        let full = f.layout_no_wrap(name.to_owned(), font.clone(), color);
+        if full.size().x <= width {
+            return full;
+        }
+        let chars: Vec<_> = name.chars().collect();
+        let suffix = chars.len().min(5);
+        let end: String = chars[chars.len() - suffix..].iter().collect();
+        let mut best = f.layout_no_wrap(format!("…{end}"), font.clone(), color);
+        let mut start = 1;
+        let mut stop = chars.len() - suffix;
+        while start < stop {
+            let mid = (start + stop) / 2;
+            let text =
+                format!("{}…{end}", chars[..mid].iter().collect::<String>());
+            let candidate = f.layout_no_wrap(text, font.clone(), color);
+            if candidate.size().x <= width {
+                best = candidate;
+                start = mid + 1;
+            } else {
+                stop = mid;
+            }
+        }
+        best
+    })
+}
+
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct Preset {
     pub name: String,
@@ -75,6 +110,11 @@ pub struct BrushLibrary {
     pub query: String,
     #[serde(skip)]
     finder: finder::Finder,
+    // Session-only slots, never file paths or copies of image tips.
+    #[serde(skip)]
+    imported: Vec<usize>,
+    #[serde(skip)]
+    reveal: Option<usize>,
     #[serde(skip)]
     naming: Option<naming::Draft>,
     #[serde(skip)]
@@ -92,6 +132,8 @@ impl Default for BrushLibrary {
             favorites_only: false,
             query: String::new(),
             finder: Default::default(),
+            imported: Vec::new(),
+            reveal: None,
             naming: None,
             remembered: Vec::new(),
             previews: Vec::new(),
@@ -557,13 +599,18 @@ impl Parfait {
         self.brush_library.targets.clear();
         ui.spacing_mut().item_spacing = egui::vec2(2., 1.);
         ui.horizontal(|ui| {
+            let recent = !self.brush_library.imported.is_empty();
+            let reserved = if recent { 81. } else { 54. };
             ui.add_sized(
-                [(ui.available_width() - 54.).max(1.), 25.],
+                [(ui.available_width() - reserved).max(1.), 25.],
                 egui::Button::new(self.tools.category.label())
                     .selected(true)
                     .truncate(),
             );
-            self.brush_finder(ui);
+            if recent {
+                self.brush_finder(ui, true);
+            }
+            self.brush_finder(ui, false);
             self.brush_library_menu(ui);
         });
         ui.separator();
@@ -576,6 +623,7 @@ impl Parfait {
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 self.nonbrush_rows(ui);
+                let reveal = self.brush_library.reveal.take();
                 self.brush_library
                     .previews
                     .resize_with(self.presets.len(), || None);
@@ -670,6 +718,14 @@ impl Parfait {
                         self.brush_library
                             .targets
                             .push((self.presets[index].name.clone(), row.rect));
+                        if reveal == Some(index)
+                            && self.tip_name == self.presets[index].name
+                        {
+                            row.scroll_to_me_animation(
+                                None,
+                                egui::style::ScrollAnimation::none(),
+                            );
+                        }
                         if row.clicked() {
                             self.select_preset(index);
                         }
@@ -679,6 +735,20 @@ impl Parfait {
                             self.command_tooltip(shortcut).into_owned(),
                         );
                         row.context_menu(|ui| {
+                            if ui
+                                .button("시험 그리기…")
+                                .on_hover_text("Test brush on scratchpad")
+                                .clicked()
+                            {
+                                self.try_brush(index, ui.ctx());
+                                ui.close();
+                            }
+                            ui.checkbox(
+                                &mut self.presets[index].favorite,
+                                "즐겨찾기",
+                            )
+                            .on_hover_text("Favorite");
+                            ui.separator();
                             let keys = self.keymap.summary(shortcut);
                             if ui
                                 .add(
@@ -772,6 +842,16 @@ impl Parfait {
             return;
         }
         let name = self.presets.remove(index).name;
+        self.brush_library.imported.retain_mut(|slot| {
+            if *slot == index {
+                return false;
+            }
+            if *slot > index {
+                *slot -= 1;
+            }
+            true
+        });
+        self.brush_library.reveal = None;
         if index < self.brush_library.previews.len() {
             self.brush_library.previews.remove(index);
         }
@@ -1281,6 +1361,118 @@ mod tests {
         library_click(&mut app, &ctx, "Dotted pen");
         assert_eq!(app.tip_name, "Dotted pen");
         assert_eq!(app.documents.active_session.document, artwork);
+    }
+
+    #[test]
+    fn imported_batch_finder_tests_brush_and_edits_without_touching_canvas() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx);
+        let art = app.documents.active_session.document.clone();
+        app.brush_library.imported = vec![1, 2];
+        app.brush_library.favorites_only = true;
+        app.presets[1].favorite = false;
+        let reopen = |app: &mut Parfait| {
+            for _ in 0..3 {
+                library_frame(app, &ctx, 210., vec![]);
+            }
+            library_click(app, &ctx, "Recent");
+            library_frame(app, &ctx, 210., vec![]);
+        };
+        reopen(&mut app);
+        assert!(
+            !app.brush_library.targets.iter().any(|(name, _)| name == "Find 0")
+        );
+        assert!(
+            library_target(&app, "Find 1").right()
+                < library_target(&app, "Brush 1").left()
+        );
+        library_click(&mut app, &ctx, "Favorite 1");
+        assert!(app.presets[1].favorite && egui::Popup::is_any_open(&ctx));
+        library_click(&mut app, &ctx, "Keyboard 2");
+        assert_eq!(
+            app.shortcut_editor.take().unwrap().selected,
+            crate::shortcuts::Command::BrushPreset(2)
+        );
+        reopen(&mut app);
+        library_click(&mut app, &ctx, "Rename 1");
+        assert!(app.brush_library.naming.take().is_some());
+        reopen(&mut app);
+        library_click(&mut app, &ctx, "Find 1");
+        assert_eq!(app.tip_name, app.presets[1].name);
+        app.brush.size = 47.;
+        app.brush.color = [29, 77, 110];
+        let brush = app.brush.clone();
+        reopen(&mut app);
+        library_click(&mut app, &ctx, "Brush 1");
+        assert!(app.brush_details.open);
+        assert!(app.brush == brush);
+        assert_eq!(app.documents.active_session.document, art);
+        app.persist_preferences(true);
+        drop(app);
+        let app = Parfait::open_legacy(dir.path().into()).unwrap();
+        assert!(
+            app.presets[1].favorite && app.brush_library.imported.is_empty()
+        );
+    }
+
+    #[test]
+    fn imported_batch_reveals_first_tip_at_end_of_long_category() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx);
+        for n in 0..30 {
+            let mut copy = app.presets[0].clone();
+            copy.name = format!("가져온 펜 {n:02}");
+            app.presets.push(copy);
+        }
+        app.keymap.set_presets(&app.presets);
+        let slot = app.presets.len() - 2;
+        app.brush_library.imported = vec![slot, slot + 1];
+        app.brush_library.reveal = Some(slot);
+        app.select_preset(slot);
+        for _ in 0..4 {
+            library_frame(&mut app, &ctx, 190., vec![]);
+        }
+        let pen = library_target(&app, "가져온 펜 28");
+        let manage = library_target(&app, "Manage brushes");
+        assert!(
+            pen.top() > manage.bottom()
+                && pen.bottom() <= manage.bottom() + 250.,
+            "{pen:?}"
+        );
+        assert!(manage.right() <= pen.left() + 190.1);
+    }
+
+    #[test]
+    fn imported_batch_tracks_deletions_and_uses_current_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+        app.brush_library.imported = vec![1, 2, 3];
+        app.delete_brush_preset(2);
+        app.delete_brush_preset(0);
+        assert_eq!(app.brush_library.imported, [0, 1]);
+        app.presets[1].name = "나의 브러시 02".into();
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx);
+        library_frame(&mut app, &ctx, 210., vec![]);
+        library_click(&mut app, &ctx, "Recent");
+        library_frame(
+            &mut app,
+            &ctx,
+            210.,
+            vec![egui::Event::Text("나의브러시".into())],
+        );
+        library_click(&mut app, &ctx, "Find 1");
+        assert_eq!(app.tip_name, "나의 브러시 02");
+        app.delete_brush_preset(1);
+        app.delete_brush_preset(0);
+        library_frame(&mut app, &ctx, 210., vec![]);
+        assert!(
+            !app.brush_library.targets.iter().any(|(name, _)| name == "Recent")
+        );
     }
 
     #[test]

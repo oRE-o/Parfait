@@ -251,6 +251,8 @@ impl Parfait {
             anyhow::bail!("브러시를 저장하지 못해 가져오기를 되돌렸습니다.");
         }
         self.brush_library.query.clear();
+        self.brush_library.imported = (start..self.presets.len()).collect();
+        self.brush_library.reveal = Some(start);
         Ok(count)
     }
 
@@ -312,7 +314,7 @@ impl Parfait {
                 Some(true) => match self.apply_tips(&review) {
                     Ok(count) => {
                         self.notice = Some(format!(
-                            "{}에 브러시 {count}개를 추가했습니다.",
+                            "{}에 브러시 {count}개를 추가했습니다. 보조 도구의 시계 아이콘에서 시험해 보세요.",
                             review.category.label()
                         ))
                     }
