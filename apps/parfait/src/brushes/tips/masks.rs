@@ -6,7 +6,7 @@ use parfait_storage::abr::Sample;
 const ALPHA: usize = 0;
 const DARK: usize = 1;
 const LIGHT: usize = 2;
-const LABELS: [(&str, &str); 3] = [
+pub(super) const LABELS: [(&str, &str); 3] = [
     ("알파", "투명도만 사용 · Alpha only"),
     ("어두운 부분", "흰 배경의 어두운 선 · Dark ink on white"),
     ("밝은 부분", "명암 반전 · Light ink on black"),
@@ -33,6 +33,17 @@ pub(super) fn from_pixels(
     pixel: impl Fn(u32, u32) -> [u8; 4],
     check: &impl Fn() -> Result<()>,
 ) -> Result<(Sample, Masks)> {
+    cell(width, height, pixel, check)?.ok_or_else(|| {
+        anyhow::anyhow!("색을 칠할 부분이 없는 빈 브러시 끝입니다.")
+    })
+}
+
+pub(super) fn cell(
+    width: u32,
+    height: u32,
+    pixel: impl Fn(u32, u32) -> [u8; 4],
+    check: &impl Fn() -> Result<()>,
+) -> Result<Option<(Sample, Masks)>> {
     ensure!(width > 0 && height > 0, "이미지 크기가 올바르지 않습니다.");
     let longest = width.max(height);
     let side = longest.min(256);
@@ -70,10 +81,9 @@ pub(super) fn from_pixels(
         }
     }
     let nonempty = |v: &Vec<u8>| v.iter().any(|&a| a != 0);
-    ensure!(
-        nonempty(&channels[ALPHA]),
-        "색을 칠할 부분이 없는 빈 브러시 끝입니다."
-    );
+    if !nonempty(&channels[ALPHA]) {
+        return Ok(None);
+    }
     let active = if transparent {
         ALPHA
     } else if nonempty(&channels[DARK]) {
@@ -88,14 +98,14 @@ pub(super) fn from_pixels(
         side: side as usize,
         mask: std::mem::take(&mut channels[active]),
     };
-    Ok((
+    Ok(Some((
         sample,
         Masks {
             active,
             initial: active,
             other: channels.map(|v| nonempty(&v).then(|| Arc::new(v))),
         },
-    ))
+    )))
 }
 
 impl Item {
@@ -153,7 +163,7 @@ impl Item {
         changed
     }
 
-    fn set_mask(&mut self, choice: Option<usize>) -> bool {
+    pub(super) fn set_mask(&mut self, choice: Option<usize>) -> bool {
         let Some(masks) = &mut self.masks else { return false };
         let next = choice.unwrap_or(masks.initial);
         if let BrushTip::Image { mask, .. } = &mut self.preset.brush.tip

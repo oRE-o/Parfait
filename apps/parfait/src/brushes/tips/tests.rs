@@ -1924,3 +1924,90 @@ fn spacing_batch_scopes_changes_restores_individually_and_keeps_presets_opt_in()
     assert_eq!(added[1].brush.spacing, 0.15);
     assert_eq!(added[2].brush.spacing, 1.5);
 }
+
+#[test]
+fn sheet_split_preserves_original_pixels_channels_order_and_parent_review() {
+    let dir = tempfile::tempdir().unwrap();
+    let profile = dir.path().join("profile");
+    let mut app = Parfait::open_legacy(profile.clone()).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    app.options.font_size = 24.;
+    app.apply_font_options(&ctx).unwrap();
+    let before = app.presets.clone();
+    let path = dir.path().join("별.png");
+    let image = image::RgbaImage::from_fn(512, 512, |x, y| {
+        let gray = match (x / 256, y / 256) {
+            (0, 0) => {
+                if x == 1 && y == 1 {
+                    0
+                } else {
+                    90
+                }
+            }
+            (1, 0) => 255,
+            (0, 1) => 50,
+            _ => 155,
+        };
+        image::Rgba([gray, gray, gray, 255])
+    });
+    image.save(&path).unwrap();
+    app.queue_tips(std::slice::from_ref(&path), &ctx).unwrap();
+    ready(&mut app);
+    std::fs::remove_file(&path).unwrap();
+    click(&mut app, &ctx, ("action_button", "격자 분할…"));
+    for grid in [[1, 1], [3, 2], [128, 2]] {
+        app.tip_import.review.as_mut().unwrap().sheet.as_mut().unwrap().grid =
+            grid;
+        click(&mut app, &ctx, ("action_button", "분할 검토"));
+        assert!(!app.tip_import.loading());
+    }
+    frame(&mut app, &ctx, keys(Key::Escape, Modifiers::NONE), vec![]);
+    assert!(app.tip_import.review.as_ref().unwrap().items[0].selected);
+    click(&mut app, &ctx, ("action_button", "격자 분할…"));
+    app.tip_import.review.as_mut().unwrap().sheet.as_mut().unwrap().grid =
+        [2, 2];
+    click(&mut app, &ctx, ("action_button", "분할 검토"));
+    app.tip_import.job.as_ref().unwrap().cancel.store(true, Ordering::Relaxed);
+    ready(&mut app);
+    assert!(
+        app.tip_import.review.as_ref().unwrap().sheet.as_ref().unwrap().open
+    );
+    click(&mut app, &ctx, ("action_button", "분할 검토"));
+    ready(&mut app);
+    let review = app.tip_import.review.as_ref().unwrap();
+    assert_eq!(
+        review.items.iter().map(|i| i.preset.name.as_str()).collect::<Vec<_>>(),
+        ["별 01", "별 03", "별 04"]
+    );
+    assert!(review.warnings[0].contains("제외 · 2"));
+    let BrushTip::Image { width, mask, .. } = &review.items[0].preset.brush.tip
+    else {
+        panic!()
+    };
+    assert_eq!(*width, 256);
+    assert_eq!((mask[0], mask[257]), (165, 255));
+    assert!(
+        review
+            .items
+            .iter()
+            .all(|i| !i.selected && i.masks.as_ref().unwrap().active == 1)
+    );
+    click(&mut app, &ctx, ("action_button", "원본으로…"));
+    click(&mut app, &ctx, ("action_button", "원본으로 복원"));
+    assert!(app.tip_import.review.as_ref().unwrap().sheet.is_some());
+    assert!(app.presets == before);
+    click(&mut app, &ctx, ("action_button", "격자 분할…"));
+    click(&mut app, &ctx, ("sheet-mask", "밝은 부분"));
+    click(&mut app, &ctx, ("action_button", "분할 검토"));
+    ready(&mut app);
+    assert_eq!(app.tip_import.review.as_ref().unwrap().items.len(), 4);
+    click(&mut app, &ctx, ("brush-tip", "별 01"));
+    click(&mut app, &ctx, ("action_button", "1개 추가"));
+    drop(app);
+    let app = Parfait::open_legacy(profile).unwrap();
+    let preset = app.presets.last().unwrap();
+    assert_eq!(preset.name, "별 01");
+    let BrushTip::Image { mask, .. } = &preset.brush.tip else { panic!() };
+    assert_eq!((mask[0], mask[257]), (90, 0));
+}

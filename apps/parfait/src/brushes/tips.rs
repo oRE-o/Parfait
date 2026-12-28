@@ -11,6 +11,7 @@ mod masks;
 mod pack;
 mod pattern;
 mod review;
+mod sheet;
 mod spacing;
 use super::{Brush, BrushTip, Parfait, Preset, widgets};
 use crate::{tools::ToolCategory, ui_text};
@@ -95,6 +96,8 @@ struct Item {
     stroke: Option<egui::TextureHandle>,
 }
 struct Review {
+    sheet: Option<sheet::Sheet>,
+    original_sheet: Option<Box<Review>>,
     preview_pending: bool,
     canvas: Option<canvas::Draft>,
     edit: Option<edit::Draft>,
@@ -281,6 +284,8 @@ impl Parfait {
         let canvas = (batch.items[0].source == Source::Canvas)
             .then(|| canvas::Draft::new(&batch.items[0], taken));
         Review {
+            sheet: batch.raster.map(sheet::Sheet::new),
+            original_sheet: None,
             canvas,
             edit: None,
             spacing: None,
@@ -376,10 +381,29 @@ impl Parfait {
         }
         match result {
             Ok(Ok(library)) => {
-                self.tip_import.review = Some(self.review_tips(library))
+                let mut next = self.review_tips(library);
+                if let Some(mut original) = self.tip_import.review.take() {
+                    // A split keeps the original review for an explicit return.
+                    next.category = original.category;
+                    next.strokes = original.strokes;
+                    if let Some(sheet) = &mut original.sheet {
+                        sheet.open = false;
+                    }
+                    next.original_sheet = Some(Box::new(original));
+                }
+                self.tip_import.review = Some(next)
             }
             Ok(Err(error)) => {
-                self.error = Some(format!("브러시 가져오기\n{error:#}"))
+                if let Some(sheet) = self
+                    .tip_import
+                    .review
+                    .as_mut()
+                    .and_then(|r| r.sheet.as_mut())
+                {
+                    sheet.error = Some(format!("{error:#}"));
+                } else {
+                    self.error = Some(format!("브러시 가져오기\n{error:#}"));
+                }
             }
             Err(_) => {
                 self.error = Some("브러시 끝 읽기가 중단되었습니다.".into())
@@ -438,6 +462,19 @@ impl Parfait {
                 }
                 review.edit_spacing(&review.filter.matches(&review.items));
                 review.preview_pending = false;
+            }
+            if let Some(grid) = ctx.data_mut(|d| {
+                d.remove_temp::<[u32; 2]>(egui::Id::new("preview-sheet"))
+            }) && let Some(sheet) = &mut review.sheet
+            {
+                sheet.grid = grid;
+                sheet.open = true;
+                review.preview_pending = false;
+            }
+            if review.sheet.as_ref().is_some_and(|sheet| sheet.open) {
+                review.sheet_ui(self, ctx);
+                self.tip_import.review = Some(review);
+                return;
             }
             if review.spacing.is_some() {
                 review.spacing_ui(ctx);

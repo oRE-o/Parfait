@@ -103,6 +103,15 @@ const ENTRIES: &[Entry] = &[
         ],
     },
     Entry {
+        title: "격자 분할  ·  Brush sheet",
+        aliases: "브러시 시트 격자 나누기 행 열 grid split sprite",
+        icon: Icon::Grid,
+        text: [
+            "이미지 한 장을 열고 마스크를 고른 뒤 격자 분할에서 열과 행을 지정하세요. 같은 크기의 칸을 최대 128개까지 나눕니다. 빈 칸은 건너뜁니다.",
+            "Open one image and choose its mask. Split the sheet into up to 128 equal cells by columns and rows. Empty cells are skipped.",
+        ],
+    },
+    Entry {
         title: "64 files  ·  128 MiB",
         aliases: "제한 용량 최대 한도 limit size slots",
         icon: Icon::Information,
@@ -440,6 +449,7 @@ mod tests {
             "F2",
             "rename",
             "batch spacing",
+            "brush sheet",
             "Photoshop .PAT",
             "pressure",
             "KPP",

@@ -12,7 +12,7 @@ use std::{
     sync::atomic::AtomicUsize,
 };
 
-const MAX_TIPS: usize = 128;
+pub(super) const MAX_TIPS: usize = 128;
 const MAX_INPUT: u64 = 128 * 1024 * 1024;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -30,6 +30,7 @@ pub(super) enum Source {
     Preset,
 }
 pub(super) struct Batch {
+    pub raster: Option<image::DynamicImage>,
     pub items: Vec<Item>,
     pub warnings: Vec<String>,
     pub files: usize,
@@ -105,7 +106,12 @@ pub(super) fn read_files(
         ensure!(!stop.load(Ordering::Relaxed), "가져오기 취소");
         Ok(())
     };
-    let mut out = Batch { items: vec![], warnings: vec![], files: paths.len() };
+    let mut out = Batch {
+        raster: None,
+        items: vec![],
+        warnings: vec![],
+        files: paths.len(),
+    };
     let mut remaining = MAX_INPUT;
     // Bound the aggregate expansion of PSD/ORA/KRA, including PSDs inside ZIPs.
     let mut composite_remaining = 256 * 1024 * 1024;
@@ -142,15 +148,40 @@ pub(super) fn read_files(
             remaining -= meta.len();
             let stem = display(path.file_stem().unwrap_or_default());
             let mut warnings = Vec::new();
-            let (items, skipped) = read_file(
-                source,
-                &target,
-                &stem,
-                &file,
-                &check,
-                &mut warnings,
-                &mut composite_remaining,
-            )?;
+            let (items, skipped) = if is_image(path) {
+                // A single sheet can be split after preview. Retain only this
+                // bounded decode, never reopen a potentially changed file.
+                let img = read_raster(
+                    source,
+                    &target,
+                    &check,
+                    &mut composite_remaining,
+                )?;
+                let (sample, masks) = super::masks::prepare(&img, &check)?;
+                if paths.len() == 1 && (img.width() > 1 || img.height() > 1) {
+                    out.raster = Some(img);
+                }
+                (
+                    make_items(
+                        source,
+                        &stem,
+                        &file,
+                        vec![(sample, None, None)],
+                        Some(masks),
+                    ),
+                    0,
+                )
+            } else {
+                read_file(
+                    source,
+                    &target,
+                    &stem,
+                    &file,
+                    &check,
+                    &mut warnings,
+                    &mut composite_remaining,
+                )?
+            };
             ensure!(
                 items.len() + out.items.len() <= MAX_TIPS,
                 "총 128개를 초과합니다. 이 파일은 따로 가져오세요."
@@ -189,37 +220,6 @@ fn read_file(
     warnings: &mut Vec<String>,
     composite_remaining: &mut u64,
 ) -> Result<(Vec<Item>, usize)> {
-    if let Source::Painting(kind) = source {
-        let png = kind.composite(std::fs::File::open(path)?, check)?;
-        let (sample, masks) = image_sample(
-            Path::new("mergedimage.png"),
-            png,
-            check,
-            composite_remaining,
-        )
-        .context("통합 PNG를 브러시로 변환할 수 없습니다.")?;
-        return Ok((
-            make_items(
-                source,
-                stem,
-                filename,
-                vec![(sample, None, None)],
-                Some(masks),
-            ),
-            0,
-        ));
-    }
-    if source == Source::Psd {
-        let file = std::fs::File::open(path)?;
-        ensure!(
-            file.metadata()?.len() <= MAX_INPUT,
-            "PSD는 최대 128 MiB입니다."
-        );
-        return Ok((
-            psd_tip(file, stem, filename, check, composite_remaining)?,
-            0,
-        ));
-    }
     if matches!(source, Source::Bundle | Source::Zip) {
         let mut items = Vec::new();
         let mut decoded = 256 * 1024 * 1024;
@@ -334,23 +334,60 @@ fn read_file(
     ))
 }
 
-fn psd_tip(
+fn read_raster(
+    source: Source,
+    path: &Path,
+    check: &impl Fn() -> Result<()>,
+    remaining: &mut u64,
+) -> Result<image::DynamicImage> {
+    match source {
+        Source::Painting(kind) => {
+            let png = kind.composite(std::fs::File::open(path)?, check)?;
+            decode_image(Path::new("mergedimage.png"), png, remaining)
+                .context("통합 PNG를 브러시로 변환할 수 없습니다.")
+        }
+        Source::Psd => {
+            let file = std::fs::File::open(path)?;
+            ensure!(
+                file.metadata()?.len() <= MAX_INPUT,
+                "PSD는 최대 128 MiB입니다."
+            );
+            psd_image(file, check, remaining)
+        }
+        Source::Image => {
+            decode_image(path, bytes(path)?, &mut (64 * 1024 * 1024u64))
+        }
+        _ => bail!("지원하지 않는 이미지입니다."),
+    }
+}
+
+fn psd_image(
     mut input: impl Read + std::io::Seek,
+    check: &impl Fn() -> Result<()>,
+    remaining: &mut u64,
+) -> Result<image::DynamicImage> {
+    let mut doc = parfait_storage::psd::read_composite(
+        &mut input, remaining, || check().is_err()
+    ).context("PSD 통합 이미지를 읽지 못했습니다. RGB 8비트, 한 변 4096px 이하를 확인하세요.")?;
+    let layer = doc.layers.pop().context("PSD 통합 이미지가 없습니다.")?;
+    let image = image::RgbaImage::from_raw(
+        doc.width,
+        doc.height,
+        Arc::unwrap_or_clone(layer.pixels),
+    )
+    .context("PSD 통합 이미지 크기가 올바르지 않습니다.")?;
+    Ok(image::DynamicImage::ImageRgba8(image))
+}
+
+fn psd_tip(
+    input: impl Read + std::io::Seek,
     stem: &str,
     filename: &str,
     check: &impl Fn() -> Result<()>,
     remaining: &mut u64,
 ) -> Result<Vec<Item>> {
-    let doc = parfait_storage::psd::read_composite(
-        &mut input, remaining, || check().is_err()
-    ).context("PSD 통합 이미지를 읽지 못했습니다. RGB 8비트, 한 변 4096px 이하를 확인하세요.")?;
-    let pixels = doc.layers[0].pixels.as_chunks::<4>().0;
-    let (sample, masks) = super::masks::from_pixels(
-        doc.width,
-        doc.height,
-        |x, y| pixels[(y * doc.width + x) as usize],
-        check,
-    )?;
+    let image = psd_image(input, check, remaining)?;
+    let (sample, masks) = super::masks::prepare(&image, check)?;
     Ok(make_items(
         Source::Psd,
         stem,
@@ -459,41 +496,52 @@ pub(super) fn make_items(
             } else {
                 base.to_owned()
             };
-            let side = sample.side as u32;
-            let mut brush = Brush {
-                tip: BrushTip::Image {
-                    width: side,
-                    height: side,
-                    mask: Arc::new(sample.mask),
-                },
-                size: (side as f32).clamp(1., 128.),
-                ..Default::default()
-            };
-            if let Some(spacing) = spacing {
-                brush.spacing = spacing;
-            }
-            Item {
-                bundle: None,
-                in_zip: false,
-                shapes: Default::default(),
-                duplicate: None,
-                masks: masks.take(),
-                source,
-                filename: filename.into(),
-                original: [sample.width, sample.height],
-                selected: false,
-                texture: None,
-                stroke: None,
-                initial: None,
-                preset: Preset {
-                    name,
-                    brush,
-                    favorite: false,
-                    properties: Default::default(),
-                },
-            }
+            make_item(source, name, filename, sample, spacing, masks.take())
         })
         .collect()
+}
+
+pub(super) fn make_item(
+    source: Source,
+    name: String,
+    filename: &str,
+    sample: Sample,
+    spacing: Option<f32>,
+    masks: Option<super::masks::Masks>,
+) -> Item {
+    let side = sample.side as u32;
+    let mut brush = Brush {
+        tip: BrushTip::Image {
+            width: side,
+            height: side,
+            mask: Arc::new(sample.mask),
+        },
+        size: (side as f32).clamp(1., 128.),
+        ..Default::default()
+    };
+    if let Some(spacing) = spacing {
+        brush.spacing = spacing;
+    }
+    Item {
+        bundle: None,
+        in_zip: false,
+        shapes: Default::default(),
+        duplicate: None,
+        masks,
+        source,
+        filename: filename.into(),
+        original: [sample.width, sample.height],
+        selected: false,
+        texture: None,
+        stroke: None,
+        initial: None,
+        preset: Preset {
+            name,
+            brush,
+            favorite: false,
+            properties: Default::default(),
+        },
+    }
 }
 
 // https://developer.gimp.org/core/standards/gih/
@@ -629,6 +677,15 @@ pub(super) fn image_sample(
     check: &impl Fn() -> Result<()>,
     decoded: &mut u64,
 ) -> Result<(Sample, super::masks::Masks)> {
+    let img = decode_image(path, data, decoded)?;
+    super::masks::prepare(&img, check)
+}
+
+fn decode_image(
+    path: &Path,
+    data: Vec<u8>,
+    decoded: &mut u64,
+) -> Result<image::DynamicImage> {
     let (format, associated) = image_import::formats::inspect(&data, path)?;
     if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("png")) {
         ensure!(format == image::ImageFormat::Png, "PNG 형식이 아닙니다.");
@@ -655,5 +712,5 @@ pub(super) fn image_sample(
         image_import::formats::straighten(&mut img)?;
     }
     img.apply_orientation(orientation);
-    super::masks::prepare(&img, check)
+    Ok(img)
 }
