@@ -127,9 +127,13 @@ fn drop_review_and_register_one_tip_at_large_font_persists_keys_color_and_catego
     ready(&mut app);
     assert!(app.dialog_open());
     frame(&mut app, &ctx, vec![], vec![path.clone()]);
-    assert!(app.notice.as_deref().unwrap().contains("편집 창"));
-    click(&mut app, &ctx, ("brush-tip", "별빛 02"));
-    assert!(app.tip_import.review.as_ref().unwrap().items[1].selected);
+    ready(&mut app);
+    let r = app.tip_import.review.as_ref().unwrap();
+    assert_eq!((r.files, r.items.len(), r.repeats), (2, 4, 2));
+    assert_eq!(r.items[3].preset.name, "별빛 02 (2)");
+    // After appending, the grid reveals the first added tip.
+    click(&mut app, &ctx, ("brush-tip", "별빛 02 (2)"));
+    assert!(app.tip_import.review.as_ref().unwrap().items[3].selected);
     click(&mut app, &ctx, ("action_button", "취소"));
     assert!(!app.dialog_open() && app.presets == old);
     app.queue_tips(std::slice::from_ref(&path), &ctx).unwrap();
@@ -188,10 +192,30 @@ fn canceled_read_full_library_and_failed_save_preserve_existing_tools() {
     let file = dir.path().join("preferences.sqlite");
     std::fs::rename(&file, dir.path().join("original")).unwrap();
     std::fs::create_dir(&file).unwrap();
-    assert!(app.apply_tips(&review).is_err());
+    crate::theme::apply(&ctx);
+    review.items[0].set_spacing(0.38);
+    app.tip_import.review = Some(review);
+    click(&mut app, &ctx, ("action_button", "2개 추가"));
     assert!(app.presets == old && app.tools == tools && app.brush == brush);
     assert_eq!(app.brush_library.imported, [0, 1]);
     assert!(app.error.take().is_some());
+    assert!(
+        app.tip_import
+            .review
+            .as_ref()
+            .unwrap()
+            .items
+            .iter()
+            .all(|i| i.selected)
+    );
+    std::fs::remove_dir(&file).unwrap();
+    std::fs::rename(dir.path().join("original"), &file).unwrap();
+    std::fs::remove_file(dir.path().join("별빛.ABR")).unwrap();
+    click(&mut app, &ctx, ("action_button", "2개 추가"));
+    assert!(!app.tip_import.is_open());
+    assert_eq!(app.presets.len(), old.len() + 2);
+    assert_eq!(app.presets[old.len()].brush.spacing, 0.38);
+    assert_eq!(app.tools.category, ToolCategory::Pencil);
 }
 
 #[test]
@@ -2001,6 +2025,8 @@ fn sheet_split_preserves_original_pixels_channels_order_and_parent_review() {
     );
     click(&mut app, &ctx, ("action_button", "분할 검토"));
     ready(&mut app);
+    assert!(!app.tip_import.reviewing_files());
+    assert!(app.queue_tips(&[sample(dir.path())], &ctx).is_err());
     let review = app.tip_import.review.as_ref().unwrap();
     assert_eq!(
         review.items.iter().map(|i| i.preset.name.as_str()).collect::<Vec<_>>(),
@@ -2465,4 +2491,147 @@ fn keyboard_filters_mask_and_checked_rows_keep_the_next_selection() {
     assert_eq!(app.tools.preset_category(p), ToolCategory::Pencil);
     let BrushTip::Image { mask, .. } = &p.brush.tip else { panic!() };
     assert_eq!(mask.as_slice(), [0, 31, 128, 255]);
+}
+
+#[test]
+fn append_files_preserves_masks_choices_and_sheet_on_cancel_and_undo() {
+    use crate::file_dialog::tests::mock;
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().join("profile")).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    app.options.font_size = 24.;
+    app.apply_font_options(&ctx).unwrap();
+    let pgm = dir.path().join("나비.pgm");
+    let png = dir.path().join("나비.png");
+    let abr = sample(dir.path());
+    let bad = dir.path().join("손상.abr");
+    std::fs::write(&bad, b"invalid").unwrap();
+    std::fs::write(&pgm, b"P2\n2 2\n255\n0 47 128 255\n").unwrap();
+    image::GrayImage::from_raw(2, 2, vec![0, 47, 128, 255])
+        .unwrap()
+        .save(&png)
+        .unwrap();
+    let before = app.presets.clone();
+    app.queue_tips(&[pgm.clone()], &ctx).unwrap();
+    ready(&mut app);
+    let r = app.tip_import.review.as_mut().unwrap();
+    r.category = ToolCategory::Decoration;
+    r.strokes = true;
+    r.items[0].set_spacing(0.68);
+    r.items[0].preset.name = "수정한 나비".into();
+    assert!(r.items[0].cycle_mask());
+    let chosen = r.items[0].preset.brush.tip.clone();
+    std::fs::remove_file(&pgm).unwrap();
+    mock(&ctx, vec![None, Some(vec![abr.clone(), bad.clone()])]);
+    click(&mut app, &ctx, ("tip-append", "pick"));
+    assert!(app.tip_import.review.as_ref().unwrap().sheet.is_some());
+    for _ in 0..3 {
+        frame(&mut app, &ctx, vec![], vec![]);
+    }
+    frame(&mut app, &ctx, keys(Key::O, Modifiers::COMMAND), vec![]);
+    ready(&mut app);
+    let r = app.tip_import.review.as_ref().unwrap();
+    assert_eq!(
+        (r.files, r.items.len(), r.warnings.len(), r.repeats),
+        (3, 3, 1, 0)
+    );
+    assert!(
+        r.items[0].selected
+            && !r.items[1].selected
+            && r.strokes
+            && r.sheet.is_none()
+    );
+    assert_eq!(r.category, ToolCategory::Decoration);
+    click(&mut app, &ctx, ("tip-append", "undo"));
+    let r = app.tip_import.review.as_ref().unwrap();
+    assert_eq!((r.files, r.items.len(), r.warnings.len()), (1, 1, 0));
+    assert!(r.sheet.is_some() && r.items[0].preset.brush.tip == chosen);
+    assert!(app.queue_tips(&vec![abr.clone(); 64], &ctx).is_err());
+    app.queue_tips(&[abr.clone()], &ctx).unwrap();
+    assert!(app.queue_tips(&[abr.clone()], &ctx).is_err());
+    // Even when the read has finished, Escape cancels only the new files.
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    while !app.tip_import.job.as_ref().unwrap().thread.is_finished() {
+        assert!(std::time::Instant::now() < deadline);
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    frame(&mut app, &ctx, keys(Key::Escape, Modifiers::NONE), vec![]);
+    ready(&mut app);
+    assert!(app.tip_import.review.as_ref().unwrap().sheet.is_some());
+    app.queue_tips(&[bad], &ctx).unwrap();
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    while app.tip_import.loading() {
+        app.poll_tips();
+        assert!(std::time::Instant::now() < deadline);
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    assert!(app.error.take().unwrap().contains("손상"));
+    assert!(app.tip_import.review.as_ref().unwrap().sheet.is_some());
+    frame(&mut app, &ctx, vec![], vec![png.clone()]);
+    ready(&mut app);
+    assert!(!app.file_opens.waiting());
+    let r = app.tip_import.review.as_mut().unwrap();
+    assert_eq!(r.items.len(), 2);
+    assert_eq!(r.items[1].preset.name, "나비 (2)");
+    assert_eq!(r.repeats, 0);
+    assert!(r.items[1].cycle_mask());
+    assert_eq!(duplicates::annotate(&mut r.items), 1);
+    assert!(r.items[1].duplicate.as_ref().unwrap().contains("수정한 나비"));
+    frame(&mut app, &ctx, vec![], vec![png, abr]);
+    ready(&mut app);
+    let r = app.tip_import.review.as_mut().unwrap();
+    assert_eq!((r.items.len(), r.files, r.repeats), (5, 4, 1));
+    assert!(r.items[0].preset.brush.tip == chosen);
+    assert!(app.presets == before);
+    r.items[4].selected = true;
+    frame(&mut app, &ctx, keys(Key::Enter, Modifiers::COMMAND), vec![]);
+    assert_eq!(app.presets.len(), before.len() + 2);
+    assert_eq!(app.presets[before.len()].brush.spacing, 0.68);
+    assert_eq!(app.presets.last().unwrap().name, "별빛 02");
+    assert_eq!(
+        app.tools.preset_category(app.presets.last().unwrap()),
+        ToolCategory::Decoration
+    );
+}
+
+#[test]
+fn append_rejects_whole_overflow_file_and_undo_restores_filter_and_budget() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().join("profile")).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    let abr = sample(dir.path());
+    let pipe = dir.path().join("set.gih");
+    let mut data = b"Pipe\n125 ncells:125\n".to_vec();
+    for i in 0..125 {
+        data.extend(gimp_cell(2, i));
+    }
+    std::fs::write(&pipe, data).unwrap();
+    let gbr = dir.path().join("one.gbr");
+    std::fs::write(&gbr, gimp_cell(2, 177)).unwrap();
+    app.queue_tips(&[pipe, abr.clone()], &ctx).unwrap();
+    ready(&mut app);
+    for _ in 0..3 {
+        frame(&mut app, &ctx, vec![], vec![]);
+    }
+    frame(&mut app, &ctx, vec![Event::Text("별빛".into())], vec![]);
+    let r = app.tip_import.review.as_ref().unwrap();
+    assert_eq!(r.filter.matches(&r.items), [125, 126]);
+    app.queue_tips(&[abr, gbr.clone()], &ctx).unwrap();
+    ready(&mut app);
+    let r = app.tip_import.review.as_ref().unwrap();
+    assert_eq!(r.items.len(), 128);
+    assert!(r.items.last().unwrap().source == Source::Gbr);
+    assert!(r.warnings.iter().any(|w| w.contains("128")));
+    assert_eq!(r.filter.matches(&r.items).len(), 128);
+    assert!(app.queue_tips(std::slice::from_ref(&gbr), &ctx).is_err());
+    click(&mut app, &ctx, ("tip-append", "undo"));
+    let r = app.tip_import.review.as_ref().unwrap();
+    assert_eq!(r.filter.matches(&r.items), [125, 126]);
+    app.queue_tips(&[gbr], &ctx).unwrap();
+    ready(&mut app);
+    let r = app.tip_import.review.as_ref().unwrap();
+    assert_eq!(r.items.len(), 128);
+    assert!(r.warnings.is_empty());
 }

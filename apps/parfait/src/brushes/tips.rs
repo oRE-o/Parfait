@@ -1,4 +1,5 @@
 //! Tip imports are staged outside the saved library until the user confirms.
+mod append;
 mod canvas;
 mod duplicates;
 mod edit;
@@ -50,6 +51,7 @@ pub(crate) fn is_tip_file(path: &Path) -> bool {
 }
 
 struct Job {
+    append: bool,
     cancel: Arc<AtomicBool>,
     thread: JoinHandle<Result<Batch>>,
     progress: Arc<std::sync::atomic::AtomicUsize>,
@@ -102,6 +104,7 @@ struct Item {
     stroke: Option<egui::TextureHandle>,
 }
 struct Review {
+    additions: append::Additions,
     sheet: Option<sheet::Sheet>,
     original_sheet: Option<Box<Review>>,
     preview_pending: bool,
@@ -199,28 +202,48 @@ impl Parfait {
             (1..=64).contains(&paths.len()),
             "브러시 파일은 한 번에 1~64개를 선택하세요."
         );
-        if let Some(reason) = self.tip_import_reason() {
-            anyhow::bail!(reason);
-        }
+        // Exclude only this review from the modal guard. No other editor,
+        // file operation or active stroke may be bypassed by a drop.
+        let (budget, retained) = if self.tip_import.reviewing_files() {
+            if let Some(reason) =
+                self.tip_import.additional_file_reason(paths.len())
+            {
+                anyhow::bail!(reason);
+            }
+            let review = self.tip_import.review.take().unwrap();
+            let reason = self.tip_import_reason();
+            let values = (review.additions.budget, review.retained_bytes());
+            self.tip_import.review = Some(review);
+            if let Some(reason) = reason {
+                anyhow::bail!(reason);
+            }
+            values
+        } else {
+            if let Some(reason) = self.tip_import_reason() {
+                anyhow::bail!(reason);
+            }
+            (formats::Budget::default(), 0)
+        };
         ensure!(
             self.can_reserve_pixel_headroom(
-                if paths.iter().any(|p| is_image(p)
-                    || matches!(
-                        Source::of(p),
-                        Some(Source::Zip | Source::Bundle)
-                    ))
-                {
-                    192 * 1024 * 1024
-                } else {
-                    96 * 1024 * 1024
-                }
+                retained
+                    + if paths.iter().any(|p| is_image(p)
+                        || matches!(
+                            Source::of(p),
+                            Some(Source::Zip | Source::Bundle)
+                        ))
+                    {
+                        192 * 1024 * 1024
+                    } else {
+                        96 * 1024 * 1024
+                    }
             ),
             "브러시를 읽을 메모리 여유가 없습니다."
         );
         let data = self.recovery_path.parent().unwrap().to_owned();
         let paths = paths.to_vec();
         self.spawn_tip_job(paths.len(), ctx, move |stop, finished| {
-            formats::read_files(&paths, &data, stop, finished)
+            formats::read_files(&paths, &data, stop, finished, budget)
         })
     }
 
@@ -248,19 +271,32 @@ impl Parfait {
                     .then(|| (p.name.clone(), p.brush.tip.clone()))
             })
             .collect();
+        // A sheet split owns its parent outside TipImport while it spawns.
+        let append = self.tip_import.review.is_some();
+        let pending = self
+            .tip_import
+            .review
+            .as_ref()
+            .map(|r| duplicates::pending(&r.items))
+            .unwrap_or_default();
         let thread = std::thread::Builder::new()
             .name("tip-import".into())
             .spawn(move || {
                 let mut batch = read(&stop, &finished)?;
-                duplicates::index(&mut batch.items, library, &stop)?;
+                duplicates::index(&mut batch.items, library, pending, &stop)?;
                 Ok(batch)
             })?;
-        self.tip_import.job = Some(Job { cancel, thread, progress, total });
+        self.tip_import.job =
+            Some(Job { append, cancel, thread, progress, total });
         ctx.request_repaint_of(egui::ViewportId::ROOT);
         Ok(())
     }
 
-    fn review_tips(&self, mut batch: Batch) -> Review {
+    fn prepare_names(
+        &self,
+        batch: &mut Batch,
+        previous: Option<&Review>,
+    ) -> std::collections::HashSet<String> {
         let mut taken = std::collections::HashSet::new();
         taken.insert(ui_text::search_text(&self.tip_name));
         for preset in &self.presets {
@@ -273,7 +309,15 @@ impl Parfait {
                 .iter()
                 .map(|tool| ui_text::search_text(&tool.name)),
         );
-        let single = batch.items.len() == 1;
+        if let Some(review) = previous {
+            for item in &review.items {
+                taken.insert(ui_text::search_text(&item.preset.name));
+                if let Some(original) = &item.initial {
+                    taken.insert(ui_text::search_text(&original.name));
+                }
+            }
+        }
+        let single = previous.is_none() && batch.items.len() == 1;
         for item in &mut batch.items {
             let base = &item.preset.name;
             let mut label = base.clone();
@@ -288,9 +332,15 @@ impl Parfait {
             item.preset.name = label;
             item.selected = single && !item.already_saved();
         }
+        taken
+    }
+
+    fn review_tips(&self, mut batch: Batch) -> Review {
+        let taken = self.prepare_names(&mut batch, None);
         let canvas = (batch.items[0].source == Source::Canvas)
             .then(|| canvas::Draft::new(&batch.items[0], taken));
         Review {
+            additions: append::Additions::new(batch.budget),
             sheet: batch.raster.map(|image| {
                 sheet::Sheet::new(image, &batch.items[0].filename)
             }),
@@ -386,10 +436,21 @@ impl Parfait {
         }
         let job = self.tip_import.job.take().unwrap();
         let result = job.thread.join();
+        if job.append
+            && let Some(r) = &mut self.tip_import.review
+        {
+            r.filter.refocus();
+        }
         if job.cancel.load(Ordering::Relaxed) {
             return;
         }
         match result {
+            Ok(Ok(mut batch)) if job.append => {
+                self.prepare_names(&mut batch, self.tip_import.review.as_ref());
+                if let Some(previous) = &mut self.tip_import.review {
+                    previous.append(batch);
+                }
+            }
             Ok(Ok(library)) => {
                 let mut next = self.review_tips(library);
                 if let Some(mut original) = self.tip_import.review.take() {
@@ -409,6 +470,7 @@ impl Parfait {
                     .review
                     .as_mut()
                     .and_then(|r| r.sheet.as_mut())
+                    .filter(|s| s.open)
                 {
                     sheet.error = Some(format!("{error:#}"));
                 } else {
@@ -430,7 +492,26 @@ impl Parfait {
             self.pack_progress(ctx);
             return;
         }
+        // Escape in the frame in which the worker finishes cancels only
+        // that read, never the previously open review underneath it.
+        if let Some(job) = &self.tip_import.job
+            && ctx.input_mut(|i| {
+                i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)
+            })
+        {
+            job.cancel.store(true, Ordering::Relaxed);
+        }
         self.poll_tips();
+        if self.tip_import.reviewing_files()
+            && let Some(paths) = ctx.data_mut(|d| {
+                d.remove_temp::<Vec<PathBuf>>(egui::Id::new(
+                    "preview-tip-append",
+                ))
+            })
+        {
+            self.queue_tips(&paths, ctx)
+                .unwrap_or_else(|e| self.error = Some(e.to_string()));
+        }
         let modal = egui::Modal::new(egui::Id::new("tip-import"));
         if let Some(job) = &self.tip_import.job {
             modal.show(ctx, |ui| {
@@ -441,9 +522,7 @@ impl Parfait {
                         job.progress.load(Ordering::Relaxed),
                         job.total
                     ));
-                    if ui.button("취소").clicked()
-                        || ui.input(|i| i.key_pressed(egui::Key::Escape))
-                    {
+                    if ui.button("취소").clicked() {
                         job.cancel.store(true, Ordering::Relaxed);
                     }
                 });
@@ -521,6 +600,11 @@ impl Parfait {
                     &mut self.tip_import.guide,
                 )
             });
+            if std::mem::take(&mut review.additions.pick) {
+                self.tip_import.review = Some(review);
+                self.pick_more_tips(ctx);
+                return;
+            }
             match result.inner {
                 None if !result.should_close() => {
                     self.tip_import.review = Some(review);
@@ -547,6 +631,10 @@ impl Parfait {
                         ))
                     }
                     Err(e) => {
+                        // Persistence rolled back the library. Retain staged
+                        // masks and edits so a retry needs no source files.
+                        review.filter.refocus();
+                        self.tip_import.review = Some(review);
                         self.error.get_or_insert_with(|| e.to_string());
                     }
                 },

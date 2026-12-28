@@ -42,7 +42,8 @@
 - [x] [Netpbm 마스크](#netpbm-마스크)에서 PBM·PGM·PPM·PAM·PNM과 ZIP의 가져오기, 명암·알파 미리보기, 저장 후 재시작과 손상 검사를 확인했다.
 - [x] [GIMP VBR과 등록 전 크기](#gimp-vbr과-등록-전-크기)에서 1.0·1.5 읽기, 한영 검색, 직접 드롭·ZIP, 등록 후 그리기와 크기만 복원하기를 확인했다.
 - [x] [브러시 가져오기 키보드](#브러시-가져오기-키보드)에서 파일 선택기 진입과 취소, 검색·선택·마스크·분류 변경과 등록을 확인했다.
-- [ ] 검토 중 파일을 더 불러오는 흐름을 점검한다. 기존 선택·편집과 분류를 보존하고 중복·오류·한도와 단일 이미지 격자 분할 동작을 구분한다.
+- [x] [검토 중 파일 추가](#검토-중-파일-추가)에서 다른 형식 끌어놓기와 파일 선택, 되돌리기, 마스크 중복·선택·분류·편집 보존, 저장 실패 후 재시도와 합산 한도를 확인했다.
+- [ ] 환경 설정 프리셋을 로컬 파일로 교환하고 불러온 항목을 적용 전에 비교한다. 예전 파일·알 수 없는 값, 개인정보 제외와 취소를 확인한다.
 - [ ] 마감 시 검증한 범위와 외부 앱·실기에서 남은 확인을 나눠 인계하고 원격 상태를 대조한다.
 
 ## ABR 샘플 읽기
@@ -547,4 +548,20 @@ cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline 
 
 ```sh
 cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline -j 1 -p parfait --bin parfait -- brushes::tips:: brushes::tests::import_footer file_dialog::tests::import_command shortcuts::keymap::tests::defaults_cache --test-threads=1
+```
+
+## 검토 중 파일 추가
+
+브러시를 등록하기 전에 **파일 추가** 또는 **Ctrl/Cmd+O**로 다른 폴더의 브러시를 고르거나 검토 창에 파일을 놓는다. [Graphite 20pt](images/addfiles-2026-12-29.png)와 [Plum 24pt](images/addfileslarge-2026-12-29.png)는 물꽃 PGM을 먼저 열고 직접 작성한 VBR과 PBM·PNM 다섯 개를 더한 macOS 별도 프로필 실행 화면이다. 기존 선택 한 개는 체크된 채로 남는다. 흰 테두리는 새로 들어온 첫 팁을 가리킨다.
+
+- **파일 추가**는 검토 목록만 늘린다. 새 항목은 체크하지 않는다. 이전 이름·간격·크기·마스크·선택·분류와 획 보기 상태는 유지한다. 이름 충돌 시 번호를 붙인다. [중복 검사](../apps/parfait/src/brushes/tips/duplicates.rs)는 선택하지 않은 채널까지 백그라운드에서 대조한다.
+- 검색과 선택 필터는 새 팁을 볼 수 있도록 풀린다. 옆의 **N개 빼기**로 마지막에 추가한 팁들을 제거하면 이전 필터와 파일 한도가 복원된다. 기존 항목을 이후에 편집한 내용은 남는다. 되돌리기는 한 묶음까지다.
+- **격자 분할**은 단일 이미지에서만 쓴다. 파일을 한 차례 더한 뒤 바로 빼면 디스크를 다시 읽지 않고 원본 분할 화면으로 들어갈 수 있다. 분할 결과, 개별 편집, 일괄 간격, 캔버스에서 만들기, 내보내기 창에서는 추가를 받지 않는다.
+- [합산 한도](../apps/parfait/src/brushes/tips/formats.rs)는 검토당 64개 파일, 입력 128 MiB, 팁 128개다. 한 파일의 팁들이 남은 칸을 초과하면 해당 파일 전체를 제외하고 다음 파일을 시도한다. 일부만 성공한 경우 **주의**에서 이유를 본다. 등록은 기존 보관함 64개 중 남은 칸까지다.
+- 파일 선택이나 읽기를 취소하면 [기존 검토](../apps/parfait/src/brushes/tips/append.rs)로 돌아간다. 등록할 때 로컬 저장이 실패하면 보관함을 되돌리고 검토 목록을 유지한다. 원인을 해결한 뒤 다시 등록할 수 있다. 미등록 목록은 앱을 종료하면 사라진다.
+
+[관련 검사](../apps/parfait/src/brushes/tips/tests.rs) 등 52건 통과. 자체 제작 ABR·GIH·GBR·PNG·PGM과 손상 파일로 편집 보존, 원본 제거 후 마스크 변경과 저장 재시도, 읽기 완료 시점의 Esc, 128개 한도와 되돌리기를 확인했다. 파일 선택은 모의 대화상자, 드롭은 앱 입력 이벤트로 확인했다. 실제 Finder와 Windows·Linux 파일 관리자의 드래그는 미확인이다. 실행 화면은 별도 프로필에서 `--screenshot-once`와 `--preview-tip` 뒤에 `--append-tip`을 파일마다 지정해 재현한다.
+
+```sh
+cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline -j 1 -p parfait --bin parfait -- brushes::tips:: file_dialog::tests::import_command file_opens::tests::drop --test-threads=1
 ```

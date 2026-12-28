@@ -1194,12 +1194,20 @@ impl Parfait {
             self.notice = Some(reason.into());
             return;
         }
+        if let Some(paths) = Self::pick_brush_files(ctx) {
+            self.start_tip_import(&paths, ctx);
+        }
+    }
+
+    fn pick_brush_files(
+        ctx: &egui::Context,
+    ) -> Option<Vec<std::path::PathBuf>> {
         let mut formats = crate::image_import::EXTENSIONS.to_vec();
         formats.extend([
             "abr", "psd", "gbr", "gih", "vbr", "pat", "bundle", "pbrush", "zip",
         ]);
         formats.extend_from_slice(tips::NETPBM);
-        let Some(paths) = rfd::FileDialog::new()
+        rfd::FileDialog::new()
             .add_filter("Brush presets / image tips", &formats)
             .add_filter("Netpbm · PBM, PGM, PPM, PAM, PNM", tips::NETPBM)
             .add_filter("GIMP 패턴 한 칸 · Single tile", &["pat"])
@@ -1218,10 +1226,6 @@ impl Parfait {
             )
             .guarded(ctx)
             .pick_files()
-        else {
-            return;
-        };
-        self.start_tip_import(&paths, ctx);
     }
 }
 
