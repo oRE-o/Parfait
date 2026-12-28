@@ -139,6 +139,15 @@ const ENTRIES: &[Entry] = &[
         ],
     },
     Entry {
+        title: "브러시 변환  ·  Convert tips",
+        aliases: "등록 없이 파일 직접 저장 convert without installing",
+        icon: Icon::SaveAs,
+        text: [
+            "가져오기에서 변환을 누르고 형식을 고르세요. 선택한 팁을 최대 64개씩 새 파일로 저장합니다. 보관함이 가득 차면 변환으로 열립니다.",
+            "Choose Convert in the import review. Save up to 64 selected tips to a new file without installing them. A full library opens in conversion mode.",
+        ],
+    },
+    Entry {
         title: "GIH 내보내기  ·  Export GIH",
         aliases: "김프 브러시 묶음 순서 무작위 필압 GIMP image pipe random pressure incremental",
         icon: Icon::ExportBrushSet,
@@ -523,6 +532,8 @@ mod tests {
             "rename",
             "batch spacing",
             "brush sheet",
+            "convert tips",
+            "등록 없이",
             "export sheet",
             "export gih",
             "margins",

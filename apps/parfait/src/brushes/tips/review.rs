@@ -259,7 +259,7 @@ impl Review {
     pub(super) fn ui(
         &mut self,
         ui: &mut egui::Ui,
-        slots: usize,
+        free: usize,
         can_copy: bool,
         guide: &mut Option<super::guide::Guide>,
     ) -> Option<bool> {
@@ -269,6 +269,9 @@ impl Review {
         let large = ui.text_style_height(&egui::TextStyle::Body) > 20.;
         let compact = screen.y < 520. || (large && screen.y < 640.);
         let packing = self.pack.is_some();
+        let library = self.library_export();
+        let converting = self.converting();
+        let slots = if packing { self.items.len().min(64) } else { free };
         let mut restore_sheet = false;
         let mut pause = false;
         let has_images = self.items.iter().any(|i| i.masks.is_some());
@@ -280,7 +283,9 @@ impl Review {
             let heading =
                 egui::TextStyle::Body.resolve(ui.style()).size.max(17.);
             ui.label(
-                egui::RichText::new(if packing {
+                egui::RichText::new(if converting {
+                    "브러시 변환"
+                } else if packing {
                     "브러시 묶음 내보내기"
                 } else {
                     "브러시 가져오기"
@@ -288,7 +293,7 @@ impl Review {
                 .strong()
                 .size(heading),
             );
-            if !packing && super::guide::button(ui, self.filter.composing(ui)) {
+            if !library && super::guide::button(ui, self.filter.composing(ui)) {
                 *guide = Some(Default::default());
                 ui.ctx().request_repaint();
             }
@@ -361,7 +366,15 @@ impl Review {
         if guide.is_some() || self.sheet.as_ref().is_some_and(|s| s.open) {
             return None;
         }
-        let summary = if packing {
+        let summary = if converting {
+            if let Some(saved) = &self.converted {
+                saved.clone()
+            } else if free == 0 {
+                "보관함 가득 참 · 새 파일로만 저장".to_owned()
+            } else {
+                "보관함에 추가하지 않고 새 파일로 저장".to_owned()
+            }
+        } else if packing {
             "저장된 프리셋 · 현재 편집과 즐겨찾기 제외".to_owned()
         } else if self.files == 1 {
             first.bundle.clone().unwrap_or_else(|| first.filename.clone())
@@ -371,7 +384,7 @@ impl Review {
         ui.horizontal_wrapped(|ui| {
             let count = format!(
                 "{} {}개",
-                if packing { "프리셋" } else { "브러시" },
+                if library { "프리셋" } else { "브러시" },
                 self.items.len()
             );
             ui.label(count);
@@ -459,11 +472,11 @@ impl Review {
             });
             return None;
         }
-        let mut info = if let Some(original) = &self.original_sheet {
+        let mut info = if let Some(format) = self.pack {
+            format.hint().to_owned()
+        } else if let Some(original) = &self.original_sheet {
             let [columns, rows] = original.sheet.as_ref().unwrap().grid;
             format!("{columns}열 × {rows}행 · 원본의 칸 번호 순서 · 빈 칸 제외")
-        } else if let Some(format) = self.pack {
-            format.hint().into()
         } else if mixed {
             let mut notes = vec![];
             for (source, note) in [
@@ -536,7 +549,7 @@ impl Review {
                 }
             }
         };
-        if bundled {
+        if bundled && !packing {
             info.insert_str(
                 0,
                 "Krita 묶음 · 패턴은 한 칸만 사용 · KPP 설정 제외 · ",
@@ -589,7 +602,7 @@ impl Review {
             slots,
             &mut count,
             columns,
-            packing,
+            library,
         );
         let visible = &results.indices;
         if results.edit_spacing {
@@ -598,7 +611,7 @@ impl Review {
             return None;
         }
         let mut edit_index = None;
-        if !packing && !self.filter.composing(ui) && super::edit::f2(ui) {
+        if !library && !self.filter.composing(ui) && super::edit::f2(ui) {
             edit_index = visible.get(results.cursor.unwrap_or(0)).copied();
         }
         let filtered = visible.len() != self.items.len();
@@ -619,10 +632,10 @@ impl Review {
             {
                 self.strokes = !self.strokes;
             }
-            let all = marked > 0 && (marked == visible.len() || count == slots);
+            let all = marked > 0 && (marked == visible.len() || count >= slots);
             let label = if all {
                 if filtered { "결과 해제" } else { "선택 해제" }
-            } else if visible.len() - marked > slots - count {
+            } else if visible.len() - marked > slots.saturating_sub(count) {
                 "빈자리만큼"
             } else if filtered {
                 "결과 선택"
@@ -679,7 +692,9 @@ impl Review {
                     ui.ctx().request_repaint();
                 }
             }
-            let selection_hint = if packing {
+            let selection_hint = if converting {
+                "선택한 수 / 변환 가능 수 · Up to 64 per file"
+            } else if packing {
                 "선택한 수 / 전체 · Selected / Total"
             } else {
                 "선택한 수 / 남은 자리 · Selected / Available"
@@ -771,7 +786,7 @@ impl Review {
                                             count < slots,
                                             self.strokes,
                                             mixed,
-                                            packing,
+                                            library,
                                             &mut stroke_budget,
                                             results.cursor == Some(pos),
                                             results.scroll_to_cursor
@@ -820,7 +835,7 @@ impl Review {
             {
                 return Some(false);
             }
-            let valid = count > 0
+            let valid = count > 0 && count <= slots
                 && self.pack.is_none_or(|f| {
                     super::pack::unsupported(&self.items, f) == 0
                 });
@@ -832,6 +847,8 @@ impl Review {
                 "시트 배치…".to_owned()
             } else if packing {
                 "저장 위치…".to_owned()
+            } else if count > slots {
+                format!("{slots}개까지")
             } else if count == 0 {
                 "가져오기".to_owned()
             } else {
@@ -864,7 +881,30 @@ impl Review {
             {
                 return Some(true);
             }
-            if !packing && keyboard_help(ui, valid, self.items.len() == 1) {
+            if !library && free > 0 {
+                let label = if converting { "등록으로" } else { "변환" };
+                let hint = if converting {
+                    "등록 화면으로 · Return to import"
+                } else {
+                    "보관함에 추가하지 않고 새 파일로 저장 · Convert without installing"
+                };
+                let icon = if converting { widgets::Icon::Import } else { widgets::Icon::SaveAs };
+                let toggle = if ui.available_width() > if converting { 136. } else { 96. } {
+                    widgets::labeled_action(ui,icon,label,hint,false,true)
+                } else {
+                    widgets::icon(ui,icon,converting,hint)
+                };
+                #[cfg(test)]
+                ui.data_mut(|d| d.insert_temp(egui::Id::new(("tip-convert","toggle")),toggle.rect));
+                if toggle.clicked() {
+                    self.pack = (!converting).then_some(super::pack::Output::Zip(crate::brushes::export::Format::Preset));
+                    self.converted = None;
+                    self.filter.refocus();
+                    ui.ctx().request_repaint();
+                    return None;
+                }
+            }
+            if !library && keyboard_help(ui, valid, self.items.len() == 1) {
                 *guide = Some(super::guide::Guide::keyboard());
                 ui.ctx().request_repaint();
             }

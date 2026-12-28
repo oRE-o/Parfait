@@ -21,7 +21,8 @@ impl Grid {
         let mut side = 1;
         for item in items.iter().filter(|item| item.selected) {
             count += 1;
-            side = side.max(item.original[0].max(item.original[1]) as u32);
+            let [w, h] = item.mask_size();
+            side = side.max(w.max(h));
         }
         Self {
             side,
@@ -141,11 +142,8 @@ impl Grid {
         let mut budget = 4;
         let mut pending = false;
         for (i, item) in items.iter_mut().filter(|i| i.selected).enumerate() {
-            let [x, y] = self.origin(
-                i as u32,
-                item.original[0] as u32,
-                item.original[1] as u32,
-            );
+            let [w, h] = item.mask_size();
+            let [x, y] = self.origin(i as u32, w, h);
             if item.texture.is_none() {
                 if budget == 0 {
                     pending = true;

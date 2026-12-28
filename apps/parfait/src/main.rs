@@ -419,6 +419,14 @@ fn run() -> anyhow::Result<()> {
             }
             if !preview_tips.is_empty() {
                 app.queue_tips(&preview_tips, &cc.egui_ctx)?;
+                if args.iter().any(|s| s == "--convert-tips") {
+                    cc.egui_ctx.data_mut(|d| {
+                        d.insert_temp(
+                            eframe::egui::Id::new("preview-tip-convert"),
+                            true,
+                        )
+                    });
+                }
                 let more: Vec<_> = args
                     .windows(2)
                     .filter(|p| p[0] == "--append-tip")
