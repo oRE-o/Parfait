@@ -203,6 +203,7 @@ impl Review {
         ui: &mut egui::Ui,
         slots: usize,
         can_copy: bool,
+        guide: &mut Option<super::guide::Guide>,
     ) -> Option<bool> {
         let screen = ui.ctx().content_rect().size();
         ui.set_width((screen.x - 48.).clamp(240., 548.));
@@ -227,6 +228,10 @@ impl Review {
                 .strong()
                 .size(heading),
             );
+            if !packing && super::guide::button(ui, self.filter.composing(ui)) {
+                *guide = Some(Default::default());
+                ui.ctx().request_repaint();
+            }
             if packing || (first.in_zip && self.files == 1) {
                 ui.weak("ZIP");
             } else if bundled && self.files == 1 {
@@ -235,6 +240,9 @@ impl Review {
                 ui.weak(first.source.label());
             }
         });
+        if guide.is_some() {
+            return None;
+        }
         let summary = if packing {
             "저장된 프리셋 · 현재 편집과 즐겨찾기 제외".to_owned()
         } else if self.files == 1 {

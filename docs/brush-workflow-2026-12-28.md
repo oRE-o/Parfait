@@ -30,7 +30,8 @@
 - [x] [PSD 통합 이미지와 마스크 일괄 변경](#psd-통합-이미지와-마스크-일괄-변경). 저장된 합성만 읽고 가져오기·드롭 위치·ZIP·검색·마스크 복원·재시작을 확인했다.
 - [x] [OpenRaster와 Krita 통합 이미지](#openraster와-krita-통합-이미지). 저장된 합성을 팁·새 그림·레이어·참조로 사용하고 누락, 손상, 크기 제한과 원본 보존을 확인했다.
 - [x] [GIMP PAT 패턴](#gimp-pat-패턴). 네 가지 채널 구성, ZIP·Krita 묶음, 드롭·오류·재등록과 픽셀 확인.
-- [ ] 브러시 관리와 가져오기 검토 창에서 지원 형식과 보존되는 설정, 대체 형식, 놓을 위치를 찾을 수 있는 한영 안내를 넣는다. 좁은 창과 큰 글자, 키보드로 열고 닫을 때 선택 유지를 확인한다.
+- [x] [브러시 형식 안내](#브러시-형식-안내). 보조 도구 관리와 검토 화면에서 한영 검색, 파일 선택·드롭, 돌아가기와 선택 유지를 확인했다.
+- [ ] 여러 브러시를 등록하기 전에 개별 이름을 편집한다. 기존 프리셋·보조 도구·검토 중 이름과의 충돌, 이름 취소와 복원, 검색 결과와 저장 후 재실행을 확인한다.
 - [ ] 마감 시 검증한 범위와 외부 앱·실기에서 남은 확인을 나눠 인계하고 원격 상태를 대조한다.
 
 ## ABR 샘플 읽기
@@ -372,4 +373,16 @@ cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline 
 ```sh
 cargo test --locked --offline -j 1 -p parfait-storage --lib -- bundle:: --test-threads=1
 cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline -j 1 -p parfait --bin parfait -- brushes::tips:: file_opens:: shortcut_search_uses_menu_names --test-threads=1
+```
+
+## 브러시 형식 안내
+
+**보조 도구 → … → 브러시 형식 안내**에서 앱 이름, 확장자, 옮기려는 설정이나 ‘끌어놓기’를 검색한다. **EN**과 **한글**로 안내 언어를 바꾼다. **파일 선택**에서 취소하면 안내로 돌아간다. 이 안내 창을 먼저 열었다면 이미지와 브러시를 함께 놓아도 된다. 안내를 닫은 상태에서는 보조 도구 팔레트로 놓으면 팁을 만들고 캔버스로 놓은 이미지는 새 그림으로 연다.
+
+가져오기 검토 중에는 제목 옆 책 아이콘이나 F1로 안내를 연다. Ctrl/Cmd+F로 검색하고 위아래 화살표로 이동한다. 검색 중 Esc로 검색어를 지운 뒤 다시 누르거나 F1을 누르면 선택한 팁을 유지한 채 검토로 돌아간다. 기존 검토를 새 파일로 덮어쓸 수 없다. SUT와 KPP 설정은 직접 가져오지 않는다. KPP가 섞인 경우 변환 안내를 남기고 지원하는 항목은 계속 검토한다.
+
+[안내와 검색](../apps/parfait/src/brushes/tips/guide.rs), [팔레트 메뉴](../apps/parfait/src/brushes.rs), [검토와 드롭](../apps/parfait/src/brushes/tips/tests.rs) 등 36건 통과. 410×520 pt에서 24 pt 글꼴로 언어 전환, 파일 선택 취소와 다시 열기, 선택 유지, 혼합 드롭과 원본 보존을 확인했다. macOS 별도 프로필에서 `--screenshot-once`와 `--brush-formats`로 [Graphite 18 pt](images/formatguide-2026-12-28.png), [Plum 24 pt](images/formatguidelarge-2026-12-28.png)를 확인했다. 파일 대화상자와 드롭은 모의 입력으로 확인했고 Finder와 다른 운영체제의 실제 드롭은 남았다.
+
+```sh
+cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline -j 1 -p parfait --bin parfait -- brushes::tips:: file_opens:: manage_menu_keeps --test-threads=1
 ```

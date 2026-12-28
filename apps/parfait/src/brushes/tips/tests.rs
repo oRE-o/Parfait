@@ -1383,6 +1383,8 @@ fn detached_brush_window_rejects_documents_and_blocked_drops_but_accepts_image_w
     );
     deliver(&mut app, dir.path().join("file.parfait"), true);
     assert!(app.notice.as_deref().unwrap().contains("메인 창"));
+    deliver(&mut app, dir.path().join("tool.kpp"), true);
+    assert!(app.notice.as_deref().unwrap().contains("BUNDLE"));
     deliver(&mut app, dir.path().join("tool.sut"), true);
     assert!(app.notice.as_deref().unwrap().contains("SUT"));
     deliver(&mut app, image.clone(), false);
@@ -1644,4 +1646,62 @@ fn pattern_drop_selects_a_channel_and_retains_it_after_restart() {
     assert_eq!(saved.name, "체크");
     let BrushTip::Image { mask, .. } = &saved.brush.tip else { panic!() };
     assert_eq!(mask.as_slice(), [220, 0, 110, 0]);
+}
+
+#[test]
+fn guide_picker_cancel_drop_and_keyboard_leave_the_pending_review_intact() {
+    use crate::file_dialog::tests::mock;
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().join("profile")).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    app.options.font_size = 24.;
+    app.apply_font_options(&ctx).unwrap();
+    let old = app.presets.clone();
+    let art = app.documents.active_session.document.clone();
+    let path = sample(dir.path());
+    app.open_brush_formats(&ctx);
+    assert!(app.tip_import.browsing_formats() && app.dialog_open());
+    click(&mut app, &ctx, ("tip-guide", "language"));
+    click(&mut app, &ctx, ("action_button", "Close"));
+    assert!(!app.dialog_open());
+    app.open_brush_formats(&ctx);
+    mock(&ctx, vec![None, Some(vec![path.clone()])]);
+    click(&mut app, &ctx, ("action_button", "파일 선택…"));
+    assert!(app.tip_import.browsing_formats());
+    click(&mut app, &ctx, ("action_button", "파일 선택…"));
+    ready(&mut app);
+    click(&mut app, &ctx, ("brush-tip", "별빛 02"));
+    click(&mut app, &ctx, ("tip-guide", "open"));
+    for _ in 0..3 {
+        frame(&mut app, &ctx, vec![], vec![]);
+    }
+    assert!(app.tip_import.guide.is_some());
+    frame(&mut app, &ctx, vec![Event::Text("SUT".into())], vec![]);
+    frame(&mut app, &ctx, keys(Key::Escape, Modifiers::NONE), vec![]);
+    assert!(app.tip_import.guide.is_some());
+    frame(&mut app, &ctx, keys(Key::Escape, Modifiers::NONE), vec![]);
+    assert!(app.tip_import.guide.is_none());
+    assert!(app.tip_import.review.as_ref().unwrap().items[1].selected);
+    frame(&mut app, &ctx, keys(Key::F1, Modifiers::NONE), vec![]);
+    assert!(app.tip_import.guide.is_some());
+    click(&mut app, &ctx, ("action_button", "검토로 돌아가기"));
+    assert!(app.tip_import.review.as_ref().unwrap().items[1].selected);
+    click(&mut app, &ctx, ("action_button", "취소"));
+    assert!(!app.dialog_open());
+    app.open_brush_formats(&ctx);
+    let png = dir.path().join("dot.png");
+    image::RgbaImage::from_pixel(2, 2, image::Rgba([45, 0, 0, 220]))
+        .save(&png)
+        .unwrap();
+    frame(&mut app, &ctx, vec![], vec![path, png, dir.path().join("tool.kpp")]);
+    ready(&mut app);
+    let review = app.tip_import.review.as_ref().unwrap();
+    assert_eq!(review.items.len(), 3);
+    assert!(
+        review.warnings[0].contains("KPP")
+            && review.warnings[0].contains("BUNDLE")
+    );
+    assert!(app.tip_import.guide.is_none() && !app.file_opens.waiting());
+    assert!(old == app.presets && art == app.documents.active_session.document);
 }

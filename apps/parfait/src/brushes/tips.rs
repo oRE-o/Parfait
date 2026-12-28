@@ -5,6 +5,7 @@ mod filter;
 mod formats;
 pub(crate) use formats::is_image;
 use formats::{Batch, Source};
+mod guide;
 mod masks;
 mod pack;
 mod pattern;
@@ -35,7 +36,9 @@ pub(crate) fn is_tip_file(path: &Path) -> bool {
                 | Source::Bundle
                 | Source::Preset
         )
-    ) || path.extension().is_some_and(|e| e.eq_ignore_ascii_case("sut"))
+    ) || path.extension().is_some_and(|e| {
+        e.eq_ignore_ascii_case("sut") || e.eq_ignore_ascii_case("kpp")
+    })
 }
 
 struct Job {
@@ -49,10 +52,14 @@ pub(crate) struct TipImport {
     job: Option<Job>,
     saving: Option<pack::Saving>,
     review: Option<Review>,
+    guide: Option<guide::Guide>,
 }
 impl TipImport {
     pub(crate) fn is_open(&self) -> bool {
-        self.loading() || self.review.is_some()
+        self.loading() || self.review.is_some() || self.guide.is_some()
+    }
+    pub(crate) fn browsing_formats(&self) -> bool {
+        self.guide.is_some() && self.review.is_none()
     }
     pub(crate) fn preview_pending(&self) -> bool {
         self.loading()
@@ -106,7 +113,15 @@ impl Parfait {
         paths: &[PathBuf],
         ctx: &egui::Context,
     ) {
+        let guide = if self.tip_import.browsing_formats() {
+            self.tip_import.guide.take()
+        } else {
+            None
+        };
         if let Err(error) = self.queue_tips(paths, ctx) {
+            if let Some(guide) = guide {
+                self.tip_import.guide = Some(guide);
+            }
             self.notice = Some(format!("브러시 가져오기 · {error:#}"));
         }
     }
@@ -117,6 +132,9 @@ impl Parfait {
         if let Some(reason) = self.brush_exchange_reason() {
             return Some(reason);
         }
+        self.tip_capacity_reason()
+    }
+    pub(crate) fn tip_capacity_reason(&self) -> Option<&'static str> {
         if self.preferences_read_failed {
             return Some("설정을 읽지 못해 브러시를 추가할 수 없습니다.");
         }
@@ -363,6 +381,10 @@ impl Parfait {
     }
 
     pub(crate) fn tip_import_ui(&mut self, ctx: &egui::Context) {
+        if self.tip_import.guide.is_some() {
+            self.brush_formats_ui(ctx);
+            return;
+        }
         if self.tip_import.saving.is_some() {
             self.pack_progress(ctx);
             return;
@@ -399,6 +421,7 @@ impl Parfait {
                         64 - self.presets.len()
                     },
                     self.options.clipboard_write,
+                    &mut self.tip_import.guide,
                 )
             });
             match result.inner {

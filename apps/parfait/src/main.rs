@@ -348,6 +348,8 @@ fn run() -> anyhow::Result<()> {
         })
         .map(|p| PathBuf::from(&p[1]))
         .collect();
+    let preview_formats =
+        once.is_some() && args.iter().any(|s| s == "--brush-formats");
     let preview_canvas_brush =
         once.is_some() && args.iter().any(|s| s == "--canvas-brush");
     app.file_opens.preview_drop =
@@ -383,6 +385,9 @@ fn run() -> anyhow::Result<()> {
             }
             if !preview_tips.is_empty() {
                 app.queue_tips(&preview_tips, &cc.egui_ctx)?;
+            }
+            if preview_formats {
+                app.open_brush_formats(&cc.egui_ctx);
             }
             if preview_canvas_brush {
                 app.preview_canvas_brush(&cc.egui_ctx)?;

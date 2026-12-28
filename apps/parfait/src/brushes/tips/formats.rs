@@ -122,6 +122,14 @@ pub(super) fn read_files(
                         "SUT 설정은 지원하지 않습니다. 보조 도구에서 끝 모양 이미지 또는 원본 ABR을 선택하세요."
                     );
                 }
+                if path
+                    .extension()
+                    .is_some_and(|e| e.eq_ignore_ascii_case("kpp"))
+                {
+                    bail!(
+                        "KPP 설정은 지원하지 않습니다. Krita BUNDLE의 팁 또는 PNG를 선택하세요."
+                    );
+                }
                 bail!("지원하지 않는 브러시 형식입니다.");
             };
             let target = crate::project_paths::allowed(path, data)?;
