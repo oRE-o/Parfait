@@ -325,25 +325,32 @@ fn output_shortcut_requires_fresh_confirmation_and_keeps_options_on_picker_cance
 
 #[test]
 fn import_command_shortcut_opens_one_picker_and_keeps_artwork_on_cancel() {
-    let (_dir, mut app, ctx) = fixture();
-    let before = app.documents.active_session.document.clone();
-    let count = app.presets.len();
-    let chord = crate::shortcuts::Chord::new(egui::Key::J, true, true, false);
-    app.keymap.assign(Command::ImportBrushes, None, chord, true).unwrap();
-    for _ in 0..3 {
-        frame(&mut app, &ctx, vec![]);
+    for key in [egui::Key::B, egui::Key::J] {
+        let (_dir, mut app, ctx) = fixture();
+        let before = app.documents.active_session.document.clone();
+        let count = app.presets.len();
+        let chord = crate::shortcuts::Chord::new(key, true, true, false);
+        if key == egui::Key::J {
+            app.keymap
+                .assign(Command::ImportBrushes, None, chord, true)
+                .unwrap();
+        }
+        assert_eq!(
+            app.keymap.resolve(chord, None),
+            Some(Command::ImportBrushes)
+        );
+        for _ in 0..3 {
+            frame(&mut app, &ctx, vec![]);
+        }
+        assert!(
+            app.command_tooltip(Command::ImportBrushes)
+                .contains(&chord.label())
+        );
+        mock(&ctx, vec![None]);
+        frame(&mut app, &ctx, [keys(key, true), keys(key, true)].concat());
+        assert_eq!(calls(&ctx), [Kind::Files]);
+        assert!(!app.tip_import.is_open());
+        assert_eq!(app.presets.len(), count);
+        assert_eq!(app.documents.active_session.document, before);
     }
-    assert!(
-        app.command_tooltip(Command::ImportBrushes).contains(&chord.label())
-    );
-    mock(&ctx, vec![None]);
-    frame(
-        &mut app,
-        &ctx,
-        [keys(egui::Key::J, true), keys(egui::Key::J, true)].concat(),
-    );
-    assert_eq!(calls(&ctx), [Kind::Files]);
-    assert!(!app.tip_import.is_open());
-    assert_eq!(app.presets.len(), count);
-    assert_eq!(app.documents.active_session.document, before);
 }

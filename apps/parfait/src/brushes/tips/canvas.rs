@@ -1,7 +1,7 @@
 //! Define a reusable, monochrome brush directly from the current raster layer.
 use super::{
-    Batch, Item, Parfait, Result, Review, Source, ToolCategory, egui, ensure,
-    formats, masks, ui_text, widgets,
+    Batch, Item, Parfait, Result, Review, Source, egui, ensure, formats, masks,
+    ui_text, widgets,
 };
 use crate::brushes::preview::Preview;
 use crate::settings::search::SearchInput;
@@ -227,21 +227,20 @@ impl Review {
                 ui.colored_label(ui.visuals().error_fg_color, err);
             }
             ui.horizontal_wrapped(|ui| {
-                egui::ComboBox::from_id_salt("canvas-brush-category")
-                    .width(118.)
-                    .selected_text(self.category.label())
-                    .show_ui(ui, |ui| {
-                        for category in ToolCategory::ALL {
-                            ui.selectable_value(
-                                &mut self.category,
-                                category,
-                                category.label(),
-                            );
-                        }
+                super::review::group_picker(
+                    ui,
+                    &mut self.category,
+                    draft.input.composing,
+                );
+                let cycle = !draft.input.composing
+                    && !egui::Popup::is_any_open(ui.ctx())
+                    && !ui.input(|i| {
+                        i.events
+                            .iter()
+                            .any(|e| matches!(e, egui::Event::Ime(_)))
                     })
-                    .response
-                    .on_hover_text("보조 도구 분류 · Sub tool group");
-                if item.mask_picker(ui, 146.) {
+                    && super::filter::pressed(ui, egui::Key::F4, false);
+                if item.mask_picker(ui, 146.) || (cycle && item.cycle_mask()) {
                     draft.preview = Default::default();
                     super::duplicates::annotate(std::slice::from_mut(item));
                 }

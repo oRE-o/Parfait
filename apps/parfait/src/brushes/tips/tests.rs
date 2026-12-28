@@ -783,6 +783,7 @@ fn import_keys_follow_grid_avoid_ime_and_commit_only_selected_tips() {
         egui::ImeEvent::Commit("별".into()),
     ] {
         let mut events = vec![Event::Ime(ime)];
+        events.extend(keys(Key::F3, Modifiers::SHIFT));
         events.extend(keys(Key::P, Modifiers::COMMAND));
         events.extend(keys(Key::Enter, Modifiers::COMMAND));
         frame(&mut app, &ctx, events, vec![]);
@@ -953,6 +954,13 @@ fn define_brush_keeps_selection_margins_mask_coverage_and_art_after_cancel_and_s
     assert_eq!(item.original, [4, 1]);
     assert!(
         matches!(&item.preset.brush.tip,BrushTip::Image{mask,..} if &mask[4..8]==[32,0,128,0])
+    );
+    frame(&mut app, &ctx, keys(Key::F6, Modifiers::NONE), vec![]);
+    frame(&mut app, &ctx, keys(Key::F4, Modifiers::NONE), vec![]);
+    let review = app.tip_import.review.as_ref().unwrap();
+    assert_eq!(review.category, ToolCategory::Eraser);
+    assert!(
+        matches!(&review.items[0].preset.brush.tip,BrushTip::Image{mask,..} if &mask[4..8]!=[32,0,128,0])
     );
     click(&mut app, &ctx, ("action_button", "취소"));
     assert!(app.presets == old && app.documents.active_session.document == art);
@@ -1673,6 +1681,9 @@ fn guide_picker_cancel_drop_and_keyboard_leave_the_pending_review_intact() {
     click(&mut app, &ctx, ("action_button", "파일 선택…"));
     ready(&mut app);
     click(&mut app, &ctx, ("brush-tip", "별빛 02"));
+    click(&mut app, &ctx, ("tip-guide", "keyboard"));
+    assert!(app.tip_import.guide.is_some());
+    click(&mut app, &ctx, ("action_button", "검토로 돌아가기"));
     click(&mut app, &ctx, ("tip-guide", "open"));
     for _ in 0..3 {
         frame(&mut app, &ctx, vec![], vec![]);
@@ -2403,4 +2414,55 @@ fn generated_vbr_drop_and_mixed_zip_save_only_the_requested_shape() {
     };
     assert!(coverage(32, 32) > 0 && coverage(50, 32) > 0);
     assert_eq!(coverage(14, 32), 0);
+}
+
+#[test]
+fn keyboard_filters_mask_and_checked_rows_keep_the_next_selection() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().join("profile")).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    app.options.font_size = 24.;
+    app.apply_font_options(&ctx).unwrap();
+    let paths =
+        ["눈.pgm", "달.pgm", "별.pgm"].map(|name| dir.path().join(name));
+    for (i, p) in paths.iter().enumerate() {
+        std::fs::write(p, format!("P2\n2 2\n255\n0 {} 128 255\n", 30 + i))
+            .unwrap();
+    }
+    app.queue_tips(&paths, &ctx).unwrap();
+    ready(&mut app);
+    for _ in 0..3 {
+        frame(&mut app, &ctx, vec![], vec![]);
+    }
+    let key = |app: &mut Parfait, k, m| frame(app, &ctx, keys(k, m), vec![]);
+    let before = app.presets.len();
+    frame(&mut app, &ctx, vec![Event::Text("Netpbm 달".into())], vec![]);
+    let r = app.tip_import.review.as_ref().unwrap();
+    assert_eq!(r.filter.matches(&r.items), vec![1]);
+    key(&mut app, Key::F6, Modifiers::SHIFT);
+    assert_eq!(
+        app.tip_import.review.as_ref().unwrap().category,
+        ToolCategory::Picker
+    );
+    key(&mut app, Key::F6, Modifiers::NONE);
+    key(&mut app, Key::F6, Modifiers::NONE);
+    key(&mut app, Key::F4, Modifiers::NONE);
+    key(&mut app, Key::Enter, Modifiers::NONE);
+    key(&mut app, Key::Escape, Modifiers::NONE);
+    key(&mut app, Key::F3, Modifiers::SHIFT);
+    key(&mut app, Key::F3, Modifiers::NONE);
+    key(&mut app, Key::ArrowUp, Modifiers::NONE);
+    key(&mut app, Key::Enter, Modifiers::NONE);
+    key(&mut app, Key::ArrowUp, Modifiers::NONE);
+    key(&mut app, Key::Enter, Modifiers::NONE);
+    let r = app.tip_import.review.as_ref().unwrap();
+    assert_eq!(r.filter.matches(&r.items), vec![1]);
+    key(&mut app, Key::Enter, Modifiers::COMMAND);
+    assert_eq!(app.presets.len(), before + 1);
+    let p = app.presets.last().unwrap();
+    assert_eq!(p.name, "달");
+    assert_eq!(app.tools.preset_category(p), ToolCategory::Pencil);
+    let BrushTip::Image { mask, .. } = &p.brush.tip else { panic!() };
+    assert_eq!(mask.as_slice(), [0, 31, 128, 255]);
 }

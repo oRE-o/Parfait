@@ -186,6 +186,7 @@ impl Default for Keymap {
             (SaveProject, Key::S, primary, false, false),
             (SaveAs, Key::S, primary, true, false),
             (ExportPng, Key::E, primary, true, false),
+            (ImportBrushes, Key::B, primary, true, false),
             (ShowQuickMenu, Key::Q, false, false, false),
             (CycleTools, Key::T, false, false, false),
             (EditCut, Key::X, primary, false, false),

@@ -916,24 +916,65 @@ impl Parfait {
         ui.horizontal(|ui| {
             let width = ui.available_width();
             let font = egui::TextStyle::Button.resolve(ui.style()).size;
-            let labeled = width >= font * 6. + 68.;
+            let labeled = width >= font * 4. + 68.;
             let add = if width >= font * 11. + 72. {
                 "보조 도구 추가"
-            } else if width >= font * 2. + 60. {
+            } else if width >= font * 6. + 68.
+                || (!labeled && width >= font * 2. + 60.)
+            {
                 "추가"
             } else {
                 ""
             };
             let _menu = self.subtool_add_menu(ui, add);
             let reason = self.tip_import_reason();
-            let import = widgets::labeled_action(
-                ui,
-                widgets::Icon::Import,
-                if labeled { "가져오기" } else { "" },
-                &self.command_tooltip(crate::shortcuts::Command::ImportBrushes),
-                false,
-                reason.is_none(),
-            );
+            let hint =
+                self.command_tooltip(crate::shortcuts::Command::ImportBrushes);
+            let import = ui
+                .add_enabled_ui(reason.is_none(), |ui| {
+                    let label = labeled.then(|| {
+                        ui.painter().layout_no_wrap(
+                            "가져오기".into(),
+                            egui::TextStyle::Button.resolve(ui.style()),
+                            ui.visuals().text_color(),
+                        )
+                    });
+                    let width =
+                        label.as_ref().map_or(25., |l| l.size().x + 30.);
+                    let button = ui.add(
+                        egui::Button::new("")
+                            .min_size(egui::vec2(width, _menu.rect.height())),
+                    );
+                    let center = button.rect.left_center();
+                    let slot = egui::Rect::from_center_size(
+                        center + egui::vec2(12.5, 0.),
+                        egui::Vec2::splat(23.),
+                    );
+                    widgets::paint_flat_icon(
+                        ui,
+                        slot,
+                        widgets::Icon::ImportBrushes,
+                        false,
+                        20.,
+                    );
+                    if let Some(label) = label {
+                        ui.painter().galley(
+                            center + egui::vec2(25., -label.size().y / 2.),
+                            label,
+                            ui.visuals().text_color(),
+                        );
+                    }
+                    button.widget_info(|| {
+                        egui::WidgetInfo::labeled(
+                            egui::WidgetType::Button,
+                            button.enabled(),
+                            "브러시 가져오기 · Import brushes",
+                        )
+                    });
+                    button
+                })
+                .inner
+                .on_hover_text(hint.as_ref());
             let import = if let Some(reason) = reason {
                 import.on_disabled_hover_text(reason)
             } else {

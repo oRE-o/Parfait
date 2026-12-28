@@ -103,6 +103,15 @@ const ENTRIES: &[Entry] = &[
         ],
     },
     Entry {
+        title: "키보드  ·  Keyboard",
+        aliases: "단축키 선택 취소 keyboard shortcuts keys F3 F4 search",
+        icon: Icon::Keyboard,
+        text: [
+            "검색어를 띄어 쓰면 이름·형식·파일을 함께 찾습니다. ↑ ↓ 이동, Enter 선택, F3 선택만 보기, Shift+F3 결과 전체 선택·해제, F4 마스크 전환, F6 다음 분류, Shift+F6 이전 분류, Ctrl/Cmd+Enter 등록, Esc 검색 지우기·취소.",
+            "Combine name, format and file terms. ↑ ↓ move, Enter toggles, F3 shows checked tips, Shift+F3 toggles results, F4 cycles masks, F6 or Shift+F6 changes the group, Ctrl/Cmd+Enter adds tips and Esc clears or cancels.",
+        ],
+    },
+    Entry {
         title: "F2  ·  이름·크기·간격  ·  Name, size and spacing",
         aliases: "편집 이름 변경 도장 연속 넓게 복원 rename edit stamp reset",
         icon: Icon::Rename,
@@ -237,6 +246,10 @@ enum Action {
 }
 
 impl Guide {
+    pub(super) fn keyboard() -> Self {
+        Self { query: "Keyboard".into(), ..Default::default() }
+    }
+
     fn show(
         &mut self,
         ui: &mut Ui,
@@ -451,6 +464,9 @@ impl Parfait {
             self.tip_import.guide = Some(guide);
             return;
         }
+        if let Some(review) = &mut self.tip_import.review {
+            review.filter.refocus();
+        }
         self.tabs.input_barrier = true;
         if result.inner == Action::Pick {
             self.import_brushes(ctx);
@@ -491,6 +507,8 @@ mod tests {
             "CSP",
             "클튜",
             "한도",
+            "Keyboard",
+            "F4",
             "F2",
             "rename",
             "batch spacing",

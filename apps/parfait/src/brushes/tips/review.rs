@@ -126,7 +126,9 @@ impl Item {
         let style = ui.visuals();
         let bg = style.extreme_bg_color;
         let accent = style.selection.stroke.color;
-        let edge = if self.selected || hovered {
+        let edge = if cursor {
+            egui::Stroke::new(2., style.text_color())
+        } else if self.selected || hovered {
             egui::Stroke::new(if self.selected { 2. } else { 1. }, accent)
         } else {
             style.widgets.noninteractive.bg_stroke
@@ -592,26 +594,12 @@ impl Review {
         let filtered = visible.len() != self.items.len();
         let marked =
             visible.iter().filter(|&&i| self.items[i].selected).count();
-        let hint =
-            "표시한 항목만 선택 또는 해제 · Select or clear visible items";
+        let hint = "표시한 항목만 선택 또는 해제 · Select or clear visible items · Shift+F3";
         ui.horizontal_wrapped(|ui| {
             if let Some(format) = &mut self.pack {
                 format.picker(ui);
             } else {
-                egui::ComboBox::from_id_salt("abr-target")
-                    .width(if large { 126. } else { 108. })
-                    .selected_text(self.category.label())
-                    .show_ui(ui, |ui| {
-                        for category in ToolCategory::ALL {
-                            ui.selectable_value(
-                                &mut self.category,
-                                category,
-                                category.label(),
-                            );
-                        }
-                    })
-                    .response
-                    .on_hover_text("보조 도구 분류 · Sub tool group");
+                group_picker(ui, &mut self.category, self.filter.composing(ui));
             }
             if ui
                 .selectable_label(self.strokes, "획 보기")
@@ -644,7 +632,7 @@ impl Review {
                     toggle.rect,
                 )
             });
-            if toggle.clicked() {
+            if toggle.clicked() || (toggle.enabled() && results.toggle_visible) {
                 for &index in visible {
                     let item = &mut self.items[index];
                     if all && item.selected {
@@ -866,8 +854,107 @@ impl Review {
             {
                 return Some(true);
             }
+            if !packing && keyboard_help(ui, valid, self.items.len() == 1) {
+                *guide = Some(super::guide::Guide::keyboard());
+                ui.ctx().request_repaint();
+            }
             None
         })
         .inner
     }
+}
+
+fn keyboard_help(ui: &mut egui::Ui, valid: bool, single: bool) -> bool {
+    let key = if valid {
+        widgets::dialog_keys::APPLY
+    } else if single {
+        "Shift+F3"
+    } else {
+        "Enter"
+    };
+    let font = egui::FontId::proportional(
+        egui::TextStyle::Button.resolve(ui.style()).size.clamp(12., 16.),
+    );
+    let text = ui.painter().layout_no_wrap(
+        key.into(),
+        font,
+        ui.visuals().text_color(),
+    );
+    let room = ui.available_width();
+    if room < 28. {
+        return false;
+    }
+    let show_key = room >= text.size().x + 34.;
+    let width = if show_key { text.size().x + 34. } else { 28. };
+    let hint = "키보드 안내 · Keyboard shortcuts";
+    let response = ui
+        .add(
+            egui::Button::new("")
+                .frame_when_inactive(false)
+                .min_size(egui::vec2(width, ui.min_rect().height().max(24.))),
+        )
+        .on_hover_text(hint);
+    response.widget_info(|| {
+        egui::WidgetInfo::labeled(egui::WidgetType::Button, true, hint)
+    });
+    let left = response.rect.left_center();
+    let slot = egui::Rect::from_center_size(
+        left + egui::vec2(14., 0.),
+        egui::Vec2::splat(22.),
+    );
+    widgets::paint_flat_icon(ui, slot, widgets::Icon::Keyboard, false, 20.);
+    if show_key {
+        ui.painter().galley(
+            left + egui::vec2(28., -text.size().y / 2.),
+            text,
+            ui.visuals().text_color(),
+        );
+    }
+    #[cfg(test)]
+    ui.data_mut(|d| {
+        d.insert_temp(egui::Id::new(("tip-guide", "keyboard")), response.rect)
+    });
+    response.clicked()
+}
+
+pub(super) fn group_picker(
+    ui: &mut egui::Ui,
+    current: &mut ToolCategory,
+    composing: bool,
+) {
+    if !composing
+        && !egui::Popup::is_any_open(ui.ctx())
+        && !ui.input(|i| {
+            i.events.iter().any(|e| matches!(e, egui::Event::Ime(_)))
+        })
+    {
+        let groups = ToolCategory::ALL;
+        let next = super::filter::pressed(ui, egui::Key::F6, false);
+        let previous = super::filter::pressed(ui, egui::Key::F6, true);
+        if next != previous
+            && let Some(position) = groups.iter().position(|g| g == current)
+        {
+            let step = if next { 1 } else { groups.len() - 1 };
+            *current = groups[(position + step) % groups.len()];
+            ui.ctx().request_repaint();
+        }
+    }
+    let size = egui::TextStyle::Button.resolve(ui.style()).size;
+    egui::ComboBox::from_id_salt("brush-destination")
+        .width((size*5.+38.).max(110.))
+        .selected_text(current.label())
+        .show_ui(ui, |ui| {
+            for group in ToolCategory::ALL {
+                ui.horizontal(|ui|{
+                    let (slot,icon)=ui.allocate_exact_size(egui::Vec2::splat(23.),egui::Sense::click());
+                    widgets::paint_flat_icon(ui,slot,group.icon(),group==*current,21.);
+                    if ui.selectable_label(group==*current,group.label()).clicked() || icon.clicked() {
+                        *current=group;
+                        ui.close();
+                    }
+                });
+            }
+        })
+        .response
+        .on_hover_text("보조 도구 분류 · Sub tool group\nF6 다음 · Next   Shift+F6 이전 · Previous");
 }

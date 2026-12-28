@@ -5,6 +5,7 @@ use crate::settings::search;
 #[derive(Default)]
 pub(super) struct Filter {
     query: String,
+    started: bool,
     selected_only: bool,
     image_only: bool,
     input: search::SearchInput,
@@ -19,15 +20,28 @@ pub(super) struct Matches {
     pub scroll_to_cursor: bool,
     pub masks_changed: bool,
     pub edit_spacing: bool,
+    pub toggle_visible: bool,
 }
 
 impl Filter {
+    pub(super) fn refocus(&mut self) {
+        self.started = false;
+    }
+
     pub(super) fn reveal_after_edit(&mut self, index: usize) {
         self.edited = Some(index);
     }
 
     pub(super) fn matches(&self, items: &[Item]) -> Vec<usize> {
+        // Preserve space-insensitive matches within one field ("g br"),
+        // and allow separate terms to match different parts of a result.
         let needle = ui_text::search_text(&self.query);
+        let mut words: Vec<_> = self
+            .query
+            .split_whitespace()
+            .map(ui_text::search_text)
+            .map(|word| (word, false))
+            .collect();
         items
             .iter()
             .enumerate()
@@ -53,8 +67,10 @@ impl Filter {
                     Source::Canvas | Source::Image => "Image 그림",
                     Source::Preset => "Parfait 파페 프리셋",
                 };
-                (needle.is_empty()
-                    || [
+                if needle.is_empty() { return Some(index); }
+                let (ko,en) = super::super::finder::names(&item.preset.name);
+                let fields = [
+                        ko, en,
                         &item.preset.name[..],
                         item.initial.as_ref().map_or("", |v| v.name.as_str()),
                         &item.filename,
@@ -76,9 +92,20 @@ impl Filter {
                         item.source.label(),
                         aliases,
                     ]
-                    .iter()
-                    .any(|s| ui_text::search_text(s).contains(&needle)))
-                .then_some(index)
+;
+                for (_, matched) in &mut words { *matched = false; }
+                for field in fields {
+                    if field.is_empty() { continue; }
+                    let normalized = ui_text::search_text(field);
+                    if normalized.contains(&needle) { return Some(index); }
+                    if words.len() > 1 {
+                        for (word, matched) in &mut words {
+                            if !*matched { *matched = normalized.contains(word.as_str()); }
+                        }
+                        if words.iter().all(|(_, matched)| *matched) { return Some(index); }
+                    }
+                }
+                None
             })
             .collect()
     }
@@ -97,19 +124,32 @@ impl Filter {
         columns: usize,
         packing: bool,
     ) -> Matches {
+        let id = egui::Id::new("import-brush-filter");
+        let can_cycle =
+            !packing && (items.len() == 1 || ui.memory(|m| m.has_focus(id)));
+        let allowed =
+            !self.composing(ui) && !egui::Popup::is_any_open(ui.ctx());
+        let only =
+            allowed && items.len() > 1 && pressed(ui, egui::Key::F3, false);
+        let toggle_visible = allowed && pressed(ui, egui::Key::F3, true);
+        let cycle = allowed && can_cycle && pressed(ui, egui::Key::F4, false);
         if items.len() == 1 {
             return Matches {
                 indices: vec![0],
                 reset: false,
                 cursor: None,
                 scroll_to_cursor: false,
-                masks_changed: false,
+                masks_changed: cycle && items[0].cycle_mask(),
                 edit_spacing: false,
+                toggle_visible,
             };
         }
-        let id = egui::Id::new("import-brush-filter");
         let before = self.query.clone();
         let old_mode = (self.selected_only, self.image_only);
+        if only {
+            self.selected_only ^= true;
+            ui.ctx().request_repaint();
+        }
         let clear_selection_filter = (self.selected_only || self.image_only)
             && self.query.is_empty()
             && !self.composing(ui)
@@ -143,20 +183,20 @@ impl Filter {
             concat!(
                 "{} · Find · Ctrl/Cmd+F\n",
                 "↑ ↓ 한 항목 · PgUp PgDn 한 줄 · Enter 선택\n",
-                "Esc 검색어 지우기 · Ctrl/Cmd+P 획 보기"
+                "F3 선택만 · Shift+F3 결과 전체\nEsc 검색어 지우기 · Ctrl/Cmd+P 획 보기"
             ),
             scope
         );
         if !packing {
             hint.push_str(
-                "\nF2 이름·크기·간격 편집 · Edit name, size and spacing",
+                "\nF2 이름·크기·간격 편집 · Edit name, size and spacing\nF4 마스크 변경 · Cycle mask",
             );
         }
         let edited = self.edited.take();
         let batch =
             items.iter().filter(|item| item.masks.is_some()).take(2).count()
                 == 2;
-        let (indices, masks_changed, edit_spacing) = ui
+        let (mut indices, mut masks_changed, edit_spacing) = ui
             .horizontal(|ui| {
                 let reserve = if batch { 147. } else { 103. };
                 let field = ui
@@ -168,10 +208,23 @@ impl Filter {
                             .hint_text(format!("{scope} 찾기")),
                     )
                     .on_hover_text(hint);
+                field.widget_info(|| {
+                    egui::WidgetInfo::labeled(
+                        egui::WidgetType::TextEdit,
+                        true,
+                        "브러시 검색 · Search brushes",
+                    )
+                });
+                if !self.started {
+                    self.started = true;
+                    if !egui::Popup::is_any_open(ui.ctx()) {
+                        field.request_focus();
+                    }
+                }
                 if nav.find {
                     search::select_all(&field, &self.query);
                 }
-                if nav.enter || edited.is_some() {
+                if nav.enter || edited.is_some() || only {
                     field.request_focus();
                 }
                 if widgets::icon(
@@ -192,7 +245,7 @@ impl Filter {
                     ui,
                     widgets::Icon::Check,
                     self.selected_only,
-                    "선택한 항목만 보기 · Show selected only",
+                    "선택한 항목만 보기 · Show selected only · F3",
                 );
                 #[cfg(test)]
                 ui.data_mut(|d| {
@@ -244,7 +297,9 @@ impl Filter {
         if let Some(index) = edited {
             self.cursor = indices.iter().position(|&i| i == index);
         }
-        if !indices.is_empty() && (nav.direction != 0 || nav.enter) {
+        // A mouse click or select-only toggle can remove the previous row.
+        self.cursor = self.cursor.filter(|&i| i < indices.len());
+        if !indices.is_empty() && (nav.direction != 0 || nav.enter || cycle) {
             let row = match self.cursor {
                 None if nav.direction < 0 => indices.len() - 1,
                 None => 0,
@@ -253,11 +308,21 @@ impl Filter {
                     .min(indices.len() - 1),
             };
             self.cursor = Some(row);
+            if cycle {
+                masks_changed |= items[indices[row]].cycle_mask();
+            }
             if nav.enter && !self.input.composing {
                 let item = &mut items[indices[row]];
                 if item.selected {
                     item.selected = false;
                     *count -= 1;
+                    if self.selected_only {
+                        indices.remove(row);
+                        self.cursor = indices
+                            .len()
+                            .checked_sub(1)
+                            .map(|last| row.min(last));
+                    }
                 } else if *count < slots {
                     item.selected = true;
                     *count += 1;
@@ -269,11 +334,40 @@ impl Filter {
             indices,
             reset,
             cursor: self.cursor,
-            scroll_to_cursor: nav.direction != 0
+            toggle_visible,
+            scroll_to_cursor: cycle
+                || nav.direction != 0
                 || nav.enter
                 || edited.is_some(),
             masks_changed,
             edit_spacing,
         }
     }
+}
+
+// The panel owns these keys only outside popups and IME composition. A held
+// function key must never toggle a selection repeatedly.
+pub(super) fn pressed(ui: &egui::Ui, wanted: egui::Key, shift: bool) -> bool {
+    let mods =
+        if shift { egui::Modifiers::SHIFT } else { egui::Modifiers::NONE };
+    ui.input_mut(|input| {
+        let mut hit = false;
+        input.events.retain(|event| {
+            if let egui::Event::Key {
+                key,
+                pressed: true,
+                modifiers,
+                repeat,
+                ..
+            } = event
+                && *key == wanted
+                && *modifiers == mods
+            {
+                hit |= !repeat;
+                return false;
+            }
+            true
+        });
+        hit
+    })
 }
