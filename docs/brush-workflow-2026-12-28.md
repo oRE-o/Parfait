@@ -13,8 +13,9 @@
 - [x] [단축키 교환](#단축키-교환)에서 변경할 두 키를 확인하고 두 명령의 키를 교환하거나 교체한다. 공유 키와 취소·복원 동작을 확인했다.
 - [x] [단축키 프리셋](#단축키-프리셋)을 이름으로 저장하고 비교·전환·삭제한다. 누락된 브러시와 중복 이름이 있으면 불러오기를 막는다.
 - [x] [환경 설정 프리셋](#환경-설정-프리셋)을 이름으로 저장하고 원하는 분류만 적용한다. 개인정보 제외, 취소·복원과 재시작을 확인했다.
+- [x] [이미지별 브러시 마스크](#이미지별-브러시-마스크)에서 알파·어두운 부분·밝은 부분을 바꿔 보고 선택한 모양만 저장한다.
 - [ ] 좁은 팔레트와 큰 글꼴, 현대 스킨과 클래식의 대비, 한영 검색, 아이콘과 키보드 탐색을 실행 화면에서 점검한다. 이후는 실제 불편과 미구현 기능을 우선한다.
-- [ ] 외부 재료 지원을 이어 간다. 공개 형식 정보로 지원할 수 있는 Krita 자원 묶음의 PNG·GBR·GIH, 이미지 브러시의 알파·명도 선택과 반전, 중복과 메모리 상한을 검토한다. 지원 여부와 설정 손실 안내를 일치시킨다.
+- [ ] 외부 재료 지원을 이어 간다. 공개 형식 정보로 지원할 수 있는 Krita 자원 묶음의 PNG·GBR·GIH, 중복과 메모리 상한을 검토한다. 지원 여부와 설정 손실 안내를 일치시킨다.
 - [ ] 마감 시 검증한 범위와 외부 앱·실기에서 남은 확인을 나눠 인계하고 원격 상태를 대조한다.
 
 ## ABR 샘플 읽기
@@ -135,4 +136,14 @@ cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline 
 
 ```sh
 cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline -j 1 -p parfait --bin parfait -- preference_profile compact_preferences_ preference_changes_ skin_exchange_preview theme_skin_preview custom_accent_hex named_presets:: --test-threads=1
+```
+
+## 이미지별 브러시 마스크
+
+[가져오기 화면](images/brush-image-masks-2026-12-28.png)의 이미지 아래에서 투명도만 쓰는 ‘알파’, 흰 종이에 그린 선을 살리는 ‘어두운 부분’, 검은 바탕의 빛을 살리는 ‘밝은 부분’을 고른다. 선택과 별개로 모양과 획 미리보기가 바뀐다. 기본값은 투명 픽셀이 있으면 알파, 불투명하면 어두운 부분, 전체가 흰색이면 밝은 부분이다. 빈 선택지는 비활성화하고 완전히 투명한 파일은 제외한다. 원본 색은 보존하지 않으며 저장한 후 다른 방식으로 바꾸려면 원본에서 다시 가져온다.
+
+[마스크 변환](../apps/parfait/src/brushes/tips/masks.rs)은 RGB 평균 명암에 알파를 곱한 뒤 축소한다. 반전은 불투명한 영역 안의 명암에만 적용하므로 투명 여백이나 숨은 색이 번지지 않는다. 검토 중 마스크 픽셀은 한 장당 최대 256×256×3바이트이며 확인하면 한 종류만 남는다. [입력 검사](../apps/parfait/src/brushes/tips/tests.rs)는 410×520pt와 글꼴 24에서 두 이미지 중 하나의 마스크를 세 번 전환한 뒤 재실행해 픽셀을 대조했다. 숨은 검정 픽셀과 흰 픽셀이 교차하는 512×2 축소, 빈 마스크, 취소 및 기존 파일 형식 검사 포함 11건 통과. 별도 macOS 캐시 프로필에서 직접 만든 PNG 네 장으로 화면 확인, 정상 종료 표시 1. 실물 브러시와 다른 OS에서의 대조는 남았다.
+
+```sh
+cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline -j 1 -p parfait --bin parfait -- brushes::tips:: image_import::formats::tests manage_menu_keeps dropped_files_validate --test-threads=1
 ```
