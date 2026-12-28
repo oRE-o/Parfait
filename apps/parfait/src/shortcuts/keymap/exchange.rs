@@ -38,14 +38,18 @@ struct Entry {
     alt: bool,
 }
 
-fn brush_index(name: &str, presets: &[Preset]) -> Result<u8> {
+fn brush_name(name: &str) -> Result<String> {
     ensure!(
         name.len() <= 128
             && !name.trim().is_empty()
             && !name.chars().any(char::is_control),
         "브러시 이름을 확인하세요."
     );
-    let label = ui_text::display_name(name);
+    Ok(ui_text::display_name(name))
+}
+
+fn brush_index(name: &str, presets: &[Preset]) -> Result<u8> {
+    let label = brush_name(name)?;
     let mut matches = presets
         .iter()
         .enumerate()
@@ -115,10 +119,24 @@ impl Entry {
         Ok(chord)
     }
 
-    fn binding(&self, presets: &[Preset]) -> Result<Binding> {
+    fn binding(&self, links: &mut Vec<Link>) -> Result<Binding> {
         let command = match &self.target {
             Target::Brush(name) => {
-                Command::BrushPreset(brush_index(name, presets)?)
+                let label = brush_name(name)?;
+                let index = links
+                    .iter()
+                    .position(|row| row.name == label)
+                    .unwrap_or_else(|| {
+                        links.push(Link {
+                            name: label,
+                            keys: String::new(),
+                            slot: None,
+                            automatic: false,
+                        });
+                        links.len() - 1
+                    });
+                ensure!(index < 64, "연결할 브러시가 너무 많습니다.");
+                Command::BrushPreset(index as u8)
             }
             Target::Action(cmd) => {
                 ensure!(
@@ -159,14 +177,41 @@ impl Keymap {
             .collect::<Result<_>>()?;
         Ok(ShortcutFile { version: VERSION, bindings })
     }
+    #[cfg(test)]
     pub(in crate::shortcuts) fn import_file(
         path: &Path,
         presets: &[Preset],
     ) -> Result<Self> {
-        Self::from_portable(&FORMAT.read(path)?, presets)
+        Import::read(path, presets)?
+            .resolve(presets)?
+            .context("브러시 연결을 확인하세요.")
+    }
+}
+
+// Validate against distinct source names before asking the user to choose
+// destinations. No temporary source index is exposed to the active keymap.
+pub(in crate::shortcuts) struct Import {
+    source: Keymap,
+    links: Vec<Link>,
+    unique: Vec<bool>,
+}
+
+pub(in crate::shortcuts) struct Link {
+    pub name: String,
+    pub keys: String,
+    pub slot: Option<u8>,
+    pub automatic: bool,
+}
+
+impl Import {
+    pub(in crate::shortcuts) fn read(
+        path: &Path,
+        presets: &[Preset],
+    ) -> Result<Self> {
+        Self::prepare(&FORMAT.read(path)?, presets)
     }
 
-    pub(in crate::shortcuts) fn from_portable(
+    pub(in crate::shortcuts) fn prepare(
         file: &ShortcutFile,
         presets: &[Preset],
     ) -> Result<Self> {
@@ -179,12 +224,13 @@ impl Keymap {
             file.bindings.len() <= (Command::ALL.len() + 64) * 4,
             "키 지정이 너무 많습니다."
         );
+        let mut links = Vec::new();
         let bindings = file
             .bindings
             .iter()
-            .map(|e| e.binding(presets))
+            .map(|e| e.binding(&mut links))
             .collect::<Result<_>>()?;
-        let mut map = Self {
+        let map = Keymap {
             bindings,
             hints: Default::default(),
             preset_labels: Vec::new(),
@@ -193,8 +239,89 @@ impl Keymap {
             map.validate(),
             "중복 또는 충돌하는 키나 한 명령에 4개를 초과한 키 지정이 있습니다."
         );
+        for (i, row) in links.iter_mut().enumerate() {
+            row.keys = map
+                .chords(Command::BrushPreset(i as u8))
+                .map(Chord::label)
+                .collect::<Vec<_>>()
+                .join(" / ");
+            row.slot = brush_index(&row.name, presets).ok();
+            row.automatic = row.slot.is_some();
+        }
+        let unique = if links.iter().any(|link| !link.automatic) {
+            presets
+                .iter()
+                .take(64)
+                .enumerate()
+                .map(|(i, p)| {
+                    brush_index(&p.name, presets).ok() == Some(i as u8)
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+        Ok(Self { source: map, links, unique })
+    }
+
+    pub(in crate::shortcuts) fn links(&self) -> &[Link] {
+        &self.links
+    }
+
+    pub(in crate::shortcuts) fn available(&self, row: usize, slot: u8) -> bool {
+        !self
+            .links
+            .iter()
+            .enumerate()
+            .any(|(i, link)| i != row && link.slot == Some(slot))
+    }
+
+    pub(in crate::shortcuts) fn unique(&self, slot: u8) -> bool {
+        self.unique.get(usize::from(slot)).copied().unwrap_or(false)
+    }
+
+    pub(in crate::shortcuts) fn choose(
+        &mut self,
+        row: usize,
+        slot: Option<u8>,
+    ) {
+        if !self.links[row].automatic {
+            self.links[row].slot = slot;
+        }
+    }
+
+    pub(in crate::shortcuts) fn resolve(
+        &self,
+        presets: &[Preset],
+    ) -> Result<Option<Keymap>> {
+        if self.links.iter().any(|row| row.slot.is_none()) {
+            return Ok(None);
+        }
+        for (i, row) in self.links.iter().enumerate() {
+            let slot = row.slot.unwrap();
+            let brush = presets
+                .get(usize::from(slot))
+                .context("연결할 브러시가 없습니다.")?;
+            ensure!(
+                self.available(i, slot)
+                    && brush_index(&brush.name, presets)? == slot,
+                "서로 다른 브러시를 선택하세요."
+            );
+            ensure!(
+                !row.automatic || row.name == brush_name(&brush.name)?,
+                "브러시가 변경되었습니다. 다시 불러오세요."
+            );
+        }
+        let mut map = self.source.clone();
+        for binding in &mut map.bindings {
+            if let Command::BrushPreset(index) = binding.command {
+                binding.command = Command::BrushPreset(
+                    self.links[usize::from(index)].slot.unwrap(),
+                );
+            }
+        }
+        ensure!(map.validate(), "연결된 키가 충돌합니다.");
         map.set_presets(presets);
-        Ok(map)
+        Ok(Some(map))
     }
 }
 
@@ -282,6 +409,39 @@ mod tests {
         bytes.resize(FORMAT.limit_kib * 1024 + 1, b' ');
         fs::write(&path, bytes).unwrap();
         assert!(Keymap::import_file(&path, &brushes).is_err());
+    }
+
+    #[test]
+    fn relinking_checks_conflicts_before_and_after_picking_destinations() {
+        let presets = crate::brushes::defaults();
+        let row = |name: &str, key: &str| json!({"target":{"brush":name},"key":key,"primary":false,"shift":false,"alt":false,"control":false});
+        let load = |bindings: Vec<serde_json::Value>| {
+            let file = serde_json::from_value(
+                json!({"version":1,"bindings":bindings}),
+            )
+            .unwrap();
+            Import::prepare(&file, &presets)
+        };
+        assert!(load(vec![row("", "F8")]).is_err());
+        assert!(load(vec![row("Old", "Escape")]).is_err());
+        assert!(load(vec![row("Old", "F8"), row("Old", "F8")]).is_err());
+        let mut pending = load(vec![
+            row("Old", "F8"),
+            row("Round pen", "F9"),
+            row("Other", "F10"),
+        ])
+        .unwrap();
+        assert!(pending.resolve(&presets).unwrap().is_none());
+        assert!(!pending.available(0, 0));
+        pending.choose(0, Some(1));
+        assert!(!pending.available(2, 1));
+        pending.choose(2, Some(1));
+        assert!(pending.resolve(&presets).is_err());
+        pending.choose(2, Some(2));
+        let map = pending.resolve(&presets).unwrap().unwrap();
+        assert_eq!(map.hint(Command::BrushPreset(0)), "F9");
+        assert_eq!(map.hint(Command::BrushPreset(1)), "F8");
+        assert_eq!(map.hint(Command::BrushPreset(2)), "F10");
     }
 
     #[test]

@@ -377,6 +377,15 @@ fn run() -> anyhow::Result<()> {
                     shortcuts::Command::ShortcutPresets,
                     &cc.egui_ctx,
                 );
+                if let Some(pair) =
+                    args.windows(2).find(|p| p[0] == "--preview-pkeys")
+                    && let Some(editor) = &mut app.shortcut_editor
+                {
+                    editor.preview_shortcut_file(
+                        std::path::Path::new(&pair[1]),
+                        &app.presets,
+                    );
+                }
             } else if preview_profiles {
                 app.execute_command(
                     shortcuts::Command::PreferencePresets,
