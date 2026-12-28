@@ -24,6 +24,10 @@ pub(super) struct Matches {
 }
 
 impl Filter {
+    pub(super) fn refocus(&mut self) {
+        self.started = false;
+    }
+
     pub(super) fn reveal_after_edit(&mut self, index: usize) {
         self.edited = Some(index);
     }
@@ -123,45 +127,12 @@ impl Filter {
         let id = egui::Id::new("import-brush-filter");
         let can_cycle =
             !packing && (items.len() == 1 || ui.memory(|m| m.has_focus(id)));
-        let mut only = false;
-        let mut toggle_visible = false;
-        let mut cycle = false;
-        // F3/F4 have no typing meaning. Leave composing text and popup
-        // menus in charge of all their own keys, including Escape.
-        if !self.composing(ui) && !egui::Popup::is_any_open(ui.ctx()) {
-            ui.input_mut(|input| {
-                input.events.retain(|event| {
-                    let egui::Event::Key {
-                        key,
-                        pressed: true,
-                        modifiers,
-                        repeat,
-                        ..
-                    } = event
-                    else {
-                        return true;
-                    };
-                    let flag = match key {
-                        egui::Key::F3
-                            if modifiers.is_none() && items.len() > 1 =>
-                        {
-                            &mut only
-                        }
-                        egui::Key::F3
-                            if *modifiers == egui::Modifiers::SHIFT =>
-                        {
-                            &mut toggle_visible
-                        }
-                        egui::Key::F4 if modifiers.is_none() && can_cycle => {
-                            &mut cycle
-                        }
-                        _ => return true,
-                    };
-                    *flag |= !repeat;
-                    false
-                })
-            });
-        }
+        let allowed =
+            !self.composing(ui) && !egui::Popup::is_any_open(ui.ctx());
+        let only =
+            allowed && items.len() > 1 && pressed(ui, egui::Key::F3, false);
+        let toggle_visible = allowed && pressed(ui, egui::Key::F3, true);
+        let cycle = allowed && can_cycle && pressed(ui, egui::Key::F4, false);
         if items.len() == 1 {
             return Matches {
                 indices: vec![0],
@@ -372,4 +343,31 @@ impl Filter {
             edit_spacing,
         }
     }
+}
+
+// The panel owns these keys only outside popups and IME composition. A held
+// function key must never toggle a selection repeatedly.
+pub(super) fn pressed(ui: &egui::Ui, wanted: egui::Key, shift: bool) -> bool {
+    let mods =
+        if shift { egui::Modifiers::SHIFT } else { egui::Modifiers::NONE };
+    ui.input_mut(|input| {
+        let mut hit = false;
+        input.events.retain(|event| {
+            if let egui::Event::Key {
+                key,
+                pressed: true,
+                modifiers,
+                repeat,
+                ..
+            } = event
+                && *key == wanted
+                && *modifiers == mods
+            {
+                hit |= !repeat;
+                return false;
+            }
+            true
+        });
+        hit
+    })
 }

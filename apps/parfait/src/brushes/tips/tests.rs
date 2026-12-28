@@ -955,6 +955,13 @@ fn define_brush_keeps_selection_margins_mask_coverage_and_art_after_cancel_and_s
     assert!(
         matches!(&item.preset.brush.tip,BrushTip::Image{mask,..} if &mask[4..8]==[32,0,128,0])
     );
+    frame(&mut app, &ctx, keys(Key::F6, Modifiers::NONE), vec![]);
+    frame(&mut app, &ctx, keys(Key::F4, Modifiers::NONE), vec![]);
+    let review = app.tip_import.review.as_ref().unwrap();
+    assert_eq!(review.category, ToolCategory::Eraser);
+    assert!(
+        matches!(&review.items[0].preset.brush.tip,BrushTip::Image{mask,..} if &mask[4..8]!=[32,0,128,0])
+    );
     click(&mut app, &ctx, ("action_button", "취소"));
     assert!(app.presets == old && app.documents.active_session.document == art);
     app.execute_command(cmd, &ctx);
@@ -1674,6 +1681,9 @@ fn guide_picker_cancel_drop_and_keyboard_leave_the_pending_review_intact() {
     click(&mut app, &ctx, ("action_button", "파일 선택…"));
     ready(&mut app);
     click(&mut app, &ctx, ("brush-tip", "별빛 02"));
+    click(&mut app, &ctx, ("tip-guide", "keyboard"));
+    assert!(app.tip_import.guide.is_some());
+    click(&mut app, &ctx, ("action_button", "검토로 돌아가기"));
     click(&mut app, &ctx, ("tip-guide", "open"));
     for _ in 0..3 {
         frame(&mut app, &ctx, vec![], vec![]);
@@ -2430,6 +2440,13 @@ fn keyboard_filters_mask_and_checked_rows_keep_the_next_selection() {
     frame(&mut app, &ctx, vec![Event::Text("Netpbm 달".into())], vec![]);
     let r = app.tip_import.review.as_ref().unwrap();
     assert_eq!(r.filter.matches(&r.items), vec![1]);
+    key(&mut app, Key::F6, Modifiers::SHIFT);
+    assert_eq!(
+        app.tip_import.review.as_ref().unwrap().category,
+        ToolCategory::Picker
+    );
+    key(&mut app, Key::F6, Modifiers::NONE);
+    key(&mut app, Key::F6, Modifiers::NONE);
     key(&mut app, Key::F4, Modifiers::NONE);
     key(&mut app, Key::Enter, Modifiers::NONE);
     key(&mut app, Key::Escape, Modifiers::NONE);
@@ -2445,6 +2462,7 @@ fn keyboard_filters_mask_and_checked_rows_keep_the_next_selection() {
     assert_eq!(app.presets.len(), before + 1);
     let p = app.presets.last().unwrap();
     assert_eq!(p.name, "달");
+    assert_eq!(app.tools.preset_category(p), ToolCategory::Pencil);
     let BrushTip::Image { mask, .. } = &p.brush.tip else { panic!() };
     assert_eq!(mask.as_slice(), [0, 31, 128, 255]);
 }
