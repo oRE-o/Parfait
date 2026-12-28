@@ -137,6 +137,8 @@ impl Parfait {
         self.tip_import.review = Some(Review {
             preview_pending: true,
             pack: Some(Format::Preset),
+            sheet: None,
+            original_sheet: None,
             canvas: None,
             edit: None,
             spacing: None,

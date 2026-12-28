@@ -256,6 +256,7 @@ impl Review {
         let large = ui.text_style_height(&egui::TextStyle::Body) > 20.;
         let compact = screen.y < 520. || (large && screen.y < 640.);
         let packing = self.pack.is_some();
+        let mut restore_sheet = false;
         let first = &self.items[0];
         let has_images = self.items.iter().any(|i| i.masks.is_some());
         let bundled =
@@ -277,6 +278,46 @@ impl Review {
                 *guide = Some(Default::default());
                 ui.ctx().request_repaint();
             }
+            if let Some(sheet) = &mut self.sheet {
+                if widgets::labeled_action(
+                    ui,
+                    widgets::Icon::Grid,
+                    "격자 분할…",
+                    "브러시 시트 나누기 · Split brush sheet",
+                    false,
+                    true,
+                )
+                .clicked()
+                {
+                    sheet.begin();
+                    ui.ctx().request_repaint();
+                }
+            } else if self.original_sheet.is_some() {
+                let back = widgets::labeled_action(
+                    ui,
+                    widgets::Icon::Undo,
+                    "원본으로…",
+                    "분할 전 목록으로 · Return to original sheet",
+                    false,
+                    true,
+                );
+                egui::Popup::menu(&back).show(|ui| {
+                    ui.set_max_width(250.);
+                    ui.label(
+                        "분할한 팁의 선택과 편집을 버리고 원본으로 돌아갈까요?",
+                    );
+                    if widgets::action_button(ui, "원본으로 복원", 170.)
+                        .clicked()
+                    {
+                        restore_sheet = true;
+                        ui.close();
+                    }
+                    if widgets::action_button(ui, "계속 검토", 170.).clicked()
+                    {
+                        ui.close();
+                    }
+                });
+            }
             if packing || (first.in_zip && self.files == 1) {
                 ui.weak("ZIP");
             } else if bundled && self.files == 1 {
@@ -285,7 +326,12 @@ impl Review {
                 ui.weak(first.source.label());
             }
         });
-        if guide.is_some() {
+        if restore_sheet && let Some(original) = self.original_sheet.take() {
+            *self = *original;
+            ui.ctx().request_repaint();
+            return None;
+        }
+        if guide.is_some() || self.sheet.as_ref().is_some_and(|s| s.open) {
             return None;
         }
         let summary = if packing {
@@ -386,7 +432,10 @@ impl Review {
             });
             return None;
         }
-        let mut info = if let Some(format) = self.pack {
+        let mut info = if let Some(original) = &self.original_sheet {
+            let [columns, rows] = original.sheet.as_ref().unwrap().grid;
+            format!("{columns}열 × {rows}행 · 원본의 칸 번호 순서 · 빈 칸 제외")
+        } else if let Some(format) = self.pack {
             super::pack::hint(format).into()
         } else if mixed {
             let mut notes = vec![];
