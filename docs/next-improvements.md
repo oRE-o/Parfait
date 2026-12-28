@@ -31,7 +31,8 @@
 - [OpenRaster와 Krita 통합 이미지](brush-workflow-2026-12-28.md#openraster와-krita-통합-이미지)를 [보조 도구](images/paintingtips-2026-12-28.png), 새 탭, [레이어 배치](images/paintinglayer-2026-12-28.png), 참조로 읽는다. 저장소 8건과 앱 35건 통과. 원본 레이어 복원과 실물 앱 대조는 남았다.
 - [GIMP PAT v1](brush-workflow-2026-12-28.md#gimp-pat-패턴)과 Krita 묶음의 PNG·PAT 패턴에서 [타일 한 칸](images/patterntips-2026-12-28.png)을 브러시로 등록한다. 저장소 8건·앱 34건 통과. Photoshop PAT, 반복 채우기, 실물 앱 대조는 남았다.
 - [브러시 형식 안내](brush-workflow-2026-12-28.md#브러시-형식-안내)에서 한영 검색, 파일 선택·혼합 드롭을 지원한다. 검토 중 F1로 열고 선택을 유지한다. [Graphite 18 pt](images/formatguide-2026-12-28.png)와 [Plum 24 pt](images/formatguidelarge-2026-12-28.png), 앱 36건 통과. SUT·KPP 설정은 지원하지 않는다.
-- 다음은 등록 전에 개별 팁 이름을 바꾸고 초기 이름으로 되돌리는 작업이다. 기존 도구와 검토 중인 이름 충돌, 검색·선택 유지, 한글 입력, 취소와 재시작을 확인한다.
+- [가져오기 전 이름과 간격](brush-workflow-2026-12-28.md#가져오기-전-이름과-간격)을 [연필 버튼](images/edittipgrid-2026-12-28.png) 또는 F2로 편집한다. [Plum 24 pt](images/tipspacing-2026-12-28.png)와 관련 검사 34건에서 한글 조합, 이름 충돌, 선택·검색 유지와 저장 후 복원을 확인했다. 실제 태블릿과 외부 앱 검증은 남았다.
+- 다음은 검색 결과에서 선택된 팁만 간격을 함께 조정하고 각자 원래 간격으로 복원하는 작업이다. 대상 수를 표시하고 개별 이름과 숨긴 선택을 유지한다. 이후 단축키 프리셋에서 이름이 달라진 브러시를 직접 연결하도록 한다.
 
 ## 12월 27~28일 스킨과 기능 개발
 

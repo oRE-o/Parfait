@@ -1705,3 +1705,132 @@ fn guide_picker_cancel_drop_and_keyboard_leave_the_pending_review_intact() {
     assert!(app.tip_import.guide.is_none() && !app.file_opens.waiting());
     assert!(old == app.presets && art == app.documents.active_session.document);
 }
+
+#[test]
+fn edit_import_name_spacing_and_reset_without_selecting_or_losing_filter() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = sample(dir.path());
+    let profile = dir.path().join("profile");
+    let mut app = Parfait::open_legacy(profile.clone()).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    app.options.font_size = 24.;
+    app.apply_font_options(&ctx).unwrap();
+    let old = app.presets.clone();
+    let art = app.documents.active_session.document.clone();
+    app.queue_tips(&[path.clone(), path.clone()], &ctx).unwrap();
+    ready(&mut app);
+    let spacing =
+        app.tip_import.review.as_ref().unwrap().items[0].preset.brush.spacing;
+    click(&mut app, &ctx, ("tip-edit", "별빛 01"));
+    let editing = |app: &Parfait| {
+        app.tip_import.review.as_ref().is_some_and(|r| r.edit.is_some())
+    };
+    assert!(editing(&app));
+    let type_name = |app: &mut Parfait, name: &str| {
+        for _ in 0..3 {
+            frame(app, &ctx, vec![], vec![]);
+        }
+        frame(app, &ctx, keys(Key::A, Modifiers::COMMAND), vec![]);
+        frame(app, &ctx, vec![Event::Text(name.to_owned())], vec![]);
+    };
+    for invalid in [
+        " ",
+        "둥근 펜",
+        "Round PEN",
+        "별빛02",
+        "별빛 01 (2)",
+        "123456789012345678901234567890123",
+    ] {
+        type_name(&mut app, invalid);
+        frame(&mut app, &ctx, keys(Key::Enter, Modifiers::NONE), vec![]);
+        assert!(editing(&app), "{invalid}");
+    }
+    type_name(&mut app, "한글 도장");
+    click(&mut app, &ctx, ("tip-spacing", "도장"));
+    click(&mut app, &ctx, ("action_button", "적용"));
+    assert!(!editing(&app));
+    let review = app.tip_import.review.as_ref().unwrap();
+    assert!(!review.items.iter().any(|i| i.selected));
+    assert_eq!(review.items[0].preset.name, "한글 도장");
+    assert_eq!(review.items[0].preset.brush.spacing, 1.);
+    assert!(
+        review.items[2].duplicate.as_deref().unwrap().contains("한글 도장")
+    );
+    click(&mut app, &ctx, ("tip-edit", "한글 도장"));
+    click(&mut app, &ctx, ("tip-edit", "reset"));
+    click(&mut app, &ctx, ("action_button", "적용"));
+    let review = app.tip_import.review.as_ref().unwrap();
+    assert_eq!(review.items[0].preset.brush.spacing, spacing);
+    click(&mut app, &ctx, ("brush-tip", "별빛 01"));
+    frame(&mut app, &ctx, keys(Key::F, Modifiers::COMMAND), vec![]);
+    frame(&mut app, &ctx, vec![Event::Text("별빛 01".into())], vec![]);
+    frame(&mut app, &ctx, keys(Key::F2, Modifiers::NONE), vec![]);
+    assert!(editing(&app));
+    type_name(&mut app, "다시 그리기");
+    frame(&mut app, &ctx, keys(Key::Escape, Modifiers::NONE), vec![]);
+    assert_eq!(
+        app.tip_import.review.as_ref().unwrap().items[0].preset.name,
+        "별빛 01"
+    );
+    click(&mut app, &ctx, ("tip-edit", "별빛 01"));
+    type_name(&mut app, "겨울별");
+    click(&mut app, &ctx, ("tip-spacing", "넓게"));
+    click(&mut app, &ctx, ("action_button", "적용"));
+    let review = app.tip_import.review.as_ref().unwrap();
+    assert!(review.items[0].selected);
+    assert_eq!(review.filter.matches(&review.items), vec![0, 2]);
+    frame(&mut app, &ctx, vec![], vec![]);
+    frame(&mut app, &ctx, keys(Key::ArrowDown, Modifiers::NONE), vec![]);
+    frame(&mut app, &ctx, keys(Key::F2, Modifiers::NONE), vec![]);
+    assert!(app.tip_import.review.as_ref().unwrap().edit.is_some());
+    type_name(&mut app, "반짝임");
+    frame(&mut app, &ctx, keys(Key::Enter, Modifiers::NONE), vec![]);
+    let review = app.tip_import.review.as_ref().unwrap();
+    assert_eq!(review.items[2].preset.name, "반짝임");
+    assert!(!review.items[2].selected);
+    assert!(app.presets == old && app.documents.active_session.document == art);
+    click(&mut app, &ctx, ("action_button", "1개 추가"));
+    drop(app);
+    std::fs::remove_file(path).unwrap();
+    let app = Parfait::open_legacy(profile).unwrap();
+    let saved = app.presets.last().unwrap();
+    assert_eq!(saved.name, "겨울별");
+    assert_eq!(saved.brush.spacing, 1.5);
+}
+
+#[test]
+fn import_tip_ime_commit_and_cancel_do_not_register() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().join("profile")).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    let old = app.presets.clone();
+    let path = dir.path().join("small.gbr");
+    std::fs::write(&path, gimp_cell(2, 65)).unwrap();
+    app.queue_tips(&[path], &ctx).unwrap();
+    ready(&mut app);
+    click(&mut app, &ctx, ("tip-edit", "Moon"));
+    for _ in 0..3 {
+        frame(&mut app, &ctx, vec![], vec![]);
+    }
+    frame(
+        &mut app,
+        &ctx,
+        vec![Event::Ime(egui::ImeEvent::Preedit {
+            text: "ㅂ".into(),
+            active_range_chars: None,
+        })],
+        vec![],
+    );
+    let mut events = vec![Event::Ime(egui::ImeEvent::Commit("별빛 펜".into()))];
+    events.extend(keys(Key::Enter, Modifiers::NONE));
+    frame(&mut app, &ctx, events, vec![]);
+    assert!(app.tip_import.review.as_ref().unwrap().edit.is_some());
+    frame(&mut app, &ctx, keys(Key::Enter, Modifiers::NONE), vec![]);
+    let review = app.tip_import.review.as_ref().unwrap();
+    assert!(review.edit.is_none() && review.items[0].selected);
+    assert_eq!(review.items[0].preset.name, "별빛 펜");
+    click(&mut app, &ctx, ("action_button", "취소"));
+    assert!(!app.tip_import.is_open() && app.presets == old);
+}

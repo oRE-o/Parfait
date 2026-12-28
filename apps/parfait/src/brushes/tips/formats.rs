@@ -384,6 +384,7 @@ impl Item {
             filename: filename.into(),
             original,
             preset,
+            initial: None,
             texture: None,
             stroke: None,
             selected: false,
@@ -483,6 +484,7 @@ pub(super) fn make_items(
                 selected: false,
                 texture: None,
                 stroke: None,
+                initial: None,
                 preset: Preset {
                     name,
                     brush,

@@ -385,6 +385,14 @@ fn run() -> anyhow::Result<()> {
             }
             if !preview_tips.is_empty() {
                 app.queue_tips(&preview_tips, &cc.egui_ctx)?;
+                if args.iter().any(|s| s == "--edit-tip") {
+                    cc.egui_ctx.data_mut(|d| {
+                        d.insert_temp(
+                            eframe::egui::Id::new("preview-tip-edit"),
+                            true,
+                        )
+                    });
+                }
             }
             if preview_formats {
                 app.open_brush_formats(&cc.egui_ctx);
