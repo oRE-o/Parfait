@@ -11,6 +11,7 @@ mod masks;
 mod pack;
 mod pattern;
 mod review;
+mod spacing;
 use super::{Brush, BrushTip, Parfait, Preset, widgets};
 use crate::{tools::ToolCategory, ui_text};
 use anyhow::{Result, ensure};
@@ -97,6 +98,7 @@ struct Review {
     preview_pending: bool,
     canvas: Option<canvas::Draft>,
     edit: Option<edit::Draft>,
+    spacing: Option<spacing::Draft>,
     pack: Option<super::export::Format>,
     keys: widgets::dialog_keys::DialogKeys,
     repeats: usize,
@@ -281,6 +283,7 @@ impl Parfait {
         Review {
             canvas,
             edit: None,
+            spacing: None,
             preview_pending: true,
             pack: None,
             keys: Default::default(),
@@ -421,6 +424,25 @@ impl Parfait {
             {
                 review.edit_tip(0);
                 review.preview_pending = false;
+            }
+            if ctx
+                .data_mut(|d| {
+                    d.remove_temp::<bool>(egui::Id::new("preview-tip-spacing"))
+                })
+                .unwrap_or_default()
+            {
+                for item in
+                    review.items.iter_mut().take(64 - self.presets.len())
+                {
+                    item.selected = true;
+                }
+                review.edit_spacing(&review.filter.matches(&review.items));
+                review.preview_pending = false;
+            }
+            if review.spacing.is_some() {
+                review.spacing_ui(ctx);
+                self.tip_import.review = Some(review);
+                return;
             }
             if review.edit.is_some() {
                 review.edit_ui(self, ctx);

@@ -1834,3 +1834,93 @@ fn import_tip_ime_commit_and_cancel_do_not_register() {
     click(&mut app, &ctx, ("action_button", "취소"));
     assert!(!app.tip_import.is_open() && app.presets == old);
 }
+
+#[test]
+fn spacing_batch_scopes_changes_restores_individually_and_keeps_presets_opt_in()
+{
+    use super::super::BrushFile;
+    let dir = tempfile::tempdir().unwrap();
+    let profile = dir.path().join("profile");
+    let mut app = Parfait::open_legacy(profile.clone()).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    app.options.font_size = 24.;
+    app.apply_font_options(&ctx).unwrap();
+    let saved = app.presets.clone();
+    let native = dir.path().join("ink.pbrush");
+    let mut preset = saved[0].clone();
+    preset.name = "Ink".into();
+    preset.brush.spacing = 0.42;
+    std::fs::write(
+        &native,
+        serde_json::to_vec(&BrushFile { version: 9, preset }).unwrap(),
+    )
+    .unwrap();
+    let gbr = dir.path().join("moon.gbr");
+    std::fs::write(&gbr, gimp_cell(2, 128)).unwrap();
+    app.queue_tips(&[sample(dir.path()), gbr, native], &ctx).unwrap();
+    ready(&mut app);
+    let values = |app: &Parfait| {
+        app.tip_import
+            .review
+            .as_ref()
+            .unwrap()
+            .items
+            .iter()
+            .map(|i| i.preset.brush.spacing)
+            .collect::<Vec<_>>()
+    };
+    let original = values(&app);
+    assert_eq!(original[2..], [0.15, 0.42]);
+    let open = |app: &mut Parfait| click(app, &ctx, ("tip-filter", "spacing"));
+    open(&mut app);
+    assert!(app.tip_import.review.as_ref().unwrap().spacing.is_none());
+    click(&mut app, &ctx, ("tip-edit", "별빛 01"));
+    for _ in 0..3 {
+        frame(&mut app, &ctx, vec![], vec![]);
+    }
+    frame(&mut app, &ctx, vec![Event::Text("첫 별".into())], vec![]);
+    click(&mut app, &ctx, ("action_button", "적용"));
+    for i in [0, 2, 3] {
+        app.tip_import.review.as_mut().unwrap().items[i].selected = true;
+    }
+    frame(&mut app, &ctx, keys(Key::F, Modifiers::COMMAND), vec![]);
+    frame(&mut app, &ctx, vec![Event::Text("ABR".into())], vec![]);
+    frame(&mut app, &ctx, keys(Key::F2, Modifiers::SHIFT), vec![]);
+    assert!(app.tip_import.review.as_ref().unwrap().spacing.is_some());
+    click(&mut app, &ctx, ("tip-spacing", "넓게"));
+    frame(&mut app, &ctx, keys(Key::Escape, Modifiers::NONE), vec![]);
+    assert_eq!(values(&app), original);
+    open(&mut app);
+    click(&mut app, &ctx, ("tip-spacing", "넓게"));
+    click(&mut app, &ctx, ("action_button", "1개 변경"));
+    assert_eq!(values(&app), [1.5, original[1], 0.15, 0.42]);
+    frame(&mut app, &ctx, keys(Key::F, Modifiers::COMMAND), vec![]);
+    frame(&mut app, &ctx, keys(Key::Escape, Modifiers::NONE), vec![]);
+    open(&mut app);
+    click(&mut app, &ctx, ("tip-spacing", "도장"));
+    click(&mut app, &ctx, ("action_button", "2개 변경"));
+    assert_eq!(values(&app), [1., original[1], 1., 0.42]);
+    open(&mut app);
+    click(&mut app, &ctx, ("batch-spacing", "presets"));
+    frame(&mut app, &ctx, keys(Key::PageUp, Modifiers::NONE), vec![]);
+    click(&mut app, &ctx, ("batch-spacing", "presets"));
+    frame(&mut app, &ctx, keys(Key::PageDown, Modifiers::NONE), vec![]);
+    click(&mut app, &ctx, ("batch-spacing", "presets"));
+    click(&mut app, &ctx, ("tip-spacing", "넓게"));
+    frame(&mut app, &ctx, keys(Key::Enter, Modifiers::COMMAND), vec![]);
+    assert_eq!(values(&app), [1.5, original[1], 1.5, 1.5]);
+    open(&mut app);
+    click(&mut app, &ctx, ("batch-spacing", "restore"));
+    click(&mut app, &ctx, ("action_button", "2개 변경"));
+    assert_eq!(values(&app), [original[0], original[1], 0.15, 1.5]);
+    assert!(app.presets == saved);
+    click(&mut app, &ctx, ("action_button", "3개 추가"));
+    drop(app);
+    let app = Parfait::open_legacy(profile).unwrap();
+    let added = &app.presets[saved.len()..];
+    assert_eq!(added.len(), 3);
+    assert_eq!(added[0].name, "첫 별");
+    assert_eq!(added[1].brush.spacing, 0.15);
+    assert_eq!(added[2].brush.spacing, 1.5);
+}

@@ -10,6 +10,24 @@ pub(super) struct Values {
 }
 
 impl Item {
+    pub(super) fn original_spacing(&self) -> f32 {
+        self.initial.as_ref().map_or(self.preset.brush.spacing, |v| v.spacing)
+    }
+
+    pub(super) fn set_spacing(&mut self, spacing: f32) {
+        if self.preset.brush.spacing != spacing {
+            self.remember_initial();
+            self.preset.brush.spacing = spacing;
+            self.stroke = None;
+        }
+    }
+
+    fn remember_initial(&mut self) {
+        if self.initial.is_none() {
+            self.initial = Some(self.values());
+        }
+    }
+
     fn values(&self) -> Values {
         Values {
             name: self.preset.name.clone(),
@@ -50,15 +68,10 @@ impl Review {
         match result.inner {
             Some(true) => {
                 let item = &mut self.items[index];
-                if item.initial.is_none() {
-                    item.initial = Some(item.values());
-                }
+                item.remember_initial();
                 item.preset.name =
                     ui_text::display_name(draft.values.name.trim());
-                if item.preset.brush.spacing != draft.values.spacing {
-                    item.preset.brush.spacing = draft.values.spacing;
-                    item.stroke = None;
-                }
+                item.set_spacing(draft.values.spacing);
                 self.repeats = duplicates::annotate(&mut self.items);
             }
             None if !result.should_close() => {
@@ -164,7 +177,12 @@ impl Draft {
                         ui.colored_label(ui.visuals().warn_fg_color, message);
                     }
                 });
-                self.spacing_ui(ui, item);
+                if spacing_controls(ui, &mut self.values.spacing) {
+                    self.preview = Default::default();
+                }
+                let mut brush = item.preset.brush.clone();
+                brush.spacing = self.values.spacing;
+                self.preview.show(ui, &brush, false);
                 ui.weak("검토 목록에만 반영됩니다. 선택한 브러시는 추가할 때 저장됩니다.");
                 (nav.enter, validation.is_ok() && !self.field.composing)
             }).inner;
@@ -210,47 +228,43 @@ impl Draft {
         }
         action
     }
+}
 
-    fn spacing_ui(&mut self, ui: &mut Ui, item: &Item) {
-        let before = self.values.spacing;
-        ui.horizontal_wrapped(|ui| {
-            let label = ui.label("간격");
-            let mut percent = self.values.spacing * 100.;
-            if ui
-                .add(
-                    egui::DragValue::new(&mut percent)
-                        .range(1.0..=1000.)
-                        .speed(0.5)
-                        .suffix("%")
-                        .max_decimals(1),
-                )
-                .labelled_by(label.id)
-                .on_hover_text("브러시 지름 기준 · Spacing")
-                .changed()
-            {
-                self.values.spacing = (percent / 100.).clamp(0.01, 10.);
-            }
-            for (label, value) in [("연속", 0.1), ("도장", 1.), ("넓게", 1.5)]
-            {
-                let _button = ui
-                    .selectable_value(&mut self.values.spacing, value, label)
-                    .on_hover_text(format!("{}%", (value * 100.) as u32));
-                #[cfg(test)]
-                ui.data_mut(|d| {
-                    d.insert_temp(
-                        egui::Id::new(("tip-spacing", label)),
-                        _button.rect,
-                    )
-                });
-            }
-        });
-        if self.values.spacing != before {
-            self.preview = Default::default();
+pub(super) fn spacing_controls(ui: &mut Ui, spacing: &mut f32) -> bool {
+    let before = *spacing;
+    ui.horizontal_wrapped(|ui| {
+        let label = ui.label("간격");
+        let mut percent = *spacing * 100.;
+        if ui
+            .add(
+                egui::DragValue::new(&mut percent)
+                    .range(1.0..=1000.)
+                    .speed(0.5)
+                    .suffix("%")
+                    .max_decimals(1),
+            )
+            .labelled_by(label.id)
+            .on_hover_text("브러시 지름 기준 · Spacing")
+            .changed()
+            && percent.is_finite()
+        {
+            *spacing = (percent / 100.).clamp(0.01, 10.);
         }
-        let mut brush = item.preset.brush.clone();
-        brush.spacing = self.values.spacing;
-        self.preview.show(ui, &brush, false);
-    }
+        for (label, value) in [("연속", 0.1), ("도장", 1.), ("넓게", 1.5)]
+        {
+            let _button = ui
+                .selectable_value(spacing, value, label)
+                .on_hover_text(format!("{}%", (value * 100.) as u32));
+            #[cfg(test)]
+            ui.data_mut(|d| {
+                d.insert_temp(
+                    egui::Id::new(("tip-spacing", label)),
+                    _button.rect,
+                )
+            });
+        }
+    });
+    *spacing != before
 }
 
 pub(super) fn f2(ui: &Ui) -> bool {

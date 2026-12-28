@@ -139,6 +139,7 @@ impl Parfait {
             pack: Some(Format::Preset),
             canvas: None,
             edit: None,
+            spacing: None,
             items,
             files: 0,
             filter: Default::default(),
