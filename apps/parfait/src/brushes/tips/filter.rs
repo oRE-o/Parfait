@@ -15,6 +15,7 @@ pub(super) struct Matches {
     pub reset: bool,
     pub cursor: Option<usize>,
     pub scroll_to_cursor: bool,
+    pub masks_changed: bool,
 }
 
 impl Filter {
@@ -30,6 +31,9 @@ impl Filter {
                 let aliases = match item.source {
                     Source::Gbr | Source::Gih => "GIMP 김프",
                     Source::Abr => "Photoshop 포토샵",
+                    Source::Psd => {
+                        "Photoshop 포토샵 통합 이미지 합성 그림 composite image"
+                    }
                     Source::Zip => "ZIP 압축",
                     Source::Bundle => "Krita 크리타",
                     Source::Canvas | Source::Image => "Image 그림",
@@ -83,6 +87,7 @@ impl Filter {
                 reset: false,
                 cursor: None,
                 scroll_to_cursor: false,
+                masks_changed: false,
             };
         }
         let id = egui::Id::new("import-brush-filter");
@@ -124,54 +129,63 @@ impl Filter {
             ),
             scope
         );
-        ui.horizontal(|ui| {
-            let field = ui
-                .add_sized(
-                    [(ui.available_width() - 72.).max(72.), 26.],
-                    egui::TextEdit::singleline(&mut self.query)
-                        .id(id)
-                        .char_limit(80)
-                        .hint_text(format!("{scope} 찾기")),
+        let batch =
+            items.iter().filter(|item| item.masks.is_some()).take(2).count()
+                == 2;
+        let (indices, masks_changed) = ui
+            .horizontal(|ui| {
+                let reserve = if batch { 116. } else { 72. };
+                let field = ui
+                    .add_sized(
+                        [(ui.available_width() - reserve).max(72.), 26.],
+                        egui::TextEdit::singleline(&mut self.query)
+                            .id(id)
+                            .char_limit(80)
+                            .hint_text(format!("{scope} 찾기")),
+                    )
+                    .on_hover_text(hint);
+                if nav.find {
+                    search::select_all(&field, &self.query);
+                }
+                if nav.enter {
+                    field.request_focus();
+                }
+                if widgets::icon(
+                    ui,
+                    widgets::Icon::Close,
+                    false,
+                    "검색어와 필터 지우기 · Clear filters",
                 )
-                .on_hover_text(hint);
-            if nav.find {
-                search::select_all(&field, &self.query);
-            }
-            if nav.enter {
-                field.request_focus();
-            }
-            if widgets::icon(
-                ui,
-                widgets::Icon::Close,
-                false,
-                "검색어와 필터 지우기 · Clear filters",
-            )
-            .clicked()
-                && !self.input.composing
-            {
-                self.query.clear();
-                self.selected_only = false;
-                field.request_focus();
-            }
-            let selected = widgets::icon(
-                ui,
-                widgets::Icon::Check,
-                self.selected_only,
-                "선택한 항목만 보기 · Show selected only",
-            );
-            #[cfg(test)]
-            ui.data_mut(|d| {
-                d.insert_temp(
-                    egui::Id::new(("tip-filter", "selected")),
-                    selected.rect,
-                )
-            });
-            if selected.clicked() {
-                self.selected_only ^= true;
-            }
-        });
+                .clicked()
+                    && !self.input.composing
+                {
+                    self.query.clear();
+                    self.selected_only = false;
+                    field.request_focus();
+                }
+                let selected = widgets::icon(
+                    ui,
+                    widgets::Icon::Check,
+                    self.selected_only,
+                    "선택한 항목만 보기 · Show selected only",
+                );
+                #[cfg(test)]
+                ui.data_mut(|d| {
+                    d.insert_temp(
+                        egui::Id::new(("tip-filter", "selected")),
+                        selected.rect,
+                    )
+                });
+                if selected.clicked() {
+                    self.selected_only ^= true;
+                }
+                let indices = self.matches(items);
+                let changed =
+                    batch && super::masks::batch_menu(ui, items, &indices);
+                (indices, changed)
+            })
+            .inner;
         let reset = before != self.query || old_mode != self.selected_only;
-        let indices = self.matches(items);
         let focused = ui.memory(|m| m.has_focus(id));
         if reset || !focused {
             self.cursor = None;
@@ -202,6 +216,7 @@ impl Filter {
             reset,
             cursor: self.cursor,
             scroll_to_cursor: nav.direction != 0 || nav.enter,
+            masks_changed,
         }
     }
 }

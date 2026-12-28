@@ -14,6 +14,7 @@ const LABELS: [(&str, &str); 3] = [
 
 pub(super) struct Masks {
     pub(super) active: usize,
+    initial: usize,
     // The current mask lives in BrushTip. Empty alternatives are disabled.
     pub(super) other: [Option<Arc<Vec<u8>>>; 3],
 }
@@ -91,6 +92,7 @@ pub(super) fn from_pixels(
         sample,
         Masks {
             active,
+            initial: active,
             other: channels.map(|v| nonempty(&v).then(|| Arc::new(v))),
         },
     ))
@@ -144,18 +146,92 @@ impl Item {
                 _button.rect,
             )
         });
-        if let Some(new) = masks.other[next].take()
-            && let BrushTip::Image { mask, .. } = &mut self.preset.brush.tip
+        let changed = self.set_mask(Some(next));
+        if changed {
+            ui.ctx().request_repaint();
+        }
+        changed
+    }
+
+    fn set_mask(&mut self, choice: Option<usize>) -> bool {
+        let Some(masks) = &mut self.masks else { return false };
+        let next = choice.unwrap_or(masks.initial);
+        if let BrushTip::Image { mask, .. } = &mut self.preset.brush.tip
+            && let Some(new) = masks.other[next].take()
         {
             masks.other[masks.active] = Some(std::mem::replace(mask, new));
             masks.active = next;
             self.texture = None;
             self.stroke = None;
-            ui.ctx().request_repaint();
             return true;
         }
         false
     }
+}
+
+/// Apply the same interpretation to matching images without selecting them.
+/// The selected-only filter can narrow this to an explicit subset.
+pub(super) fn batch_menu(
+    ui: &mut egui::Ui,
+    items: &mut [Item],
+    indices: &[usize],
+) -> bool {
+    let images = indices.iter().filter(|&&i| items[i].masks.is_some()).count();
+    let button = ui.add_enabled_ui(images > 0, |ui| {
+        crate::widgets::icon_button(
+            ui, crate::widgets::Icon::MaskOverlay, false,
+            "결과의 이미지 마스크 일괄 변경 · Set masks for filtered images", true,
+        )
+    }).inner.on_disabled_hover_text("결과에 변경할 이미지가 없습니다.");
+    #[cfg(test)]
+    ui.data_mut(|d| {
+        d.insert_temp(egui::Id::new(("tip-filter", "masks")), button.rect)
+    });
+    let mut changed = false;
+    egui::Popup::menu(&button).show(|ui| {
+        ui.strong(format!("결과 이미지 {images}개"));
+        for (choice, name, hint) in LABELS
+            .iter()
+            .enumerate()
+            .map(|(i, &(name, hint))| (Some(i), name, hint))
+            .chain([(
+                None,
+                "자동",
+                "각 이미지의 처음 값 복원 · Restore automatic masks",
+            )])
+        {
+            let changes = indices
+                .iter()
+                .filter(|&&i| {
+                    let Some(m) = &items[i].masks else { return false };
+                    m.other[choice.unwrap_or(m.initial)].is_some()
+                })
+                .count();
+            let option = ui
+                .add_enabled(
+                    changes > 0,
+                    egui::Button::new(name)
+                        .shortcut_text(format!("{changes}개 변경")),
+                )
+                .on_hover_text(hint)
+                .on_disabled_hover_text(
+                    "이미 적용했거나 칠할 부분이 없습니다.",
+                );
+            #[cfg(test)]
+            ui.data_mut(|d| {
+                d.insert_temp(egui::Id::new(("tip-batch", name)), option.rect)
+            });
+            if option.clicked() {
+                for &i in indices {
+                    changed |= items[i].set_mask(choice);
+                }
+                ui.close();
+            }
+        }
+        ui.separator();
+        ui.weak("빈 마스크와 숨긴 항목은 유지");
+    });
+    changed
 }
 
 #[test]

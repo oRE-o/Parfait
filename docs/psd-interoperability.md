@@ -13,6 +13,12 @@ Both paths create an unbound, recoverable working document. Neither writes to th
 
 The reader compares supported layers with the stored composite in cancellable strips. If they differ beyond the small rounding tolerance, the review warns and initially selects the stored composite. Missing or unsupported original edit data is never claimed to be preserved as native objects.
 
+### Using a PSD as a brush tip
+
+Choose **보조 도구 → 가져오기** or drop the PSD on the Sub tools palette. [Brush review](images/psd-tips-2026-12-28.png) reads the saved compatibility composite at the original canvas size. Choose transparency or light/dark coverage and confirm to store a local mask up to 256 × 256. The reader skips layer pixels and stored selections. It applies no ICC conversion. A missing or explicitly invalid composite requires another export with compatibility enabled or an image such as PNG.
+
+The brush path accepts RGB/8 PSD files up to 4096 pixels per side and 128 MiB total input per batch. A PSD inside a brush ZIP has a 16 MiB entry limit. Decoding charges the larger of the RGBA buffer and all inflated channel bytes, up to 64 MiB per PSD and 256 MiB across PSDs per import. Archived PSDs also count toward the archive’s decoded image budget. These limits are separate from opening a document.
+
 ### Canvas extents
 
 The current raster model stores full-canvas buffers. For layers or masks extending outside the source canvas, the layered choice expands the working canvas to retain all supported pixels. The preview outlines the original canvas. The merged choice retains original dimensions and only the stored visible composite. This explicit choice avoids silently cropping off-canvas content. Restoring a separate original viewport without changing document size is not yet supported.

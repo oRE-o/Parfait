@@ -53,9 +53,18 @@ fn named_alpha_is_not_composite_transparency_and_ids_locate_other_alpha_slots()
                 planes.push(vec![128; 6]);
             }
             out.extend(encoded(&planes, 3, compression));
+            let mut remaining = 30;
+            let composite =
+                read_composite(&mut Cursor::new(&out), &mut remaining, || {
+                    false
+                })
+                .unwrap();
             let imported = read(&mut Cursor::new(out), || false).unwrap();
             let doc = imported.merged.unwrap();
             assert_eq!(doc.layers.len(), 2);
+            assert_eq!(composite.layers.len(), 1);
+            assert_eq!(composite.layers[0].pixels, doc.layers[0].pixels);
+            assert_eq!(remaining, if transparent { 0 } else { 6 });
             let l = &doc.layers[1];
             assert_eq!(l.kind, LayerKind::Selection);
             assert_eq!(l.name, "영역 🖌");
@@ -451,4 +460,77 @@ fn unsupported_effects_offer_only_real_merged_pixels_and_bad_inputs_are_rejected
     assert!(
         rows(bytes.as_slice(), 2, 2, 2, 1, &|| Ok(()), |_, _, _| {}).is_err()
     );
+}
+
+#[test]
+fn composite_only_uses_stored_pixels_and_bounds_each_decode() {
+    for compression in 0..=3 {
+        let data = fixture(compression, -1, -1, false);
+        let mut remaining = 48;
+        let doc =
+            read_composite(&mut Cursor::new(&data), &mut remaining, || false)
+                .unwrap();
+        assert_eq!((doc.width, doc.height), (4, 3));
+        assert_eq!(doc.layers.len(), 1);
+        assert_eq!(*doc.layers[0].pixels, [80, 120, 160, 255].repeat(12));
+        assert_eq!(remaining, 0);
+        assert!(
+            read_composite(&mut Cursor::new(&data), &mut remaining, || false)
+                .is_err()
+        );
+        let mut remaining = 48;
+        let times = std::cell::Cell::new(0);
+        assert!(
+            read_composite(&mut Cursor::new(&data), &mut remaining, || {
+                times.set(times.get() + 1);
+                times.get() == 4
+            })
+            .is_err()
+        );
+        assert_eq!(remaining, 0);
+        let mut remaining = 48;
+        assert!(
+            read_composite(
+                &mut Cursor::new(&data[..data.len() - 7]),
+                &mut remaining,
+                || false
+            )
+            .is_err()
+        );
+        assert_eq!(remaining, 0);
+    }
+    let mut data = fixture(0, 0, 0, false);
+    data[12..14].copy_from_slice(&5u16.to_be_bytes());
+    data[14..18].copy_from_slice(&4096u32.to_be_bytes());
+    data[18..22].copy_from_slice(&4096u32.to_be_bytes());
+    let mut remaining = u64::MAX;
+    let result =
+        read_composite(&mut Cursor::new(&data), &mut remaining, || false);
+    assert!(result.err().unwrap().to_string().contains("64 MiB"));
+    assert_eq!(remaining, u64::MAX);
+}
+
+#[test]
+fn composite_only_never_falls_back_to_layers_or_invalid_cache() {
+    let data = fixture(0, 0, 0, false);
+    let mut missing = data.clone();
+    missing.truncate(data.len() - 50);
+    let mut flagged = data;
+    let mut version = b"8BIM".to_vec();
+    u16be(&mut version, 1057);
+    version.extend([0, 0]);
+    block(&mut version, &[0, 0, 0, 1, 0]);
+    version.push(0);
+    flagged[30..34].copy_from_slice(&(version.len() as u32).to_be_bytes());
+    flagged.splice(34..34, version);
+    for bytes in [missing, flagged] {
+        let mut remaining = 48;
+        assert!(
+            read(&mut Cursor::new(&bytes), || false).unwrap().layered.is_some()
+        );
+        let result =
+            read_composite(&mut Cursor::new(&bytes), &mut remaining, || false);
+        assert!(result.err().unwrap().to_string().contains("통합 이미지"));
+        assert_eq!(remaining, 48);
+    }
 }

@@ -279,6 +279,8 @@ fn shortcut_search_uses_menu_names_aliases_exact_keys_and_blocks_empty_results()
         ("Export Brush ZIP", Command::ExportBrushSet),
         ("브러시 묶음 가져오기", Command::ImportBrushes),
         ("ABR", Command::ImportBrushes),
+        ("PSD 통합 이미지", Command::ImportBrushes),
+        ("PSD tip", Command::ImportBrushes),
         (".GBR", Command::ImportBrushes),
         ("Krita Bundle", Command::ImportBrushes),
         ("브러쉬 불러오기", Command::ImportBrushes),

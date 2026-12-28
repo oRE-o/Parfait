@@ -27,7 +27,8 @@
 - [보조 도구에 끌어놓기](brush-workflow-2026-12-28.md#보조-도구에-끌어놓기)로 이미지와 브러시를 함께 검토한다. [대상 강조 화면](images/brush-drop-2026-12-28.png)과 모의 입력 등 31건 통과. Finder·다중 모니터와 Windows·Linux 실기는 추가 확인이 필요하다.
 - [도구 속성과 필압 설정](brush-workflow-2026-12-28.md#도구-속성과-필압-설정)은 글꼴과 폭에 따라 트랙과 입력란을 재배치한다. [Graphite·Verdana](images/pressure-graphite-2026-12-28.png)와 [Classic](images/stroke-classic-2026-12-28.png) 24 pt, 기본 12 pt 화면과 관련 검사 32건을 확인했다.
 - [보조 도구 견본](brush-workflow-2026-12-28.md#보조-도구-견본)은 [획](images/sampleink-2026-12-28.png)·[끝 모양](images/sampletips-2026-12-28.png)·[이름](images/samplefinder-2026-12-28.png)을 전환하고 프리셋으로 저장한다. 여러 열과 검색 결과의 끝 번호, 같은 항목 재선택 시 편집 보존 등 49건 통과.
-- 다음은 [기존 PSD 읽기](../crates/parfait-storage/src/psd/reader.rs)의 RGB 8비트 합성 이미지를 브러시 끝으로 가져오는 경로를 검토한다. 작업 메모리와 읽기 한도, 합성 이미지 누락·손상, 마스크 선택과 재시작을 검증한다. 캔버스에 놓으면 문서를 여는 동작은 유지한다.
+- [PSD 통합 이미지와 마스크 일괄 변경](brush-workflow-2026-12-28.md#psd-통합-이미지와-마스크-일괄-변경)으로 PSD를 보조 도구에 놓아 팁을 만들고 검색 결과의 마스크를 한꺼번에 바꾼다. [Graphite 16 pt](images/psd-tips-2026-12-28.png)와 [Plum 24 pt](images/psd-tips-large-2026-12-28.png), 저장소 14건·앱 34건 통과. 실물 Photoshop·CSP 왕복은 미검증이다.
+- 다음은 OpenRaster·Krita 작업 파일에서 저장된 합성 PNG를 로컬로 읽어 팁으로 쓰는 경로를 검토한다. 공개 규격, 외부 참조 차단, 압축 해제 한도, 합성 누락과 잘못된 파일의 안내를 확인한다.
 
 ## 12월 27~28일 스킨과 기능 개발
 
