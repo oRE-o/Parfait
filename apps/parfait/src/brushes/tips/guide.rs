@@ -40,6 +40,15 @@ const ENTRIES: &[Entry] = &[
         ],
     },
     Entry {
+        title: "PBM · PGM · PPM · PAM · PNM",
+        aliases: "Netpbm P1 P2 P3 P4 P5 P6 P7 회색조 흑백 마스크 grayscale mask",
+        icon: Icon::Raster,
+        text: [
+            "파일당 한 장을 8비트 마스크로 읽습니다. 흰색이 불투명한 PGM은 밝은 부분을 선택하세요. PAM은 흑백·회색조·RGB와 알파를 지원합니다. 캔버스에 놓아도 브러시로 엽니다.",
+            "One image per file, converted to an 8-bit mask. Choose Light for white-opaque PGM. PAM needs a named BW, gray or RGB tuple with optional alpha. Canvas drops also open as tips.",
+        ],
+    },
+    Entry {
         title: "PSD · ORA · KRA",
         aliases: "Photoshop 포토샵 OpenRaster 오픈래스터 Krita 크리타",
         icon: Icon::Layers,
@@ -453,6 +462,13 @@ mod tests {
         assert!(matches(&DROP, "drag drop"));
         assert!(matches(&DROP, "끌어놓기"));
         for term in crate::image_import::EXTENSIONS.iter().copied().chain([
+            "pbm",
+            "pgm",
+            "ppm",
+            "pam",
+            "pnm",
+            "Netpbm",
+            "회색조",
             "abr",
             "gbr",
             "gih",

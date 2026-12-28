@@ -45,6 +45,10 @@ impl Item {
                 "\n{info}\n개별 팁으로 가져오기 · Switching not imported"
             ));
         }
+        if matches!(self.source, Source::Netpbm(_)) {
+            label
+                .push_str("\nNetpbm · 8비트 마스크 · Single image, 8-bit mask");
+        }
         if self.source == Source::Pat {
             label.push_str("\nGIMP 패턴 한 칸 · 반복과 원본 색상 제외\nSingle tile as brush tip · No tiling or source colors");
         }
@@ -134,17 +138,7 @@ impl Item {
             self.stroke.as_mut()
         } else {
             Some(self.texture.get_or_insert_with(|| {
-                let BrushTip::Image { width, height, mask } = &brush.tip else {
-                    unreachable!()
-                };
-                let mut image = egui::ColorImage::filled(
-                    [*width as usize, *height as usize],
-                    egui::Color32::TRANSPARENT,
-                );
-                for (pixel, &alpha) in image.pixels.iter_mut().zip(mask.iter())
-                {
-                    *pixel = egui::Color32::from_white_alpha(alpha);
-                }
+                let image = super::super::library_tip_image(brush);
                 ui.ctx().load_texture(
                     name.as_str(),
                     image,
@@ -469,6 +463,13 @@ impl Review {
                     notes.push(note);
                 }
             }
+            if self
+                .items
+                .iter()
+                .any(|item| matches!(item.source, Source::Netpbm(_)))
+            {
+                notes.push("Netpbm 8비트 마스크");
+            }
             notes.join(" · ")
         } else {
             match first.source {
@@ -497,6 +498,7 @@ impl Review {
                     "저장된 통합 이미지의 알파나 명암을 선택합니다. ",
                     "레이어·애니메이션·저장 선택·ICC 변환은 제외됩니다."
                 ).into(),
+                Source::Netpbm(_) => "8비트 마스크 · 흰 바탕의 선은 어두운 부분, 흰색이 불투명한 마스크는 밝은 부분을 고르세요.".into(),
                 Source::Image => "각 이미지 아래에서 알파·어두운 부분·밝은 부분을 선택합니다."
                 .into(),
                 Source::Preset => {

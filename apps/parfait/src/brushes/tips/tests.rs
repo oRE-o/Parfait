@@ -2257,3 +2257,78 @@ fn gih_exports_ordered_cells_and_reopens_distinct_names_before_registration() {
     assert_eq!(reader.presets[start].name, "잎사귀");
     assert_eq!(reader.presets[start + 1].name, "별빛 07");
 }
+
+#[test]
+fn netpbm_mask_drop_switches_polarity_and_persists_without_the_source() {
+    let dir = tempfile::tempdir().unwrap();
+    let profile = dir.path().join("profile");
+    let mut app = Parfait::open_legacy(profile.clone()).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    let path = dir.path().join("꽃잎.PgM");
+    std::fs::write(&path, b"P2\n# stamp\n2 2\n1023\n0 341 682 1023\n").unwrap();
+    frame(&mut app, &ctx, vec![], vec![path.clone()]);
+    ready(&mut app);
+    let review = app.tip_import.review.as_ref().unwrap();
+    assert!(review.sheet.is_some());
+    assert!(review.items[0].source == Source::Netpbm("PGM"));
+    let BrushTip::Image { mask, .. } = &review.items[0].preset.brush.tip else {
+        panic!()
+    };
+    assert_eq!(mask.as_slice(), [255, 170, 85, 0]);
+    ctx.data_mut(|d| d.insert_temp(egui::Id::new("preview-tip-masks"), true));
+    for _ in 0..3 {
+        frame(&mut app, &ctx, vec![], vec![]);
+    }
+    assert!(egui::Popup::is_any_open(&ctx));
+    click(&mut app, &ctx, ("tip-channel", "밝은 부분"));
+    click(&mut app, &ctx, ("action_button", "1개 추가"));
+    drop(app);
+    std::fs::remove_file(path).unwrap();
+    let app = Parfait::open_legacy(profile).unwrap();
+    let saved = app.presets.last().unwrap();
+    assert_eq!(saved.name, "꽃잎");
+    let BrushTip::Image { mask, .. } = &saved.brush.tip else { panic!() };
+    assert_eq!(mask.as_slice(), [0, 85, 170, 255]);
+}
+
+#[test]
+fn netpbm_zip_keeps_alpha_and_plain_tips_when_an_entry_is_broken() {
+    use std::io::Write;
+    use zip::{ZipWriter, write::SimpleFileOptions};
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("stamps.zip");
+    let mut zip = ZipWriter::new(std::fs::File::create(&path).unwrap());
+    for (name, data) in [
+        ("x/bad.pgm", b"P5\n1 1\n255\n".as_slice()),
+        ("x/ink.pam", b"P7\nWIDTH 2\nHEIGHT 2\nDEPTH 2\nMAXVAL 255\nTUPLTYPE GRAYSCALE_ALPHA\nENDHDR\n\0\x12\0\x23\0\x34\0\xff"),
+        ("x/dots.pbm", b"P1\n2 2\n1001"),
+        ("x/sun.ppm", b"P3\n1 1\n255\n255 0 0"),
+        ("x/shade.pnm", b"P5\n1 1\n255\n#"),
+    ] {
+        zip.start_file(name, SimpleFileOptions::default()).unwrap();
+        zip.write_all(data).unwrap();
+    }
+    zip.finish().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().join("profile")).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    app.queue_tips(&[path], &ctx).unwrap();
+    ready(&mut app);
+    let review = app.tip_import.review.as_ref().unwrap();
+    assert_eq!(review.items.len(), 4);
+    assert!(review.items.iter().all(|i| i.in_zip && !i.selected));
+    assert_eq!(review.warnings.len(), 1);
+    assert!(review.warnings[0].contains("bad.pgm"));
+    for (i, expect) in
+        [[18, 35, 52, 255].as_slice(), &[255, 0, 0, 255], &[170], &[220]]
+            .iter()
+            .enumerate()
+    {
+        let BrushTip::Image { mask, .. } = &review.items[i].preset.brush.tip
+        else {
+            panic!()
+        };
+        assert_eq!(mask.as_slice(), *expect);
+    }
+}

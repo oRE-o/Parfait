@@ -8,6 +8,8 @@ pub(crate) use formats::is_image;
 use formats::{Batch, Source};
 mod guide;
 mod masks;
+mod netpbm;
+pub(super) use netpbm::EXTENSIONS as NETPBM;
 mod pack;
 mod pattern;
 mod review;
@@ -32,6 +34,7 @@ pub(crate) fn is_tip_file(path: &Path) -> bool {
         Source::of(path),
         Some(
             Source::Abr
+                | Source::Netpbm(_)
                 | Source::Gbr
                 | Source::Pat
                 | Source::Gih

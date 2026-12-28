@@ -38,6 +38,7 @@ impl Filter {
                     return None;
                 }
                 let aliases = match item.source {
+                    Source::Netpbm(_) => "Netpbm PNM Image 그림 마스크 mask",
                     Source::Pat => "GIMP 김프 패턴 무늬 pattern tile",
                     Source::Gbr | Source::Gih => "GIMP 김프",
                     Source::Abr => "Photoshop 포토샵",

@@ -39,7 +39,8 @@
 - [x] [단축키 연결 대상 찾기](#단축키-연결-대상-찾기)에서 한영 이름 검색과 모양 미리보기, 작은 창과 큰 글꼴에서 키보드 선택과 취소를 확인했다.
 - [x] [PNG 시트 내보내기](#png-시트-내보내기)에서 이미지 팁 필터와 투명·흰 배경, 크기가 다른 팁의 원본 픽셀, 빈 칸과 재분할을 확인했다.
 - [x] [GIH 내보내기](#gih-내보내기)에서 팁을 정렬하고 전환 방식을 고른다. 개별 팁의 재등록과 재시작을 확인했다.
-- [ ] 공개 Netpbm 사양을 검토하고 우선 PGM 회색조 마스크를 브러시 가져오기와 ZIP 검토에 연결한다. 흑백 방향·명암 정밀도·잘못된 크기와 잘린 데이터를 확인한다.
+- [x] [Netpbm 마스크](#netpbm-마스크)에서 PBM·PGM·PPM·PAM·PNM과 ZIP의 가져오기, 명암·알파 미리보기, 저장 후 재시작과 손상 검사를 확인했다.
+- [ ] GIMP VBR 공개 사양과 예시를 대조하고 지원 가능한 매개변수형 브러시를 가져온다. 원본에서 읽은 값과 Parfait에서 근사한 모양을 구분한다.
 - [ ] 마감 시 검증한 범위와 외부 앱·실기에서 남은 확인을 나눠 인계하고 원격 상태를 대조한다.
 
 ## ABR 샘플 읽기
@@ -488,6 +489,20 @@ cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline 
 [다시 가져오기](../apps/parfait/src/brushes/tips/formats.rs)에서 묶음 이름과 전환 방식을 검색할 수 있다. 같은 이름이 반복되거나 비어 있으면 번호로 구별한다. Parfait에서는 개별 팁을 등록하며 한 획에서 자동 전환하지 않는다. 외부 GIMP에서의 실제 획과 Windows·Linux 실기는 미검증이다.
 
 [앱 검사](../apps/parfait/src/brushes/tips/tests.rs) 포함 44건 통과. 410 × 520, 24pt에서 빈 이름 차단, 한글 이름, 필압 선택, 순서 교환, 저장 취소와 재시도를 확인했다. 헤더와 2 × 2 팁 두 개의 이름·순서·마스크·간격(43%, 18%)을 대조하고 새 프로필에 가져와 등록한 뒤 재시작했다. 잘못된 수량과 선택 순서, 취소도 검사했다.
+
+```sh
+cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline -j 1 -p parfait --bin parfait -- brushes::tips:: brushes::export:: shortcuts::editor::tests::shortcut_search --test-threads=1
+```
+
+## Netpbm 마스크
+
+[보조 도구 → 가져오기](images/netpbmtips-2026-12-28.png)에서 직접 고르거나 묶음 ZIP에 넣는다. Netpbm 파일은 캔버스에 놓아도 브러시로 연다. 일반 그림과 섞을 때는 보조 도구에 놓는다. 단일 파일은 격자 분할도 가능하다. [개별 마스크 메뉴](images/netpbmchannels-2026-12-28.png)에서 적용 전 모양을 비교한다. 흰 바탕의 먹선은 어두운 부분, 검은 바탕에 흰색으로 표시한 불투명 영역은 밝은 부분, 투명 배경은 알파를 고른다. 다른 형식의 이미지 팁에도 같은 [미리보기](../apps/parfait/src/brushes/tips/masks.rs)를 쓴다.
+
+[PBM](https://netpbm.sourceforge.net/doc/pbm.html) P1·P4의 검은 비트와 행 끝 패딩, [PGM](https://netpbm.sourceforge.net/doc/pgm.html) P2·P5와 [PPM](https://netpbm.sourceforge.net/doc/ppm.html) P3·P6의 명암 범위와 상위 바이트 우선 순서, [PAM](https://netpbm.sourceforge.net/doc/pam.html) P7의 채널 구성을 [읽기 코드](../apps/parfait/src/brushes/tips/netpbm.rs)에 반영했다. PNM 확장자는 P1~P7 헤더로 구별한다. PAM은 흑백·회색조·RGB에 선택적으로 알파를 더한 표준 TUPLTYPE 한 줄이 필요하다.
+
+파일당 한 장, 각 변 1~8192px, 단일 파일 16 MiB, 변환 후 최대 64 MiB, 작업당 PSD·ORA·KRA와 합산 256 MiB 제한이다. 최대 채널 값 1~65535를 8비트로 반올림한 뒤 기존 마스크 경로에서 최대 256px로 줄인다. 원본 색·감마·16비트 정밀도는 보존되지 않는다. 여러 장을 연결한 파일과 임의 PAM 채널은 지원하지 않는다.
+
+[검사](../apps/parfait/src/brushes/tips/tests.rs) 포함 48건 통과. 직접 만든 P1~P7 데이터로 흑백 방향, 첫 픽셀이 공백 또는 #인 이진 입력, 16비트, 투명도, 잘못된 헤더·채널·크기·값, 잘린 파일과 취소를 확인했다. ZIP의 깨진 항목 하나와 유효한 네 항목을 구별했다. 410 × 520에서 PGM을 드롭한 뒤 밝은 부분을 골라 등록하고 원본 삭제 후 새로 열어 네 픽셀을 대조했다. macOS 별도 캐시에서 Graphite 18pt와 Plum 24pt를 확인했다. 외부 Netpbm 도구와 Windows·Linux의 실제 드롭은 미검증이다.
 
 ```sh
 cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline -j 1 -p parfait --bin parfait -- brushes::tips:: brushes::export:: shortcuts::editor::tests::shortcut_search --test-threads=1

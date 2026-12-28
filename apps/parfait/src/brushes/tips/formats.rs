@@ -26,6 +26,7 @@ pub(super) enum Source {
     Gbr,
     Pat,
     Gih,
+    Netpbm(&'static str),
     Image,
     Preset,
 }
@@ -38,7 +39,8 @@ pub(super) struct Batch {
 
 pub(crate) fn is_image(path: &Path) -> bool {
     path.extension().is_some_and(|ext| {
-        ext.eq_ignore_ascii_case("psd")
+        super::netpbm::label(path).is_some()
+            || ext.eq_ignore_ascii_case("psd")
             || image_import::EXTENSIONS
                 .iter()
                 .any(|s| ext.eq_ignore_ascii_case(s))
@@ -65,6 +67,8 @@ impl Source {
             Some(Self::Psd)
         } else if let Some(kind) = Painting::from_path(path) {
             Some(Self::Painting(kind))
+        } else if let Some(label) = super::netpbm::label(path) {
+            Some(Self::Netpbm(label))
         } else if is_image(path) {
             Some(Self::Image)
         } else {
@@ -82,6 +86,7 @@ impl Source {
             Self::Gbr => "GBR",
             Self::Pat => "PAT",
             Self::Gih => "GIH",
+            Self::Netpbm(label) => label,
             Self::Image => "이미지",
             Self::Preset => "PBRUSH",
         }
@@ -113,7 +118,7 @@ pub(super) fn read_files(
         files: paths.len(),
     };
     let mut remaining = MAX_INPUT;
-    // Bound the aggregate expansion of PSD/ORA/KRA, including PSDs inside ZIPs.
+    // Bound the aggregate expansion of PSD/ORA/KRA and Netpbm, including ZIP members.
     let mut composite_remaining = 256 * 1024 * 1024;
     for (index, path) in paths.iter().enumerate() {
         check()?;
@@ -238,12 +243,15 @@ fn read_file(
                     empty += library.skipped;
                     abr_items(library, &stem, name)
                 })
-            } else if inner == Source::Psd {
-                // Count PSD work against both the archive and the whole job.
+            } else if matches!(inner, Source::Psd | Source::Netpbm(_)) {
+                // Count work against both the archive and the whole job.
                 let limit = decoded.min(*composite_remaining);
                 let mut left = limit;
-                let result =
-                    psd_tip(Cursor::new(data), &stem, name, check, &mut left);
+                let result = if inner == Source::Psd {
+                    psd_tip(Cursor::new(data), &stem, name, check, &mut left)
+                } else {
+                    from_bytes(inner, path, data, &stem, name, check, &mut left)
+                };
                 decoded -= limit - left;
                 *composite_remaining -= limit - left;
                 result
@@ -288,6 +296,7 @@ fn read_file(
                         Source::of(Path::new(name)),
                         Some(
                             Source::Abr
+                                | Source::Netpbm(_)
                                 | Source::Image
                                 | Source::Psd
                                 | Source::Gbr
@@ -353,6 +362,9 @@ fn read_raster(
                 "PSD는 최대 128 MiB입니다."
             );
             psd_image(file, check, remaining)
+        }
+        Source::Netpbm(label) => {
+            super::netpbm::decode(label, &bytes(path)?, check, remaining)
         }
         Source::Image => {
             decode_image(path, bytes(path)?, &mut (64 * 1024 * 1024u64))
@@ -464,8 +476,13 @@ fn from_bytes(
             masks = Some(choices);
             vec![(sample, title, None)]
         }
-        Source::Image => {
-            let (sample, choices) = image_sample(path, data, check, decoded)?;
+        Source::Image | Source::Netpbm(_) => {
+            let (sample, choices) = if let Source::Netpbm(label) = source {
+                let img = super::netpbm::decode(label, &data, check, decoded)?;
+                super::masks::prepare(&img, check)?
+            } else {
+                image_sample(path, data, check, decoded)?
+            };
             masks = Some(choices);
             vec![(sample, None, None)]
         }
