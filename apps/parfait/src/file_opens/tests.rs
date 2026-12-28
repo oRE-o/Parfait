@@ -517,3 +517,90 @@ fn shortcut_drop_routes_one_file_and_protects_other_dialogs() {
     assert!(app.keymap == before && !app.file_opens.waiting());
     assert_eq!(app.documents.active_session.document, art);
 }
+
+#[test]
+fn skin_drop_rejects_mixed_files_and_only_previews_appearance() {
+    use crate::theme::{Accent, Brightness, Skin};
+    let (dir, mut app) = app();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    let art = app.documents.active_session.document.clone();
+    let before = app.options.clone();
+    let path = dir.path().join("유리.PSKIN");
+    std::fs::write(
+        &path,
+        include_str!("../../../../docs/samples/sea-glass.pskin"),
+    )
+    .unwrap();
+    for ext in ["abr", "pkeys", "pskin", "pprefs", "playout", "png"] {
+        drop_files(
+            &ctx,
+            &mut app,
+            vec![path.clone(), path.with_extension(ext)],
+        );
+        assert!(!app.dialog_open() && !app.file_opens.waiting());
+        assert!(app.notice.as_deref().unwrap().contains("하나만"));
+    }
+    app.execute_command(Command::PreferencePresets, &ctx);
+    drop_files(&ctx, &mut app, vec![path.clone()]);
+    assert_eq!(app.preview_options(), &before);
+    app.settings.dialog = None;
+    app.execute_command(Command::ShortcutPresets, &ctx);
+    drop_files(&ctx, &mut app, vec![path.clone()]);
+    assert!(app.settings.dialog.is_none() && app.shortcut_editor.is_some());
+    app.shortcut_editor = None;
+    drop_files(&ctx, &mut app, vec![path]);
+    assert!(app.settings.dialog.is_some());
+    let mut expected = before.clone();
+    expected.skin = Skin::Lagoon;
+    expected.brightness = Brightness::Dim;
+    expected.accent = Accent::Custom([110, 220, 194]);
+    assert_eq!(app.preview_options(), &expected);
+    assert_eq!(
+        ctx.style_of(egui::Theme::Dark).visuals.panel_fill,
+        crate::theme::Appearance {
+            skin: expected.skin,
+            brightness: expected.brightness,
+            accent: expected.accent
+        }
+        .visuals()
+        .panel_fill
+    );
+    assert_eq!(app.options, before);
+    assert!(!app.file_opens.waiting());
+    assert_eq!(app.documents.active_session.document, art);
+}
+
+#[test]
+fn skin_drop_hover_routes_share_bilingual_hints_without_opening_files() {
+    let (_dir, mut app) = app();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    let screen =
+        egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(290., 360.));
+    for suffix in ["pskin", "pkeys", "pprefs", "playout"] {
+        let mut out = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(screen),
+                hovered_files: vec![egui::HoveredFile {
+                    path: Some(format!("test.{suffix}").into()),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            |ui| app.file_open_ui(ui.ctx()),
+        );
+        let mut hint = false;
+        for shape in &out.shapes {
+            if let egui::Shape::Text(label) = &shape.shape
+                && label.galley.text().contains(suffix)
+            {
+                assert!(screen.contains_rect(label.visual_bounding_rect()));
+                hint = true;
+            }
+        }
+        out.textures_delta.clear();
+        assert!(hint, "{suffix}");
+        assert!(!app.dialog_open() && !app.file_opens.waiting());
+    }
+}

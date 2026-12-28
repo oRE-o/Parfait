@@ -111,9 +111,20 @@ impl Parfait {
         if groups.is_empty() {
             return;
         }
-        let label = format!("변경됨 {} ▾", groups.len());
-        let response =
-            ui.button(label).on_hover_text("아직 저장하지 않은 설정으로 이동");
+        let label = format!("변경됨 {}", groups.len());
+        let id = egui::Id::new("changes_dropdown");
+        let arrow = egui::Atom::custom(id, egui::vec2(10., 8.));
+        let button = egui::Button::new((label, arrow)).atom_ui(ui);
+        if let Some(rect) = button.rect(id) {
+            crate::widgets::dropdown_mark(
+                ui,
+                rect.center(),
+                ui.style().interact(&button).fg_stroke.color,
+            );
+        }
+        let response = button
+            .response
+            .on_hover_text("아직 저장하지 않은 설정으로 이동 · Review changes");
         #[cfg(test)]
         ui.data_mut(|d| {
             d.insert_temp(egui::Id::new("preference_changes"), response.rect)
