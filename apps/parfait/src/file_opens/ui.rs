@@ -1,6 +1,6 @@
 //! Compact pending-file controls, separate from each bounded decoder's modal.
 use super::*;
-use eframe::egui::Color32;
+
 impl FileOpens {
     pub(crate) fn hint_ui(&self, ui: &mut egui::Ui) {
         if let Some(next) = self.pending.front() {
@@ -60,71 +60,6 @@ impl Parfait {
                     });
                 });
         }
-        let (count, layout) = ctx.input(|i| {
-            let files = &i.raw.hovered_files;
-            (
-                files.len(),
-                files
-                    .iter()
-                    .any(|file| file.path.as_deref().is_some_and(is_layout)),
-            )
-        });
-        if count == 0 {
-            return;
-        }
-        let rect = ctx.content_rect().shrink(8.);
-        let painter = ctx.layer_painter(egui::LayerId::new(
-            egui::Order::Tooltip,
-            egui::Id::new("file_drop_target"),
-        ));
-        painter.rect_filled(rect, 0., Color32::from_black_alpha(170));
-        painter.rect_stroke(
-            rect,
-            0.,
-            egui::Stroke::new(
-                2.,
-                ctx.style_of(egui::Theme::Dark).visuals.selection.stroke.color,
-            ),
-            egui::StrokeKind::Inside,
-        );
-        let allowed = !self.dialog_open() && self.tabs.enabled;
-        let headline = if layout {
-            self.layout_drop_reason(count)
-                .unwrap_or("워크스페이스 배치 미리 보기")
-                .into()
-        } else if allowed {
-            format!("{count}개 파일을 새 탭으로 열기")
-        } else {
-            "현재 편집 창을 마친 뒤 파일을 놓아 주세요".into()
-        };
-        let wrap = |text: String, size, color| {
-            painter.layout(
-                text,
-                egui::FontId::proportional(size),
-                color,
-                (rect.width() - 24.).max(1.),
-            )
-        };
-        let title = wrap(headline, 20., Color32::WHITE);
-        let hint = wrap(
-            if layout {
-                ".playout · Workspace files".into()
-            } else {
-                format!("Parfait · PSD · {}", crate::image_import::FILTER)
-            },
-            13.,
-            Color32::LIGHT_GRAY,
-        );
-        let mut y =
-            rect.center().y - (title.size().y + hint.size().y + 12.) / 2.;
-        for line in [title, hint] {
-            let size = line.size();
-            painter.galley(
-                egui::pos2(rect.center().x - size.x / 2., y),
-                line,
-                Color32::WHITE,
-            );
-            y += size.y + 12.;
-        }
+        self.drop_overlay(ctx, false);
     }
 }

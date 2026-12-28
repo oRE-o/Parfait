@@ -2,7 +2,7 @@
 use super::Icon;
 use eframe::egui::{self, Color32, Painter, Rect, Stroke};
 
-pub(super) fn paint(
+pub(crate) fn paint(
     painter: &Painter,
     bounds: Rect,
     kind: Icon,

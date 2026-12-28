@@ -1188,3 +1188,168 @@ fn image_pack_blocks_incompatible_presets_then_roundtrips_gbr_and_png() {
         }
     }
 }
+
+#[test]
+fn drop_on_visible_brush_palette_reviews_mixed_tips_while_canvas_keeps_opening_pictures()
+ {
+    use crate::workspace::{Location, Palette};
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open(dir.path().join("profile")).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    let before = app.presets.clone();
+    let art = app.documents.active_session.document.clone();
+    let abr = sample(dir.path());
+    let stamp = dir.path().join("stamp.PnG");
+    image::save_buffer_with_format(
+        &stamp,
+        &[20, 100, 180, 220],
+        2,
+        2,
+        image::ColorType::L8,
+        image::ImageFormat::Png,
+    )
+    .unwrap();
+    let screen =
+        egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1120., 780.));
+    let layout = |app: &mut Parfait| {
+        for _ in 0..3 {
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(screen),
+                    ..Default::default()
+                },
+                |ui| app.workspace_ui(ui),
+            );
+            output.textures_delta.clear();
+        }
+        app.brush_drop_rect(&ctx).unwrap()
+    };
+    let drop_at =
+        |app: &mut Parfait, point, paths: Vec<&PathBuf>, hover: bool| {
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(screen),
+                    events: vec![Event::PointerMoved(point)],
+                    hovered_files: if hover {
+                        paths
+                            .iter()
+                            .map(|p| egui::HoveredFile {
+                                path: Some(p.to_path_buf()),
+                                ..Default::default()
+                            })
+                            .collect()
+                    } else {
+                        vec![]
+                    },
+                    dropped_files: if !hover {
+                        paths
+                            .iter()
+                            .map(|p| {
+                                Arc::new(DropPath(p.to_path_buf()))
+                                    as egui::DroppedFileHandle
+                            })
+                            .collect()
+                    } else {
+                        vec![]
+                    },
+                    ..Default::default()
+                },
+                |ui| {
+                    app.file_drop_input(ui.ctx());
+                    app.file_open_ui(ui.ctx());
+                },
+            );
+            output.textures_delta.clear();
+            output
+                .shapes
+                .into_iter()
+                .filter_map(|shape| {
+                    if let egui::Shape::Text(t) = shape.shape {
+                        Some(t.galley.text().to_owned())
+                    } else {
+                        None
+                    }
+                })
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
+    let rect = layout(&mut app);
+    let labels = drop_at(&mut app, rect.center(), vec![&abr, &stamp], true);
+    assert!(
+        labels.contains("2개를 브러시로") && !labels.contains("새 탭"),
+        "{labels}"
+    );
+    assert!(!app.tip_import.is_open());
+    drop_at(&mut app, rect.center(), vec![&abr, &stamp], false);
+    ready(&mut app);
+    let review = app.tip_import.review.take().unwrap();
+    assert_eq!(review.items.len(), 3);
+    assert!(review.items[2].source == Source::Image);
+    assert!(
+        app.presets == before
+            && app.documents.active_session.document == art
+            && !app.file_opens.waiting()
+    );
+    assert!(!rect.contains(screen.center()));
+    drop_at(&mut app, screen.center(), vec![&abr, &stamp], false);
+    assert!(app.notice.as_deref().unwrap().contains("보조 도구"));
+    assert!(!app.tip_import.is_open() && !app.file_opens.waiting());
+    let brush = app
+        .workspace
+        .panels
+        .iter_mut()
+        .find(|p| p.palette == Palette::Brushes)
+        .unwrap();
+    brush.location = Location::Floating;
+    brush.rect = [440., 100., 240., 300.];
+    let floating = layout(&mut app);
+    assert!(!rect.contains(floating.center()));
+    drop_at(&mut app, floating.center(), vec![&stamp], false);
+    ready(&mut app);
+    assert_eq!(app.tip_import.review.take().unwrap().items.len(), 1);
+    app.hide_panels = true;
+    assert!(app.brush_drop_rect(&ctx).is_none());
+    drop_at(&mut app, floating.center(), vec![&stamp], false);
+    assert!(app.file_opens.waiting() && !app.tip_import.is_open());
+}
+
+#[test]
+fn detached_brush_window_rejects_documents_and_blocked_drops_but_accepts_image_without_position()
+ {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open(dir.path().join("profile")).unwrap();
+    let ctx = egui::Context::default();
+    let image = dir.path().join("texture.bmp");
+    image::save_buffer_with_format(
+        &image,
+        &[40, 160, 80, 36],
+        2,
+        2,
+        image::ColorType::L8,
+        image::ImageFormat::Bmp,
+    )
+    .unwrap();
+    let deliver = |app: &mut Parfait, path: PathBuf, enabled| {
+        let mut output = ctx.run_ui(
+            egui::RawInput {
+                dropped_files: vec![
+                    Arc::new(DropPath(path)) as egui::DroppedFileHandle
+                ],
+                ..Default::default()
+            },
+            |ui| app.detached_brush_drop(ui.ctx(), enabled),
+        );
+        output.textures_delta.clear();
+    };
+    deliver(&mut app, dir.path().join("file.psd"), true);
+    assert!(app.notice.as_deref().unwrap().contains("메인 창"));
+    deliver(&mut app, dir.path().join("tool.sut"), true);
+    assert!(app.notice.as_deref().unwrap().contains("SUT"));
+    deliver(&mut app, image.clone(), false);
+    assert!(!app.tip_import.is_open() && !app.file_opens.waiting());
+    deliver(&mut app, image, true);
+    ready(&mut app);
+    assert_eq!(app.tip_import.review.take().unwrap().items.len(), 1);
+    assert!(!app.file_opens.waiting());
+}

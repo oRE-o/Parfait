@@ -2863,6 +2863,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "arboard",
+ "core-graphics",
  "eframe",
  "getrandom 0.3.4",
  "gilrs",
@@ -2876,6 +2877,7 @@ dependencies = [
  "tiff",
  "ttf-parser",
  "unicode-normalization",
+ "windows-sys 0.61.2",
  "xcap",
  "zip",
 ]

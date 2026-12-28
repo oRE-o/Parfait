@@ -24,7 +24,8 @@
 - [x] [브러시 내보내기](#브러시-내보내기). PNG 두 방식과 GBR, PBRUSH를 저장하고 다시 읽어 마스크와 경로 보호 확인.
 - [x] [선택 영역으로 브러시 만들기](#선택-영역으로-브러시-만들기). 활성 레이어의 선택 농도와 마스크, 등록 후 재시작, 선택 범위 런처 설정 이관을 확인했다.
 - [x] [브러시 ZIP 묶음](#브러시-zip-묶음)으로 여러 프리셋을 옮기고 형식별 보존 범위와 일부 손상, 저장 취소와 재시도를 확인했다.
-- [ ] 보조 도구 팔레트에 이미지와 브러시 파일을 함께 끌어놓아 한 번에 팁으로 등록한다. 캔버스에 그림을 놓을 때는 문서 열기를 유지한다.
+- [x] [보조 도구에 끌어놓기](#보조-도구에-끌어놓기)에서 이미지와 브러시를 함께 검토한다. 캔버스의 그림 열기와 구분하고 숨김·분리 팔레트를 확인했다.
+- [ ] 도구 속성에서 큰 글꼴과 좁은 폭을 함께 쓸 때 크기·불투명도·필압 설정과 슬라이더가 겹치지 않고 조작 가능한지 점검한다.
 - [ ] 마감 시 검증한 범위와 외부 앱·실기에서 남은 확인을 나눠 인계하고 원격 상태를 대조한다.
 
 ## ABR 샘플 읽기
@@ -68,7 +69,7 @@ cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline 
 
 ## 여러 파일과 GIH 가져오기
 
-[보조 도구 메뉴](../apps/parfait/src/brushes.rs)에서 ABR·GBR·GIH·PBRUSH와 이미지 파일을 함께 고른다. 브러시 파일들만 창에 놓아도 같은 [검토 창](../apps/parfait/src/brushes/tips/review.rs)이 열린다. 그림과 브러시를 한꺼번에 끌어 놓으면 열기와 등록을 혼동하지 않도록 안내한다. **획 보기**로 모양과 획을 비교하고, 분류와 추가할 항목을 고른다. 남은 자리만큼 선택할 때는 직접 체크한 항목을 유지한다. 획 미리보기는 보이는 항목 중 화면 갱신당 두 개까지 생성하고 캐시한다.
+[보조 도구 메뉴](../apps/parfait/src/brushes.rs)에서 ABR·GBR·GIH·PBRUSH와 이미지 파일을 함께 고른다. 브러시 파일들만 창에 놓아도 같은 [검토 창](../apps/parfait/src/brushes/tips/review.rs)이 열린다. 그림과 브러시를 함께 놓을 때는 [보조 도구 팔레트](#보조-도구에-끌어놓기)를 대상으로 삼는다. **획 보기**로 모양과 획을 비교하고, 분류와 추가할 항목을 고른다. 남은 자리만큼 선택할 때는 직접 체크한 항목을 유지한다. 획 미리보기는 보이는 항목 중 화면 갱신당 두 개까지 생성하고 캐시한다.
 
 - [GIMP의 공개 GIH 사양](https://developer.gimp.org/core/standards/gih/)에 따라 들어 있는 GBR들을 각각 읽어 개별 브러시로 만든다. 압력·순서·무작위 선택에 따라 팁이 바뀌는 기능은 가져오지 않는다. PBRUSH v1~9는 설정을 그대로 읽는다. SUT를 놓으면 지원하지 않는다는 안내와 끝 모양 이미지나 원본 ABR을 선택하는 방법을 보여 준다.
 - [읽기 처리](../apps/parfait/src/brushes/tips/formats.rs)는 파일을 하나씩 읽고 문제가 있는 파일 이름과 사유를 **주의** 목록에 모은다. 잘못된 GIH는 해당 파일 전체를 제외한다. 가져올 항목이 하나도 없으면 첫 세 오류와 추가 개수를 표시한다. 원본을 건드리지 않으며 확인을 누르기 전까지 라이브러리에도 저장하지 않는다.
@@ -291,4 +292,16 @@ cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline 
 ```sh
 cargo test --locked --offline -j 1 -p parfait-storage --lib -- bundle:: abr::tests --test-threads=1
 cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline -j 1 -p parfait --bin parfait -- brushes::export:: brushes::tips:: manage_menu_keeps static_menu_catalog every_catalog_group palette_shortcuts_share_header defaults_cache_and_serialization_stay preset_command_search_adds shortcut_search_uses failed_cancelled_and_changed_targets --test-threads=1
+```
+
+## 보조 도구에 끌어놓기
+
+이미지 파일을 캔버스에 놓으면 기존처럼 별도 그림으로 연다. [보조 도구에 놓으면](images/brush-drop-2026-12-28.png) 브러시 가져오기에서 끝 모양·획·분류를 확인하고 선택한 것만 추가한다. 이미지와 ABR·GBR·GIH·BUNDLE·PBRUSH·ZIP을 한 번에 최대 64파일까지 함께 놓을 수 있다. 브러시 파일만 놓으면 메인 창 어디서나 검토 창으로 연결한다. SUT 직접 읽기는 지원하지 않는다. PSD·프로젝트·배치 파일은 메인 창에 따로 놓는다.
+
+- [위치와 파일 종류 판정](../apps/parfait/src/file_opens/drops.rs)을 안내와 실제 드롭이 공유한다. [도킹과 떠 있는 팔레트](../apps/parfait/src/workspace.rs)의 보이는 영역을 사용하며 접힘·숨김 상태를 제외한다. 독립된 보조 도구 창에서는 좌표 없이도 팁을 받는다. 현재 편집이나 이동 도중에는 가져오기를 막는다.
+- [모의 입력 검사](../apps/parfait/src/brushes/tips/tests.rs)에서 직접 만든 ABR 2팁과 PNG를 같은 검토 목록에 띄우고 작업 중 그림과 프리셋이 그대로인지 확인했다. 떠 있는 팔레트, 숨김 후 이미지 열기, 독립 창의 BMP와 편집 중 차단, 문서·SUT 안내도 확인했다. 파일 열기와 좁은 팔레트 회귀 포함 31건 통과. macOS Graphite 15 pt 별도 프로필로 위 화면을 확인했다. 캡처용 `--screenshot-once`와 `--brush-drop`은 포인터가 팔레트 위에 있다는 조건을 모의한다.
+- Finder에서의 실물 드래그, 다중 모니터 배율, Windows·Linux 실기는 남아 있다. macOS와 Windows는 OS 드래그 중 위치 이벤트가 멈출 때를 위해 화면 좌표를 변환한다. Linux는 창에 전달되는 포인터 위치에 의존한다. 대상이 강조되지 않으면 보조 도구의 **가져오기**에서 여러 파일을 함께 고를 수 있다.
+
+```sh
+cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline -j 1 -p parfait --bin parfait -- file_opens:: brushes::tips:: palette_contents_fit_narrow_widths solid_dock_scrollbars manage_menu_keeps --test-threads=1
 ```

@@ -5,9 +5,10 @@ mod tips;
 pub(crate) const IMPORT_TIPS: &str = concat!(
     "브러시 끝·프리셋 가져오기 · Import brush tips and presets\n",
     "ABR · GBR · GIH · Krita BUNDLE · PBRUSH · ZIP\n",
-    "PNG · JPEG · BMP · TIFF · TGA · WebP",
+    "PNG · JPEG · BMP · TIFF · TGA · WebP\n",
+    "보조 도구에 이미지와 브러시를 함께 놓아도 됩니다. · Drop files here",
 );
-pub(crate) use tips::{TipImport, is_tip_file};
+pub(crate) use tips::{TipImport, is_image as is_tip_image, is_tip_file};
 mod finder;
 mod naming;
 use crate::brush_details::PropertyLayout;

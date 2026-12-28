@@ -350,6 +350,8 @@ fn run() -> anyhow::Result<()> {
         .collect();
     let preview_canvas_brush =
         once.is_some() && args.iter().any(|s| s == "--canvas-brush");
+    app.file_opens.preview_drop =
+        once.is_some() && args.iter().any(|s| s == "--brush-drop");
     let preview_brush_pack =
         once.is_some() && args.iter().any(|s| s == "--brush-pack");
     let preview_brush_export =
