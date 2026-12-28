@@ -9,6 +9,8 @@ impl Item {
         strokes: bool,
         mixed: bool,
         stroke_budget: &mut usize,
+        cursor: bool,
+        reveal: bool,
     ) {
         let (rect, response) =
             ui.allocate_exact_size(cell, egui::Sense::click());
@@ -41,10 +43,13 @@ impl Item {
         ui.data_mut(|d| {
             d.insert_temp(egui::Id::new(("brush-tip", name)), rect)
         });
+        if reveal {
+            response.scroll_to_me(None);
+        }
         if !ui.is_rect_visible(rect) {
             return;
         }
-        let hovered = response.hovered() || response.has_focus();
+        let hovered = cursor || response.hovered() || response.has_focus();
         response.on_hover_text(if active {
             label
         } else {
@@ -157,21 +162,41 @@ impl Item {
         if self.selected {
             ui.painter().rect_filled(footer, 3., style.selection.bg_fill);
         }
+        // Preserve sequence numbers and collision suffixes even on narrow tiles.
         let text = ui.fonts_mut(|f| {
-            f.layout_job(egui::text::LayoutJob {
-                wrap: egui::text::TextWrapping {
-                    max_width: footer.width() - 6.,
-                    max_rows: 1,
-                    ..Default::default()
-                },
-                ..egui::text::LayoutJob::simple_singleline(
-                    name.clone(),
-                    font,
-                    color,
-                )
-            })
+            let width = footer.width() - 6.;
+            let full = f.layout_no_wrap(name.clone(), font.clone(), color);
+            if full.size().x <= width {
+                return full;
+            }
+            let chars: Vec<_> = name.chars().collect();
+            let suffix = chars.len().min(5);
+            let end: String = chars[chars.len() - suffix..].iter().collect();
+            let mut best =
+                f.layout_no_wrap(format!("…{end}"), font.clone(), color);
+            let mut start = 1;
+            let mut stop = chars.len() - suffix;
+            while start < stop {
+                let mid = (start + stop) / 2;
+                let text = format!(
+                    "{}…{end}",
+                    chars[..mid].iter().collect::<String>()
+                );
+                let candidate = f.layout_no_wrap(text, font.clone(), color);
+                if candidate.size().x <= width {
+                    best = candidate;
+                    start = mid + 1;
+                } else {
+                    stop = mid;
+                }
+            }
+            best
         });
-        ui.painter().galley(footer.center() - text.size() / 2., text, color);
+        ui.painter().with_clip_rect(footer).galley(
+            footer.center() - text.size() / 2.,
+            text,
+            color,
+        );
     }
 }
 
@@ -251,12 +276,31 @@ impl Review {
             notes.join(" · ")
         } else {
             match first.source {
-                Source::Abr=> "모양만 가져옵니다. 필압·간격은 기본값을 쓰며 질감은 제외됩니다.".into(),
-                Source::Gbr if self.items.len()==1=>format!("적용 간격 {:.1}% · 현재 그리기 색을 씁니다.",first.preset.brush.spacing*100.),
-                Source::Gbr=>"모양과 간격을 가져옵니다. 현재 그리기 색을 씁니다.".into(),
-                Source::Gih=>"각 모양을 개별 브러시로 가져옵니다. 순환과 무작위 전환은 제외됩니다.".into(),
-                Source::Image=>"투명도가 있으면 알파를, 불투명하면 어두운 부분을 사용합니다.".into(),
-                Source::Preset=>"필압·간격과 브러시 속성 설정을 유지합니다.".into(),
+                Source::Abr => concat!(
+                    "모양만 가져옵니다. 필압·간격은 ",
+                    "기본값을 쓰며 질감은 제외됩니다."
+                )
+                .into(),
+                Source::Gbr if self.items.len() == 1 => format!(
+                    "적용 간격 {:.1}% · 현재 그리기 색을 씁니다.",
+                    first.preset.brush.spacing * 100.
+                ),
+                Source::Gbr => {
+                    "모양과 간격을 가져옵니다. 현재 색을 씁니다.".into()
+                }
+                Source::Gih => concat!(
+                    "각 모양을 개별 브러시로 가져옵니다. ",
+                    "순환과 무작위 전환은 제외됩니다."
+                )
+                .into(),
+                Source::Image => concat!(
+                    "투명도가 있으면 알파를, ",
+                    "불투명하면 어두운 부분을 사용합니다."
+                )
+                .into(),
+                Source::Preset => {
+                    "필압·간격과 브러시 속성을 유지합니다.".into()
+                }
             }
         };
         if self
@@ -273,10 +317,13 @@ impl Review {
         }
         ui.separator();
         let mut count = self.items.iter().filter(|i| i.selected).count();
-        let hint = concat!(
-            "목록 순서대로 선택하거나 모두 해제합니다.",
-            " · Select available / Clear"
-        );
+        let results = self.filter.show(ui, &mut self.items, slots, &mut count);
+        let visible = &results.indices;
+        let filtered = visible.len() != self.items.len();
+        let hidden =
+            count - visible.iter().filter(|&&i| self.items[i].selected).count();
+        let hint =
+            "표시한 항목만 선택 또는 해제 · Select or clear visible items";
         ui.horizontal_wrapped(|ui| {
             egui::ComboBox::from_id_salt("abr-target")
                 .width(if large { 126. } else { 108. })
@@ -299,30 +346,57 @@ impl Review {
             {
                 self.strokes = !self.strokes;
             }
-            let all = count == self.items.len().min(slots);
+            let marked = count - hidden;
+            let all = marked > 0 && (marked == visible.len() || count == slots);
             let label = if all {
-                "선택 해제"
-            } else if slots < self.items.len() {
+                if filtered { "결과 해제" } else { "선택 해제" }
+            } else if visible.len() - marked > slots - count {
                 "빈자리만큼"
+            } else if filtered {
+                "결과 선택"
             } else {
                 "전체 선택"
             };
-            if ui.button(label).on_hover_text(hint).clicked() {
-                for item in &mut self.items {
-                    if all {
+            let toggle = ui
+                .add_enabled(
+                    !visible.is_empty() && (all || count < slots),
+                    egui::Button::new(label),
+                )
+                .on_hover_text(hint);
+            #[cfg(test)]
+            ui.data_mut(|d| {
+                d.insert_temp(
+                    egui::Id::new(("tip-filter", "toggle")),
+                    toggle.rect,
+                )
+            });
+            if toggle.clicked() {
+                for &index in visible {
+                    let item = &mut self.items[index];
+                    if all && item.selected {
                         item.selected = false;
-                    } else if !item.selected && count < slots {
+                        count -= 1;
+                    } else if !all && !item.selected && count < slots {
                         item.selected = true;
                         count += 1;
                     }
                 }
-                if all {
-                    count = 0;
-                }
+                ui.ctx().request_repaint();
             }
             ui.label(format!("선택 {count} / {slots}"))
                 .on_hover_text("선택한 수 / 남은 자리 · Selected / Available");
         });
+        if filtered {
+            let hint = concat!(
+                "검색 결과 밖의 선택도 함께 저장합니다.",
+                " · Hidden selections are included."
+            );
+            ui.weak(format!(
+                "결과 {}개 · 숨겨진 선택 {hidden}개",
+                visible.len()
+            ))
+            .on_hover_text(hint);
+        }
         let width =
             ui.available_width() - ui.spacing().scroll.allocated_width() - 4.;
         let columns = ((width + 6.) / if large { 148. } else { 126. })
@@ -333,27 +407,42 @@ impl Review {
             if compact { 99. } else { 130. },
         );
         let mut stroke_budget = 2;
-        let rows = self.items.len().div_ceil(columns);
+        let rows = visible.len().div_ceil(columns);
         let room = screen.y
             - (ui.cursor().top() - ui.min_rect().top())
             - if large { 117. } else { 95. };
-        let height =
-            room.clamp(tile.y, 402.).min(rows as f32 * (tile.y + 6.) - 6.);
-        egui::ScrollArea::vertical()
+        let height = room.clamp(60., 402.).min(
+            self.items.len().div_ceil(columns) as f32 * (tile.y + 6.) - 6.,
+        );
+        let mut scroll = egui::ScrollArea::vertical()
             .id_salt("brush-tips")
             .auto_shrink([false, false])
             .max_height(height)
-            .min_scrolled_height(height)
-            .show_rows(ui, tile.y, rows, |ui, range| {
+            .min_scrolled_height(height);
+        if results.reset {
+            scroll = scroll.vertical_scroll_offset(0.);
+        }
+        if results.scroll_to_cursor
+            && let Some(index) = results.cursor
+        {
+            let y = (index / columns) as f32 * (tile.y + 6.);
+            scroll = scroll
+                .vertical_scroll_offset((y - (height - tile.y) / 2.).max(0.));
+        }
+        if visible.is_empty() {
+            ui.allocate_ui(egui::vec2(width, height), |ui| {
+                ui.weak("일치하는 항목이 없습니다. ×로 필터를 지우세요.");
+            });
+        } else {
+            scroll.show_rows(ui, tile.y, rows, |ui, range| {
                 for row in range {
                     ui.horizontal(|ui| {
-                        let end = ((row + 1) * columns).min(self.items.len());
-                        for (col, item) in self.items[row * columns..end]
-                            .iter_mut()
-                            .enumerate()
-                        {
+                        let end = ((row + 1) * columns).min(visible.len());
+                        for pos in row * columns..end {
+                            let index = visible[pos];
+                            let item = &mut self.items[index];
                             let old = item.selected;
-                            ui.push_id((row, col), |ui| {
+                            ui.push_id(index, |ui| {
                                 item.tile(
                                     ui,
                                     tile,
@@ -361,6 +450,9 @@ impl Review {
                                     self.strokes,
                                     mixed,
                                     &mut stroke_budget,
+                                    results.cursor == Some(pos),
+                                    results.scroll_to_cursor
+                                        && results.cursor == Some(pos),
                                 )
                             });
                             if item.selected != old {
@@ -375,6 +467,7 @@ impl Review {
                     });
                 }
             });
+        }
         ui.separator();
         widgets::action_row(ui, |ui| {
             if widgets::action_button(ui, "취소", 76.)

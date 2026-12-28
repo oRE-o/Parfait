@@ -1,4 +1,5 @@
 //! Tip imports are staged outside the saved library until the user confirms.
+mod filter;
 mod formats;
 use formats::{Batch, Source, is_image};
 mod review;
@@ -60,6 +61,7 @@ struct Item {
     stroke: Option<egui::TextureHandle>,
 }
 struct Review {
+    filter: filter::Filter,
     items: Vec<Item>,
     files: usize,
     warnings: Vec<String>,
@@ -187,6 +189,7 @@ impl Parfait {
             item.selected = single;
         }
         Review {
+            filter: Default::default(),
             items: batch.items,
             files: batch.files,
             warnings: batch.warnings,

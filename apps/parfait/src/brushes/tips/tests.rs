@@ -416,3 +416,71 @@ fn image_pipe_decodes_multiple_versions_as_individual_tips_and_checks_count() {
     }
     assert!(app.queue_tips(&vec![path; 65], &ctx).is_err());
 }
+
+#[test]
+fn filtering_keeps_hidden_selections_and_enter_does_not_import() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    let before = app.presets.clone();
+    let path = dir.path().join("달빛.gbr");
+    std::fs::write(&path, gimp_cell(2, 210)).unwrap();
+    app.queue_tips(&[sample(dir.path()), path], &ctx).unwrap();
+    ready(&mut app);
+    click(&mut app, &ctx, ("brush-tip", "별빛 01"));
+    let key = |key, pressed, modifiers| Event::Key {
+        key,
+        physical_key: None,
+        pressed,
+        repeat: false,
+        modifiers,
+    };
+    let enter = || {
+        vec![
+            key(Key::Enter, true, Modifiers::NONE),
+            key(Key::Enter, false, Modifiers::NONE),
+        ]
+    };
+    let find = || {
+        vec![
+            key(Key::F, true, Modifiers::COMMAND),
+            key(Key::F, false, Modifiers::COMMAND),
+        ]
+    };
+    frame(&mut app, &ctx, find(), vec![]);
+    frame(&mut app, &ctx, vec![Event::Text("g Br".into())], vec![]);
+    click(&mut app, &ctx, ("tip-filter", "toggle"));
+    let selected = |app: &Parfait| {
+        app.tip_import
+            .review
+            .as_ref()
+            .unwrap()
+            .items
+            .iter()
+            .map(|item| item.selected)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(selected(&app), vec![true, false, true]);
+    click(&mut app, &ctx, ("tip-filter", "toggle"));
+    assert_eq!(selected(&app), vec![true, false, false]);
+    frame(&mut app, &ctx, find(), vec![]);
+    frame(&mut app, &ctx, vec![Event::Text("달 빛".into())], vec![]);
+    frame(&mut app, &ctx, enter(), vec![]);
+    assert_eq!(selected(&app), vec![true, false, true]);
+    frame(
+        &mut app,
+        &ctx,
+        vec![
+            key(Key::Escape, true, Modifiers::NONE),
+            key(Key::Escape, false, Modifiers::NONE),
+        ],
+        vec![],
+    );
+    assert_eq!(selected(&app), vec![true, false, true]);
+    click(&mut app, &ctx, ("tip-filter", "selected"));
+    click(&mut app, &ctx, ("tip-filter", "toggle"));
+    assert_eq!(selected(&app), vec![false, false, false]);
+    click(&mut app, &ctx, ("action_button", "취소"));
+    assert!(app.presets == before);
+}
