@@ -1,4 +1,5 @@
 //! Tip imports are staged outside the saved library until the user confirms.
+mod duplicates;
 mod filter;
 mod formats;
 use formats::{Batch, Source, is_image};
@@ -59,6 +60,8 @@ impl Drop for TipImport {
     }
 }
 struct Item {
+    shapes: [Option<duplicates::Shape>; 3],
+    duplicate: Option<String>,
     masks: Option<masks::Masks>,
     source: Source,
     bundle: Option<String>,
@@ -70,6 +73,7 @@ struct Item {
     stroke: Option<egui::TextureHandle>,
 }
 struct Review {
+    repeats: usize,
     filter: filter::Filter,
     items: Vec<Item>,
     files: usize,
@@ -164,10 +168,23 @@ impl Parfait {
         let finished = progress.clone();
         let total = paths.len();
         let paths = paths.to_vec();
-        let thread =
-            std::thread::Builder::new().name("tip-import".into()).spawn(
-                move || formats::read_files(&paths, &data, &stop, &finished),
-            )?;
+        // Snapshot the tiny headers only. Comparing mask bytes belongs on the worker.
+        let library: Vec<_> = self
+            .presets
+            .iter()
+            .filter_map(|p| {
+                matches!(p.brush.tip, BrushTip::Image { .. })
+                    .then(|| (p.name.clone(), p.brush.tip.clone()))
+            })
+            .collect();
+        let thread = std::thread::Builder::new()
+            .name("tip-import".into())
+            .spawn(move || {
+                let mut batch =
+                    formats::read_files(&paths, &data, &stop, &finished)?;
+                duplicates::index(&mut batch.items, library, &stop)?;
+                Ok(batch)
+            })?;
         self.tip_import.job = Some(Job { cancel, thread, progress, total });
         ctx.request_repaint_of(egui::ViewportId::ROOT);
         Ok(())
@@ -199,9 +216,10 @@ impl Parfait {
                 label = format!("{prefix}{tail}");
             }
             item.preset.name = label;
-            item.selected = single;
+            item.selected = single && !item.already_saved();
         }
         Review {
+            repeats: duplicates::annotate(&mut batch.items),
             filter: Default::default(),
             items: batch.items,
             files: batch.files,
