@@ -103,6 +103,15 @@ const ENTRIES: &[Entry] = &[
         ],
     },
     Entry {
+        title: "GIH 내보내기  ·  Export GIH",
+        aliases: "김프 브러시 묶음 순서 무작위 필압 GIMP image pipe random pressure incremental",
+        icon: Icon::ExportBrushSet,
+        text: [
+            "브러시 묶음 내보내기에서 GIH를 고르세요. 이미지 팁의 순서와 전환 방식을 지정합니다. 필압 곡선과 색상은 저장되지 않습니다.",
+            "Choose GIH in Export brush set. Order image tips and select incremental, random or pressure switching. Color and pressure curves are omitted.",
+        ],
+    },
+    Entry {
         title: "PNG 시트 내보내기  ·  Export sheet",
         aliases: "묶음 저장 한장 내보내기 png sheet export",
         icon: Icon::ExportBrushSet,
@@ -460,6 +469,7 @@ mod tests {
             "batch spacing",
             "brush sheet",
             "export sheet",
+            "export gih",
             "margins",
             "Photoshop .PAT",
             "pressure",

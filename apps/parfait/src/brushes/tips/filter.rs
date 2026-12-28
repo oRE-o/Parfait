@@ -57,6 +57,7 @@ impl Filter {
                         item.initial.as_ref().map_or("", |v| v.name.as_str()),
                         &item.filename,
                         item.bundle.as_deref().unwrap_or_default(),
+                        item.pipe_info.as_deref().unwrap_or_default(),
                         if item.in_zip {
                             "ZIP 압축 묶음"
                         } else if item.bundle.is_some() {

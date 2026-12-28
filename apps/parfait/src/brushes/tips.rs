@@ -86,6 +86,7 @@ struct Item {
     masks: Option<masks::Masks>,
     source: Source,
     bundle: Option<String>,
+    pipe_info: Option<Arc<str>>,
     in_zip: bool,
     filename: String,
     preset: Preset,
@@ -103,7 +104,7 @@ struct Review {
     edit: Option<edit::Draft>,
     spacing: Option<spacing::Draft>,
     pack: Option<pack::Output>,
-    output_grid: Option<pack::Grid>,
+    output_layout: Option<pack::Layout>,
     keys: widgets::dialog_keys::DialogKeys,
     repeats: usize,
     filter: filter::Filter,
@@ -294,7 +295,7 @@ impl Parfait {
             spacing: None,
             preview_pending: true,
             pack: None,
-            output_grid: None,
+            output_layout: None,
             keys: Default::default(),
             repeats: duplicates::annotate(&mut batch.items),
             filter: Default::default(),
@@ -480,8 +481,8 @@ impl Parfait {
                 sheet.open = true;
                 review.preview_pending = false;
             }
-            if review.output_grid.is_some() {
-                review.output_grid_ui(self, ctx);
+            if review.output_layout.is_some() {
+                review.output_layout_ui(self, ctx);
                 self.tip_import.review = Some(review);
                 return;
             }
@@ -521,8 +522,11 @@ impl Parfait {
                     return;
                 }
                 Some(true) if review.pack.is_some() => {
-                    if review.pack == Some(pack::Output::Sheet) {
-                        review.start_grid();
+                    if matches!(
+                        review.pack,
+                        Some(pack::Output::Sheet | pack::Output::Pipe)
+                    ) {
+                        review.start_layout();
                     } else {
                         self.pick_pack_path(&review, ctx);
                     }

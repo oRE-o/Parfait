@@ -38,7 +38,8 @@
 - [x] [시트 여백과 칸 간격](#시트-여백과-칸-간격)에서 가장자리 네 곳과 가로·세로 간격, 초기화, 잘못된 치수와 원본 보존을 확인했다.
 - [x] [단축키 연결 대상 찾기](#단축키-연결-대상-찾기)에서 한영 이름 검색과 모양 미리보기, 작은 창과 큰 글꼴에서 키보드 선택과 취소를 확인했다.
 - [x] [PNG 시트 내보내기](#png-시트-내보내기)에서 이미지 팁 필터와 투명·흰 배경, 크기가 다른 팁의 원본 픽셀, 빈 칸과 재분할을 확인했다.
-- [ ] GIMP GIH 브러시 묶음 내보내기를 공개 사양과 대조한다. 같은 크기의 이미지 팁을 순서대로 묶고 가져올 때 개별 팁과 이름·간격을 대조한다. 재현하지 않는 동작은 표시한다.
+- [x] [GIH 내보내기](#gih-내보내기)에서 팁을 정렬하고 전환 방식을 고른다. 개별 팁의 재등록과 재시작을 확인했다.
+- [ ] 공개 Netpbm 사양을 검토하고 우선 PGM 회색조 마스크를 브러시 가져오기와 ZIP 검토에 연결한다. 흑백 방향·명암 정밀도·잘못된 크기와 잘린 데이터를 확인한다.
 - [ ] 마감 시 검증한 범위와 외부 앱·실기에서 남은 확인을 나눠 인계하고 원격 상태를 대조한다.
 
 ## ABR 샘플 읽기
@@ -473,6 +474,20 @@ cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline 
 기본 파일명 `Parfait-sheet-3x2.png`에서 열과 행을 읽되 [크기 검증](../apps/parfait/src/brushes/tips/sheet.rs)을 통과한 정사각형 격자만 제안한다. 이름을 바꾸면 직접 지정할 수 있다. 축소 중 유일한 흐린 자국이 반올림으로 사라지더라도 [미리보기](../apps/parfait/src/brushes/tips/masks.rs)에 최소 농도를 남겨 분할을 열 수 있다. 분할에는 원본을 사용한다.
 
 [앱 검사](../apps/parfait/src/brushes/tips/tests.rs) 포함 42건 통과. 410 × 520, 24pt에서 필터 선택과 배치, 뒤로 가기, 저장 취소·재시도, 5개 팁을 3열 2행으로 내보내고 두 배경 모두 재분할해 45개 마스크 픽셀과 빈 칸을 대조했다. 크기 제한과 빈 팁, 취소, 희미한 단일 픽셀과 완전 투명 입력도 확인했다. 외부 편집기에서 다시 저장한 이미지 및 Windows·Linux 실기는 미검증이다.
+
+```sh
+cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline -j 1 -p parfait --bin parfait -- brushes::tips:: brushes::export:: shortcuts::editor::tests::shortcut_search --test-threads=1
+```
+
+## GIH 내보내기
+
+파일 → 브러시 묶음 내보내기… → GIMP · GIH에서 저장한 이미지 팁 1~64개를 고른다. GIH 설정…에서 이름과 순서·무작위·필압 중 하나를 고른다. 화살표로 순서를 바꾸면 맨 위에 표시되는 첫 팁의 간격도 바뀐다. [Graphite 18pt, 5개](images/gihexport-2026-12-28.png)와 [Plum 24pt, 2개](images/gihexportlarge-2026-12-28.png)는 macOS 별도 캐시에서 확인했다.
+
+[GIH 파일 구조](https://developer.gimp.org/core/standards/gih/)와 [GBR v2](https://developer.gimp.org/core/standards/gbr/)에 맞춰 [1차원 파이프](../apps/parfait/src/brushes/tips/pack/pipe.rs)를 쓴다. GIMP의 [팁 전환](https://docs.gimp.org/3.0/en/gimp-using-animated-brushes.html), [sel0 매개변수](https://github.com/GNOME/gimp/blob/master/libgimpbase/gimpparasiteio.c)와 [첫 팁 간격 처리](https://github.com/GNOME/gimp/blob/master/app/core/gimpbrushpipe-load.c)를 참고했다. 각 GBR에는 원래 크기의 회색조 마스크와 이름, 너비 기준 정수 백분율로 환산한 기본 간격이 들어간다. 반올림에 따른 간격 차이가 생길 수 있다. 필압 옵션은 GIMP에서 팁을 고르는 방식이다. Parfait 필압 곡선과 동적 설정은 PBRUSH로 보관한다.
+
+[다시 가져오기](../apps/parfait/src/brushes/tips/formats.rs)에서 묶음 이름과 전환 방식을 검색할 수 있다. 같은 이름이 반복되거나 비어 있으면 번호로 구별한다. Parfait에서는 개별 팁을 등록하며 한 획에서 자동 전환하지 않는다. 외부 GIMP에서의 실제 획과 Windows·Linux 실기는 미검증이다.
+
+[앱 검사](../apps/parfait/src/brushes/tips/tests.rs) 포함 44건 통과. 410 × 520, 24pt에서 빈 이름 차단, 한글 이름, 필압 선택, 순서 교환, 저장 취소와 재시도를 확인했다. 헤더와 2 × 2 팁 두 개의 이름·순서·마스크·간격(43%, 18%)을 대조하고 새 프로필에 가져와 등록한 뒤 재시작했다. 잘못된 수량과 선택 순서, 취소도 검사했다.
 
 ```sh
 cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline -j 1 -p parfait --bin parfait -- brushes::tips:: brushes::export:: shortcuts::editor::tests::shortcut_search --test-threads=1

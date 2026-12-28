@@ -40,6 +40,11 @@ impl Item {
         if matches!(self.source, Source::Psd | Source::Painting(_)) {
             label.push_str("\n저장된 통합 이미지 · 레이어와 저장 선택 제외\nStored composite only · No layers or saved selections");
         }
+        if let Some(info) = &self.pipe_info {
+            label.push_str(&format!(
+                "\n{info}\n개별 팁으로 가져오기 · Switching not imported"
+            ));
+        }
         if self.source == Source::Pat {
             label.push_str("\nGIMP 패턴 한 칸 · 반복과 원본 색상 제외\nSingle tile as brush tip · No tiling or source colors");
         }
@@ -320,6 +325,8 @@ impl Review {
             }
             if self.pack == Some(super::pack::Output::Sheet) {
                 ui.weak("PNG");
+            } else if self.pack == Some(super::pack::Output::Pipe) {
+                ui.weak("GIH");
             } else if packing || (first.in_zip && self.files == 1) {
                 ui.weak("ZIP");
             } else if bundled && self.files == 1 {
@@ -479,9 +486,11 @@ impl Review {
                     "모양과 간격을 가져옵니다. 현재 색을 씁니다.".into()
                 }
                 Source::Pat => "GIMP 패턴 한 칸에서 알파나 명암을 선택합니다. 현재 색으로 그리며 패턴은 반복되지 않습니다.".into(),
+                Source::Gih if self.items.iter().all(|item|item.pipe_info==first.pipe_info) => format!(
+                    "개별 팁으로 가져옵니다. 전환 제외 · {}",first.pipe_info.as_deref().unwrap_or_default()),
                 Source::Gih => concat!(
                     "각 모양을 개별 브러시로 가져옵니다. ",
-                    "순환과 무작위 전환은 제외됩니다."
+                    "팁 전환 규칙은 제외됩니다."
                 )
                 .into(),
                 Source::Psd | Source::Painting(_) => concat!(
@@ -798,7 +807,10 @@ impl Review {
                     super::pack::unsupported(&self.items, f) == 0
                 });
             let sheet = self.pack == Some(super::pack::Output::Sheet);
-            let label = if sheet {
+            let pipe = self.pack == Some(super::pack::Output::Pipe);
+            let label = if pipe {
+                "GIH 설정…".to_owned()
+            } else if sheet {
                 "시트 배치…".to_owned()
             } else if packing {
                 "저장 위치…".to_owned()
@@ -818,7 +830,9 @@ impl Review {
                 .inner
                 .on_hover_text(format!(
                     "{} · {}",
-                    if sheet {
+                    if pipe {
+                        "팁 순서와 전환 방식 · Configure image pipe"
+                    } else if sheet {
                         "PNG 한 장으로 내보내기 · Arrange PNG sheet"
                     } else if packing {
                         "선택한 브러시를 ZIP으로 저장 · Export brush ZIP"
