@@ -2,6 +2,7 @@
 use crate::app::Parfait;
 use anyhow::Context;
 use eframe::egui;
+mod drops;
 mod ui;
 use crate::shortcuts::Command;
 use std::{
@@ -52,6 +53,7 @@ struct Request {
 pub(crate) struct FileOpens {
     pending: VecDeque<Request>,
     paused: bool,
+    pub(crate) preview_drop: bool,
 }
 impl FileOpens {
     pub(crate) fn waiting(&self) -> bool {
@@ -181,40 +183,6 @@ impl Parfait {
         self.command_disabled_reason(Command::WorkspaceFiles)
     }
 
-    pub(crate) fn file_drop_input(&mut self, ctx: &egui::Context) {
-        let files = ctx.input_mut(|i| std::mem::take(&mut i.raw.dropped_files));
-        if files.is_empty() {
-            return;
-        }
-        if files.iter().any(|f| crate::brushes::is_tip_file(f.path())) {
-            if !files.iter().all(|f| crate::brushes::is_tip_file(f.path())) {
-                self.notice=Some("그림과 브러시를 따로 놓아 주세요. 이미지를 팁으로 쓰려면 보조 도구에서 함께 가져오세요.".into());
-                return;
-            }
-            let paths: Vec<_> =
-                files.iter().map(|f| f.path().to_owned()).collect();
-            self.start_tip_import(&paths, ctx);
-            return;
-        }
-        if files.iter().any(|file| is_layout(file.path())) {
-            if let Some(reason) = self.layout_drop_reason(files.len()) {
-                self.notice = Some(reason.into());
-                return;
-            }
-            self.execute_command(Command::WorkspaceFiles, ctx);
-            if let Some(dialog) = self.layouts.dialog.as_mut() {
-                dialog.preview_file(files[0].path(), ctx.content_rect());
-            }
-            return;
-        }
-        let paths =
-            files.into_iter().map(|file| file.path().to_path_buf()).collect();
-        let result = self.queue_artwork_files(paths);
-        if let Err(error) = result {
-            // A rejected drop must not replace or close an existing edit dialog.
-            self.notice = Some(format!("파일을 열 수 없습니다: {error:#}"));
-        }
-    }
     pub(crate) fn fail_artwork_open(&mut self, path: &Path, reason: &str) {
         let remaining = self.file_opens.pause_after_failure();
         let hint = if remaining > 0 {

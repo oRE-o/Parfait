@@ -31,7 +31,7 @@ pub(super) struct Batch {
     pub files: usize,
 }
 
-pub(super) fn is_image(path: &Path) -> bool {
+pub(crate) fn is_image(path: &Path) -> bool {
     path.extension().is_some_and(|ext| {
         image_import::EXTENSIONS.iter().any(|s| ext.eq_ignore_ascii_case(s))
     })

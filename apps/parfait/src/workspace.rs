@@ -1889,6 +1889,12 @@ impl Workspace {
                         )))
                         .show(ui, |ui| self.shell(ui, app, p.palette));
                     if class != egui::ViewportClass::EmbeddedWindow {
+                        if p.palette == Palette::Brushes && !p.collapsed {
+                            app.detached_brush_drop(
+                                ui.ctx(),
+                                enabled && !self.has_drag() && !self.resizing,
+                            );
+                        }
                         crate::chrome::resize_edges_with_limits(
                             ui, minimum, maximum,
                         );
@@ -1924,6 +1930,47 @@ impl Workspace {
 }
 
 impl Parfait {
+    // Use the visible, clipped slot, including its header. Floating areas
+    // can extend off-screen or overlap a dock, so also check the top layer.
+    pub(crate) fn brush_drop_rect(&self, ctx: &egui::Context) -> Option<Rect> {
+        if self.hide_panels || self.documents.is_empty() {
+            return None;
+        }
+        let panel = self.workspace.panels.iter().find(|p| {
+            p.palette == Palette::Brushes && p.visible && !p.collapsed
+        })?;
+        let rect = match panel.location {
+            Location::Window => return None,
+            Location::Floating => ctx.memory(|m| {
+                m.area_rect(egui::Id::new(("floating", Palette::Brushes)))
+            })?,
+            _ => {
+                self.workspace
+                    .slots
+                    .iter()
+                    .find(|(id, side, _)| {
+                        *id == Palette::Brushes && *side == panel.location
+                    })?
+                    .2
+            }
+        }
+        .intersect(ctx.content_rect());
+        rect.is_positive().then_some(rect)
+    }
+
+    pub(crate) fn over_brush_palette(
+        &self,
+        ctx: &egui::Context,
+        pos: Pos2,
+    ) -> bool {
+        if !self.brush_drop_rect(ctx).is_some_and(|r| r.contains(pos)) {
+            return false;
+        }
+        let area = egui::Id::new(("floating", Palette::Brushes));
+        ctx.layer_id_at(pos).is_none_or(|layer| {
+            layer.order < egui::Order::Foreground || layer.id == area
+        })
+    }
     pub fn workspace_ui(&mut self, ui: &mut egui::Ui) {
         self.update_previews(ui.ctx());
         // Publish ready canvas textures before any palette records its image.
