@@ -3159,3 +3159,127 @@ fn solo_context_menu_then_f8_keeps_original_set_when_adding_more_files() {
     frame(&mut app, &ctx, keys(Key::F8, Modifiers::SHIFT), vec![]);
     assert_eq!(selected(&app), [true, true]);
 }
+
+fn large_pipe(dir: &Path, n: u8) -> PathBuf {
+    let path = dir.join("Orbit.gih");
+    let mut data = format!("Pipe\n{n} ncells:{n}\n").into_bytes();
+    for i in 0..n {
+        data.extend(gimp_cell(2, i));
+    }
+    std::fs::write(&path, data).unwrap();
+    path
+}
+
+fn marked_indices(app: &Parfait) -> Vec<usize> {
+    app.tip_import
+        .review
+        .as_ref()
+        .unwrap()
+        .items
+        .iter()
+        .enumerate()
+        .filter_map(|(i, item)| item.selected.then_some(i))
+        .collect()
+}
+
+#[test]
+fn batch_pages_convert_all_128_without_overlap_and_restore_first_checks() {
+    use crate::file_dialog::tests::mock;
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().join("src")).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    app.options.font_size = 24.;
+    app.apply_font_options(&ctx).unwrap();
+    app.presets.resize(64, app.presets[0].clone());
+    let original = app.presets.clone();
+    app.queue_tips(&[large_pipe(dir.path(), 128)], &ctx).unwrap();
+    ready(&mut app);
+    let mut reader = Parfait::open_legacy(dir.path().join("dest")).unwrap();
+    for first in [0, 64] {
+        click(&mut app, &ctx, ("tip-range", "다음"));
+        assert_eq!(
+            marked_indices(&app),
+            (first..first + 64).collect::<Vec<_>>()
+        );
+        let path = dir.path().join(format!("pack-{first}.zip"));
+        mock(&ctx, vec![Some(vec![path.clone()])]);
+        click(&mut app, &ctx, ("action_button", "저장 위치…"));
+        finish_pack(&mut app, &ctx);
+        reader.queue_tips(&[path], &ctx).unwrap();
+        ready(&mut reader);
+        let r = reader.tip_import.review.take().unwrap();
+        assert_eq!(r.items.len(), 64);
+        for (i, item) in r.items.iter().enumerate() {
+            let BrushTip::Image { mask, .. } = &item.preset.brush.tip else {
+                panic!()
+            };
+            assert_eq!(usize::from(mask[0]), first + i);
+        }
+    }
+    frame(&mut app, &ctx, keys(Key::F5, Modifiers::SHIFT), vec![]);
+    assert_eq!(marked_indices(&app), (0..64).collect::<Vec<_>>());
+    frame(&mut app, &ctx, keys(Key::F8, Modifiers::SHIFT), vec![]);
+    assert!(marked_indices(&app).is_empty());
+    assert!(app.presets == original);
+}
+
+#[test]
+fn batch_pages_keep_hidden_slot_and_wrap_partial_results_without_registration()
+{
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().join("src")).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    app.presets.resize(61, app.presets[0].clone());
+    let old = app.presets.clone();
+    app.queue_tips(&[sample(dir.path()), large_pipe(dir.path(), 5)], &ctx)
+        .unwrap();
+    ready(&mut app);
+    app.tip_import.review.as_mut().unwrap().items[1].selected = true;
+    for _ in 0..3 {
+        frame(&mut app, &ctx, vec![], vec![]);
+    }
+    frame(&mut app, &ctx, vec![Event::Text("GIH".into())], vec![]);
+    let press = |app: &mut Parfait, k, m| frame(app, &ctx, keys(k, m), vec![]);
+    for expected in [vec![1, 2, 3], vec![1, 4, 5], vec![1, 6], vec![1, 2, 3]] {
+        press(&mut app, Key::F5, Modifiers::NONE);
+        assert_eq!(marked_indices(&app), expected);
+    }
+    press(&mut app, Key::F3, Modifiers::NONE);
+    press(&mut app, Key::F5, Modifiers::NONE);
+    assert_eq!(marked_indices(&app), [1, 2, 3]);
+    press(&mut app, Key::F3, Modifiers::NONE);
+    press(&mut app, Key::F5, Modifiers::SHIFT);
+    assert_eq!(marked_indices(&app), [1, 6]);
+    press(&mut app, Key::F8, Modifiers::SHIFT);
+    assert_eq!(marked_indices(&app), [1]);
+    assert!(app.presets == old);
+}
+
+#[test]
+fn batch_pages_single_click_replaces_overflow_and_restore_keeps_checks() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().join("src")).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    app.queue_tips(&[sample(dir.path())], &ctx).unwrap();
+    ready(&mut app);
+    click(&mut app, &ctx, ("tip-filter", "toggle"));
+    frame(&mut app, &ctx, keys(Key::F7, Modifiers::NONE), vec![]);
+    frame(&mut app, &ctx, keys(Key::F6, Modifiers::SHIFT), vec![]);
+    assert_eq!(marked_indices(&app), [0, 1]);
+    click(&mut app, &ctx, ("tip-range", "다음"));
+    assert_eq!(marked_indices(&app), [0]);
+    click(&mut app, &ctx, ("brush-tip", "별빛 02"));
+    assert_eq!(marked_indices(&app), [1]);
+    frame(&mut app, &ctx, vec![], vec![]);
+    frame(&mut app, &ctx, keys(Key::ArrowUp, Modifiers::NONE), vec![]);
+    frame(&mut app, &ctx, keys(Key::Enter, Modifiers::NONE), vec![]);
+    assert_eq!(marked_indices(&app), [0]);
+    click(&mut app, &ctx, ("tip-filter", "restore"));
+    assert_eq!(marked_indices(&app), [0, 1]);
+    click(&mut app, &ctx, ("tip-filter", "toggle"));
+    click(&mut app, &ctx, ("tip-filter", "toggle"));
+    assert_eq!(marked_indices(&app), [0]);
+}
