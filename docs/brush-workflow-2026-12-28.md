@@ -17,7 +17,8 @@
 - [ ] 좁은 팔레트와 큰 글꼴, 현대 스킨과 클래식의 대비, 한영 검색, 아이콘과 키보드 탐색을 실행 화면에서 점검한다. 이후는 실제 불편과 미구현 기능을 우선한다.
 - [x] [Krita 자원 묶음](#krita-자원-묶음) 안의 PNG·GBR·GIH 팁을 선택하고 저장한다. 직접 구성한 묶음의 중복 목록, 크기 제한, 깨진 데이터와 다시 연 마스크를 확인했다.
 - [x] [같은 모양 찾기](#같은-모양-찾기)에서 라이브러리와 이번 목록의 중복을 구별하고 검색 결과에서 새 모양만 고른다.
-- [ ] 외부 재료 지원 후속으로 한 묶음의 일부 팁만 손상됐을 때 정상 항목을 분리해 검토하고 잘못된 내부 파일 이름을 안내한다. 다른 앱에서 직접 만든 파일 대조는 별도다.
+- [x] [묶음에서 읽지 못한 팁](#묶음에서-읽지-못한-팁)을 확인하고 정상 항목만 저장한다. 클립보드 설정과 복사 동작을 확인했다.
+- [ ] 큰 글꼴에서 검토 목록의 키보드 이동·획 보기·취소 동작을 다듬고, 좁은 보조 도구 팔레트에서 자주 쓰는 가져오기 기능을 쉽게 찾도록 한다. 외부 앱이 직접 만든 파일 대조는 별도다.
 - [ ] 마감 시 검증한 범위와 외부 앱·실기에서 남은 확인을 나눠 인계하고 원격 상태를 대조한다.
 
 ## ABR 샘플 읽기
@@ -152,7 +153,7 @@ cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline 
 
 ## Krita 자원 묶음
 
-[보조 도구의 가져오기 화면](images/krita-bundle-2026-12-28.png)에서 `.bundle`을 선택하거나 창에 놓는다. 다른 브러시 파일과 함께 검토할 수 있다. ‘Krita’, ‘크리타’, 묶음 이름, 내부 경로 또는 형식으로 필터링한다. PNG는 마스크를 선택하고 GBR은 간격을 가져오며 GIH는 낱개로 등록한다. KPP 엔진 설정, 패턴, 태그, SVG, GIH 순환 규칙은 가져오지 않는다. 지원하는 팁이 손상되면 해당 묶음을 제외하고 경고한다. 다른 파일의 정상 항목은 그대로 검토한다.
+[보조 도구의 가져오기 화면](images/krita-bundle-2026-12-28.png)에서 `.bundle`을 선택하거나 창에 놓는다. 다른 브러시 파일과 함께 검토할 수 있다. ‘Krita’, ‘크리타’, 묶음 이름, 내부 경로 또는 형식으로 필터링한다. PNG는 마스크를 선택하고 GBR은 간격을 가져오며 GIH는 낱개로 등록한다. KPP 엔진 설정, 패턴, 태그, SVG, GIH 순환 규칙은 가져오지 않는다. ZIP이나 자원 목록이 잘못되면 해당 묶음을 제외하고 경고한다. 내부 팁 자체의 읽기 오류는 아래와 같이 분리한다. 다른 파일의 정상 항목은 그대로 검토한다.
 
 [Krita 자원 관리](https://docs.krita.org/en/reference_manual/resource_management.html)와 [브러시 공유 안내](https://docs.krita.org/en/user_manual/loading_saving_brushes.html), [공개 매니페스트 정의](https://github.com/KDE/krita/blob/master/libs/resources/KoResourceBundleManifest.cpp)를 참고했다. [로컬 읽기](../crates/parfait-storage/src/bundle.rs)는 ZIP 안의 `META-INF/manifest.xml`에서 Krita 자원 묶음 유형과 `brushes/` 아래 목록을 확인한다. 압축을 디스크에 풀지 않고 선택 대상만 순차적으로 읽는다. ZIP 항목의 CRC를 확인하며 매니페스트의 별도 해시 값은 대조하지 않는다. 압축 방식은 무압축과 Deflate를 지원한다.
 
@@ -182,3 +183,9 @@ cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline 
 ```sh
 cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline -j 1 -p parfait --bin parfait -- brushes::tips:: image_import::formats::tests manage_menu_keeps dropped_files_validate --test-threads=1
 ```
+
+## 묶음에서 읽지 못한 팁
+
+[실행 화면](images/bundle-issues-2026-12-28.png)은 직접 만든 묶음에 잘못된 PNG·GBR을 섞은 예다. 정상적인 팁 4개를 검토할 수 있다. ‘주의 2건’을 열면 묶음 이름과 내부 파일 경로, 실패 이유가 보인다. 개별 팁 오류는 묶음당 8건까지 표시하고 초과분은 개수로 요약한다. 개인정보 설정에서 클립보드 쓰기를 허용한 경우에만 ‘내역 복사’로 안내 내용을 복사한다. ‘목록으로’ 돌아와도 기존 선택은 유지된다.
+
+[가져오기 처리](../apps/parfait/src/brushes/tips/formats.rs)는 압축 해제와 검증을 통과한 항목의 형식 해석 오류만 분리한다. ZIP·CRC·자원 목록 오류와 압축 해제 상한 초과 시 묶음 전체를 거부한다. [작은 화면 검사](../apps/parfait/src/brushes/tips/tests.rs)에서 410×520pt 창의 실패 내역 열기, 클립보드 허용·차단, 선택 유지와 재시작 후 픽셀을 확인했다. 위 앱 검사 명령으로 13건 통과. 별도 캐시 macOS 실행의 정상 종료 표시 1. 실제 OS 클립보드는 건드리지 않았다.
