@@ -12,7 +12,7 @@ pub(crate) use command_row::{CommandRow, command_icon};
 mod controllers;
 mod density;
 use crate::widgets::dialog_keys;
-pub(crate) use density::Density;
+pub(crate) use density::{BrushSamples, Density};
 pub(crate) mod gesture_search;
 mod gestures;
 pub(crate) use gestures::Gesture;
@@ -40,6 +40,7 @@ pub(crate) struct DockLocks {
 pub(crate) struct Options {
     pub layer_density: Density,
     pub subtool_density: Density,
+    pub brush_samples: BrushSamples,
     pub dock_locks: DockLocks,
     pub show_command_bar: bool,
     pub toolbar: Vec<Command>,
@@ -148,6 +149,7 @@ impl Default for Options {
             accent: Default::default(),
             layer_density: Default::default(),
             subtool_density: Default::default(),
+            brush_samples: Default::default(),
             controllers: Default::default(),
             new_canvas: Default::default(),
         }

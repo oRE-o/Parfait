@@ -16,6 +16,7 @@ pub(crate) fn display_name(name: &str) -> &str {
 mod naming;
 use crate::brush_details::PropertyLayout;
 use crate::file_dialog::GuardedDialog;
+use crate::settings::BrushSamples;
 use crate::{app::Parfait, widgets};
 use eframe::egui;
 pub(crate) use finder::brush_label;
@@ -23,7 +24,7 @@ use parfait_core::{Brush, BrushOperation, BrushTip, Document, Point, Stroke};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
-fn fit_brush_name(
+pub(crate) fn fit_brush_name(
     ui: &egui::Ui,
     name: &str,
     width: f32,
@@ -37,9 +38,19 @@ fn fit_brush_name(
             return full;
         }
         let chars: Vec<_> = name.chars().collect();
-        let suffix = chars.len().min(5);
-        let end: String = chars[chars.len() - suffix..].iter().collect();
-        let mut best = f.layout_no_wrap(format!("…{end}"), font.clone(), color);
+        let mut suffix = chars.len().min(5);
+        let (end, mut best) = loop {
+            let end: String = chars[chars.len() - suffix..].iter().collect();
+            let candidate =
+                f.layout_no_wrap(format!("…{end}"), font.clone(), color);
+            if candidate.size().x <= width {
+                break (end, candidate);
+            }
+            if suffix == 0 {
+                return f.layout_no_wrap(String::new(), font, color);
+            }
+            suffix -= 1;
+        };
         let mut start = 1;
         let mut stop = chars.len() - suffix;
         while start < stop {
@@ -133,6 +144,8 @@ pub struct BrushLibrary {
     #[serde(skip)]
     remembered: Vec<(BrushGroup, Brush, String, PropertyLayout)>,
     #[serde(skip)]
+    preview_mode: BrushSamples,
+    #[serde(skip)]
     previews: Vec<Option<(Brush, egui::TextureHandle)>>,
     #[cfg(test)]
     #[serde(skip)]
@@ -150,6 +163,7 @@ impl Default for BrushLibrary {
             naming: None,
             export: None,
             remembered: Vec::new(),
+            preview_mode: Default::default(),
             previews: Vec::new(),
             #[cfg(test)]
             targets: Vec::new(),
@@ -432,6 +446,33 @@ fn library_preview_image(brush: &Brush) -> egui::ColorImage {
     stroke_preview(brush, [0, 0, 0, 0], [235, 235, 235])
 }
 
+fn library_tip_image(brush: &Brush) -> egui::ColorImage {
+    // Imported tips are raw coverage, independent of the current ink and dynamics.
+    if let BrushTip::Image { width, height, mask } = &brush.tip {
+        return egui::ColorImage::new(
+            [*width as usize, *height as usize],
+            mask.iter().map(|&a| egui::Color32::from_white_alpha(a)).collect(),
+        );
+    }
+    // Show one full-strength mark even for tools that normally erase or blend.
+    let mut doc = Document::new(64, 64);
+    let dab = Brush {
+        size: 58.,
+        color: [255; 3],
+        pressure: false,
+        tip: brush.tip.clone(),
+        hardness: brush.hardness,
+        angle: brush.angle,
+        aspect: brush.aspect,
+        ..Brush::default()
+    };
+    Stroke::begin(&mut doc, dab, Point { x: 32., y: 32., pressure: 1. });
+    egui::ColorImage::from_rgba_unmultiplied(
+        [64, 64],
+        &doc.layers[doc.active].pixels,
+    )
+}
+
 fn stroke_preview(
     brush: &Brush,
     background: [u8; 4],
@@ -645,6 +686,11 @@ impl Parfait {
             .show(ui, |ui| {
                 self.nonbrush_rows(ui);
                 let reveal = self.brush_library.reveal.take();
+                let mode = self.preview_options().brush_samples;
+                if self.brush_library.preview_mode != mode {
+                    self.brush_library.previews.clear();
+                    self.brush_library.preview_mode = mode;
+                }
                 self.brush_library
                     .previews
                     .resize_with(self.presets.len(), || None);
@@ -663,7 +709,7 @@ impl Parfait {
                     (width - 2. * (columns - 1) as f32) / columns as f32;
                 let rows = indices.len().div_ceil(columns);
                 let height =
-                    self.preview_options().subtool_density.subtool_height(true);
+                    self.preview_options().subtool_density.subtool_height(ui, true);
                 let (grid, _) = ui.allocate_exact_size(
                     egui::vec2(width, rows as f32 * (height + 1.)),
                     egui::Sense::hover(),
@@ -678,7 +724,7 @@ impl Parfait {
                                 ),
                             egui::vec2(cell_width, height),
                         );
-                        if ui.is_rect_visible(rect)
+                        if mode != BrushSamples::Name && ui.is_rect_visible(rect)
                             && !ui.input(|i| i.pointer.any_down())
                             && self
                                 .documents
@@ -693,9 +739,12 @@ impl Parfait {
                                     cached != &self.presets[index].brush
                                 });
                             if changed && !regenerated {
-                                let image = library_preview_image(
-                                    &self.presets[index].brush,
-                                );
+                                let brush = &self.presets[index].brush;
+                                let image = if mode == BrushSamples::Tip {
+                                    library_tip_image(brush)
+                                } else {
+                                    library_preview_image(brush)
+                                };
                                 if let Some((cached, texture)) =
                                     &mut self.brush_library.previews[index]
                                 {
@@ -721,19 +770,15 @@ impl Parfait {
                                 ui.ctx().request_repaint();
                             }
                         }
+                        let preset = &self.presets[index];
                         let preview = self.brush_library.previews[index]
                             .as_ref()
-                            .map(|(_, texture)| texture.id());
+                            .filter(|(cached,_)| cached == &preset.brush)
+                            .map(|(_, texture)| texture);
+                        let selected = self.navigation_tool == 0 && self.tip_name == preset.name;
                         let row = widgets::brush_row(
-                            ui,
-                            rect,
-                            finder::names(&self.presets[index].name).0,
-                            self.navigation_tool == 0
-                                && self.tip_name == self.presets[index].name
-                                && self.brush.operation()
-                                    == self.presets[index].brush.operation(),
-                            BrushGroup::of(&self.presets[index].brush).icon(),
-                            preview,
+                            ui, rect, finder::names(&preset.name).0, selected,
+                            BrushGroup::of(&preset.brush).icon(), mode, preview,
                         );
                         #[cfg(test)]
                         self.brush_library
@@ -748,7 +793,11 @@ impl Parfait {
                             );
                         }
                         if row.clicked() {
-                            self.select_preset(index);
+                            if selected {
+                                self.spring_tool = None;
+                            } else {
+                                self.select_preset(index);
+                            }
                         }
                         let shortcut =
                             crate::shortcuts::Command::BrushPreset(index as u8);
@@ -947,7 +996,7 @@ impl Parfait {
                     ),
                     |ui| {
                         ui.strong("보조 도구 관리");
-                        if ui.button("보조 도구 목록 크기…").clicked()
+                        if ui.button("보조 도구 목록 크기…").on_hover_text("행 높이와 브러시 견본 · Row height and brush samples").clicked()
                         {
                             self.open_subtool_density(ui.ctx());
                             ui.close();
@@ -1413,7 +1462,106 @@ mod tests {
         library_frame(&mut app, &ctx, 210., vec![]);
         library_click(&mut app, &ctx, "Dotted pen");
         assert_eq!(app.tip_name, "Dotted pen");
+        let size = app.brush.size;
+        app.brush.size += 7.;
+        library_click(&mut app, &ctx, "Dotted pen");
+        assert_eq!(app.brush.size, size + 7.);
+        app.restore_current_preset();
+        assert_eq!(app.brush.size, size);
         assert_eq!(app.documents.active_session.document, artwork);
+    }
+
+    #[test]
+    fn large_sample_labels_fit_and_keep_distinct_suffixes() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx);
+        app.options.font_size = 24.;
+        app.apply_font_options(&ctx).unwrap();
+        app.options.subtool_density = crate::settings::Density::Compact;
+        let names =
+            ["아주 긴 가져온 브러시 이름 01", "아주 긴 가져온 브러시 이름 02"];
+        for (old, new) in ["Round pen", "Dotted pen"].into_iter().zip(names) {
+            app.presets.iter_mut().find(|p| p.name == old).unwrap().name =
+                new.into();
+        }
+        app.tip_name = names[0].into();
+        app.keymap.set_presets(&app.presets);
+        for mode in
+            [BrushSamples::Tip, BrushSamples::Name, BrushSamples::Stroke]
+        {
+            app.options.brush_samples = mode;
+            for width in [156., 246., 320., 560.] {
+                let out = library_frame(&mut app, &ctx, width, vec![]);
+                let first = library_target(&app, names[0]);
+                let second = library_target(&app, names[1]);
+                assert!(first.height() > 40. && !first.intersects(second));
+                assert_eq!(first.top() == second.top(), width > 240.);
+                for (suffix, rect) in [("01", first), ("02", second)] {
+                    let label = out
+                        .shapes
+                        .iter()
+                        .find_map(|shape| match &shape.shape {
+                            egui::Shape::Text(t)
+                                if t.galley.job.text.ends_with(suffix) =>
+                            {
+                                Some(t)
+                            }
+                            _ => None,
+                        })
+                        .unwrap_or_else(|| {
+                            panic!("missing {mode:?} {width} {suffix}")
+                        });
+                    let bounds = egui::Rect::from_min_size(
+                        label.pos,
+                        label.galley.size(),
+                    );
+                    assert!(
+                        rect.contains_rect(bounds),
+                        "{mode:?} {width} {bounds:?} {rect:?}"
+                    );
+                    assert!(label.galley.job.text.contains('…'));
+                    assert_eq!(
+                        label.galley.job.sections[0].format.font_id.size,
+                        24.
+                    );
+                }
+                assert_eq!(
+                    app.brush_library.previews.iter().all(Option::is_none),
+                    mode == BrushSamples::Name
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn tip_samples_use_raw_alpha_or_a_single_procedural_dab() {
+        let mut brush = Brush {
+            operation: BrushOperation::Erase,
+            opacity: 0.1,
+            tip: BrushTip::Image {
+                width: 3,
+                height: 1,
+                mask: Arc::new(vec![0, 100, 255]),
+            },
+            ..Default::default()
+        };
+        let image = library_tip_image(&brush);
+        assert_eq!(image.size, [3, 1]);
+        assert_eq!(
+            image.pixels.iter().map(|p| p.a()).collect::<Vec<_>>(),
+            [0, 100, 255]
+        );
+        for tip in
+            [BrushTip::Round, BrushTip::Soft, BrushTip::Flat, BrushTip::Pencil]
+        {
+            brush.tip = tip;
+            let image = library_tip_image(&brush);
+            assert_eq!(image.size, [64, 64]);
+            assert_eq!(image.pixels[0].a(), 0);
+            assert!(image.pixels.iter().any(|p| p.a() > 100));
+        }
     }
 
     #[test]

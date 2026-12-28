@@ -19,6 +19,8 @@ struct Profile {
     font_size: f32,
     layer_density: Density,
     subtool_density: Density,
+    #[serde(default)]
+    brush_samples: BrushSamples,
     spring_tools: bool,
     spring_delay_ms: u32,
     gestures: [bool; 6],
@@ -52,6 +54,7 @@ impl Profile {
             font_size: o.font_size,
             layer_density: o.layer_density,
             subtool_density: o.subtool_density,
+            brush_samples: o.brush_samples,
             spring_tools: o.spring_tools,
             spring_delay_ms: o.spring_delay_ms,
             gestures: Gesture::ALL.map(|g| g.enabled(o)),
@@ -95,6 +98,7 @@ impl Profile {
             o.font_size = self.font_size;
             o.layer_density = self.layer_density;
             o.subtool_density = self.subtool_density;
+            o.brush_samples = self.brush_samples;
             dialog.accent_hex = None;
             dialog.skin_exchange = Default::default();
         }
@@ -149,6 +153,7 @@ impl Profile {
                 add("글꼴 크기", format!("{} pt", self.font_size));
                 add("레이어 목록", density(self.layer_density).into());
                 add("보조 도구 목록", density(self.subtool_density).into());
+                add("브러시 견본", self.brush_samples.label().into());
             }
             1 => {
                 add("브러시 커서", on(self.brush_cursor).into());
