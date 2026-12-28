@@ -12,8 +12,9 @@
 - [x] [최근 가져온 브러시](#최근-가져온-브러시)에서 시험 그리기·즐겨찾기·이름 변경·단축키 설정을 연다. 긴 목록과 삭제 후 연결도 확인했다.
 - [x] [단축키 교환](#단축키-교환)에서 변경할 두 키를 확인하고 두 명령의 키를 교환하거나 교체한다. 공유 키와 취소·복원 동작을 확인했다.
 - [x] [단축키 프리셋](#단축키-프리셋)을 이름으로 저장하고 비교·전환·삭제한다. 누락된 브러시와 중복 이름이 있으면 불러오기를 막는다.
-- [ ] 자주 바꾸는 환경 설정을 이름 있는 프리셋으로 묶는다. 적용 범위와 달라질 항목을 보여 주고 취소·복원과 재시작을 확인한다. 최근 파일·복구 정보·문서 경로는 제외한다.
+- [x] [환경 설정 프리셋](#환경-설정-프리셋)을 이름으로 저장하고 원하는 분류만 적용한다. 개인정보 제외, 취소·복원과 재시작을 확인했다.
 - [ ] 좁은 팔레트와 큰 글꼴, 현대 스킨과 클래식의 대비, 한영 검색, 아이콘과 키보드 탐색을 실행 화면에서 점검한다. 이후는 실제 불편과 미구현 기능을 우선한다.
+- [ ] 외부 재료 지원을 이어 간다. 공개 형식 정보로 지원할 수 있는 Krita 자원 묶음의 PNG·GBR·GIH, 이미지 브러시의 알파·명도 선택과 반전, 중복과 메모리 상한을 검토한다. 지원 여부와 설정 손실 안내를 일치시킨다.
 - [ ] 마감 시 검증한 범위와 외부 앱·실기에서 남은 확인을 나눠 인계하고 원격 상태를 대조한다.
 
 ## ABR 샘플 읽기
@@ -115,4 +116,23 @@ cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline 
 
 ```sh
 cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline -j 1 -p parfait --bin parfait -- shortcuts::editor::tests shortcuts::keymap:: named_presets:: --test-threads=1
+```
+
+## 환경 설정 프리셋
+
+환경 설정 하단에서 ‘프리셋…’을 연다. 좁은 화면에서는 저장 아이콘으로 표시한다. [프리셋 창](images/preference-presets-2026-12-28.png)에서 ‘초안 저장’을 누르면 아래 네 분류가 이 기기의 `preference-presets.json`에 저장된다. [단축키 프리셋과 같은 목록 관리](../apps/parfait/src/named_presets.rs)를 사용한다. 이름을 새로 지정해 추가하고 삭제할 때 확인한다.
+
+| 분류 | 저장 항목 |
+| --- | --- |
+| 화면 | 스킨, 밝기, 강조색, 글꼴 크기, 레이어·보조 도구 목록 밀도 |
+| 도구 | 브러시 커서, 길게 눌러 전환과 지연, 공통·도구별 보조키 동작 |
+| 캔버스 | 눈금자, 픽셀 격자, 스크롤 바, 배경 밝기, 회전 단계, 내비게이터 프레임·조작부 |
+| 레이어 | 복제 이름, 새 폴더 통과, 마스크 표시 색·불투명도·새 마스크 영역 표시 |
+
+[저장 범위와 비교](../apps/parfait/src/settings/preferences_ui/profiles.rs)는 위 항목만 다룬다. 개인정보, 최근 파일, 복구, 경로, 필압, 단축키, 팔레트 배치, 커맨드 바와 확대 단계 등은 그대로 둔다. 미리보기에서 분류별 변경 수와 전후 값을 확인하고 원하는 분류만 체크한다. ‘초안 반영’ 후 같은 창에 다시 들어가면 ‘복원’으로 마지막에 반영한 분류를 직전 상태로 되돌린다. 그 사이 해당 분류에 더한 변경도 함께 돌아간다. 환경 설정에서 확인을 눌러 적용하거나 취소해 원래 상태를 유지한다. 별도 저장한 프리셋은 취소해도 남는다.
+
+[작은 화면 입력 검사](../apps/parfait/src/settings/preferences_ui/tests/compact.rs)에서 410×520pt, 글꼴 24로 저장·선택·분류 제외·복원·취소·재시작과 잘못된 글꼴 크기 거부를 확인했다. 설정·스킨·목록 검사 12건 통과. 별도 macOS 캐시 프로필에서 `--preference-presets --screenshot-once`로 항목별 아이콘과 값 정렬을 확인했다. 정상 종료 표시 1. Windows·Linux 및 실제 태블릿 입력과 밝기별 대비는 추후 확인한다.
+
+```sh
+cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline -j 1 -p parfait --bin parfait -- preference_profile compact_preferences_ preference_changes_ skin_exchange_preview theme_skin_preview custom_accent_hex named_presets:: --test-threads=1
 ```
