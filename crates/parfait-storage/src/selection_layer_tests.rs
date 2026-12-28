@@ -197,24 +197,48 @@ fn selection_layers_never_leak_into_psd_artwork_or_clipping_chains() {
         (0..35).map(|i| (i * 19) as u8).collect(),
     )));
     doc.save_selection_layer("Stored area".into()).unwrap();
+    let source =
+        doc.layers.iter().find(|l| l.kind == LayerKind::Selection).unwrap();
     for layered in [false, true] {
-        let mut bytes = Vec::new();
-        psd::write(
-            &doc,
-            &mut bytes,
-            psd::Options { layered, include_drafts: true },
-            || false,
-        )
-        .unwrap();
-        let imported = psd::read(&mut Cursor::new(bytes), || false).unwrap();
-        let output = imported.layered.or(imported.merged).unwrap();
-        assert_eq!(output.composite(), expected);
-        assert!(
-            !output
-                .layers
-                .iter()
-                .any(|l| l.kind == LayerKind::Selection
-                    || l.name == "Stored area")
-        );
+        for channels in
+            [psd::SelectionChannels::Preserve, psd::SelectionChannels::Omit]
+        {
+            let mut bytes = Vec::new();
+            let options = psd::Options { layered, include_drafts: true };
+            if channels == psd::SelectionChannels::Preserve {
+                psd::write(&doc, &mut bytes, options, || false).unwrap();
+            } else {
+                psd::write_with_channels(
+                    &doc,
+                    &mut bytes,
+                    options,
+                    channels,
+                    || false,
+                )
+                .unwrap();
+            }
+            let imported =
+                psd::read(&mut Cursor::new(bytes), || false).unwrap();
+            assert!(imported.merged.is_some());
+            for output in
+                [imported.layered, imported.merged].into_iter().flatten()
+            {
+                assert_eq!(output.composite(), expected);
+                let mut regions = output.layers.iter().filter(|l| {
+                    l.kind == LayerKind::Selection || l.name == "Stored area"
+                });
+                if channels == psd::SelectionChannels::Preserve {
+                    let region = regions.next().unwrap();
+                    assert_eq!(region.kind, LayerKind::Selection);
+                    assert!(!region.visible);
+                    assert_eq!(region.name, "Stored area");
+                    assert_eq!(
+                        region.mask.as_ref().unwrap().coverage,
+                        source.mask.as_ref().unwrap().coverage
+                    );
+                }
+                assert!(regions.next().is_none());
+            }
+        }
     }
 }
