@@ -11,7 +11,7 @@
 - [x] [가져올 브러시 찾기](#가져올-브러시-찾기). 검색 결과만 선택·해제하고 긴 이름의 끝 번호와 숨겨진 선택 수를 확인한다.
 - [x] [최근 가져온 브러시](#최근-가져온-브러시)에서 시험 그리기·즐겨찾기·이름 변경·단축키 설정을 연다. 긴 목록과 삭제 후 연결도 확인했다.
 - [x] [단축키 교환](#단축키-교환)에서 변경할 두 키를 확인하고 두 명령의 키를 교환하거나 교체한다. 공유 키와 취소·복원 동작을 확인했다.
-- [ ] 키 배치에 사용자가 이름을 붙여 여러 개를 로컬에 저장하고 전환한다. 누락된 브러시나 중복 이름으로 다른 명령에 잘못 연결되지 않게 한다.
+- [x] [단축키 프리셋](#단축키-프리셋)을 이름으로 저장하고 비교·전환·삭제한다. 누락된 브러시와 중복 이름이 있으면 불러오기를 막는다.
 - [ ] 자주 바꾸는 환경 설정을 이름 있는 프리셋으로 묶는다. 적용 범위와 달라질 항목을 보여 주고 취소·복원과 재시작을 확인한다. 최근 파일·복구 정보·문서 경로는 제외한다.
 - [ ] 좁은 팔레트와 큰 글꼴, 현대 스킨과 클래식의 대비, 한영 검색, 아이콘과 키보드 탐색을 실행 화면에서 점검한다. 이후는 실제 불편과 미구현 기능을 우선한다.
 - [ ] 마감 시 검증한 범위와 외부 앱·실기에서 남은 확인을 나눠 인계하고 원격 상태를 대조한다.
@@ -101,4 +101,18 @@ cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline 
 
 ```sh
 cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline -j 1 -p parfait --bin parfait -- shortcuts::editor::tests shortcuts::keymap::tests --test-threads=1
+```
+
+## 단축키 프리셋
+
+[단축키 설정 → 프리셋·파일](images/shortcut-presets-2026-12-28.png)에서 이름을 입력하고 ‘초안 저장’을 누르면 편집 중인 키 배치가 이 기기에 저장된다. 예를 들어 [도구 키](validation/tool-key-presets-2026-12-27.md)에서 원하는 키만 추가한 뒤 펜 작업용과 사진 편집용을 따로 저장할 수 있다. 초안을 취소해도 명시적으로 저장한 프리셋은 남는다.
+
+[프리셋 선택](../apps/parfait/src/shortcuts/editor/exchange.rs)에서 바뀌는 명령 수와 변경 전후 키를 확인한다. ‘초안 교체’는 편집 중인 전체 키 배치만 바꾸고, 빠진 키는 해제한다. ‘되돌리기’는 직전 초안을 복원한다. ‘적용 후 닫기’에서 실제 배치가 바뀐다. 휴지통에서 삭제를 확인하거나 Esc로 취소해도 사용 중인 키는 유지된다.
+
+[로컬 목록](../apps/parfait/src/named_presets.rs)은 프로필의 `shortcut-presets.json`에 최대 24개, 총 2 MiB까지 보관한다. 이름은 1~32자이며 공백·대소문자·한글 정규화 차이는 중복으로 본다. 덮어쓰기는 지원하지 않는다. 창을 열었을 때와 파일 내용이 다르면 다시 열도록 안내한다. [파일 교환과 같은 형식](../apps/parfait/src/shortcuts/keymap/exchange.rs)으로 명령과 브러시 이름만 연결한다. 브러시가 없거나 같은 이름이 여럿이면 교체할 수 없다. 이름을 바꾼 브러시의 이전 프리셋은 원래 이름이 필요하다. 같은 이름을 다른 브러시에 다시 사용하면 그 이름에 연결된다.
+
+별도 캐시 프로필에서 `--shortcut-files --screenshot-once`로 빈 목록과 편집 중인 단축키를 확인했다. macOS 정상 종료 표시 1. [410×520pt 글꼴 24 모의 입력](../apps/parfait/src/shortcuts/editor/tests/compact.rs)에서 한글 이름으로 두 배치 저장, 미리보기, 되돌리기, 취소와 재실행, 실제 적용, 삭제 확인과 취소, 누락·중복 브러시 오류 표시를 확인했다. 파일 교환과 손상·크기·외부 변경 검사를 포함해 30건이 통과했다.
+
+```sh
+cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline -j 1 -p parfait --bin parfait -- shortcuts::editor::tests shortcuts::keymap:: named_presets:: --test-threads=1
 ```

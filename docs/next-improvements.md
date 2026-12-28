@@ -12,7 +12,8 @@
 - [가져올 브러시 찾기](brush-workflow-2026-12-28.md#가져올-브러시-찾기)에서 이름·파일·형식을 검색하고 검색 결과만 선택·해제한다. 9건 통과. [긴 이름과 형식별 표시](images/brush-review-filter-2026-12-28.png)
 - [최근 가져온 브러시](brush-workflow-2026-12-28.md#최근-가져온-브러시)에서 시계 아이콘으로 마지막 등록 묶음을 찾아 시험·즐겨찾기·이름·단축키를 설정한다. 관련 검사 24건 통과. [macOS 화면](images/recent-brushes-2026-12-28.png). 분리 팔레트의 포커스와 실제 펜 입력은 남아 있다.
 - [단축키 교환](brush-workflow-2026-12-28.md#단축키-교환)에서 두 명령이 단독으로 쓰는 키를 교환하고 한 번에 복원한다. [충돌 안내](images/shortcut-swap-2026-12-28.png)와 24건 통과. Windows·Linux 실기는 남아 있다.
-- 다음은 이름 있는 단축키 프리셋이다. 기존 [도구 키 묶음](validation/tool-key-presets-2026-12-27.md), [파일 검토](../apps/parfait/src/shortcuts/editor/exchange.rs)와 [브러시 이름 연결](../apps/parfait/src/shortcuts/keymap/exchange.rs)을 활용한다. 이후 이름 있는 환경 설정 프리셋을 진행한다.
+- [단축키 프리셋](brush-workflow-2026-12-28.md#단축키-프리셋)은 [프리셋·파일](images/shortcut-presets-2026-12-28.png)에서 로컬 배치를 이름으로 저장·비교·전환한다. 관련 검사 30건 통과. 브러시를 이름으로 연결하므로 이름 변경 후 원래 이름 재사용은 주의가 필요하다.
+- 다음은 이름 있는 환경 설정 프리셋이다. [공통 목록](../apps/parfait/src/named_presets.rs), [기존 변경 표시](../apps/parfait/src/settings/preferences_ui/changes.rs), [스킨 파일](../apps/parfait/src/settings/preferences_ui/exchange.rs)을 활용한다. 개인정보와 복구 경로를 제외하고 변경 전후와 취소·복원을 확인한다.
 
 ## 12월 27~28일 스킨과 기능 개발
 
