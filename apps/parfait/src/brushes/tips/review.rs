@@ -145,7 +145,7 @@ impl Item {
         response.on_hover_text(if active {
             label
         } else {
-            format!("{label}\n다른 항목을 해제하세요. · Deselect another tip.")
+            format!("{label}\n다른 항목을 해제하거나 우클릭하세요. · Deselect or right-click to isolate.")
         });
         let style = ui.visuals();
         let bg = style.extreme_bg_color;
@@ -295,9 +295,7 @@ impl Review {
         {
             return;
         }
-        let saved = self.previous_selection.get_or_insert_with(Vec::new);
-        saved
-            .extend(self.items[saved.len()..].iter().map(|item| item.selected));
+        self.remember_checks();
         for (i, item) in self.items.iter_mut().enumerate() {
             item.selected = i == index;
         }
@@ -331,7 +329,9 @@ impl Review {
         let packing = self.pack.is_some();
         let library = self.library_export();
         let converting = self.converting();
-        let slots = if packing { self.items.len().min(64) } else { free };
+        let capacity = if packing { self.items.len().min(64) } else { free };
+        let mut slots =
+            if self.pack.is_some_and(Output::single) { 1 } else { capacity };
         let mut restore_sheet = false;
         let mut pause = false;
         let has_images = self.items.iter().any(|i| i.masks.is_some());
@@ -660,6 +660,7 @@ impl Review {
                 toggle
             });
         let mut count = self.items.iter().filter(|i| i.selected).count();
+        let before_count = count;
         // A search field may consume the commit event while rendering.
         let composing = self.filter.composing(ui);
         let results = self.filter.show(
@@ -669,6 +670,7 @@ impl Review {
             &mut count,
             columns,
             library,
+            self.pack.is_some_and(Output::single),
         );
         let composing = composing || self.filter.composing(ui);
         let visible = &results.indices;
@@ -680,7 +682,7 @@ impl Review {
         let allow_keys = !composing && !egui::Popup::is_any_open(ui.ctx());
         let mut restore =
             allow_keys && super::filter::pressed(ui, egui::Key::F8, true);
-        let mut only = None;
+        let mut only = results.isolate;
         if allow_keys && super::filter::pressed(ui, egui::Key::F8, false) {
             only = visible.get(results.cursor.unwrap_or(0)).copied();
         }
@@ -691,12 +693,14 @@ impl Review {
         let filtered = visible.len() != self.items.len();
         let marked =
             visible.iter().filter(|&&i| self.items[i].selected).count();
-        let hint = "표시한 항목만 선택 또는 해제 · Select or clear visible items · Shift+F3";
+        let mut format_changed = false;
         ui.horizontal_wrapped(|ui| {
             if let Some(format) = &mut self.pack {
                 let before = *format;
                 format.picker(ui, converting, composing);
                 if *format != before {
+                    format_changed = true;
+                    slots = if format.single() { 1 } else { capacity };
                     self.converted = None;
                     ui.ctx().request_repaint();
                 }
@@ -711,22 +715,29 @@ impl Review {
             {
                 self.strokes = !self.strokes;
             }
+            let single = self.pack.is_some_and(Output::single);
             let all = marked > 0 && (marked == visible.len() || count >= slots);
             let label = if all {
                 if filtered { "결과 해제" } else { "선택 해제" }
+            } else if count >= slots {
+                "한도 도달"
+            } else if single {
+                "첫 항목"
             } else if visible.len() - marked > slots.saturating_sub(count) {
-                "빈자리만큼"
+                "한도까지"
             } else if filtered {
                 "결과 선택"
             } else {
                 "전체 선택"
             };
+            let hint = format!("표시한 항목만 선택 또는 해제 · Shift+F3\n최대 {}개 더 선택 가능 · Select or clear results only",slots.saturating_sub(count));
             let toggle = ui
                 .add_enabled(
                     !visible.is_empty() && (all || count < slots),
                     egui::Button::new(label),
                 )
-                .on_hover_text(hint);
+                .on_hover_text(hint)
+                .on_disabled_hover_text("F3으로 선택 확인 · F8로 하나만 선택 · Inspect hidden checks or isolate a tip");
             #[cfg(test)]
             ui.data_mut(|d| {
                 d.insert_temp(
@@ -747,7 +758,7 @@ impl Review {
                 }
                 ui.ctx().request_repaint();
             }
-            if self.repeats > 0 && self.items.len() > 1 {
+            if !single && self.repeats > 0 && self.items.len() > 1 {
                 let fresh = ui
                     .add_enabled(
                         !visible.is_empty(), egui::Button::new("새 모양만"),
@@ -771,25 +782,22 @@ impl Review {
                     ui.ctx().request_repaint();
                 }
             }
-            let single = self.pack.is_some_and(Output::single);
-            let selection_hint = if single {
-                "우클릭 또는 F8로 한 개만 선택 · Select only one tip including hidden selections"
+            let (scope,selection_hint) = if single {
+                ("단일", "우클릭 또는 F8로 한 개만 선택 · Select exactly one tip")
             } else if converting {
-                "선택한 수 / 변환 가능 수 · Up to 64 per file"
+                ("파일", "새 파일 하나에 최대 64개 · Up to 64 per output file")
             } else if packing {
-                "선택한 수 / 전체 · Selected / Total"
+                ("선택", "선택한 수 / 전체 · Selected / Total")
             } else {
-                "선택한 수 / 남은 자리 · Selected / Available"
+                ("보관함", "선택한 수 / 남은 자리 · Selected / Available library slots")
             };
-            if single && count != 1 {
-                ui.colored_label(ui.visuals().warn_fg_color,format!("선택 {count} / 1")).on_hover_text(selection_hint);
-            } else {
-                let limit = if single { 1 } else { slots };
-                ui.label(format!("선택 {count} / {limit}")).on_hover_text(selection_hint);
-            }
+            let warning = count > slots || (single && count == 0);
+            let text=egui::RichText::new(format!("{scope} {count} / {slots}"));
+            ui.label(if warning {text.color(ui.visuals().warn_fg_color)} else {text})
+                .on_hover_text(selection_hint);
             if self.previous_selection.is_some() {
                 let undo = widgets::icon(ui, widgets::Icon::Undo, false,
-                    "한 항목만 선택하기 전으로 · Restore previous checks · Shift+F8");
+                    "이전 선택 복원 · Restore previous checks · Shift+F8");
                 #[cfg(test)]
                 ui.data_mut(|d| d.insert_temp(egui::Id::new(("tip-filter","restore")),undo.rect));
                 restore |= undo.clicked();
@@ -811,6 +819,9 @@ impl Review {
                 visible.len()
             ))
             .on_hover_text(hint);
+        }
+        if self.page_controls(ui, visible, slots, allow_keys) {
+            return None;
         }
         let tile = egui::vec2(
             (width + 6.) / columns as f32 - 6.,
@@ -834,6 +845,7 @@ impl Review {
         let height = room.clamp(60., 402.).min(
             self.items.len().div_ceil(columns) as f32 * (row_height + 6.) - 6.,
         );
+        let single = self.pack.is_some_and(Output::single);
         let mut scroll = egui::ScrollArea::vertical()
             .id_salt("brush-tips")
             .auto_shrink([false, false])
@@ -877,7 +889,7 @@ impl Review {
                                         match item.tile(
                                             ui,
                                             size,
-                                            count < slots,
+                                            single || count < slots,
                                             self.strokes,
                                             mixed,
                                             library,
@@ -898,7 +910,12 @@ impl Review {
                                     },
                                 );
                             });
-                            if item.selected != old {
+                            if single && !old && item.selected {
+                                // Clicking another single tip replaces the selection.
+                                // Restore the pre-click state for the undo checkpoint.
+                                item.selected = false;
+                                only = Some(index);
+                            } else if item.selected != old {
                                 if old {
                                     count -= 1;
                                 } else {
@@ -910,6 +927,9 @@ impl Review {
                     });
                 }
             });
+        }
+        if before_count != count {
+            self.converted = None;
         }
         // Keep screenshot capture in sync with the visible, budgeted previews.
         self.preview_pending = stroke_budget == 0;
@@ -951,7 +971,6 @@ impl Review {
                 });
             let sheet = self.pack == Some(super::pack::Output::Sheet);
             let pipe = self.pack == Some(super::pack::Output::Pipe);
-            let single = self.pack.is_some_and(Output::single);
             let label = if single && count != 1 {
                 "1개만 선택".to_owned()
             } else if pipe {
@@ -992,7 +1011,7 @@ impl Review {
                     widgets::dialog_keys::APPLY
                 ))
                 .clicked()
-                || (apply && valid)
+                || (apply && valid && !format_changed)
             {
                 return Some(true);
             }

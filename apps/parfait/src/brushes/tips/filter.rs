@@ -21,9 +21,14 @@ pub(super) struct Matches {
     pub masks_changed: bool,
     pub edit_spacing: bool,
     pub toggle_visible: bool,
+    pub isolate: Option<usize>,
 }
 
 impl Filter {
+    pub(super) fn checked_only(&self) -> bool {
+        self.selected_only
+    }
+
     pub(super) fn refocus(&mut self) {
         self.started = false;
     }
@@ -124,6 +129,7 @@ impl Filter {
         count: &mut usize,
         columns: usize,
         packing: bool,
+        single: bool,
     ) -> Matches {
         let id = egui::Id::new("import-brush-filter");
         let can_cycle =
@@ -139,12 +145,14 @@ impl Filter {
                 indices: vec![0],
                 reset: false,
                 cursor: None,
+                isolate: None,
                 scroll_to_cursor: false,
                 masks_changed: cycle && items[0].cycle_mask(),
                 edit_spacing: false,
                 toggle_visible,
             };
         }
+        let mut isolate = None;
         let before = self.query.clone();
         let old_mode = (self.selected_only, self.image_only);
         if only {
@@ -324,6 +332,8 @@ impl Filter {
                             .checked_sub(1)
                             .map(|last| row.min(last));
                     }
+                } else if single {
+                    isolate = Some(indices[row]);
                 } else if *count < slots {
                     item.selected = true;
                     *count += 1;
@@ -335,6 +345,7 @@ impl Filter {
             indices,
             reset,
             cursor: self.cursor,
+            isolate,
             toggle_visible,
             scroll_to_cursor: cycle
                 || nav.direction != 0
