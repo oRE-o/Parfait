@@ -2870,6 +2870,7 @@ dependencies = [
  "image",
  "parfait-core",
  "parfait-storage",
+ "png",
  "rfd",
  "serde",
  "serde_json",

@@ -1204,11 +1204,13 @@ impl Parfait {
     ) -> Option<Vec<std::path::PathBuf>> {
         let mut formats = crate::image_import::EXTENSIONS.to_vec();
         formats.extend([
-            "abr", "psd", "gbr", "gih", "vbr", "pat", "bundle", "pbrush", "zip",
+            "abr", "psd", "gbr", "gih", "vbr", "pat", "bundle", "pbrush",
+            "zip", "apng",
         ]);
         formats.extend_from_slice(tips::NETPBM);
         rfd::FileDialog::new()
             .add_filter("Brush presets / image tips", &formats)
+            .add_filter("APNG 프레임 · Animated PNG", &["apng", "png"])
             .add_filter("Netpbm · PBM, PGM, PPM, PAM, PNM", tips::NETPBM)
             .add_filter("GIMP 패턴 한 칸 · Single tile", &["pat"])
             .add_filter("브러시 묶음 · Brush ZIP", &["zip"])
