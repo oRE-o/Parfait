@@ -89,6 +89,42 @@ fn visible(ctx: &Context, out: &egui::FullOutput, labels: &[&str]) {
 }
 
 #[test]
+fn compact_shortcuts_swap_is_explicit_reversible_and_persistent() {
+    let (dir, mut app, ctx) = setup();
+    let before = app.keymap.clone();
+    let z = Chord::new(Key::Z, true, false, false);
+    let y = Chord::new(Key::Y, true, false, false);
+    let swap = |app: &mut Parfait| {
+        button(app, &ctx, "키 변경");
+        press(app, &ctx, Key::Y, Modifiers::COMMAND);
+        let out = narrow(app, &ctx, vec![]);
+        visible(
+            &ctx,
+            &out,
+            &["사용 중", "키 교환", "기존 지정 바꾸기", "키 입력 취소"],
+        );
+        press(app, &ctx, Key::Enter, Modifiers::NONE);
+        assert!(app.shortcut_editor.as_ref().unwrap().draft == before);
+        button(app, &ctx, "키 교환");
+        let editor = app.shortcut_editor.as_ref().unwrap();
+        assert!(!editor.is_capturing());
+        assert_eq!(editor.draft.resolve(z, None), Some(Command::Redo));
+        assert_eq!(editor.draft.resolve(y, None), Some(Command::Undo));
+        assert!(app.keymap == before);
+    };
+    swap(&mut app);
+    button(&mut app, &ctx, "되돌리기");
+    assert!(app.shortcut_editor.as_ref().unwrap().draft == before);
+    swap(&mut app);
+    button(&mut app, &ctx, "적용 후 닫기");
+    assert!(app.shortcut_editor.is_none());
+    drop(app);
+    let app = Parfait::open_legacy(dir.path().into()).unwrap();
+    assert_eq!(app.keymap.resolve(z, None), Some(Command::Redo));
+    assert_eq!(app.keymap.resolve(y, None), Some(Command::Undo));
+}
+
+#[test]
 fn compact_shortcuts_keep_conflict_explicit_and_preserve_draft_on_capture_cancel()
  {
     let (_dir, mut app, ctx) = setup();

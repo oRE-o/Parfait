@@ -522,6 +522,45 @@ impl Keymap {
             owner != command && !(owner.is_tool() && command.is_tool())
         })
     }
+    // Do not pick one tool from a cycle, or give its shared key to a
+    // non-tool. Only swap two unambiguous bindings, leaving all aliases intact.
+    pub(super) fn swap_partner(
+        &self,
+        command: Command,
+        old: Chord,
+        new: Chord,
+    ) -> Option<Command> {
+        let mut source = self.owners(old);
+        let mut target = self.owners(new);
+        let other = target.next()?;
+        (old.validate()
+            && new.validate()
+            && other != command
+            && source.next() == Some(command)
+            && source.next().is_none()
+            && target.next().is_none())
+        .then_some(other)
+    }
+
+    pub(super) fn swap(
+        &mut self,
+        command: Command,
+        old: Chord,
+        new: Chord,
+    ) -> Result<(), AssignmentError> {
+        self.swap_partner(command, old, new)
+            .ok_or(AssignmentError::Conflict)?;
+        for binding in &mut self.bindings {
+            if binding.chord == old {
+                binding.chord = new;
+            } else if binding.chord == new {
+                binding.chord = old;
+            }
+        }
+        self.refresh();
+        Ok(())
+    }
+
     pub fn assign(
         &mut self,
         command: Command,
@@ -726,6 +765,43 @@ mod tests {
         assert_eq!(map.resolve(redo, None), Some(Command::Undo));
         assert_eq!(map.resolve(undo, None), None);
         assert_eq!(map.chords(Command::Redo).count(), 1);
+        assert!(map.validate());
+    }
+
+    #[test]
+    fn swap_preserves_alternate_keys_and_rejects_ambiguous_or_stale_owners() {
+        use Command::*;
+        let mut map = Keymap::default();
+        let before = map.clone();
+        let undo = Chord::new(Key::Z, true, false, false);
+        let redo = Chord::new(Key::Y, true, false, false);
+        let alternate = Chord::new(Key::Z, true, true, false);
+        let shared = Chord::new(Key::M, false, false, false);
+        for (cmd, a, b) in [
+            (Undo, undo, shared),
+            (ToolRectangleSelect, shared, undo),
+            (Undo, redo, undo),
+            (Undo, undo, undo),
+            (Redo, redo, alternate),
+            (Undo, undo, Chord::new(Key::Space, false, false, false)),
+        ] {
+            assert!(map.swap(cmd, a, b).is_err());
+            assert!(map == before);
+        }
+        map.swap(Undo, undo, redo).unwrap();
+        assert_eq!(map.resolve(undo, None), Some(Redo));
+        assert_eq!(map.resolve(redo, None), Some(Undo));
+        assert_eq!(map.resolve(alternate, None), Some(Redo));
+        assert_eq!(map.hint(Undo), redo.label());
+        assert!(map.validate());
+        map.swap(Undo, redo, undo).unwrap();
+        assert!(map == before);
+        let p = Chord::new(Key::P, false, false, false);
+        let b = Chord::new(Key::B, false, false, false);
+        assert!(!map.conflicts(ToolInk, b));
+        map.swap(ToolInk, p, b).unwrap();
+        assert_eq!(map.resolve(p, None), Some(ToolPaint));
+        assert_eq!(map.resolve(b, None), Some(ToolInk));
         assert!(map.validate());
     }
 

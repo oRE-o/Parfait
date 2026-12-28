@@ -77,6 +77,46 @@ impl ShortcutEditor {
         self.capture = Some(Capture { old, candidate: None });
         self.message = None;
     }
+    pub(crate) fn preview_swap(&mut self) {
+        let old = self.draft.chords(self.selected).next();
+        self.begin_capture(old);
+        self.capture.as_mut().unwrap().candidate =
+            Some(Chord::new(Key::Y, true, false, false));
+    }
+
+    fn swap_candidate(&mut self) {
+        let Some(Capture { old: Some(old), candidate: Some(candidate) }) =
+            self.capture
+        else {
+            return;
+        };
+        let previous = self.snapshot();
+        match self.draft.swap(self.selected, old, candidate) {
+            Ok(()) => self.finish_assignment(previous, candidate),
+            Err(_) => {
+                self.message = Some(
+                    "두 명령이 각각 단독으로 사용하는 키만 교환할 수 있습니다."
+                        .into(),
+                )
+            }
+        }
+    }
+
+    fn finish_assignment(
+        &mut self,
+        previous: changes::Snapshot,
+        candidate: Chord,
+    ) {
+        self.remember(previous);
+        self.slot = self
+            .draft
+            .chords(self.selected)
+            .position(|chord| chord == candidate)
+            .unwrap_or(0);
+        self.capture = None;
+        self.message = None;
+    }
+
     fn assign_candidate(&mut self, replace: bool) {
         let Some(Capture { old, candidate: Some(candidate) }) = self.capture
         else {
@@ -84,16 +124,7 @@ impl ShortcutEditor {
         };
         let previous = self.snapshot();
         match self.draft.assign(self.selected, old, candidate, replace) {
-            Ok(()) => {
-                self.remember(previous);
-                self.slot = self
-                    .draft
-                    .chords(self.selected)
-                    .position(|chord| chord == candidate)
-                    .unwrap_or(0);
-                self.capture = None;
-                self.message = None;
-            }
+            Ok(()) => self.finish_assignment(previous, candidate),
             Err(error) => self.message = Some(error.label().into()),
         }
     }

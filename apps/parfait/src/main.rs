@@ -335,6 +335,12 @@ fn run() -> anyhow::Result<()> {
             editor.show_exchange();
         }
     }
+    if once.is_some() && args.iter().any(|s| s == "--shortcut-swap") {
+        app.open_shortcut_settings();
+        if let Some(editor) = app.shortcut_editor.as_mut() {
+            editor.preview_swap();
+        }
+    }
     let preview_tips: Vec<_> = args
         .windows(2)
         .filter(|p| {
