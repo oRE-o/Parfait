@@ -1,5 +1,6 @@
 //! Transactional project snapshots. No UI dependency; disk work belongs to the worker.
 pub mod abr;
+pub mod bundle;
 mod budget;
 mod coordinator;
 mod packbits;
