@@ -30,7 +30,8 @@
 - [PSD 통합 이미지와 마스크 일괄 변경](brush-workflow-2026-12-28.md#psd-통합-이미지와-마스크-일괄-변경)으로 PSD를 보조 도구에 놓아 팁을 만들고 검색 결과의 마스크를 한꺼번에 바꾼다. [Graphite 16 pt](images/psd-tips-2026-12-28.png)와 [Plum 24 pt](images/psd-tips-large-2026-12-28.png), 저장소 14건·앱 34건 통과. 실물 Photoshop·CSP 왕복은 미검증이다.
 - [OpenRaster와 Krita 통합 이미지](brush-workflow-2026-12-28.md#openraster와-krita-통합-이미지)를 [보조 도구](images/paintingtips-2026-12-28.png), 새 탭, [레이어 배치](images/paintinglayer-2026-12-28.png), 참조로 읽는다. 저장소 8건과 앱 35건 통과. 원본 레이어 복원과 실물 앱 대조는 남았다.
 - [GIMP PAT v1](brush-workflow-2026-12-28.md#gimp-pat-패턴)과 Krita 묶음의 PNG·PAT 패턴에서 [타일 한 칸](images/patterntips-2026-12-28.png)을 브러시로 등록한다. 저장소 8건·앱 34건 통과. Photoshop PAT, 반복 채우기, 실물 앱 대조는 남았다.
-- 다음은 파일을 고르기 전과 가져오기 검토 중에 열 수 있는 브러시 형식 안내다. 지원 설정·변환 방법·드롭 위치를 한영으로 검색하고 작은 창·큰 글자·키보드에서 확인한다.
+- [브러시 형식 안내](brush-workflow-2026-12-28.md#브러시-형식-안내)에서 한영 검색, 파일 선택·혼합 드롭을 지원한다. 검토 중 F1로 열고 선택을 유지한다. [Graphite 18 pt](images/formatguide-2026-12-28.png)와 [Plum 24 pt](images/formatguidelarge-2026-12-28.png), 앱 36건 통과. SUT·KPP 설정은 지원하지 않는다.
+- 다음은 등록 전에 개별 팁 이름을 바꾸고 초기 이름으로 되돌리는 작업이다. 기존 도구와 검토 중인 이름 충돌, 검색·선택 유지, 한글 입력, 취소와 재시작을 확인한다.
 
 ## 12월 27~28일 스킨과 기능 개발
 
