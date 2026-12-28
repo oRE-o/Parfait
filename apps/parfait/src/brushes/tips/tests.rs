@@ -131,7 +131,7 @@ fn drop_review_and_register_one_tip_at_large_font_persists_keys_color_and_catego
     assert!(app.tip_import.review.as_ref().unwrap().items[1].selected);
     click(&mut app, &ctx, ("action_button", "취소"));
     assert!(!app.dialog_open() && app.presets == old);
-    app.queue_tips(path.clone(), &ctx).unwrap();
+    app.queue_tips(std::slice::from_ref(&path), &ctx).unwrap();
     ready(&mut app);
     click(&mut app, &ctx, ("brush-tip", "별빛 02"));
     click(&mut app, &ctx, ("action_button", "1개 추가"));
@@ -149,7 +149,7 @@ fn drop_review_and_register_one_tip_at_large_font_persists_keys_color_and_catego
     assert!(
         matches!(&preset.brush.tip,BrushTip::Image{mask,..} if mask.as_slice()==[210,0,0,210])
     );
-    app.queue_tips(path, &ctx).unwrap();
+    app.queue_tips(&[path], &ctx).unwrap();
     ready(&mut app);
     assert_eq!(
         app.tip_import.review.as_ref().unwrap().items[1].preset.name,
@@ -162,11 +162,11 @@ fn canceled_read_full_library_and_failed_save_preserve_existing_tools() {
     let path = sample(dir.path());
     let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
     let ctx = egui::Context::default();
-    app.queue_tips(path.clone(), &ctx).unwrap();
+    app.queue_tips(std::slice::from_ref(&path), &ctx).unwrap();
     app.tip_import.job.as_ref().unwrap().cancel.store(true, Ordering::Relaxed);
     ready(&mut app);
     assert!(!app.dialog_open());
-    app.queue_tips(path, &ctx).unwrap();
+    app.queue_tips(&[path], &ctx).unwrap();
     ready(&mut app);
     let mut review = app.tip_import.review.take().unwrap();
     review.category = ToolCategory::Pencil;
@@ -210,7 +210,7 @@ fn raster_tip_formats_preserve_proportions_and_coverage() {
             format,
         )
         .unwrap();
-        let sample = image_sample(&path).unwrap();
+        let sample = formats::image_sample(&path).unwrap();
         assert_eq!(sample.side, 8);
         assert_eq!(&sample.mask[..16], &[0; 16]);
         assert_eq!(&sample.mask[16..48], &[255; 32], "{ext}");
@@ -227,9 +227,9 @@ fn raster_tip_formats_preserve_proportions_and_coverage() {
         )
         .unwrap();
         if alpha == 0 {
-            assert!(image_sample(&path).is_err());
+            assert!(formats::image_sample(&path).is_err());
         } else {
-            assert_eq!(image_sample(&path).unwrap().mask, [alpha]);
+            assert_eq!(formats::image_sample(&path).unwrap().mask, [alpha]);
         }
     }
 }
@@ -262,7 +262,7 @@ fn gbr_grayscale_and_rgba_tips_restore_names_spacing_and_validate_header() {
             file.push(alpha);
         }
         std::fs::write(&path, &file).unwrap();
-        app.queue_tips(path.clone(), &ctx).unwrap();
+        app.queue_tips(std::slice::from_ref(&path), &ctx).unwrap();
         ready(&mut app);
         let review = app.tip_import.review.take().unwrap();
         let item = &review.items[0];
@@ -274,8 +274,145 @@ fn gbr_grayscale_and_rgba_tips_restore_names_spacing_and_validate_header() {
         );
         file[20] = 0;
         std::fs::write(&path, &file).unwrap();
-        assert!(Source::Gbr.read(&path, || Ok(())).is_err());
+        assert!(formats::gbr(&std::fs::read(&path).unwrap()).is_err());
         std::fs::write(&path, &file[..16]).unwrap();
-        assert!(Source::Gbr.read(&path, || Ok(())).is_err());
+        assert!(formats::gbr(&std::fs::read(&path).unwrap()).is_err());
     }
+}
+
+fn gimp_cell(v: u32, alpha: u8) -> Vec<u8> {
+    let mut data = Vec::new();
+    let header = if v == 1 { 20 } else { 28 };
+    for n in [header + 5, v, 2, 2, 1] {
+        data.extend(n.to_be_bytes());
+    }
+    if v == 2 {
+        data.extend(b"GIMP");
+        data.extend(15u32.to_be_bytes());
+    }
+    data.extend(b"Moon\0");
+    data.extend([alpha, 255, 128, 0]);
+    data
+}
+
+#[test]
+fn mixed_files_keep_good_tips_presets_and_order_with_explicit_review() {
+    use super::super::BrushFile;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path();
+    let mut app = Parfait::open_legacy(path.into()).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    let preset = path.join("pen.pbrush");
+    let mut brush = app.presets[0].clone();
+    brush.name = "Moon".into();
+    brush.brush.size = 34.;
+    brush.brush.spacing = 0.42;
+    std::fs::write(
+        &preset,
+        serde_json::to_vec(&BrushFile { version: 9, preset: brush.clone() })
+            .unwrap(),
+    )
+    .unwrap();
+    let good = path.join("Stamp.GBR");
+    std::fs::write(&good, gimp_cell(1, 75)).unwrap();
+    let bad = path.join("bad.abr");
+    std::fs::write(&bad, [0, 6, 0, 2, 0]).unwrap();
+    let image = path.join("Moon.png");
+    image::save_buffer_with_format(
+        &image,
+        &[128; 8 * 8],
+        8,
+        8,
+        image::ColorType::L8,
+        image::ImageFormat::Png,
+    )
+    .unwrap();
+    let before = app.presets.clone();
+    let artwork = app.documents.active_session.document.clone();
+    app.queue_tips(&[preset, good, bad, image, path.join("unknown.sut")], &ctx)
+        .unwrap();
+    ready(&mut app);
+    let review = app.tip_import.review.as_mut().unwrap();
+    assert_eq!(review.items.len(), 3);
+    assert_eq!(review.warnings.len(), 2);
+    assert!(
+        review.warnings[0].contains("bad.abr")
+            && review.warnings[1].contains("SUT")
+    );
+    assert!(review.items.iter().all(|i| !i.selected));
+    assert!(review.items[0].preset == brush);
+    assert_eq!(review.items[1].preset.name, "Moon (2)");
+    assert_eq!(review.items[2].preset.name, "Moon (3)");
+    review.strokes = true;
+    for _ in 0..3 {
+        frame(&mut app, &ctx, vec![], vec![]);
+    }
+    assert!(app.tip_import.review.as_ref().unwrap().items[0].stroke.is_some());
+    assert!(app.presets == before);
+    click(&mut app, &ctx, ("brush-tip", "Moon"));
+    click(&mut app, &ctx, ("brush-tip", "Moon (2)"));
+    click(&mut app, &ctx, ("action_button", "2개 추가"));
+    assert!(app.error.is_none(), "{:?}", app.error);
+    assert_eq!(app.presets.len(), before.len() + 2);
+    assert_eq!(app.documents.active_session.document, artwork);
+    drop(app);
+    let app = Parfait::open_legacy(path.into()).unwrap();
+    assert!(app.presets[before.len()] == brush);
+    assert_eq!(app.presets.last().unwrap().name, "Moon (2)");
+    // Probe the stored mask with one actual full-pressure stamp. The four
+    // pixels cover a partial edge, full coverage, half coverage and a hole.
+    let mut doc = parfait_core::Document::new(8, 8);
+    let brush = app.presets.last().unwrap().brush.clone();
+    parfait_core::Stroke::begin(
+        &mut doc,
+        brush,
+        parfait_core::Point { x: 4., y: 4., pressure: 1. },
+    )
+    .finish(&mut doc);
+    let alpha =
+        |x: usize, y: usize| doc.layers[doc.active].pixels[(y * 8 + x) * 4 + 3];
+    assert_eq!(
+        [alpha(3, 3), alpha(4, 3), alpha(3, 4), alpha(4, 4)],
+        [75, 255, 128, 0]
+    );
+    assert_eq!(alpha(2, 3), 0);
+}
+
+#[test]
+fn image_pipe_decodes_multiple_versions_as_individual_tips_and_checks_count() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("pipe.GIH");
+    let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    let mut data = b"Stamp\n2 ncells:2 step:20 dim:1\n".to_vec();
+    data.extend(gimp_cell(1, 42));
+    data.extend(gimp_cell(2, 99));
+    std::fs::write(&path, &data).unwrap();
+    let abr = sample(dir.path());
+    frame(&mut app, &ctx, vec![], vec![path.clone(), abr]);
+    ready(&mut app);
+    let review = app.tip_import.review.take().unwrap();
+    assert_eq!(review.items.len(), 4);
+    assert_eq!(review.items[1].preset.name, "Moon 02");
+    assert_eq!(review.items[1].preset.brush.spacing, 0.15);
+    assert!(
+        matches!(&review.items[0].preset.brush.tip,BrushTip::Image{mask,..} if mask.as_slice()==[42,255,128,0])
+    );
+    assert!(
+        matches!(&review.items[1].preset.brush.tip,BrushTip::Image{mask,..} if mask.as_slice()==[99,255,128,0])
+    );
+    for count in [b'0', b'1', b'3'] {
+        data[6] = count;
+        std::fs::write(&path, &data).unwrap();
+        app.queue_tips(std::slice::from_ref(&path), &ctx).unwrap();
+        while app.tip_import.loading() {
+            app.poll_tips();
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        assert!(app.error.take().unwrap().contains("pipe.GIH"));
+        assert!(app.tip_import.review.is_none());
+    }
+    assert!(app.queue_tips(&vec![path; 65], &ctx).is_err());
 }

@@ -1,7 +1,6 @@
 //! Tip imports are staged outside the saved library until the user confirms.
 mod formats;
-use formats::{Batch, Source};
-pub(super) use formats::{image_sample, is_image};
+use formats::{Batch, Source, is_image};
 mod review;
 use super::{Brush, BrushTip, Parfait, Preset, widgets};
 use crate::{tools::ToolCategory, ui_text};
@@ -18,13 +17,17 @@ use std::{
 };
 
 pub(crate) fn is_tip_file(path: &Path) -> bool {
-    matches!(Source::of(path), Some(Source::Abr | Source::Gbr))
+    matches!(
+        Source::of(path),
+        Some(Source::Abr | Source::Gbr | Source::Gih | Source::Preset)
+    ) || path.extension().is_some_and(|e| e.eq_ignore_ascii_case("sut"))
 }
 
 struct Job {
     cancel: Arc<AtomicBool>,
     thread: JoinHandle<Result<Batch>>,
-    name: String,
+    progress: Arc<std::sync::atomic::AtomicUsize>,
+    total: usize,
 }
 #[derive(Default)]
 pub(crate) struct TipImport {
@@ -48,16 +51,20 @@ impl Drop for TipImport {
     }
 }
 struct Item {
+    source: Source,
+    filename: String,
     preset: Preset,
     original: [usize; 2],
     selected: bool,
     texture: Option<egui::TextureHandle>,
+    stroke: Option<egui::TextureHandle>,
 }
 struct Review {
-    source: Source,
-    name: String,
     items: Vec<Item>,
-    skipped: usize,
+    files: usize,
+    warnings: Vec<String>,
+    details: bool,
+    strokes: bool,
     category: ToolCategory,
 }
 
@@ -67,21 +74,20 @@ impl Parfait {
         paths: &[PathBuf],
         ctx: &egui::Context,
     ) {
-        if let [path] = paths {
-            if let Err(error) = self.queue_tips(path.clone(), ctx) {
-                self.notice = Some(format!("브러시 가져오기 · {error:#}"));
-            }
-        } else {
-            self.notice =
-                Some("ABR 또는 GBR 하나만 따로 선택하거나 놓아 주세요.".into());
+        if let Err(error) = self.queue_tips(paths, ctx) {
+            self.notice = Some(format!("브러시 가져오기 · {error:#}"));
         }
     }
 
     pub(crate) fn queue_tips(
         &mut self,
-        path: PathBuf,
+        paths: &[PathBuf],
         ctx: &egui::Context,
     ) -> Result<()> {
+        ensure!(
+            (1..=64).contains(&paths.len()),
+            "브러시 파일은 한 번에 1~64개를 선택하세요."
+        );
         ensure!(!self.dialog_open(), "현재 편집 창을 마쳐 주세요.");
         ensure!(
             !self.preferences_read_failed,
@@ -127,96 +133,65 @@ impl Parfait {
             "그리기와 이동을 먼저 마쳐 주세요."
         );
         ensure!(
-            self.can_reserve_pixel_headroom(if is_image(&path) {
-                192 * 1024 * 1024
-            } else {
-                96 * 1024 * 1024
-            }),
+            self.can_reserve_pixel_headroom(
+                if paths.iter().any(|p| is_image(p)) {
+                    192 * 1024 * 1024
+                } else {
+                    96 * 1024 * 1024
+                }
+            ),
             "브러시를 읽을 메모리 여유가 없습니다."
         );
-        let source = Source::of(&path)
-            .ok_or_else(|| anyhow::anyhow!("지원하지 않는 팁 형식입니다."))?;
         let data = self.recovery_path.parent().unwrap().to_owned();
         let cancel = Arc::new(AtomicBool::new(false));
         let stop = cancel.clone();
-        let name = ui_text::display_name(
-            &path.file_stem().unwrap_or_default().to_string_lossy(),
-        )
-        .chars()
-        .filter(|c| !c.is_control())
-        .take(96)
-        .collect::<String>();
-        let thread = std::thread::Builder::new()
-            .name("tip-import".into())
-            .spawn(move || {
-                let target = crate::project_paths::allowed(&path, &data)?;
-                source.read(&target, || {
-                    ensure!(!stop.load(Ordering::Relaxed), "가져오기 취소");
-                    Ok(())
-                })
-            })?;
-        self.tip_import.job = Some(Job { cancel, thread, name });
+        let progress = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let finished = progress.clone();
+        let total = paths.len();
+        let paths = paths.to_vec();
+        let thread =
+            std::thread::Builder::new().name("tip-import".into()).spawn(
+                move || formats::read_files(&paths, &data, &stop, &finished),
+            )?;
+        self.tip_import.job = Some(Job { cancel, thread, progress, total });
         ctx.request_repaint_of(egui::ViewportId::ROOT);
         Ok(())
     }
 
-    fn review_tips(&self, name: String, batch: Batch) -> Review {
-        let Batch { library, source, spacing, title } = batch;
-        let base = title
-            .as_deref()
-            .unwrap_or(&name)
-            .trim()
-            .chars()
-            .take(22)
-            .collect::<String>();
-        let base = if base.is_empty() { source.label() } else { &base };
-        let single = library.samples.len() == 1;
-        let items = library
-            .samples
-            .into_iter()
-            .map(|sample| {
-                let stem = if source == Source::Abr {
-                    format!("{base} {:02}", sample.index)
-                } else {
-                    base.to_owned()
-                };
-                let mut label = stem.clone();
-                let mut suffix = 1;
-                while self.brush_name_taken(&label, None)
-                    || self.tip_name == label
-                {
-                    suffix += 1;
-                    label = format!("{stem} ({suffix})");
-                }
-                let side = sample.side as u32;
-                Item {
-                    original: [sample.width, sample.height],
-                    selected: single,
-                    texture: None,
-                    preset: Preset {
-                        name: label,
-                        favorite: false,
-                        properties: Default::default(),
-                        brush: Brush {
-                            tip: BrushTip::Image {
-                                width: side,
-                                height: side,
-                                mask: Arc::new(sample.mask),
-                            },
-                            size: (side as f32).clamp(1., 128.),
-                            spacing: spacing
-                                .unwrap_or_else(|| Brush::default().spacing),
-                            ..Default::default()
-                        },
-                    },
-                }
-            })
-            .collect();
+    fn review_tips(&self, mut batch: Batch) -> Review {
+        let mut taken = std::collections::HashSet::new();
+        taken.insert(ui_text::search_text(&self.tip_name));
+        for preset in &self.presets {
+            let (ko, en) = super::finder::names(&preset.name);
+            taken.extend([ui_text::search_text(ko), ui_text::search_text(en)]);
+        }
+        taken.extend(
+            self.tools
+                .subtools
+                .iter()
+                .map(|tool| ui_text::search_text(&tool.name)),
+        );
+        let single = batch.items.len() == 1;
+        for item in &mut batch.items {
+            let base = &item.preset.name;
+            let mut label = base.clone();
+            let mut suffix = 1;
+            while !taken.insert(ui_text::search_text(&label)) {
+                suffix += 1;
+                let tail = format!(" ({suffix})");
+                let prefix: String =
+                    base.chars().take(32 - tail.len()).collect();
+                label = format!("{prefix}{tail}");
+            }
+            item.preset.name = label;
+            item.selected = single;
+        }
         Review {
-            source,
-            name,
-            items,
-            skipped: library.skipped,
+            items: batch.items,
+            files: batch.files,
+            warnings: batch.warnings,
+            details: false,
+            strokes: false,
             category: self.tools.category,
         }
     }
@@ -292,12 +267,10 @@ impl Parfait {
         }
         match result {
             Ok(Ok(library)) => {
-                self.tip_import.review =
-                    Some(self.review_tips(job.name, library))
+                self.tip_import.review = Some(self.review_tips(library))
             }
             Ok(Err(error)) => {
-                self.error =
-                    Some(format!("브러시 끝 · {}\n{error:#}", job.name))
+                self.error = Some(format!("브러시 가져오기\n{error:#}"))
             }
             Err(_) => {
                 self.error = Some("브러시 끝 읽기가 중단되었습니다.".into())
@@ -312,7 +285,11 @@ impl Parfait {
             modal.show(ctx, |ui| {
                 ui.horizontal(|ui| {
                     ui.spinner();
-                    ui.label("브러시 끝 읽는 중…");
+                    ui.label(format!(
+                        "브러시 읽는 중   {} / {}",
+                        job.progress.load(Ordering::Relaxed),
+                        job.total
+                    ));
                     if ui.button("취소").clicked()
                         || ui.input(|i| i.key_pressed(egui::Key::Escape))
                     {
@@ -332,7 +309,7 @@ impl Parfait {
                 Some(true) => match self.apply_tips(&review) {
                     Ok(count) => {
                         self.notice = Some(format!(
-                            "{}에 브러시 끝 {count}개를 추가했습니다.",
+                            "{}에 브러시 {count}개를 추가했습니다.",
                             review.category.label()
                         ))
                     }
