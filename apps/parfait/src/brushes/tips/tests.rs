@@ -2904,3 +2904,157 @@ fn convert_single_keeps_hidden_checks_and_format_and_skips_ime_or_repeats() {
             == Some(pack::Output::Zip(Format::Preset))
     );
 }
+
+// A poster, a translucent mark, one overlaid pixel that is undone, a
+// replacement that is cleared, an empty frame, then a mark in another corner.
+fn apng_data(poster: bool) -> Vec<u8> {
+    use png::{BlendOp, DisposeOp};
+    let mut data = vec![];
+    let mut encoder = png::Encoder::new(&mut data, 2, 2);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+    encoder.set_animated(5, 0).unwrap();
+    encoder.set_sep_def_img(poster).unwrap();
+    let mut writer = encoder.write_header().unwrap();
+    if poster {
+        writer.write_image_data(&[255; 16]).unwrap();
+    }
+    let mut pixels = [0u8; 16];
+    pixels[3] = 128;
+    writer.write_image_data(&pixels).unwrap();
+    writer.set_frame_dimension(1, 1).unwrap();
+    for (pos, alpha, blend, dispose) in [
+        ((0, 0), 128, BlendOp::Over, DisposeOp::Previous),
+        ((0, 0), 0, BlendOp::Over, DisposeOp::Background),
+        ((1, 0), 0, BlendOp::Source, DisposeOp::None),
+        ((1, 1), 222, BlendOp::Source, DisposeOp::None),
+    ] {
+        writer.set_frame_position(pos.0, pos.1).unwrap();
+        writer.set_blend_op(blend).unwrap();
+        writer.set_dispose_op(dispose).unwrap();
+        writer.write_image_data(&[0, 0, 0, alpha]).unwrap();
+    }
+    writer.finish().unwrap();
+    data
+}
+
+#[test]
+fn apng_composes_offsets_disposal_alpha_and_skips_blank_and_poster() {
+    for poster in [false, true] {
+        let data = apng_data(poster);
+        assert!(apng::animated(&data));
+        let mut budget = 1024;
+        let (items, skipped) =
+            apng::read(&data, "바람", "바람.png", &|| Ok(()), &mut budget)
+                .unwrap();
+        assert_eq!(budget, 1024 - (5 + u64::from(poster)) * 16);
+        assert_eq!((items.len(), skipped), (4, 1));
+        for (item, (i, alpha)) in items.iter().zip([
+            (1, [128, 0, 0, 0]),
+            (2, [192, 0, 0, 0]),
+            (3, [128, 0, 0, 0]),
+            (5, [0, 0, 0, 222]),
+        ]) {
+            assert_eq!(item.preset.name, format!("바람 {i:02}"));
+            assert!(item.masks.is_some() && item.source == Source::Apng);
+            let BrushTip::Image { mask, .. } = &item.preset.brush.tip else {
+                panic!()
+            };
+            assert_eq!(mask.as_slice(), alpha);
+        }
+    }
+}
+
+#[test]
+fn apng_corruption_count_cancellation_and_aggregate_limit_discard_all_frames() {
+    let data = apng_data(true);
+    let mut budget = 95;
+    assert!(apng::read(&data, "x", "x.png", &|| Ok(()), &mut budget).is_err());
+    assert_eq!(budget, 95);
+    let checks = std::cell::Cell::new(0);
+    let check = || {
+        checks.set(checks.get() + 1);
+        ensure!(checks.get() < 7, "stop");
+        Ok(())
+    };
+    assert!(apng::read(&data, "x", "x.png", &check, &mut 512).is_err());
+    assert_eq!(checks.get(), 7);
+    let control = data.windows(4).position(|w| w == b"acTL").unwrap();
+    let last = data.windows(4).rposition(|w| w == b"fdAT").unwrap();
+    for index in [control + 7, last + 9, data.len() - 1] {
+        let mut broken = data.clone();
+        broken[index] ^= 255;
+        assert!(
+            apng::read(&broken, "x", "x.png", &|| Ok(()), &mut 512).is_err(),
+            "{index}"
+        );
+    }
+    for length in [0, 8, control, last, data.len() - 1] {
+        assert!(
+            apng::read(&data[..length], "x", "x.png", &|| Ok(()), &mut 512)
+                .is_err()
+        );
+    }
+}
+
+#[test]
+fn apng_drop_registers_one_frame_and_reopens_without_source() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("별.APNG");
+    std::fs::write(&path, apng_data(false)).unwrap();
+    let profile = dir.path().join("profile");
+    let mut app = Parfait::open_legacy(profile.clone()).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    let count = app.presets.len();
+    frame(&mut app, &ctx, vec![], vec![path.clone()]);
+    ready(&mut app);
+    std::fs::remove_file(path).unwrap();
+    let review = app.tip_import.review.as_ref().unwrap();
+    assert!(review.sheet.is_none() && review.warnings.len() == 1);
+    let expected = review.items[1].preset.brush.tip.clone();
+    click(&mut app, &ctx, ("brush-tip", "별 02"));
+    click(&mut app, &ctx, ("action_button", "1개 추가"));
+    assert_eq!(app.tip_name, "별 02");
+    drop(app);
+    let reopened = Parfait::open_legacy(profile).unwrap();
+    assert_eq!(reopened.presets.len(), count + 1);
+    assert!(
+        reopened
+            .presets
+            .iter()
+            .any(|p| p.name == "별 02" && p.brush.tip == expected)
+    );
+}
+
+#[test]
+fn apng_png_and_zip_keep_good_frames_and_reject_mislabeled_static_png() {
+    use std::io::Write;
+    use zip::{ZipWriter, write::SimpleFileOptions};
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("frames.PNG");
+    std::fs::write(&file, apng_data(false)).unwrap();
+    let path = dir.path().join("frames.zip");
+    let still = dir.path().join("still.png");
+    image::GrayImage::new(3, 3).save(&still).unwrap();
+    let mut zip = ZipWriter::new(std::fs::File::create(&path).unwrap());
+    for (name, data) in [
+        ("broken.apng", std::fs::read(still).unwrap()),
+        ("frames.apng", apng_data(true)),
+        ("more.png", apng_data(false)),
+    ] {
+        zip.start_file(name, SimpleFileOptions::default()).unwrap();
+        zip.write_all(&data).unwrap();
+    }
+    zip.finish().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().join("profile")).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    app.queue_tips(&[file, path], &ctx).unwrap();
+    ready(&mut app);
+    let r = app.tip_import.review.as_ref().unwrap();
+    assert_eq!(r.items.len(), 12);
+    assert!(r.items.iter().all(|i| i.source == Source::Apng));
+    assert_eq!(r.items.iter().filter(|i| i.in_zip).count(), 8);
+    assert!(r.warnings.iter().any(|w| w.contains("broken.apng")));
+}
