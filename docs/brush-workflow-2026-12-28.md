@@ -40,7 +40,8 @@
 - [x] [PNG 시트 내보내기](#png-시트-내보내기)에서 이미지 팁 필터와 투명·흰 배경, 크기가 다른 팁의 원본 픽셀, 빈 칸과 재분할을 확인했다.
 - [x] [GIH 내보내기](#gih-내보내기)에서 팁을 정렬하고 전환 방식을 고른다. 개별 팁의 재등록과 재시작을 확인했다.
 - [x] [Netpbm 마스크](#netpbm-마스크)에서 PBM·PGM·PPM·PAM·PNM과 ZIP의 가져오기, 명암·알파 미리보기, 저장 후 재시작과 손상 검사를 확인했다.
-- [ ] GIMP VBR 공개 사양과 예시를 대조하고 지원 가능한 매개변수형 브러시를 가져온다. 원본에서 읽은 값과 Parfait에서 근사한 모양을 구분한다.
+- [x] [GIMP VBR과 등록 전 크기](#gimp-vbr과-등록-전-크기)에서 1.0·1.5 읽기, 한영 검색, 직접 드롭·ZIP, 등록 후 그리기와 크기만 복원하기를 확인했다.
+- [ ] 보조 도구의 가져오기 진입점과 키보드 흐름을 점검한다. 좁은 팔레트에서 한영 검색, 선택·취소·등록을 마우스 없이 끝낼 수 있는지 확인한다.
 - [ ] 마감 시 검증한 범위와 외부 앱·실기에서 남은 확인을 나눠 인계하고 원격 상태를 대조한다.
 
 ## ABR 샘플 읽기
@@ -503,6 +504,22 @@ cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline 
 파일당 한 장, 각 변 1~8192px, 단일 파일 16 MiB, 변환 후 최대 64 MiB, 작업당 PSD·ORA·KRA와 합산 256 MiB 제한이다. 최대 채널 값 1~65535를 8비트로 반올림한 뒤 기존 마스크 경로에서 최대 256px로 줄인다. 원본 색·감마·16비트 정밀도는 보존되지 않는다. 여러 장을 연결한 파일과 임의 PAM 채널은 지원하지 않는다.
 
 [검사](../apps/parfait/src/brushes/tips/tests.rs) 포함 48건 통과. 직접 만든 P1~P7 데이터로 흑백 방향, 첫 픽셀이 공백 또는 #인 이진 입력, 16비트, 투명도, 잘못된 헤더·채널·크기·값, 잘린 파일과 취소를 확인했다. ZIP의 깨진 항목 하나와 유효한 네 항목을 구별했다. 410 × 520에서 PGM을 드롭한 뒤 밝은 부분을 골라 등록하고 원본 삭제 후 새로 열어 네 픽셀을 대조했다. macOS 별도 캐시에서 Graphite 18pt와 Plum 24pt를 확인했다. 외부 Netpbm 도구와 Windows·Linux의 실제 드롭은 미검증이다.
+
+```sh
+cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline -j 1 -p parfait --bin parfait -- brushes::tips:: brushes::export:: shortcuts::editor::tests::shortcut_search --test-threads=1
+```
+
+## GIMP VBR과 등록 전 크기
+
+직접 작성한 [VBR 여섯 개](samples/vbr)를 보조 도구에 놓거나 ZIP으로 묶어 가져온다. [Graphite 18pt 검토 화면](images/vbrimport-2026-12-28.png)에서 한글 이름, 형식과 원·사각형·마름모의 한영 이름을 검색할 수 있다. 예를 들어 [별빛](samples/vbr/04.vbr)을 선택하고 연필 또는 F2를 누른 뒤 [원본 정보](images/vbrsize-2026-12-29.png)를 열면 원래 반지름, 각도, 종횡비, 경도, 간격과 변환한 초기 크기를 비교할 수 있다.
+
+[GIMP VBR 사양](https://developer.gimp.org/core/standards/vbr/)과 [브러시 편집기](https://docs.gimp.org/3.0/en/gimp-brush-dialog.html), [반지름](https://developer.gimp.org/api/3.0/libgimp/method.Brush.set_radius.html), [꼭짓점](https://developer.gimp.org/api/3.0/libgimp/method.Brush.set_spikes.html), [회전](https://developer.gimp.org/api/3.0/libgimp/method.Brush.set_angle.html), [간격](https://developer.gimp.org/api/3.0/libgimp/method.Brush.set_spacing.html)의 범위를 참고했다. [변환 코드](../apps/parfait/src/brushes/tips/vbr.rs)는 1.0의 원형과 1.5의 세 모양을 독립적으로 계산한다. 4 KiB 이하의 UTF-8 파일만 받으며 한 작업에서 ZIP을 포함해 최대 128개를 생성한다. 반지름은 0.1~4000, 경도는 0~1, 종횡비는 1~20, 꼭짓점은 2~20으로 제한한다.
+
+- 기본 크기는 지름에서 계산하며 회전한 사각형의 모서리가 잘리지 않게 여백과 간격을 보정한다. 적용 크기는 1~512px, 간격은 1~1000%다. 팁은 중심을 포함하는 65~255px 정사각형 마스크다. 32자를 넘는 이름은 줄이고 중복 이름은 구별한다.
+- 경도·모양·비율·회전·꼭짓점은 마스크에 반영한다. 원본 매개변수의 재편집이나 VBR 내보내기는 지원하지 않는다. 필압은 Parfait 기본 설정을 쓴다. 실제 GIMP의 경계 농도·방향·별 모양·획 간격과 Windows·Linux 실기 비교는 남아 있다.
+- 모든 형식의 [개별 편집](../apps/parfait/src/brushes/tips/edit.rs)에서 숫자 입력·드래그·절반·두 배로 등록 크기를 바꾼다. 처음은 크기만, 되돌리기 화살표는 이름·크기·간격을 복원한다. 획 예시는 최대 38px로 그리며 파일과 마스크 해상도는 바뀌지 않는다. 적용은 목록에만 반영된다. 체크한 브러시를 추가할 때 저장한다.
+
+[관련 검사](../apps/parfait/src/brushes/tips/tests.rs) 51건 통과. 직접 만든 VBR로 회전, 반투명 경계, 크기·간격 제한, 잘린 필드와 잘못된 값, 취소, 손상된 ZIP 항목 분리, 한글 이름과 등록 후 원본 없이 다시 연 별 모양의 실제 도장 픽셀을 확인했다. 410 × 520 창에서 크기 편집·취소·초기화와 재시작도 확인했다. macOS에서 별도 캐시 프로필로 Graphite 18pt와 Plum 24pt를 확인했다.
 
 ```sh
 cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline -j 1 -p parfait --bin parfait -- brushes::tips:: brushes::export:: shortcuts::editor::tests::shortcut_search --test-threads=1
