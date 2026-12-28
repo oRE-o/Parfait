@@ -4,6 +4,17 @@ use crate::file_dialog::GuardedDialog;
 use crate::tools::recent_colors::sets::{MAX_SETS, NAME_LEN};
 use egui::{Event, ImeEvent, Modifiers};
 
+// A single bounded checkpoint. Browsing sets does not invalidate it.
+pub(super) struct LastImport {
+    before: ColorSets,
+    after: ColorSets,
+    format: Format,
+    history_first: bool,
+    selected: Option<usize>,
+    source: Option<Ink>,
+    use_color: Option<Ink>,
+}
+
 #[derive(Default)]
 pub(super) struct Manager {
     rename: Option<String>,
@@ -151,7 +162,9 @@ impl SwatchDialog {
     }
 
     pub(super) fn has_message(&self) -> bool {
-        self.error.is_some() || self.manager.notice.is_some()
+        self.error.is_some()
+            || self.manager.notice.is_some()
+            || self.last_import.is_some()
     }
 
     pub(super) fn ready_for_import(&self) -> bool {
@@ -161,8 +174,18 @@ impl SwatchDialog {
     pub(super) fn stage_palette(&mut self, path: &std::path::Path) {
         self.error = None;
         self.manager.notice = None;
+        let before = self.draft.clone();
         match self.draft.import_palette(path) {
             Ok((colors, sets)) => {
+                self.last_import = Some(Box::new(LastImport {
+                    before,
+                    after: self.draft.clone(),
+                    format: self.export_format,
+                    history_first: self.history_first,
+                    selected: self.selected,
+                    source: self.source,
+                    use_color: self.use_color,
+                }));
                 self.export_format =
                     Format::for_input(path).unwrap_or_default();
                 self.reset_selection();
@@ -173,18 +196,69 @@ impl SwatchDialog {
                 } else {
                     ""
                 };
-                self.manager.notice = Some(format!(
-                    "{colors}색 · {sets}세트 추가 예정{note} · 저장 시 적용"
-                ));
+                self.manager.notice =
+                    Some(format!("{colors}색 · {sets}세트 · 저장 전{note}"));
             }
             Err(error) => self.error = Some(error.to_string()),
         }
     }
 
+    fn import_status(&mut self, ui: &mut Ui) {
+        self.last_import = self
+            .last_import
+            .take()
+            .filter(|last| last.after.same_contents(&self.draft));
+        if !self.has_message() {
+            return;
+        }
+        ui.horizontal(|ui| {
+            if self.last_import.is_some()
+                && set_button(
+                    ui,
+                    Icon::Undo,
+                    "마지막 색상표 가져오기 취소 · Undo import",
+                    self.ready_for_import(),
+                    "이름 변경이나 삭제를 먼저 마쳐 주세요.",
+                )
+                && let Some(last) = self.last_import.take()
+            {
+                self.draft = last.before;
+                self.export_format = last.format;
+                self.history_first = last.history_first;
+                self.selected = last.selected;
+                self.source = last.source;
+                self.use_color = last.use_color;
+                self.manager = Manager::default();
+                self.manager.notice =
+                    Some("마지막에 가져온 색상표를 취소했습니다.".into());
+                self.error = None;
+            }
+            if let Some(error) = &self.error {
+                ui.add(
+                    egui::Label::new(
+                        egui::RichText::new(error)
+                            .color(ui.visuals().error_fg_color),
+                    )
+                    .truncate(),
+                )
+                .on_hover_text(error);
+            } else {
+                let notice = self
+                    .manager
+                    .notice
+                    .as_deref()
+                    .unwrap_or("마지막 색상표 가져오기 취소");
+                ui.add(egui::Label::new(notice).truncate())
+                    .on_hover_text(notice);
+            }
+        });
+    }
+
     fn exchange_ui(&mut self, ui: &mut Ui) {
         let ready = self.ready_for_import();
-        let (import, export) = ui.horizontal(|ui| {
+        let (import, export) = ui.with_layout(egui::Layout::left_to_right(egui::Align::Min), |ui| {
             ui.spacing_mut().item_spacing.x = 5.;
+            ui.spacing_mut().interact_size.y = button_height(ui);
             let width = ((ui.available_width() - 88.) / 2.).min(124.);
             let import = exchange_button(
                 ui, width, "가져오기…", ready, self.draft.len() < MAX_SETS,
@@ -336,18 +410,7 @@ impl SwatchDialog {
             }
         });
         self.exchange_ui(ui);
-        if let Some(error) = &self.error {
-            ui.add(
-                egui::Label::new(
-                    egui::RichText::new(error)
-                        .color(ui.visuals().error_fg_color),
-                )
-                .truncate(),
-            )
-            .on_hover_text(error);
-        } else if let Some(notice) = &self.manager.notice {
-            ui.add(egui::Label::new(notice).truncate()).on_hover_text(notice);
-        }
+        self.import_status(ui);
     }
 }
 
