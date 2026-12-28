@@ -88,11 +88,19 @@ pub(crate) fn opacity(ui: &mut egui::Ui, value: &mut f32) -> Response {
     let response = ui
         .horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 3.;
+            // Leave room for both step arrows, two gaps and a usable rail.
+            let field = crate::widgets::NumericField::fit(
+                ui,
+                "100",
+                33.,
+                egui::vec2(ui.available_width() - 38., 36.),
+            );
             ui.spacing_mut().slider_width =
-                (ui.available_width() - 52.).max(24.);
+                (ui.available_width() - field.size.x - 18.).max(18.);
             let background = ui.painter().add(egui::Shape::Noop);
             let slider = ui
                 .scope(|ui| {
+                    field.fit_slider(ui);
                     ui.spacing_mut().slider_rail_height = 10.;
                     ui.visuals_mut().widgets.inactive.bg_fill =
                         Color32::TRANSPARENT;
@@ -108,9 +116,13 @@ pub(crate) fn opacity(ui: &mut egui::Ui, value: &mut f32) -> Response {
                     )
                 })
                 .inner;
-            if let Some(f) =
-                crate::widgets::track_pointer(ui, slider.id, slider.rect)
-            {
+            // Keep the full handle clickable at 0 and 100 percent.
+            if let Some(f) = crate::widgets::track_pointer_in(
+                ui,
+                slider.id,
+                slider.rect.shrink2(egui::vec2(2., 0.)),
+                slider.rect,
+            ) {
                 percent = (f * 100.).round();
             }
             slider.widget_info(|| {
@@ -168,8 +180,8 @@ pub(crate) fn opacity(ui: &mut egui::Ui, value: &mut f32) -> Response {
             let number = ui
                 .scope(|ui| {
                     ui.visuals_mut().button_frame = false;
-                    ui.add_sized(
-                        [33., 20.],
+                    field.add(
+                        ui,
                         egui::DragValue::new(&mut percent)
                             .speed(1.)
                             .range(0.0..=100.)
@@ -185,8 +197,10 @@ pub(crate) fn opacity(ui: &mut egui::Ui, value: &mut f32) -> Response {
                 })
                 .inner
                 .on_hover_text("불투명도 (%) · 클릭하여 숫자 입력");
-            let (arrows, _) =
-                ui.allocate_exact_size(egui::vec2(10., 20.), Sense::hover());
+            let (arrows, _) = ui.allocate_exact_size(
+                egui::vec2(10., field.size.y),
+                Sense::hover(),
+            );
             for (up, rect, delta, label) in [
                 (
                     true,

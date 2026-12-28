@@ -19,7 +19,8 @@
 - [x] [같은 모양 찾기](#같은-모양-찾기)에서 라이브러리와 이번 목록의 중복을 구별하고 검색 결과에서 새 모양만 고른다.
 - [x] [묶음에서 읽지 못한 팁](#묶음에서-읽지-못한-팁)을 확인하고 정상 항목만 저장한다. 클립보드 설정과 복사 동작을 확인했다.
 - [x] [보조 도구에서 바로 가져오기](#보조-도구에서-바로-가져오기). 좁은 팔레트의 버튼과 큰 글꼴에서 검토 목록의 키보드 이동·획 보기·취소를 점검했다.
-- [ ] 글꼴 24의 내비게이터와 레이어 팔레트에서 조작부 잘림을 점검한다. 단축키와 환경 설정 프리셋에서 다른 앱 사용자가 자주 찾는 명령의 한영 검색과 변경 안내를 점검한다. 외부 앱이 직접 만든 파일 대조는 별도다.
+- [x] [큰 글꼴의 내비게이터와 레이어](#큰-글꼴의-내비게이터와-레이어)에서 확대·회전 두 줄과 불투명도 증감 버튼이 보이는지 확인했다.
+- [ ] 단축키와 환경 설정 프리셋에서 다른 앱 사용자가 자주 찾는 명령의 한영 검색과 변경 안내를 점검한다. 외부 앱이 직접 만든 파일 대조는 별도다.
 - [ ] 마감 시 검증한 범위와 외부 앱·실기에서 남은 확인을 나눠 인계하고 원격 상태를 대조한다.
 
 ## ABR 샘플 읽기
@@ -208,4 +209,14 @@ cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline 
 
 ```sh
 cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline -j 1 -p parfait --bin parfait -- brushes::tips:: image_import::formats::tests import_footer_and_add compact_library_category dropped_files_validate --test-threads=1
+```
+
+## 큰 글꼴의 내비게이터와 레이어
+
+[Classic 글꼴 24 실행 화면](images/navigator-classic-2026-12-28.png) 오른쪽에 확대·회전 두 줄과 레이어 불투명도 증감 버튼이 모두 보인다. 숫자 입력란은 최대 표시 길이를 기준으로 공간을 잡고 필요한 경우에만 글자를 줄인다. 미리보기는 남은 높이에 맞춘다. 불투명도 슬라이더 양 끝은 손잡이 안쪽 2pt까지 0과 100을 유지한다.
+
+[내비게이터 검사](../apps/parfait/src/navigator/tests.rs)는 폭 156·180·210·260pt, 높이 60·190·360pt에서 Graphite 12와 Classic 24를 확인했다. [팔레트 검사](../apps/parfait/src/panels.rs)는 글꼴 24에서 폭 180~360pt 다섯 단계의 레이어 불투명도와 증감 버튼, 합성 모드 위치와 그림 불변을 확인했다. 아래 관련 검사 14건 통과. macOS 별도 캐시 프로필의 정상 종료 표시 1을 확인했다. 사용자 설치 글꼴, 다른 운영체제의 배율, 실제 펜 입력은 미검증이다.
+
+```sh
+cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline -j 1 -p parfait --bin parfait -- navigator::tests:: navigator_pending_and_ready palette_contents_fit_narrow layer_controls::tests:: opacity_drag_from_existing opacity_arrows --test-threads=1
 ```

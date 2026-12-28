@@ -410,70 +410,89 @@ fn navigator_compact_controls_fit_short_narrow_hosts() {
     app.documents.active_session.view.angle = (-179.9_f32).to_radians();
     let ctx = egui::Context::default();
     crate::theme::apply(&ctx);
-    for width in [156., 180., 210., 260.] {
-        for height in [60., 190., 360.] {
-            let mut measured = egui::Rect::NOTHING;
-            let mut out = ctx.run_ui(
-                egui::RawInput {
-                    screen_rect: Some(egui::Rect::from_min_size(
-                        egui::Pos2::ZERO,
-                        egui::vec2(800., 640.),
-                    )),
-                    ..Default::default()
-                },
-                |ui| {
-                    egui::CentralPanel::default().show(ui, |ui| {
-                        ui.scope_builder(
-                            egui::UiBuilder::new().max_rect(
-                                egui::Rect::from_min_size(
-                                    ui.cursor().min,
-                                    egui::vec2(width, height),
+    for (font, skin) in [
+        (12., crate::theme::Skin::Graphite),
+        (24., crate::theme::Skin::Classic),
+    ] {
+        app.options.font_size = font;
+        app.options.skin = skin;
+        app.apply_font_options(&ctx).unwrap();
+        for width in [156., 180., 210., 260.] {
+            for height in [60., 190., 360.] {
+                let mut measured = egui::Rect::NOTHING;
+                let mut out = ctx.run_ui(
+                    egui::RawInput {
+                        screen_rect: Some(egui::Rect::from_min_size(
+                            egui::Pos2::ZERO,
+                            egui::vec2(800., 640.),
+                        )),
+                        ..Default::default()
+                    },
+                    |ui| {
+                        egui::CentralPanel::default().show(ui, |ui| {
+                            ui.scope_builder(
+                                egui::UiBuilder::new().max_rect(
+                                    egui::Rect::from_min_size(
+                                        ui.cursor().min,
+                                        egui::vec2(width, height),
+                                    ),
                                 ),
-                            ),
-                            |ui| {
-                                ui.set_width(width);
-                                app.navigator_ui(ui, height);
-                                measured = ui.min_rect();
-                            },
-                        );
-                    });
-                },
-            );
-            out.textures_delta.clear();
-            assert!(
-                rect(&ctx, "navigator_preview")
-                    .contains_rect(rect(&ctx, "navigator_menu_button"))
-            );
-            assert!(
-                measured.width() <= width + 0.1,
-                "{width}x{height}: {measured:?}"
-            );
-            assert!(
-                measured.height() <= height + 0.1,
-                "{width}x{height}: {measured:?}"
-            );
-            let track = rect(&ctx, "navigator_rotation_slider");
-            let number = rect(&ctx, "navigator_rotation_number");
-            assert!(track.width() >= 10. && track.right() < number.left());
-            assert!(track.top() > rect(&ctx, "navigator_zoom_slider").bottom());
-            assert!(
-                number.right()
-                    < view_button_rect(&ctx, true, Command::RotateLeft).left()
-            );
-            for command in
-                [Command::ActualSize, Command::FitCanvas, Command::FlipVertical]
-            {
-                assert!(
-                    measured
-                        .contains_rect(view_button_rect(&ctx, true, command))
+                                |ui| {
+                                    ui.set_width(width);
+                                    app.navigator_ui(ui, height);
+                                    measured = ui.min_rect();
+                                },
+                            );
+                        });
+                    },
                 );
-            }
-            if width >= 180. {
-                assert!(measured.contains_rect(view_button_rect(
-                    &ctx,
-                    true,
-                    Command::FitToNavigator
-                )));
+                out.textures_delta.clear();
+                assert!(
+                    rect(&ctx, "navigator_preview")
+                        .contains_rect(rect(&ctx, "navigator_menu_button"))
+                );
+                assert!(
+                    measured.width() <= width + 0.1,
+                    "{width}x{height}: {measured:?}"
+                );
+                assert!(
+                    measured.height() <= height + 0.1,
+                    "{width}x{height}: {measured:?}"
+                );
+                let zoom = rect(&ctx, "navigator_zoom_number");
+                assert!(
+                    zoom.right()
+                        < view_button_rect(&ctx, true, Command::ZoomOut).left()
+                );
+                let track = rect(&ctx, "navigator_rotation_slider");
+                let number = rect(&ctx, "navigator_rotation_number");
+                assert!(track.width() >= 10. && track.right() < number.left());
+                assert!(
+                    track.top() > rect(&ctx, "navigator_zoom_slider").bottom()
+                );
+                assert!(
+                    number.right()
+                        < view_button_rect(&ctx, true, Command::RotateLeft)
+                            .left()
+                );
+                for command in [
+                    Command::ActualSize,
+                    Command::FitCanvas,
+                    Command::FlipVertical,
+                ] {
+                    assert!(
+                        measured.contains_rect(view_button_rect(
+                            &ctx, true, command
+                        ))
+                    );
+                }
+                if width >= 180. {
+                    assert!(measured.contains_rect(view_button_rect(
+                        &ctx,
+                        true,
+                        Command::FitToNavigator
+                    )));
+                }
             }
         }
     }

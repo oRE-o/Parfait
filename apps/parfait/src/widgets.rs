@@ -2,6 +2,8 @@
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke, Vec2};
 
 pub(crate) mod dialog_keys;
+mod numeric;
+pub(crate) use numeric::NumericField;
 mod tool_icons;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

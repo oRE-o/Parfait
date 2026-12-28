@@ -378,79 +378,97 @@ impl Parfait {
                 let mut opacity = self.documents.active_session.document.layers
                     [active]
                     .opacity;
-                ui.horizontal(|ui| {
-                    self.layer_color_menu(ui, active);
-                    let mut mode =
-                        self.documents.active_session.document.layers[active]
-                            .blend_mode;
-                    if self.documents.active_session.document.layers[active]
-                        .kind
-                        .is_paper()
-                        || self.documents.active_session.document.layers[active]
+                let header_height = (ui
+                    .text_style_height(&egui::TextStyle::Button)
+                    + 2. * ui.spacing().button_padding.y)
+                    .ceil()
+                    .max(20.);
+                ui.scope(|ui| {
+                    ui.spacing_mut().interact_size.y = header_height;
+                    ui.spacing_mut().item_spacing.x = 2.;
+                    ui.horizontal(|ui| {
+                        self.layer_color_menu(ui, active);
+                        let mut mode =
+                            self.documents.active_session.document.layers
+                                [active]
+                                .blend_mode;
+                        if self.documents.active_session.document.layers[active]
                             .kind
-                            .is_selection()
-                    {
-                        ui.disable();
-                    }
-                    let width = ui.available_width();
-                    let blend = crate::layer_controls::blend_select(
-                        ui,
-                        &mut mode,
-                        self.documents.active_session.document.layers[active]
-                            .kind
-                            == parfait_core::LayerKind::Folder,
-                        self.documents.active_session.document.layers[active]
-                            .clipped,
-                        (width * 0.4).clamp(72., 120.),
-                    );
-                    #[cfg(test)]
-                    ui.data_mut(|data| {
-                        data.insert_temp(
-                            egui::Id::new("layer_blend"),
-                            blend.rect,
-                        )
-                    });
-                    #[cfg(not(test))]
-                    let _ = blend;
-                    if mode
-                        != self.documents.active_session.document.layers[active]
-                            .blend_mode
-                    {
-                        self.edit_named("Layer blend mode", |document| {
-                            document.layers[active].blend_mode = mode
+                            .is_paper()
+                            || self.documents.active_session.document.layers
+                                [active]
+                                .kind
+                                .is_selection()
+                        {
+                            ui.disable();
+                        }
+                        let width = ui.available_width();
+                        let blend = crate::layer_controls::blend_select(
+                            ui,
+                            &mut mode,
+                            self.documents.active_session.document.layers
+                                [active]
+                                .kind
+                                == parfait_core::LayerKind::Folder,
+                            self.documents.active_session.document.layers
+                                [active]
+                                .clipped,
+                            (width * 0.4).clamp(66., 120.),
+                        );
+                        #[cfg(test)]
+                        ui.data_mut(|data| {
+                            data.insert_temp(
+                                egui::Id::new("layer_blend"),
+                                blend.rect,
+                            )
                         });
-                    }
-                    let r = ui
-                        .add_enabled_ui(
-                            !self
-                                .documents
-                                .active_session
-                                .editing
-                                .cancelled_layer_drag,
-                            |ui| {
-                                crate::layer_controls::opacity(ui, &mut opacity)
-                            },
-                        )
-                        .inner;
-                    if r.changed()
-                        && opacity
+                        #[cfg(not(test))]
+                        let _ = blend;
+                        if mode
                             != self.documents.active_session.document.layers
                                 [active]
-                                .opacity
-                        && self.begin_layer_edit(
+                                .blend_mode
+                        {
+                            self.edit_named("Layer blend mode", |document| {
+                                document.layers[active].blend_mode = mode
+                            });
+                        }
+                        let r = ui
+                            .add_enabled_ui(
+                                !self
+                                    .documents
+                                    .active_session
+                                    .editing
+                                    .cancelled_layer_drag,
+                                |ui| {
+                                    crate::layer_controls::opacity(
+                                        ui,
+                                        &mut opacity,
+                                    )
+                                },
+                            )
+                            .inner;
+                        if r.changed()
+                            && opacity
+                                != self.documents.active_session.document.layers
+                                    [active]
+                                    .opacity
+                            && self.begin_layer_edit(
+                                crate::editing::LayerEditKind::Opacity,
+                                active,
+                                ui.input(|input| input.pointer.any_down()),
+                            )
+                        {
+                            self.documents.active_session.document.layers
+                                [active]
+                                .opacity = opacity;
+                            self.documents.active_session.document.touch();
+                        }
+                        self.layer_edit_response(
                             crate::editing::LayerEditKind::Opacity,
-                            active,
-                            ui.input(|input| input.pointer.any_down()),
-                        )
-                    {
-                        self.documents.active_session.document.layers[active]
-                            .opacity = opacity;
-                        self.documents.active_session.document.touch();
-                    }
-                    self.layer_edit_response(
-                        crate::editing::LayerEditKind::Opacity,
-                        &r,
-                    );
+                            &r,
+                        );
+                    });
                 });
                 ui.horizontal_wrapped(|ui| {
                     self.layer_flag_buttons(ui);
@@ -486,6 +504,7 @@ impl Parfait {
                     ui.spacing_mut().item_spacing.x = 2.;
                     ui.menu_button(
                         RichText::new(Icon::More.glyph())
+                            .size(14.)
                             .family(egui::FontFamily::Name("icons".into())),
                         |ui| {
                             ui.menu_button("새 레이어", |ui| {
@@ -793,7 +812,19 @@ mod tests {
             Palette::Layers,
             Palette::History,
         ] {
-            for width in [180., 210., 260., 360.] {
+            let large = matches!(palette, Palette::Navigator | Palette::Layers);
+            for (width, font) in
+                [180., 210., 260., 360.].map(|w| (w, 12.)).into_iter().chain(
+                    [180., 210., 234., 260., 360.]
+                        .map(|w| (w, 24.))
+                        .into_iter()
+                        .filter(|_| large),
+                )
+            {
+                if app.options.font_size != font {
+                    app.options.font_size = font;
+                    app.apply_font_options(&ctx).unwrap();
+                }
                 let mut measured = egui::Rect::NOTHING;
                 let mut output = ctx.run_ui(
                     egui::RawInput {
@@ -807,7 +838,11 @@ mod tests {
                         egui::CentralPanel::default().show(ui, |ui| {
                             ui.scope_builder(
                                 egui::UiBuilder::new()
-                                    .id_salt((palette, width as u32))
+                                    .id_salt((
+                                        palette,
+                                        width as u32,
+                                        font as u32,
+                                    ))
                                     .max_rect(egui::Rect::from_min_size(
                                         ui.cursor().min,
                                         egui::vec2(width, 800.),
@@ -824,7 +859,7 @@ mod tests {
                 output.textures_delta.clear();
                 assert!(
                     measured.width() <= width + 0.1,
-                    "{palette:?}: width={width}, content={measured:?}"
+                    "{palette:?}: width={width}, font={font}, content={measured:?}"
                 );
                 assert_eq!(app.documents.active_session.document, artwork);
                 if palette == Palette::Layers {
@@ -833,13 +868,29 @@ mod tests {
                             data.get_temp(egui::Id::new("layer_blend"))
                         })
                         .unwrap();
-                    let (opacity, _): (egui::Rect, f32) = ctx
+                    let (opacity, rail): (egui::Rect, f32) = ctx
                         .data(|data| {
                             data.get_temp(egui::Id::new("layer_opacity"))
                         })
                         .unwrap();
-                    assert!((blend.center().y - opacity.center().y).abs() < 1.);
+                    assert!(
+                        (blend.center().y - opacity.center().y).abs() < 1.,
+                        "{width} font={font} {blend:?} {opacity:?}"
+                    );
                     assert!(blend.right() < opacity.left());
+                    let arrow: egui::Rect = ctx
+                        .data(|data| {
+                            data.get_temp(egui::Id::new((
+                                "opacity_arrow",
+                                true,
+                            )))
+                        })
+                        .unwrap();
+                    assert!(measured.contains_rect(arrow) && rail >= 18.);
+                    assert!(
+                        arrow.left() > opacity.right()
+                            && arrow.right() <= measured.left() + width
+                    );
                     let clipping: egui::Rect = ctx
                         .data(|data| {
                             data.get_temp(egui::Id::new((
