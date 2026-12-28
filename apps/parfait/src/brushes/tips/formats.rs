@@ -17,6 +17,7 @@ const MAX_INPUT: u64 = 128 * 1024 * 1024;
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Source {
     Abr,
+    Bundle,
     Gbr,
     Gih,
     Image,
@@ -38,6 +39,8 @@ impl Source {
         let ext = path.extension()?;
         if ext.eq_ignore_ascii_case("abr") {
             Some(Self::Abr)
+        } else if ext.eq_ignore_ascii_case("bundle") {
+            Some(Self::Bundle)
         } else if ext.eq_ignore_ascii_case("gbr") {
             Some(Self::Gbr)
         } else if ext.eq_ignore_ascii_case("gih") {
@@ -53,6 +56,7 @@ impl Source {
     pub fn label(self) -> &'static str {
         match self {
             Self::Abr => "ABR",
+            Self::Bundle => "Krita",
             Self::Gbr => "GBR",
             Self::Gih => "GIH",
             Self::Image => "이미지",
@@ -164,6 +168,7 @@ fn read_file(
         };
         return Ok((
             vec![Item {
+                bundle: None,
                 masks: None,
                 source,
                 filename: filename.into(),
@@ -176,24 +181,97 @@ fn read_file(
             0,
         ));
     }
-    let mut skipped = 0;
+    if source == Source::Bundle {
+        let mut items = Vec::new();
+        let mut decoded = 256 * 1024 * 1024;
+        let skipped = parfait_storage::bundle::read(
+            std::fs::File::open(path)?,
+            check,
+            |name, data| {
+                let path = Path::new(name);
+                let inner = Source::of(path)
+                    .context("지원하지 않는 묶음의 팁입니다.")?;
+                let stem = display(path.file_stem().unwrap_or_default());
+                let mut tips = from_bytes(
+                    inner,
+                    path,
+                    data,
+                    &stem,
+                    name,
+                    check,
+                    &mut decoded,
+                )
+                .with_context(|| {
+                    format!("{name} · 브러시를 읽을 수 없습니다.")
+                })?;
+                ensure!(
+                    items.len() + tips.len() <= MAX_TIPS,
+                    "묶음의 팁이 128개를 넘습니다."
+                );
+                for tip in &mut tips {
+                    tip.bundle = Some(filename.to_owned());
+                }
+                items.append(&mut tips);
+                Ok(())
+            },
+        )?;
+        return Ok((items, skipped));
+    }
+    if source == Source::Abr {
+        let library = abr::read(std::fs::File::open(path)?, check)?;
+        let samples =
+            library.samples.into_iter().map(|s| (s, None, None)).collect();
+        return Ok((
+            make_items(source, stem, filename, samples, None),
+            library.skipped,
+        ));
+    }
+    let mut decoded = 64 * 1024 * 1024;
+    Ok((
+        from_bytes(
+            source,
+            path,
+            bytes(path)?,
+            stem,
+            filename,
+            check,
+            &mut decoded,
+        )?,
+        0,
+    ))
+}
+
+fn from_bytes(
+    source: Source,
+    path: &Path,
+    data: Vec<u8>,
+    stem: &str,
+    filename: &str,
+    check: &impl Fn() -> Result<()>,
+    decoded: &mut u64,
+) -> Result<Vec<Item>> {
     let mut masks = None;
-    let samples: Vec<GimpTip> = match source {
-        Source::Abr => {
-            let library = abr::read(std::fs::File::open(path)?, check)?;
-            skipped = library.skipped;
-            library.samples.into_iter().map(|s| (s, None, None)).collect()
-        }
-        Source::Gbr => vec![gbr(&bytes(path)?)?],
-        Source::Gih => gih(&bytes(path)?, check)?,
+    let samples = match source {
+        Source::Gbr => vec![gbr(&data)?],
+        Source::Gih => gih(&data, check)?,
         Source::Image => {
-            let (sample, choices) = image_sample(path, check)?;
+            let (sample, choices) = image_sample(path, data, check, decoded)?;
             masks = Some(choices);
             vec![(sample, None, None)]
         }
-        Source::Preset => unreachable!(),
+        _ => bail!("지원하지 않는 팁입니다."),
     };
-    let items = samples
+    Ok(make_items(source, stem, filename, samples, masks))
+}
+
+fn make_items(
+    source: Source,
+    stem: &str,
+    filename: &str,
+    samples: Vec<GimpTip>,
+    mut masks: Option<super::masks::Masks>,
+) -> Vec<Item> {
+    samples
         .into_iter()
         .map(|(sample, title, spacing)| {
             let base = title
@@ -223,6 +301,7 @@ fn read_file(
                 brush.spacing = spacing;
             }
             Item {
+                bundle: None,
                 masks: masks.take(),
                 source,
                 filename: filename.into(),
@@ -238,8 +317,7 @@ fn read_file(
                 },
             }
         })
-        .collect();
-    Ok((items, skipped))
+        .collect()
 }
 
 // https://developer.gimp.org/core/standards/gih/
@@ -278,7 +356,7 @@ fn bytes(path: &Path) -> Result<Vec<u8>> {
     std::fs::File::open(path)?.take(LIMIT + 1).read_to_end(&mut data)?;
     ensure!(
         data.len() as u64 <= LIMIT,
-        "ABR 이외의 브러시 파일은 최대 16 MiB입니다."
+        "이미지·GBR·GIH·PBRUSH 파일은 최대 16 MiB입니다."
     );
     Ok(data)
 }
@@ -371,10 +449,14 @@ fn next_gbr(remaining: &mut &[u8]) -> Result<GimpTip> {
 
 pub(super) fn image_sample(
     path: &Path,
+    data: Vec<u8>,
     check: &impl Fn() -> Result<()>,
+    decoded: &mut u64,
 ) -> Result<(Sample, super::masks::Masks)> {
-    let data = bytes(path)?;
     let (format, associated) = image_import::formats::inspect(&data, path)?;
+    if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("png")) {
+        ensure!(format == image::ImageFormat::Png, "PNG 형식이 아닙니다.");
+    }
     let mut reader =
         image::ImageReader::with_format(Cursor::new(&data), format);
     let mut limits = image::Limits::default();
@@ -387,6 +469,9 @@ pub(super) fn image_sample(
         decoder.total_bytes() <= 64 * 1024 * 1024,
         "이미지 팁의 픽셀 데이터가 너무 큽니다."
     );
+    *decoded = decoded
+        .checked_sub(decoder.total_bytes())
+        .context("묶음의 PNG 픽셀 데이터 합계는 최대 256 MiB입니다.")?;
     let orientation = decoder.orientation()?;
     let mut img = image::DynamicImage::from_decoder(decoder)?;
     drop(data);

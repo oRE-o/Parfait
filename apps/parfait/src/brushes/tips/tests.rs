@@ -196,6 +196,14 @@ fn canceled_read_full_library_and_failed_save_preserve_existing_tools() {
 #[test]
 fn raster_tip_formats_preserve_proportions_and_coverage() {
     use image::ImageFormat::*;
+    let decode = |path: &Path| {
+        formats::image_sample(
+            path,
+            std::fs::read(path).unwrap(),
+            &|| Ok(()),
+            &mut (64 * 1024 * 1024u64),
+        )
+    };
     let dir = tempfile::tempdir().unwrap();
     for (ext, format) in [
         ("png", Png),
@@ -215,7 +223,7 @@ fn raster_tip_formats_preserve_proportions_and_coverage() {
             format,
         )
         .unwrap();
-        let (sample, _) = formats::image_sample(&path, &|| Ok(())).unwrap();
+        let (sample, _) = decode(&path).unwrap();
         assert_eq!(sample.side, 8);
         assert_eq!(&sample.mask[..16], &[0; 16]);
         assert_eq!(&sample.mask[16..48], &[255; 32], "{ext}");
@@ -232,12 +240,9 @@ fn raster_tip_formats_preserve_proportions_and_coverage() {
         )
         .unwrap();
         if alpha == 0 {
-            assert!(formats::image_sample(&path, &|| Ok(())).is_err());
+            assert!(decode(&path).is_err());
         } else {
-            assert_eq!(
-                formats::image_sample(&path, &|| Ok(())).unwrap().0.mask,
-                [alpha]
-            );
+            assert_eq!(decode(&path).unwrap().0.mask, [alpha]);
         }
     }
 }
@@ -547,4 +552,80 @@ fn image_masks_survive_switching_previews_and_reopening() {
         coverage(&app.presets.last().unwrap().brush.tip).as_slice(),
         [0, 180, 100, 0]
     );
+}
+
+#[test]
+fn drop_krita_bundle_select_png_and_gih_then_reopen() {
+    use std::io::Write;
+    use zip::{ZipWriter, write::SimpleFileOptions};
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("별가루.BUNDLE");
+    let mut zip = ZipWriter::new(std::fs::File::create(&path).unwrap());
+    let mut list = String::from(
+        r#"<manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0"><manifest:file-entry manifest:media-type="application/x-krita-resourcebundle" manifest:full-path="/"/>"#,
+    );
+    let mut png = std::io::Cursor::new(Vec::new());
+    image::DynamicImage::ImageLuma8(
+        image::GrayImage::from_raw(2, 2, vec![0, 32, 60, 255]).unwrap(),
+    )
+    .write_to(&mut png, image::ImageFormat::Png)
+    .unwrap();
+    let mut cells = b"Moon\n2 ncells:2\n".to_vec();
+    cells.extend(gimp_cell(2, 15));
+    cells.extend(gimp_cell(2, 120));
+    for (name, data) in [
+        ("brushes/눈.png", png.into_inner()),
+        ("paintoppresets/example.kpp", vec![1]),
+        ("patterns/ignored.png", vec![1]),
+        ("brushes/circle.gbr", gimp_cell(2, 200)),
+        ("brushes/night.gih", cells),
+        ("brushes/no.svg", vec![1]),
+    ] {
+        list.push_str(&format!(
+            r#"<manifest:file-entry manifest:full-path="{name}"/>"#
+        ));
+        zip.start_file(name, SimpleFileOptions::default()).unwrap();
+        zip.write_all(&data).unwrap();
+    }
+    zip.start_file("META-INF/manifest.xml", SimpleFileOptions::default())
+        .unwrap();
+    zip.write_all((list + "</manifest:manifest>").as_bytes()).unwrap();
+    zip.finish().unwrap();
+    let profile = dir.path().join("profile");
+    let mut app = Parfait::open_legacy(profile.clone()).unwrap();
+    let count = app.presets.len();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    frame(&mut app, &ctx, vec![], vec![path]);
+    ready(&mut app);
+    let view = app.tip_import.review.as_ref().unwrap();
+    assert_eq!(view.items.len(), 4);
+    assert_eq!(view.warnings.len(), 1);
+    assert!(view.items[0].masks.is_some());
+    assert_eq!(view.items[1].preset.brush.spacing, 0.15);
+    assert_eq!(view.items[3].bundle.as_deref(), Some("별가루.BUNDLE"));
+    click(&mut app, &ctx, ("brush-tip", "눈"));
+    // Narrow windows show only the first row. Use the same search path as a user.
+    let find = |pressed| Event::Key {
+        key: Key::F,
+        physical_key: None,
+        pressed,
+        repeat: false,
+        modifiers: Modifiers::COMMAND,
+    };
+    frame(&mut app, &ctx, vec![find(true), find(false)], vec![]);
+    frame(&mut app, &ctx, vec![Event::Text("gih".into())], vec![]);
+    click(&mut app, &ctx, ("brush-tip", "Moon 02"));
+    click(&mut app, &ctx, ("action_button", "2개 추가"));
+    assert!(!app.dialog_open());
+    drop(app);
+    let app = Parfait::open_legacy(profile).unwrap();
+    assert_eq!(app.presets.len(), count + 2);
+    for (i, expected) in
+        [[255, 223, 195, 0], [120, 255, 128, 0]].into_iter().enumerate()
+    {
+        assert!(
+            matches!(&app.presets[count+i].brush.tip,BrushTip::Image {mask,..} if mask.as_slice()==expected)
+        );
+    }
 }
