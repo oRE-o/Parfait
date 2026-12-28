@@ -26,7 +26,8 @@
 - [브러시 ZIP 묶음](brush-workflow-2026-12-28.md#브러시-zip-묶음)의 혼합 형식 가져오기와 [여러 프리셋 내보내기](images/brush-pack-2026-12-28.png)를 추가했다. PBRUSH 설정과 GBR·PNG 팁을 다시 읽고 취소·손상·중복 처리를 확인했다. 저장소 9건과 앱 31건 통과. 외부 앱 교환은 미검증이다.
 - [보조 도구에 끌어놓기](brush-workflow-2026-12-28.md#보조-도구에-끌어놓기)로 이미지와 브러시를 함께 검토한다. [대상 강조 화면](images/brush-drop-2026-12-28.png)과 모의 입력 등 31건 통과. Finder·다중 모니터와 Windows·Linux 실기는 추가 확인이 필요하다.
 - [도구 속성과 필압 설정](brush-workflow-2026-12-28.md#도구-속성과-필압-설정)은 글꼴과 폭에 따라 트랙과 입력란을 재배치한다. [Graphite·Verdana](images/pressure-graphite-2026-12-28.png)와 [Classic](images/stroke-classic-2026-12-28.png) 24 pt, 기본 12 pt 화면과 관련 검사 32건을 확인했다.
-- 다음은 보조 도구 획 견본에 표시하는 이름과 선택 표시를 큰 글꼴에서도 읽히게 하고, 좁은 폭과 여러 열에서 이름 끝 번호와 조작 영역을 확인한다.
+- [보조 도구 견본](brush-workflow-2026-12-28.md#보조-도구-견본)은 [획](images/sampleink-2026-12-28.png)·[끝 모양](images/sampletips-2026-12-28.png)·[이름](images/samplefinder-2026-12-28.png)을 전환하고 프리셋으로 저장한다. 여러 열과 검색 결과의 끝 번호, 같은 항목 재선택 시 편집 보존 등 49건 통과.
+- 다음은 [기존 PSD 읽기](../crates/parfait-storage/src/psd/reader.rs)의 RGB 8비트 합성 이미지를 브러시 끝으로 가져오는 경로를 검토한다. 작업 메모리와 읽기 한도, 합성 이미지 누락·손상, 마스크 선택과 재시작을 검증한다. 캔버스에 놓으면 문서를 여는 동작은 유지한다.
 
 ## 12월 27~28일 스킨과 기능 개발
 

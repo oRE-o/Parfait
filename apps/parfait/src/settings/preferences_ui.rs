@@ -624,7 +624,8 @@ impl Parfait {
                 dialog.candidate.layer_density.controls(ui, true)
             }
             Section::SubtoolDensity => {
-                dialog.candidate.subtool_density.controls(ui, false)
+                dialog.candidate.subtool_density.controls(ui, false);
+                dialog.candidate.brush_samples.controls(ui);
             }
             Section::FolderBlend => {
                 folder_blend::controls(ui, &mut dialog.candidate.folder_through)

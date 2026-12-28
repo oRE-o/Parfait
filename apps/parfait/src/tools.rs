@@ -1130,7 +1130,7 @@ impl Parfait {
 
     pub(crate) fn nonbrush_rows(&mut self, ui: &mut egui::Ui) {
         let height =
-            self.preview_options().subtool_density.subtool_height(false);
+            self.preview_options().subtool_density.subtool_height(ui, false);
         let ids: Vec<_> = self
             .tools
             .subtools
@@ -1158,6 +1158,7 @@ impl Parfait {
                     self.navigation_tool == t.kind as u8
                         && self.tools.active_id == Some(id),
                     t.kind.icon(),
+                    crate::settings::BrushSamples::Name,
                     None,
                 );
                 if response.clicked() {

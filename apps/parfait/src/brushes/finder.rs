@@ -112,8 +112,10 @@ impl Parfait {
             button.rect,
         ));
         let screen = ui.ctx().content_rect();
-        let width = (screen.width() - 28.)
-            .clamp(100., if recent { 348. } else { 272. });
+        let font = egui::TextStyle::Button.resolve(ui.style());
+        let preferred: f32 = if recent { 348. } else { 272. };
+        let width =
+            (screen.width() - 28.).clamp(100., preferred.max(font.size * 19.));
         let mut popup = egui::Popup::menu(&button)
             .width(width)
             .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
@@ -252,15 +254,42 @@ impl Parfait {
                     let command = Command::BrushPreset(index as u8);
                     let used = self.navigation_tool == 0
                         && preset.name == self.tip_name;
+                    let category = self.tools.preset_category(preset).label();
+                    let color = ui.visuals().text_color();
+                    let measure = |s: &str| {
+                        ui.painter()
+                            .layout_no_wrap(s.into(), font.clone(), color)
+                            .size()
+                            .x
+                    };
+                    let space = ui.available_width()
+                        - 2. * ui.spacing().button_padding.x
+                        - 8.;
+                    let category_width = measure(category) + 12.;
+                    let show_category = space > category_width + font.size * 8.;
+                    let available = if show_category {
+                        space - category_width
+                    } else {
+                        space
+                    };
                     let label = brush_label(&preset.name);
+                    let name = super::fit_brush_name(
+                        ui,
+                        if measure(&label) <= available {
+                            &label
+                        } else {
+                            names(&preset.name).0
+                        },
+                        available,
+                        font.clone(),
+                        color,
+                    );
                     let mut option =
                         egui::Button::selectable(candidate == index, "")
-                            .left_text(label.as_ref())
+                            .left_text(name.text())
                             .truncate();
-                    if ui.available_width() > row_height * 8. {
-                        option = option.shortcut_text(
-                            self.tools.preset_category(preset).label(),
-                        );
+                    if show_category {
+                        option = option.shortcut_text(category);
                     }
                     let row = ui
                         .add_sized([ui.available_width(), row_height], option)

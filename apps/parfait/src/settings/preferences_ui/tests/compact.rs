@@ -931,7 +931,7 @@ fn skin_exchange_preview_undo_cancel_export_and_restart() {
 
 #[test]
 fn list_density_independent_preview_cancel_save_and_legacy_defaults() {
-    use crate::settings::Density;
+    use crate::settings::{BrushSamples, Density};
     let (dir, mut app, ctx) = setup();
     let old = app.options.clone();
     let customize = |app: &mut Parfait| {
@@ -946,6 +946,8 @@ fn list_density_independent_preview_cancel_save_and_legacy_defaults() {
             }
             tap(app, &ctx, Id::new(("density", layers, label)));
         }
+        tap(app, &ctx, Id::new(("brush_samples", "끝 모양과 이름")));
+        assert_eq!(app.preview_options().brush_samples, BrushSamples::Tip);
         assert_eq!(app.preview_options().layer_density, Density::Large);
         assert_eq!(app.preview_options().subtool_density, Density::Compact);
         assert_eq!(app.options, old);
@@ -963,11 +965,12 @@ fn list_density_independent_preview_cancel_save_and_legacy_defaults() {
     let app = Parfait::open_legacy(dir.path().into()).unwrap();
     assert_eq!(app.options.layer_density, Density::Large);
     assert_eq!(app.options.subtool_density, Density::Compact);
+    assert_eq!(app.options.brush_samples, BrushSamples::Tip);
     let mut saved: serde_json::Value =
         serde_json::from_str(&app.saved_preferences_json()).unwrap();
     drop(app);
     saved["version"] = 67.into();
-    for field in ["layer_density", "subtool_density"] {
+    for field in ["layer_density", "subtool_density", "brush_samples"] {
         saved["options"].as_object_mut().unwrap().remove(field);
     }
     let path = dir.path().join("preferences.sqlite");
@@ -1135,6 +1138,7 @@ fn preference_profiles_save_compare_scope_restore_cancel_and_apply() {
     d.candidate.accent = Accent::Custom([3, 65, 127]);
     d.candidate.font_size = 16.;
     d.candidate.subtool_density = Density::Compact;
+    d.candidate.brush_samples = crate::settings::BrushSamples::Name;
     d.candidate.copy_naming = parfait_core::CopyNaming::Korean;
     d.candidate.space_pan = !before.space_pan;
     d.candidate.spring_delay_ms = 402;
@@ -1182,6 +1186,7 @@ fn preference_profiles_save_compare_scope_restore_cancel_and_apply() {
     button(&mut app, "초안 반영");
     let d = app.settings.dialog.as_ref().unwrap();
     assert_eq!(d.candidate.skin, Skin::Lagoon);
+    assert_eq!(d.candidate.brush_samples, crate::settings::BrushSamples::Name);
     assert_eq!(d.candidate.space_pan, before.space_pan);
     assert_eq!(d.display.rulers, !view.rulers);
     assert_eq!(d.candidate.font_path, before.font_path);
@@ -1208,6 +1213,7 @@ fn preference_profiles_save_compare_scope_restore_cancel_and_apply() {
     assert_eq!(app.options.skin, Skin::Lagoon);
     assert_eq!(app.options.font_size, 16.);
     assert_eq!(app.options.mask_color, [255, 180, 8]);
+    assert_eq!(app.options.brush_samples, crate::settings::BrushSamples::Name);
     assert_eq!(app.display.rulers, !view.rulers);
 }
 

@@ -978,10 +978,11 @@ pub fn brush_row(
     name: &str,
     selected: bool,
     kind: Icon,
-    preview: Option<egui::TextureId>,
+    mode: crate::settings::BrushSamples,
+    preview: Option<&egui::TextureHandle>,
 ) -> egui::Response {
-    let target = r;
-    let response = ui.interact(target, ui.id().with("preset"), Sense::click());
+    use crate::settings::BrushSamples;
+    let response = ui.interact(r, ui.id().with("preset"), Sense::click());
     response.widget_info(|| {
         egui::WidgetInfo::selected(
             egui::WidgetType::SelectableLabel,
@@ -990,6 +991,9 @@ pub fn brush_row(
             name,
         )
     });
+    if !ui.is_rect_visible(r) {
+        return response;
+    }
     let painter = ui.painter().with_clip_rect(ui.clip_rect().intersect(r));
     painter.rect_filled(
         r,
@@ -1002,38 +1006,64 @@ pub fn brush_row(
             crate::theme::tone(ui, 61, ui.visuals().panel_fill)
         },
     );
+    let stroke = mode == BrushSamples::Stroke;
+    let side = if mode == BrushSamples::Tip {
+        (r.height() - 8.).min(40.).min(r.width() * 0.25)
+    } else {
+        22.
+    };
+    let mark = Rect::from_center_size(
+        r.left_center() + egui::vec2(5. + side * 0.5, 0.),
+        Vec2::splat(side),
+    );
+    let color = if selected {
+        Color32::WHITE
+    } else {
+        crate::theme::tone(ui, 233, ui.visuals().text_color())
+    };
+    let text = crate::brushes::fit_brush_name(
+        ui,
+        name,
+        (r.right() - mark.right() - 8.).max(1.),
+        egui::TextStyle::Body.resolve(ui.style()),
+        color,
+    );
+    let label = if stroke {
+        r.right_bottom() - egui::vec2(5., 2.) - text.size()
+    } else {
+        egui::pos2(mark.right() + 3., r.center().y - text.size().y * 0.5)
+    };
+    if mode != BrushSamples::Tip {
+        paint_flat_icon(ui, mark, kind, selected, side);
+    }
     if let Some(texture) = preview {
-        painter.image(
-            texture,
+        let frame = if stroke {
             Rect::from_min_max(
-                r.min + egui::vec2(22., 2.),
-                target.max - egui::vec2(4., 16.),
-            ),
-            Rect::from_min_max(Pos2::ZERO, egui::pos2(1., 1.)),
-            Color32::WHITE,
+                egui::pos2(mark.right() + 3., r.top() + 2.),
+                egui::pos2(r.right() - 5., label.y - 1.),
+            )
+        } else {
+            mark
+        };
+        if frame.is_positive() {
+            let size = texture.size_vec2();
+            let fitted = size * (frame.size() / size).min_elem();
+            painter.image(
+                texture.id(),
+                Rect::from_center_size(frame.center(), fitted),
+                Rect::from_min_max(Pos2::ZERO, egui::pos2(1., 1.)),
+                Color32::WHITE,
+            );
+        }
+    }
+    painter.galley(label, text, color);
+    if selected {
+        painter.rect_filled(
+            Rect::from_min_size(r.min, egui::vec2(3., r.height())),
+            0.,
+            ui.visuals().selection.stroke.color,
         );
     }
-    paint_flat_icon(
-        ui,
-        Rect::from_center_size(r.min + egui::vec2(13., 13.), Vec2::splat(24.)),
-        kind,
-        selected,
-        24.,
-    );
-    let mut job = egui::text::LayoutJob::simple_singleline(
-        name.to_owned(),
-        egui::FontId::proportional(11.),
-        crate::theme::tone(ui, 233, ui.visuals().text_color()),
-    );
-    job.wrap = egui::text::TextWrapping::truncate_at_width(
-        (target.width() - 28.).max(1.),
-    );
-    let galley = painter.layout_job(job);
-    painter.galley(
-        target.right_bottom() - egui::vec2(5., 2.) - galley.size(),
-        galley,
-        crate::theme::tone(ui, 233, ui.visuals().text_color()),
-    );
     painter.line_segment(
         [r.left_bottom(), r.right_bottom()],
         Stroke::new(
@@ -1045,7 +1075,11 @@ pub fn brush_row(
         painter.rect_stroke(
             r,
             0.,
-            Stroke::new(1., ui.visuals().selection.stroke.color),
+            if response.has_focus() {
+                Stroke::new(2., Color32::WHITE)
+            } else {
+                ui.visuals().selection.stroke
+            },
             egui::StrokeKind::Inside,
         );
     }

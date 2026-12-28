@@ -26,7 +26,8 @@
 - [x] [브러시 ZIP 묶음](#브러시-zip-묶음)으로 여러 프리셋을 옮기고 형식별 보존 범위와 일부 손상, 저장 취소와 재시도를 확인했다.
 - [x] [보조 도구에 끌어놓기](#보조-도구에-끌어놓기)에서 이미지와 브러시를 함께 검토한다. 캔버스의 그림 열기와 구분하고 숨김·분리 팔레트를 확인했다.
 - [x] [도구 속성과 필압 설정](#도구-속성과-필압-설정)에서 글꼴과 폭에 맞춰 숫자·트랙과 필압 버튼을 배치하고 최소 창에서 저장과 닫기를 확인했다.
-- [ ] 보조 도구의 획 견본과 이름이 큰 글꼴에서도 읽히도록 조절하고 여러 열과 좁은 폭에서 이름 끝 번호와 선택 상태를 확인한다.
+- [x] [보조 도구 견본](#보조-도구-견본)에서 획·끝 모양·이름 표시 전환, 설정 저장, 큰 글꼴과 여러 열의 이름 끝 번호·선택 상태를 확인했다.
+- [ ] 외부 브러시의 다음 입력으로 RGB 8비트 PSD의 저장된 합성 이미지를 검토한다. 보조 도구에 놓을 때만 팁으로 받아 기존 문서 열기와 구분한다. 합성 이미지가 없는 경우, 용량 상한, 취소와 재시작을 확인한다.
 - [ ] 마감 시 검증한 범위와 외부 앱·실기에서 남은 확인을 나눠 인계하고 원격 상태를 대조한다.
 
 ## ABR 샘플 읽기
@@ -315,4 +316,16 @@ cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline 
 
 ```sh
 cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline -j 1 -p parfait --bin parfait -- curve_editor:: brush_widgets:: brush_details:: brush_stroke:: tool_sliders:: palette_contents_fit_narrow_widths solid_dock_scrollbars --test-threads=1
+```
+
+## 보조 도구 견본
+
+**보조 도구 → ⋯ → 보조 도구 목록 크기** 또는 **환경 설정 → 도구 / 수식 키 → 브러시 견본**에서 바꾼다. 환경 설정 검색은 `끝 모양`, `brush tip`, `names only`를 지원한다. 미리 보고 취소하거나 저장한다. [환경 설정 프리셋](../apps/parfait/src/settings/preferences_ui/profiles.rs)의 **화면** 범위에 포함된다. 예전 설정은 획으로 연다.
+
+- [획과 이름 · Classic 18 pt](images/sampleink-2026-12-28.png)는 저장된 설정의 획과 이름을 위아래로 분리한다. [끝 모양과 이름 · Graphite 24 pt](images/sampletips-2026-12-28.png)는 가져온 마스크의 투명도와 비율을 유지한다. 기본 끝은 모양·각도·경도를 적용해 한 점만 찍는다. [이름만 · Lagoon 24 pt](images/samplefinder-2026-12-28.png)는 도구 분류 아이콘과 이름을 표시하고 견본을 만들지 않는다.
+- [보조 도구 목록](../apps/parfait/src/brushes.rs)은 화면에 보이는 견본만 한 프레임에 하나씩 갱신하며 입력 중에는 생성을 쉰다. [선택 표시](../apps/parfait/src/widgets.rs)는 왼쪽 선과 배경색을 사용하고 키보드 초점에는 밝은 테두리를 더한다. 같은 브러시를 다시 눌러도 편집 중인 크기 등이 유지된다. 저장된 값으로 돌아갈 때는 도구 속성의 복원을 쓴다.
+- macOS 격리 프로필에서 기본 브러시 일부의 이름과 분류를 바꿔 위 세 화면을 확인했다. [전체·최근 검색](../apps/parfait/src/brushes/finder.rs)과 156·246·320·560 pt 목록에서 24 pt 글꼴과 끝 번호 구분, 원본 마스크 알파, 설정 초안 취소·저장·재시작·이전 형식과 프리셋 적용 등 관련 검사 49건 통과. 실제 외부 앱에서 만든 브러시와의 비교, Windows·Linux와 화면 읽기 프로그램은 남아 있다.
+
+```sh
+cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline -j 1 -p parfait --bin parfait -- brushes::tests:: brushes::tips::tests:: preference_profile list_density preference_changes_group palette_contents_fit_narrow_widths solid_dock_scrollbars --test-threads=1
 ```
