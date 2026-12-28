@@ -1,12 +1,30 @@
 use super::{BrushTip, Item, Review, Source, ToolCategory, egui, widgets};
 
 impl Item {
-    fn tile(&mut self, ui: &mut egui::Ui, cell: egui::Vec2, available: bool) {
+    fn tile(
+        &mut self,
+        ui: &mut egui::Ui,
+        cell: egui::Vec2,
+        available: bool,
+        strokes: bool,
+        mixed: bool,
+        stroke_budget: &mut usize,
+    ) {
         let (rect, response) =
             ui.allocate_exact_size(cell, egui::Sense::click());
         let name = &self.preset.name;
         let [w, h] = self.original;
-        let label = format!("{name} · {w} × {h} px");
+        let size = if w == 0 {
+            format!("{:.1} px", self.preset.brush.size)
+        } else {
+            format!("{w} × {h} px")
+        };
+        let label = format!(
+            "{name} · {size}\n{} · {} · 간격 {:.1}%",
+            self.filename,
+            self.source.label(),
+            self.preset.brush.spacing * 100.
+        );
         let active = self.selected || available;
         if active && response.clicked() {
             self.selected = !self.selected;
@@ -41,37 +59,79 @@ impl Item {
             style.widgets.noninteractive.bg_stroke
         };
         ui.painter().rect(rect, 5., bg, edge, egui::StrokeKind::Inside);
-        let BrushTip::Image { width, mask, .. } = &self.preset.brush.tip else {
-            return;
-        };
-        let texture = self.texture.get_or_insert_with(|| {
-            let side = *width as usize;
-            let mut image = egui::ColorImage::filled(
-                [side, side],
-                egui::Color32::TRANSPARENT,
-            );
-            for (pixel, &alpha) in image.pixels.iter_mut().zip(mask.iter()) {
-                *pixel = egui::Color32::from_white_alpha(alpha);
+        let brush = &self.preset.brush;
+        let use_stroke =
+            strokes || !matches!(brush.tip, BrushTip::Image { .. });
+        if use_stroke && self.stroke.is_none() {
+            // Avoid rendering a full grid of strokes during one UI frame.
+            if *stroke_budget == 0 {
+                ui.ctx().request_repaint();
+            } else {
+                *stroke_budget -= 1;
+                self.stroke = Some(ui.ctx().load_texture(
+                    name.as_str(),
+                    super::super::library_preview_image(brush),
+                    egui::TextureOptions::LINEAR,
+                ));
             }
-            ui.ctx().load_texture(
-                name.as_str(),
-                image,
-                egui::TextureOptions::LINEAR,
-            )
-        });
+        }
+        let texture = if use_stroke {
+            self.stroke.as_mut()
+        } else {
+            Some(self.texture.get_or_insert_with(|| {
+                let BrushTip::Image { width, height, mask } = &brush.tip else {
+                    unreachable!()
+                };
+                let mut image = egui::ColorImage::filled(
+                    [*width as usize, *height as usize],
+                    egui::Color32::TRANSPARENT,
+                );
+                for (pixel, &alpha) in image.pixels.iter_mut().zip(mask.iter())
+                {
+                    *pixel = egui::Color32::from_white_alpha(alpha);
+                }
+                ui.ctx().load_texture(
+                    name.as_str(),
+                    image,
+                    egui::TextureOptions::LINEAR,
+                )
+            }))
+        };
         let color =
             if active { style.text_color() } else { style.weak_text_color() };
         let font = egui::TextStyle::Body.resolve(ui.style());
         let caption = font.size + 13.;
         let area = rect.with_max_y(rect.bottom() - caption);
-        let size =
-            egui::Vec2::splat((area.height() - 16.).min(area.width() - 12.));
-        ui.painter().image(
-            texture.id(),
-            egui::Rect::from_center_size(area.center(), size),
-            egui::Rect::from_min_max(egui::pos2(0., 0.), egui::pos2(1., 1.)),
-            color,
-        );
+        if let Some(texture) = texture {
+            let original = texture.size_vec2();
+            let size = original
+                * ((area.width() - 12.) / original.x)
+                    .min((area.height() - 16.) / original.y);
+            ui.painter().image(
+                texture.id(),
+                egui::Rect::from_center_size(area.center(), size),
+                egui::Rect::from_min_max(
+                    egui::pos2(0., 0.),
+                    egui::pos2(1., 1.),
+                ),
+                color,
+            );
+        }
+        if mixed {
+            let tag = self.source.label();
+            let label = ui.painter().layout_no_wrap(
+                tag.to_owned(),
+                egui::FontId::proportional(11.),
+                style.text_color(),
+            );
+            let pos = rect.right_top() + egui::vec2(-label.size().x - 7., 4.);
+            ui.painter().rect_filled(
+                egui::Rect::from_min_size(pos, label.size()).expand(2.),
+                2.,
+                bg,
+            );
+            ui.painter().galley(pos, label, color);
+        }
         let mark = egui::Rect::from_min_size(
             rect.min + egui::vec2(6., 6.),
             egui::Vec2::splat(14.),
@@ -124,50 +184,92 @@ impl Review {
         let screen = ui.ctx().content_rect().size();
         ui.set_width((screen.x - 48.).clamp(240., 548.));
         ui.spacing_mut().item_spacing = egui::vec2(6., 6.);
-        ui.horizontal(|ui| {
-            ui.heading("브러시 끝 가져오기");
-            ui.weak(self.source.label());
+        let large = ui.text_style_height(&egui::TextStyle::Body) > 20.;
+        let compact = screen.y < 520. || (large && screen.y < 640.);
+        let first = &self.items[0];
+        let mixed = self.items.iter().any(|item| item.source != first.source);
+        ui.horizontal_wrapped(|ui| {
+            ui.heading("브러시 가져오기");
+            if !mixed {
+                ui.weak(first.source.label());
+            }
         });
-        ui.add(
-            egui::Label::new(format!(
-                "{}   ·   {}개",
-                self.name,
-                self.items.len()
-            ))
-            .truncate(),
-        )
-        .on_hover_text(&self.name);
-        let mut info = match self.source {
-            Source::Abr => concat!("끝 모양만 가져옵니다. 필압·간격은 기본값을 쓰며 ", "질감은 제외됩니다.").to_owned(),
-            Source::Gbr => format!("적용 간격 {:.1}% · 모양은 현재 그리기 색으로 칠합니다.",self.items[0].preset.brush.spacing*100.),
-            Source::Image => "투명한 이미지에서는 불투명도를, 배경이 불투명하면 어두운 부분을 사용합니다.".to_owned(),
+        let summary = if self.files == 1 {
+            first.filename.clone()
+        } else {
+            format!("파일 {}개", self.files)
+        };
+        ui.horizontal_wrapped(|ui| {
+            let count = format!("{}개", self.items.len());
+            ui.label(count);
+            if !self.warnings.is_empty() {
+                let text = egui::RichText::new(format!(
+                    "주의 {}건",
+                    self.warnings.len()
+                ))
+                .color(ui.visuals().warn_fg_color);
+                if ui
+                    .selectable_label(self.details, text)
+                    .on_hover_text("가져오지 못한 항목 · Import issues")
+                    .clicked()
+                {
+                    self.details = !self.details;
+                }
+            }
+            ui.add(egui::Label::new(&summary).truncate())
+                .on_hover_text(&summary);
+        });
+        if self.details {
+            ui.separator();
+            egui::ScrollArea::vertical()
+                .id_salt("tip-errors")
+                .max_height((screen.y - 250.).clamp(75., 320.))
+                .show(ui, |ui| {
+                    for warning in &self.warnings {
+                        ui.add(egui::Label::new(warning).wrap());
+                        ui.separator();
+                    }
+                });
+            if widgets::action_button(ui, "목록으로", 124.).clicked() {
+                self.details = false;
+            }
+            return None;
+        }
+        let mut info = if mixed {
+            let mut notes = vec![];
+            for (source, note) in [
+                (Source::Abr, "ABR 모양만"),
+                (Source::Gih, "GIH 낱개로 분리"),
+                (Source::Gbr, "GBR 모양과 간격"),
+                (Source::Image, "이미지 알파 또는 명암"),
+                (Source::Preset, "PBRUSH 설정 유지"),
+            ] {
+                if self.items.iter().any(|item| item.source == source) {
+                    notes.push(note);
+                }
+            }
+            notes.join(" · ")
+        } else {
+            match first.source {
+                Source::Abr=> "모양만 가져옵니다. 필압·간격은 기본값을 쓰며 질감은 제외됩니다.".into(),
+                Source::Gbr if self.items.len()==1=>format!("적용 간격 {:.1}% · 현재 그리기 색을 씁니다.",first.preset.brush.spacing*100.),
+                Source::Gbr=>"모양과 간격을 가져옵니다. 현재 그리기 색을 씁니다.".into(),
+                Source::Gih=>"각 모양을 개별 브러시로 가져옵니다. 순환과 무작위 전환은 제외됩니다.".into(),
+                Source::Image=>"투명도가 있으면 알파를, 불투명하면 어두운 부분을 사용합니다.".into(),
+                Source::Preset=>"필압·간격과 브러시 속성 설정을 유지합니다.".into(),
+            }
         };
         if self
             .items
             .iter()
             .any(|i| i.original.into_iter().max().unwrap() > 256)
         {
-            info.push_str(" 큰 팁은 256px로 줄입니다.");
+            info.push_str(" · 최대 256px");
         }
-        if self.skipped != 0 {
-            info.push_str(&format!(
-                " 빈 팁·미지원 팁 {}개 제외.",
-                self.skipped
-            ));
-        }
-        let large = ui.text_style_height(&egui::TextStyle::Body) > 20.;
-        let compact = screen.y < 520. || (large && screen.y < 640.);
         if compact {
-            ui.add(
-                egui::Label::new(format!(
-                    "최대 256px · {}개 제외",
-                    self.skipped
-                ))
-                .truncate(),
-            )
-            .on_hover_text(info);
+            ui.add(egui::Label::new(&info).truncate()).on_hover_text(&info);
         } else {
-            ui.add(egui::Label::new(info).wrap());
+            ui.add(egui::Label::new(&info).wrap());
         }
         ui.separator();
         let mut count = self.items.iter().filter(|i| i.selected).count();
@@ -190,6 +292,13 @@ impl Review {
                 })
                 .response
                 .on_hover_text("보조 도구 분류 · Sub tool group");
+            if ui
+                .selectable_label(self.strokes, "획 보기")
+                .on_hover_text("획 미리보기 · Preview strokes")
+                .clicked()
+            {
+                self.strokes = !self.strokes;
+            }
             let all = count == self.items.len().min(slots);
             let label = if all {
                 "선택 해제"
@@ -199,12 +308,19 @@ impl Review {
                 "전체 선택"
             };
             if ui.button(label).on_hover_text(hint).clicked() {
-                count = if all { 0 } else { self.items.len().min(slots) };
-                for (n, item) in self.items.iter_mut().enumerate() {
-                    item.selected = n < count;
+                for item in &mut self.items {
+                    if all {
+                        item.selected = false;
+                    } else if !item.selected && count < slots {
+                        item.selected = true;
+                        count += 1;
+                    }
+                }
+                if all {
+                    count = 0;
                 }
             }
-            ui.label(format!("{count} / {slots}"))
+            ui.label(format!("선택 {count} / {slots}"))
                 .on_hover_text("선택한 수 / 남은 자리 · Selected / Available");
         });
         let width =
@@ -216,6 +332,7 @@ impl Review {
             (width + 6.) / columns as f32 - 6.,
             if compact { 99. } else { 130. },
         );
+        let mut stroke_budget = 2;
         let rows = self.items.len().div_ceil(columns);
         let room = screen.y
             - (ui.cursor().top() - ui.min_rect().top())
@@ -237,7 +354,14 @@ impl Review {
                         {
                             let old = item.selected;
                             ui.push_id((row, col), |ui| {
-                                item.tile(ui, tile, count < slots)
+                                item.tile(
+                                    ui,
+                                    tile,
+                                    count < slots,
+                                    self.strokes,
+                                    mixed,
+                                    &mut stroke_budget,
+                                )
                             });
                             if item.selected != old {
                                 if old {

@@ -335,13 +335,14 @@ fn run() -> anyhow::Result<()> {
             editor.show_exchange();
         }
     }
-    let preview_tips = once
-        .and_then(|_| {
-            args.windows(2).find(|p| {
-                matches!(p[0].as_str(), "--preview-abr" | "--preview-tip")
-            })
+    let preview_tips: Vec<_> = args
+        .windows(2)
+        .filter(|p| {
+            once.is_some()
+                && matches!(p[0].as_str(), "--preview-abr" | "--preview-tip")
         })
-        .map(|p| PathBuf::from(&p[1]));
+        .map(|p| PathBuf::from(&p[1]))
+        .collect();
     let preview_rename =
         once.is_some() && args.iter().any(|s| s == "--brush-rename");
     let preview_finder =
@@ -354,8 +355,8 @@ fn run() -> anyhow::Result<()> {
             if let Err(error) = app.apply_font_options(&cc.egui_ctx) {
                 app.notice = Some(error.to_string());
             }
-            if let Some(path) = preview_tips {
-                app.queue_tips(path, &cc.egui_ctx)?;
+            if !preview_tips.is_empty() {
+                app.queue_tips(&preview_tips, &cc.egui_ctx)?;
             }
             if preview_rename {
                 app.begin_brush_name(Some(0), &cc.egui_ctx);

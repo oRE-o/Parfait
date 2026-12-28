@@ -7,7 +7,7 @@
 - [x] [ABR 샘플 읽기](#abr-샘플-읽기). 리소스 상한, 손상 입력과 PSD 회귀 확인.
 - [x] [브러시 끝 가져오기](#브러시-끝-가져오기). 선택 창·끌어놓기·이름 충돌·분류·저장 후 재실행 확인.
 - [x] [GBR과 이미지 팁](#gbr과-이미지-팁) 가져오기와 파일별 지원 범위 확인.
-- [ ] 실제 교환 경로를 늘린다. 독립적으로 만든 팁으로 획과 반투명 테두리를 검증하고, ABR 이전 형식이나 공개된 다른 로컬 브러시 형식의 지원 범위를 넓힌다. 미지원 SUT·계산형 등의 안내도 확인한다.
+- [x] [여러 파일과 GIH 가져오기](#여러-파일과-gih-가져오기). 형식별 안내와 실패한 파일 목록, 획 미리보기, 다시 연 팁의 반투명 픽셀 확인.
 - [ ] 사용자가 가져온 브러시를 곧바로 찾고 시험하고 관리하도록 한다. 많은 팁, 비슷한 이름, 긴 이름, 남은 자리와 실패 원인에 주의한다.
 - [ ] 단축키 설정에서 충돌하는 기존 명령을 보고 변경·취소·복원하는 비용을 줄인다. 기존 [도구 키 묶음](validation/tool-key-presets-2026-12-27.md)과 .pkeys 교환부터 대조한다.
 - [ ] 키 배치에 사용자가 이름을 붙여 여러 개를 로컬에 저장하고 전환한다. 누락된 브러시나 중복 이름으로 다른 명령에 잘못 연결되지 않게 한다.
@@ -43,12 +43,26 @@ cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline 
 
 | 파일 | 가져올 수 있는 내용 | 확인할 제한 |
 | --- | --- | --- |
-| [GIMP GBR](https://developer.gimp.org/core/standards/gbr/) | v1·v2 회색조 값 또는 RGBA 알파와 유효한 UTF-8 이름. v2의 폭 기준 간격은 여백을 포함한 지름 기준으로 바꾼다. | 원본 RGB는 저장하지 않는다. v1은 기본 간격을 쓴다. 적용 가능한 범위는 1~1000%다. 단독 드롭도 지원한다. |
-| PNG·JPEG·BMP·TIFF·TGA·WebP | 투명한 곳이 있으면 알파를 사용한다. 불투명한 그림은 어두운 부분이 진하게 찍힌다. 직사각형은 투명한 여백으로 비율을 유지한다. | 빈 팁, 다중 페이지·레이어 TIFF, 애니메이션 WebP는 제외한다. 여러 이미지를 함께 선택하면 기존처럼 직접 등록한다. |
+| [GIMP GBR](https://developer.gimp.org/core/standards/gbr/) | v1·v2 회색조 값 또는 RGBA 알파와 유효한 UTF-8 이름. v2의 폭 기준 간격은 여백을 포함한 지름 기준으로 바꾼다. | 원본 RGB는 저장하지 않는다. v1은 기본 간격을 쓴다. 적용 가능한 범위는 1~1000%다. 다른 브러시 파일과 함께 놓아도 된다. |
+| PNG·JPEG·BMP·TIFF·TGA·WebP | 투명한 곳이 있으면 알파를 사용한다. 불투명한 그림은 어두운 부분이 진하게 찍힌다. 직사각형은 투명한 여백으로 비율을 유지한다. | 빈 팁, 다중 페이지·레이어 TIFF, 애니메이션 WebP는 제외한다. 여러 이미지를 함께 선택해 가져올 항목을 고를 수 있다. |
 
 GBR과 이미지 팁은 파일당 최대 16 MiB, 한 변 최대 8192px다. TIFF에는 그림 가져오기와 동일한 추가 제한이 있다. 등록한 끝 모양은 최대 256×256으로 저장한다. 브러시 크기와 색은 등록 후 바꿀 수 있다.
 
-macOS에서 [관련 검사](../apps/parfait/src/brushes/tips/tests.rs) 6건 통과. 직접 구성한 GBR v2의 회색조·RGBA, 한글 이름, 23% 간격, 잘못된 서명과 헤더, 여섯 이미지 형식에서 가로세로 비율과 알파·빈 팁, 기존 ABR 드롭과 등록을 검사했다. v1과 외부 앱에서 내보낸 실제 파일은 추가 확인이 필요하다.
+macOS에서 [관련 검사](../apps/parfait/src/brushes/tips/tests.rs) 6건 통과. 직접 구성한 GBR v2의 회색조·RGBA, 한글 이름, 23% 간격, 잘못된 서명과 헤더, 여섯 이미지 형식에서 가로세로 비율과 알파·빈 팁, 기존 ABR 드롭과 등록을 검사했다. v1은 아래 다중 파일 검사에서 확인했다. 외부 앱에서 내보낸 실제 파일은 추가 확인이 필요하다.
+
+```sh
+cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline -j 1 -p parfait --bin parfait -- brushes::tips:: manage_menu_keeps dropped_files_validate --test-threads=1
+```
+
+## 여러 파일과 GIH 가져오기
+
+[보조 도구 메뉴](../apps/parfait/src/brushes.rs)에서 ABR·GBR·GIH·PBRUSH와 이미지 파일을 함께 고른다. 브러시 파일들만 창에 놓아도 같은 [검토 창](../apps/parfait/src/brushes/tips/review.rs)이 열린다. 그림과 브러시를 한꺼번에 끌어 놓으면 열기와 등록을 혼동하지 않도록 안내한다. **획 보기**로 모양과 획을 비교하고, 분류와 추가할 항목을 고른다. 남은 자리만큼 선택할 때는 직접 체크한 항목을 유지한다. 획 미리보기는 보이는 항목 중 화면 갱신당 두 개까지 생성하고 캐시한다.
+
+- [GIMP의 공개 GIH 사양](https://developer.gimp.org/core/standards/gih/)에 따라 들어 있는 GBR들을 각각 읽어 개별 브러시로 만든다. 압력·순서·무작위 선택에 따라 팁이 바뀌는 기능은 가져오지 않는다. PBRUSH v1~9는 설정을 그대로 읽는다. SUT를 놓으면 지원하지 않는다는 안내와 끝 모양 이미지나 원본 ABR을 선택하는 방법을 보여 준다.
+- [읽기 처리](../apps/parfait/src/brushes/tips/formats.rs)는 파일을 하나씩 읽고 문제가 있는 파일 이름과 사유를 **주의** 목록에 모은다. 잘못된 GIH는 해당 파일 전체를 제외한다. 가져올 항목이 하나도 없으면 첫 세 오류와 추가 개수를 표시한다. 원본을 건드리지 않으며 확인을 누르기 전까지 라이브러리에도 저장하지 않는다.
+- 한 번에 파일 64개, 입력 128 MiB, 검토할 항목 128개까지다. 파일 한 개는 ABR 64 MiB, 나머지는 16 MiB까지다. 빈자리와 관계없이 검토할 수 있으나 라이브러리가 이미 64개로 가득 차면 먼저 빈자리를 만들어야 한다. 같은 이름은 한영 표시 이름과 공백·대소문자·한글 정규화를 고려해 번호를 붙인다.
+
+[실행 화면](images/mixed-brush-review-2026-12-28.png)은 macOS 별도 캐시 프로필에서 직접 만든 GIH·GBR·ABR과 미지원 SUT를 각각 `--preview-tip`으로 지정하고 `--screenshot-once`로 저장했다. 4개 파일, 모양 12개, 주의 1건이 보이고 정상 종료 표시 1을 확인했다. [입력과 저장 검사](../apps/parfait/src/brushes/tips/tests.rs)는 GIH 개수 불일치, GBR v1·v2, 혼합 파일 선택과 취소, 깨진 파일 제외, 기존 단축키와 작업물 보존, 다시 연 브러시로 한 번 찍은 알파값 75·255·128·0까지 포함해 8건 통과했다.
 
 ```sh
 cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline -j 1 -p parfait --bin parfait -- brushes::tips:: manage_menu_keeps dropped_files_validate --test-threads=1

@@ -187,6 +187,10 @@ impl Parfait {
             return;
         }
         if files.iter().any(|f| crate::brushes::is_tip_file(f.path())) {
+            if !files.iter().all(|f| crate::brushes::is_tip_file(f.path())) {
+                self.notice=Some("그림과 브러시를 따로 놓아 주세요. 이미지를 팁으로 쓰려면 보조 도구에서 함께 가져오세요.".into());
+                return;
+            }
             let paths: Vec<_> =
                 files.iter().map(|f| f.path().to_owned()).collect();
             self.start_tip_import(&paths, ctx);

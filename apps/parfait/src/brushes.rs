@@ -820,7 +820,7 @@ impl Parfait {
                             );
                         }
                         if ui.button("브러시 끝·프리셋 가져오기…")
-                            .on_hover_text("ABR · GBR · PBRUSH · PNG · JPEG · BMP · TIFF · TGA · WebP   /   Import brush tips and presets")
+                            .on_hover_text("ABR · GBR · GIH · PBRUSH · PNG · JPEG · BMP · TIFF · TGA · WebP   /   Import brush tips and presets")
                             .clicked()
                         {
                             self.import_brushes(ui.ctx());
@@ -932,10 +932,10 @@ impl Parfait {
     }
     fn import_brushes(&mut self, ctx: &egui::Context) {
         let mut formats = crate::image_import::EXTENSIONS.to_vec();
-        formats.extend(["abr", "gbr", "pbrush"]);
+        formats.extend(["abr", "gbr", "gih", "pbrush"]);
         let Some(paths) = rfd::FileDialog::new()
             .add_filter("Brush presets / image tips", &formats)
-            .add_filter("Photoshop · GIMP", &["abr", "gbr"])
+            .add_filter("Photoshop · GIMP", &["abr", "gbr", "gih"])
             .add_filter(
                 crate::image_import::FILTER,
                 crate::image_import::EXTENSIONS,
@@ -945,97 +945,7 @@ impl Parfait {
         else {
             return;
         };
-        if paths.iter().any(|p| is_tip_file(p))
-            || (paths.len() == 1 && tips::is_image(&paths[0]))
-        {
-            self.start_tip_import(&paths, ctx);
-            return;
-        }
-        let mut errors = Vec::new();
-        let mut count = 0;
-        for path in paths {
-            let result = (|| -> anyhow::Result<Preset> {
-                anyhow::ensure!(self.presets.len() < 64, "Library is full");
-                anyhow::ensure!(
-                    std::fs::metadata(&path)?.len() <= 16 * 1024 * 1024,
-                    "File exceeds 16 MiB"
-                );
-                let mut preset = if path
-                    .extension()
-                    .is_some_and(|e| e.eq_ignore_ascii_case("pbrush"))
-                {
-                    let file: BrushFile =
-                        serde_json::from_slice(&std::fs::read(&path)?)?;
-                    anyhow::ensure!(
-                        (1..=9).contains(&file.version),
-                        "Unsupported brush format version"
-                    );
-                    file.preset
-                } else {
-                    let sample = tips::image_sample(&path)?;
-                    let side = sample.side as u32;
-                    Preset {
-                        favorite: false,
-                        properties: Default::default(),
-                        name: path
-                            .file_stem()
-                            .unwrap_or_default()
-                            .to_string_lossy()
-                            .chars()
-                            .take(32)
-                            .collect(),
-                        brush: Brush {
-                            tip: BrushTip::Image {
-                                width: side,
-                                height: side,
-                                mask: Arc::new(sample.mask),
-                            },
-                            ..Default::default()
-                        },
-                    }
-                };
-                anyhow::ensure!(
-                    preset.brush.validate()
-                        && !preset.name.is_empty()
-                        && preset.name.len() <= 128,
-                    "Invalid brush settings or tip"
-                );
-                let base = preset.name.clone();
-                let mut n = 2;
-                while self.presets.iter().any(|p| p.name == preset.name) {
-                    preset.name = format!(
-                        "{} ({n})",
-                        base.chars().take(28).collect::<String>()
-                    );
-                    n += 1;
-                }
-                Ok(preset)
-            })();
-            match result {
-                Ok(p) => {
-                    self.tools.assign(p.name.clone(), self.tools.category);
-                    self.presets.push(p);
-                    self.select_preset(self.presets.len() - 1);
-                    self.brush_library.group = None;
-                    self.brush_library.query.clear();
-                    self.brush_library.favorites_only = false;
-                    count += 1;
-                }
-                Err(e) => errors.push(format!(
-                    "{}: {e}",
-                    path.file_name().unwrap_or_default().to_string_lossy()
-                )),
-            }
-        }
-        if count != 0 {
-            self.keymap.set_presets(&self.presets);
-        }
-        self.notice = Some(format!(
-            "Imported {count} brush presets. They are kept in your local library."
-        ));
-        if !errors.is_empty() {
-            self.error = Some(errors.join("\n"));
-        }
+        self.start_tip_import(&paths, ctx);
     }
     fn export_brush(&mut self, ctx: &egui::Context) {
         if let Some(path) = rfd::FileDialog::new()
