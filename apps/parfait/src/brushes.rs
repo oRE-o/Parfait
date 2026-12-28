@@ -1,5 +1,6 @@
 //! Portable brush presets and pressure controls; no platform-specific assets.
 mod export;
+mod preview;
 mod tips;
 pub(crate) const IMPORT_TIPS: &str = concat!(
     "브러시 끝·프리셋 가져오기 · Import brush tips and presets\n",
@@ -960,6 +961,10 @@ impl Parfait {
                         self.command_menu_item(
                             ui,
                             crate::shortcuts::Command::ImportBrushes,
+                        );
+                        self.command_menu_item(
+                            ui,
+                            crate::shortcuts::Command::DefineBrush,
                         );
                         self.command_menu_item(
                             ui,

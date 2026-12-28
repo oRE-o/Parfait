@@ -274,6 +274,8 @@ fn shortcut_search_uses_menu_names_aliases_exact_keys_and_blocks_empty_results()
     let artwork = app.documents.active_session.document.clone();
     app.open_shortcut_settings();
     for (query, command) in [
+        ("Define Brush Preset", Command::DefineBrush),
+        ("선택 영역으로 브러시", Command::DefineBrush),
         ("ABR", Command::ImportBrushes),
         (".GBR", Command::ImportBrushes),
         ("Krita Bundle", Command::ImportBrushes),

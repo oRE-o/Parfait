@@ -1,11 +1,8 @@
 //! Portable brush settings and raw, unrotated mask interchange.
-use super::{
-    BrushFile, BrushTip, Parfait, Preset, brush_label, library_preview_image,
-    widgets,
-};
+use super::{BrushFile, BrushTip, Parfait, Preset, brush_label, widgets};
 use crate::{file_dialog::GuardedDialog, project_paths, widgets::dialog_keys};
 use anyhow::{Context, Result, ensure};
-use eframe::egui::{self, Color32};
+use eframe::egui;
 use image::ImageEncoder;
 use std::path::{Path, PathBuf};
 
@@ -38,8 +35,7 @@ pub(super) struct Draft {
     format: Format,
     white_paper: bool,
     saved: bool,
-    stroke: Option<egui::TextureHandle>,
-    tip: Option<egui::TextureHandle>,
+    preview: super::preview::Preview,
     error: Option<String>,
     reveal_error: bool,
     keys: dialog_keys::DialogKeys,
@@ -53,8 +49,7 @@ impl Draft {
             format: Format::Preset,
             white_paper: false,
             saved,
-            stroke: None,
-            tip: None,
+            preview: Default::default(),
             error: None,
             reveal_error: false,
             keys: Default::default(),
@@ -171,70 +166,12 @@ impl Draft {
         Ok(path)
     }
 
-    fn preview(&mut self, ui: &mut egui::Ui) {
-        let brush = &self.file.preset.brush;
-        let stroke = self.stroke.get_or_insert_with(|| {
-            ui.ctx().load_texture(
-                "export-stroke",
-                library_preview_image(brush),
-                egui::TextureOptions::LINEAR,
-            )
-        });
-        let (area, _) = ui.allocate_exact_size(
-            egui::vec2(ui.available_width(), 76.),
-            egui::Sense::hover(),
-        );
-        let p = ui.painter_at(area);
-        p.rect_filled(area, 4., ui.visuals().extreme_bg_color);
-        let mut sample = area.shrink(6.);
-        if let BrushTip::Image { width, height, mask } = &brush.tip {
-            let tip = self.tip.get_or_insert_with(|| {
-                let size = [*width as usize, *height as usize];
-                let pixels = mask
-                    .iter()
-                    .map(|&a| Color32::from_black_alpha(a))
-                    .collect();
-                ui.ctx().load_texture(
-                    "export-tip",
-                    egui::ColorImage::new(size, pixels),
-                    egui::TextureOptions::NEAREST,
-                )
-            });
-            let frame =
-                egui::Rect::from_min_size(sample.min, egui::Vec2::splat(64.));
-            sample.min.x += 72.;
-            p.rect_filled(frame, 0., Color32::WHITE);
-            if self.format != Format::Png || !self.white_paper {
-                for y in 0..8 {
-                    for x in (y % 2..8).step_by(2) {
-                        p.rect_filled(
-                            egui::Rect::from_min_size(
-                                frame.min + egui::vec2(x as f32, y as f32) * 8.,
-                                egui::Vec2::splat(8.),
-                            ),
-                            0.,
-                            Color32::from_gray(202),
-                        );
-                    }
-                }
-            }
-            let size = tip.size_vec2();
-            let rect = egui::Rect::from_center_size(
-                frame.center(),
-                size * (64. / size.max_elem()),
-            );
-            egui::Image::new(&*tip).paint_at(ui, rect);
-        }
-        let size = stroke.size_vec2();
-        let rect = egui::Rect::from_center_size(
-            sample.center(),
-            size * (sample.size() / size).min_elem(),
-        );
-        egui::Image::new(&*stroke).paint_at(ui, rect);
-    }
-
     fn options(&mut self, ui: &mut egui::Ui, dims: Option<(u32, u32)>) {
-        self.preview(ui);
+        self.preview.show(
+            ui,
+            &self.file.preset.brush,
+            self.format == Format::Png && self.white_paper,
+        );
         ui.horizontal_wrapped(|ui| {
             for format in [Format::Preset, Format::Png, Format::Gbr] {
                 let enabled = format == Format::Preset || dims.is_some();

@@ -125,6 +125,16 @@ fn launcher_clicks_do_not_paint_and_settings_survive_restart() {
     );
     app.undo();
     assert_eq!(app.documents.active_session.document.layers, original.layers);
+    app.display.selection_launcher.enabled[PREVIOUS] = true;
+    for _ in 0..3 {
+        frame(&mut app, vec![]);
+    }
+    let before_brush = app.documents.active_session.document.clone();
+    click(&mut app, Command::DefineBrush);
+    assert!(app.tip_import.is_open());
+    assert!(app.documents.active_session.editing.stroke.is_none());
+    assert_eq!(app.documents.active_session.document, before_brush);
+    app.tip_import = Default::default();
     app.display.selection_launcher.enabled[3] = false;
     app.display.selection_launcher.order.swap(0, 4);
     app.display.selection_launcher.visible = false;
@@ -320,4 +330,28 @@ fn settings_apply_reorder_cancel_reset_and_restart() {
     drop(app);
     let restored = Parfait::open_legacy(dir.path().to_owned()).unwrap();
     assert_eq!(restored.display.selection_launcher, changed);
+}
+
+#[test]
+fn version_83_launcher_keeps_all_sixteen_slots_and_leaves_define_brush_off() {
+    let mut order: Vec<_> = (0..PREVIOUS).collect();
+    order.rotate_right(3);
+    let enabled: Vec<_> = (0..PREVIOUS).map(|n| n % 2 == 1).collect();
+    let mut raw =
+        serde_json::json!({"visible":true,"enabled":enabled,"order":order});
+    let options: Options = serde_json::from_value(raw.clone()).unwrap();
+    assert!(options.visible);
+    assert_eq!(
+        options.commands().collect::<Vec<_>>(),
+        order
+            .iter()
+            .copied()
+            .filter(|&i| enabled[i])
+            .map(|i| ITEMS[i])
+            .collect::<Vec<_>>()
+    );
+    assert_eq!(options.order[PREVIOUS] as usize, PREVIOUS);
+    assert!(!options.enabled[PREVIOUS]);
+    raw["order"][0] = PREVIOUS.into();
+    assert!(serde_json::from_value::<Options>(raw).is_err());
 }
