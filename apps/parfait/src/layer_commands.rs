@@ -29,6 +29,9 @@ impl Parfait {
         ) {
             return self.selection_layer_reason(command);
         }
+        if command == Command::ExportBrush {
+            return self.brush_export_reason();
+        }
         if command == Command::ImportBrushes {
             return self.tip_import_reason();
         }

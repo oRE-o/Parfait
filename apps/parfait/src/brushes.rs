@@ -1,4 +1,5 @@
 //! Portable brush presets and pressure controls; no platform-specific assets.
+mod export;
 mod tips;
 pub(crate) const IMPORT_TIPS: &str = concat!(
     "브러시 끝·프리셋 가져오기 · Import brush tips and presets\n",
@@ -123,6 +124,8 @@ pub struct BrushLibrary {
     #[serde(skip)]
     naming: Option<naming::Draft>,
     #[serde(skip)]
+    export: Option<export::Draft>,
+    #[serde(skip)]
     remembered: Vec<(BrushGroup, Brush, String, PropertyLayout)>,
     #[serde(skip)]
     previews: Vec<Option<(Brush, egui::TextureHandle)>>,
@@ -140,6 +143,7 @@ impl Default for BrushLibrary {
             imported: Vec::new(),
             reveal: None,
             naming: None,
+            export: None,
             remembered: Vec::new(),
             previews: Vec::new(),
             #[cfg(test)]
@@ -755,6 +759,10 @@ impl Parfait {
                                 self.try_brush(index, ui.ctx());
                                 ui.close();
                             }
+                            if ui.button("저장된 브러시 내보내기…").on_hover_text("선택을 바꾸지 않고 저장된 설정을 내보냅니다. · Export saved brush").clicked() {
+                                self.begin_brush_export(Some(index),ui.ctx());
+                                ui.close();
+                            }
                             ui.checkbox(
                                 &mut self.presets[index].favorite,
                                 "즐겨찾기",
@@ -953,11 +961,10 @@ impl Parfait {
                             ui,
                             crate::shortcuts::Command::ImportBrushes,
                         );
-                        if ui.button("현재 프리셋 내보내기…").clicked()
-                        {
-                            self.export_brush(ui.ctx());
-                            ui.close();
-                        }
+                        self.command_menu_item(
+                            ui,
+                            crate::shortcuts::Command::ExportBrush,
+                        );
                         ui.separator();
                         let active = self
                             .presets
@@ -1080,32 +1087,6 @@ impl Parfait {
             return;
         };
         self.start_tip_import(&paths, ctx);
-    }
-    fn export_brush(&mut self, ctx: &egui::Context) {
-        if let Some(path) = rfd::FileDialog::new()
-            .add_filter("Parfait brush", &["pbrush"])
-            .set_file_name("brush.pbrush")
-            .guarded(ctx)
-            .save_file()
-        {
-            let file = BrushFile {
-                version: 9,
-                preset: Preset {
-                    name: self.tip_name.clone(),
-                    brush: self.brush.clone(),
-                    favorite: false,
-                    properties: self.brush_details.properties,
-                },
-            };
-            let result = serde_json::to_vec_pretty(&file)
-                .map_err(anyhow::Error::from)
-                .and_then(|data| {
-                    std::fs::write(path, data).map_err(Into::into)
-                });
-            if let Err(e) = result {
-                self.error = Some(format!("Brush export failed: {e}"));
-            }
-        }
     }
 }
 

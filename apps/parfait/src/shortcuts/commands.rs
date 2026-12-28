@@ -314,6 +314,7 @@ pub enum Command {
     PreferencePresets,
     ShortcutPresets,
     ToolKeyPresets,
+    ExportBrush,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -661,6 +662,7 @@ impl Command {
         Self::PreferencePresets,
         Self::ShortcutPresets,
         Self::ToolKeyPresets,
+        Self::ExportBrush,
     ];
 
     pub fn label(self) -> &'static str {
@@ -707,6 +709,7 @@ impl Command {
             Self::PreviousCanvas => "이전 캔버스",
             Self::CloseCanvas => "닫기",
             Self::Quit => "Parfait 종료",
+            Self::ExportBrush => "Export brush preset…",
             Self::ImportBrushes => "Import brush tips and presets…",
             Self::PreferencePresets => "Preference presets…",
             Self::ShortcutPresets => "Shortcut presets and files…",
@@ -989,6 +992,7 @@ impl Command {
             | Self::LayerMaskSelection => Category::Layer,
             Self::CloseCanvas
             | Self::Quit
+            | Self::ExportBrush
             | Self::ImportBrushes
             | Self::ImportImage
             | Self::ImportImageLayer
@@ -1539,6 +1543,7 @@ impl Parfait {
                 self.execute_pixel_selection(command)
             }
             Command::Quit => self.request_close(ctx),
+            Command::ExportBrush => self.begin_brush_export(None, ctx),
             Command::ImportBrushes => self.import_brushes(ctx),
             Command::ImportImage
             | Command::ImportImageLayer

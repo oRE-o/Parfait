@@ -509,6 +509,7 @@ pub(crate) fn menu_label(command: Command) -> &'static str {
         Command::ClearEditingTarget => "편집 대상 비우기",
         Command::ShowMaskArea => "마스크 범위 표시",
         Command::ShortcutSettings => "단축키 설정…",
+        Command::ExportBrush => "현재 프리셋 내보내기…",
         Command::ImportBrushes => "브러시 끝·프리셋 가져오기…",
         Command::PreferencePresets => "환경 설정 프리셋…",
         Command::ShortcutPresets => "단축키 프리셋·파일…",

@@ -21,7 +21,8 @@
 - [x] [보조 도구에서 바로 가져오기](#보조-도구에서-바로-가져오기). 좁은 팔레트의 버튼과 큰 글꼴에서 검토 목록의 키보드 이동·획 보기·취소를 점검했다.
 - [x] [큰 글꼴의 내비게이터와 레이어](#큰-글꼴의-내비게이터와-레이어)에서 확대·회전 두 줄과 불투명도 증감 버튼이 보이는지 확인했다.
 - [x] [브러시와 설정 바로가기](#브러시와-설정-바로가기)에서 한영 검색, 불러오기와 프리셋 편집 진입, 커맨드 바 등록·재시작을 확인했다.
-- [ ] 여러 도구 간 로컬 교환을 위해 가져온 이미지 팁의 PNG 마스크 내보내기와 재가져오기, 덮어쓰기 보호를 검토한다. 외부 앱이 직접 만든 파일 대조는 별도다.
+- [x] [브러시 내보내기](#브러시-내보내기). PNG 두 방식과 GBR, PBRUSH를 저장하고 다시 읽어 마스크와 경로 보호 확인.
+- [ ] 선택한 그림에서 바로 이미지 팁을 등록할 수 있도록 기존 소재 기능, 처리량 상한과 선택 경계의 반투명도를 점검한다. 외부 앱이 직접 만든 파일 대조는 별도다.
 - [ ] 마감 시 검증한 범위와 외부 앱·실기에서 남은 확인을 나눠 인계하고 원격 상태를 대조한다.
 
 ## ABR 샘플 읽기
@@ -239,4 +240,24 @@ cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline 
 
 ```sh
 cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline -j 1 -p parfait --bin parfait -- brushes::tips:: shortcut_search_uses direct_preset_commands import_command preset_command_search static_menu_catalog every_catalog_group palette_shortcuts_share_header defaults_cache_and_serialization_stay native_palette_drag_blocks local_shortcut_presets preference_profiles_save start_guide_routes import_footer_and_add application_mark_opens command_rows_keep_icons preset_registration_search --test-threads=1
+```
+
+## 브러시 내보내기
+
+파일 → 기타 내보내기 또는 보조 도구 관리에서 ‘현재 프리셋 내보내기’를 선택하면 아직 저장하지 않은 조정도 반영한다. 보조 도구 행을 우클릭하면 현재 도구를 그대로 두고 저장된 브러시를 내보낼 수 있다. 단축키, 커맨드 바와 빠른 메뉴에서도 ‘브러시 내보내기’를 찾을 수 있다.
+
+[내보내기 창](../apps/parfait/src/brushes/export.rs)에서 끝 모양과 예시 획을 비교한다. Cmd/Ctrl+Enter로 저장 위치를 고르고 파일 선택을 취소하면 같은 창에서 다시 시도한다. Esc는 창을 닫는다. 형식에 맞지 않는 확장자, 심볼릭 링크, 열어 둔 작업 원본과 보호 경로를 거부한다. 확장자를 자동으로 덧붙인 경로에 기존 파일이 있으면 중단한다. 확장자까지 직접 지정한 대상은 원자적으로 교체할 수 있다.
+
+| 형식 | 저장하는 범위 |
+| --- | --- |
+| PBRUSH v9 | 모든 브러시의 이름, 브러시 설정과 속성 배치. 즐겨찾기는 제외한다. |
+| PNG | 이미지 팁의 검은 잉크와 투명도 또는 흰 바탕의 회색조. 다시 읽을 때 각각 투명도와 어두운 부분을 선택한다. |
+| [GIMP GBR v2](https://developer.gimp.org/core/standards/gbr/) | 이미지 팁의 8비트 단일 채널 마스크, UTF-8 이름, 폭 기준 정수 백분율로 환산한 기본 간격. |
+
+PNG와 GBR은 Parfait에 저장한 최대 256px의 팁을 사용한다. 원본 파일의 고해상도 픽셀, 압력에 따른 변화와 회전 등은 포함하지 않는다. 직사각형은 다시 가져올 때 정사각형으로 여백이 붙을 수 있다.
+
+macOS에서 [내보내기 검사](../apps/parfait/src/brushes/export/tests.rs)와 [재가져오기 검사](../apps/parfait/src/brushes/tips/tests.rs) 등 25건 통과. 직접 만든 256단계 마스크의 두 PNG 표현과 GBR·PBRUSH 왕복, 기본 간격, 410×520pt에서 파일 선택 취소와 재시도, 보호 경로를 확인했다. 별도 프로필에서 [Classic 24pt 화면](images/brush-export-large-2026-12-28.png)을 캡처하고 정상 종료를 확인했다. 파일 선택은 테스트 대역을 썼다. 실제 외부 앱 간 교환과 Windows·Linux 실기 검증은 남아 있다.
+
+```sh
+cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline -j 1 -p parfait --bin parfait -- brushes::export:: brushes::tips:: manage_menu_keeps static_menu_catalog every_catalog_group palette_shortcuts_share_header defaults_cache_and_serialization_stay failed_cancelled_and_changed_targets shortcut_search_uses --test-threads=1
 ```

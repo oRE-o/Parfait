@@ -16,8 +16,7 @@ pub(super) fn paint(
         Rect::from_min_max(point(x, y), point(x + width, y + height))
     };
     match kind {
-        Icon::ImportBrushes => {
-            // A slanted brush with a separate down arrow above its tip.
+        Icon::ImportBrushes | Icon::ExportBrush => {
             painter.line_segment(
                 [point(-3., 1.), point(6., -9.)],
                 Stroke::new(3.2 * scale, color),
@@ -34,8 +33,10 @@ pub(super) fn paint(
                 Stroke::NONE,
             ));
             painter.line_segment([point(6., -1.), point(6., 9.)], stroke);
+            let (head, base) =
+                if kind == Icon::ImportBrushes { (9., 5.) } else { (-1., 3.) };
             for x in [2., 10.] {
-                painter.line_segment([point(x, 5.), point(6., 9.)], stroke);
+                painter.line_segment([point(x, base), point(6., head)], stroke);
             }
         }
         Icon::PreferencePresets | Icon::ShortcutPresets => {

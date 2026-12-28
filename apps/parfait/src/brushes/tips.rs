@@ -99,8 +99,8 @@ impl Parfait {
     // Use the same checks before opening the native picker and again
     // after it returns, including for drops that bypass the picker.
     pub(crate) fn tip_import_reason(&self) -> Option<&'static str> {
-        if self.dialog_open() {
-            return Some("현재 편집 창을 마쳐 주세요.");
+        if let Some(reason) = self.brush_exchange_reason() {
+            return Some(reason);
         }
         if self.preferences_read_failed {
             return Some("설정을 읽지 못해 브러시를 추가할 수 없습니다.");
@@ -109,6 +109,12 @@ impl Parfait {
             return Some(
                 "브러시 64개가 등록되어 있습니다. 빈자리를 만들어 주세요.",
             );
+        }
+        None
+    }
+    pub(super) fn brush_exchange_reason(&self) -> Option<&'static str> {
+        if self.dialog_open() {
+            return Some("현재 편집 창을 마쳐 주세요.");
         }
         if self.file_opens.waiting()
             || !self.tabs.pending.is_empty()
