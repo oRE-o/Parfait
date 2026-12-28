@@ -18,10 +18,14 @@ enum PresetKind {
     Preferences,
     Shortcuts,
     Skin,
+    Swatches,
 }
 
 impl PresetKind {
     fn from_path(path: &Path) -> Option<Self> {
+        if Parfait::swatch_file(path) {
+            return Some(Self::Swatches);
+        }
         let ext = path.extension()?;
         [
             ("pprefs", Self::Preferences),
@@ -38,6 +42,7 @@ impl PresetKind {
         match self {
             Self::Preferences => ".pprefs · Preview preferences",
             Self::Shortcuts => ".pkeys · Preview shortcuts",
+            Self::Swatches => "ACO · ACT · GPL · PAL · HEX · Preview swatches",
             Self::Skin => ".pskin · Preview interface colors",
         }
     }
@@ -95,6 +100,8 @@ impl Contents {
         if let Some(kind) = self.preset {
             return if self.count == 1 {
                 Route::Preset(kind)
+            } else if kind == PresetKind::Swatches {
+                Route::Reject("색상표 파일 하나만 따로 놓아 주세요.")
             } else {
                 Route::Reject("설정 파일 하나만 따로 놓아 주세요.")
             };
@@ -236,6 +243,7 @@ impl Parfait {
                         self.preview_keymap_drop(ctx, path)
                     }
                     PresetKind::Skin => self.preview_skin_drop(ctx, path),
+                    PresetKind::Swatches => self.preview_swatch_drop(ctx, path),
                 }
             }
             Route::Layout => {
@@ -345,6 +353,9 @@ impl Parfait {
                     PresetKind::Preferences => self
                         .profile_drop_reason()
                         .unwrap_or("환경 설정 변경 내용 미리보기"),
+                    PresetKind::Swatches => self
+                        .swatch_drop_reason(ctx)
+                        .unwrap_or("새 컬러 세트 미리보기 · 저장 시 적용"),
                     PresetKind::Skin => self
                         .skin_drop_reason(ctx)
                         .unwrap_or("스킨·밝기·강조색 미리보기"),
@@ -381,6 +392,7 @@ impl Parfait {
             Route::Preset(PresetKind::Preferences) => {
                 Some(Icon::PreferencePresets)
             }
+            Route::Preset(PresetKind::Swatches) => Some(Icon::Swatches),
             Route::Preset(PresetKind::Skin) => Some(Icon::Palette),
             Route::Layout => Some(Icon::WorkspaceFiles),
             _ => None,

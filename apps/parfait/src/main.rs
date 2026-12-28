@@ -338,6 +338,10 @@ fn run() -> anyhow::Result<()> {
             editor.preview_swap();
         }
     }
+    let preview_palette = args
+        .windows(2)
+        .find(|p| once.is_some() && p[0] == "--preview-palette")
+        .map(|p| PathBuf::from(&p[1]));
     let preview_skin = args
         .windows(2)
         .find(|p| once.is_some() && p[0] == "--preview-pskin")
@@ -400,6 +404,8 @@ fn run() -> anyhow::Result<()> {
                         });
                     }
                 }
+            } else if let Some(path) = preview_palette {
+                app.preview_swatch_drop(&cc.egui_ctx, &path);
             } else if let Some(path) = preview_skin {
                 app.preview_skin_drop(&cc.egui_ctx, &path);
             } else if preview_profiles {

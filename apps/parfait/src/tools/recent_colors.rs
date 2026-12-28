@@ -5,6 +5,7 @@ mod aco;
 mod exchange;
 mod gpl;
 mod mixing;
+mod palette;
 mod panel;
 mod sets;
 pub(super) use sets::{ColorSets, read_sets};
