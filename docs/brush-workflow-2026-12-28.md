@@ -48,7 +48,8 @@
 - [x] [스킨 파일 놓기와 비교](#스킨-파일-놓기와-비교)에서 .pskin v1·v2 미리보기, 이전 색과 비교, 다른 설정 유지, 저장과 취소를 확인했다.
 - [x] [등록 없이 브러시 변환](#등록-없이-브러시-변환)에서 선택 편집과 최대 용량, 취소·저장 오류·시트 픽셀을 확인했다.
 - [x] [팁 하나를 단일 파일로 변환](#팁-하나를-단일-파일로-변환)하고 F6·F7과 편집 안내를 확인했다.
-- [ ] 다중 이미지 파일에서 추가로 읽을 수 있는 팁 형식과 손상된 입력 차단을 검토한다.
+- [x] [APNG 프레임](#apng-프레임)을 합성해 팁으로 가져오고 손상된 입력과 용량 제한을 확인했다.
+- [ ] 여러 팁 중 하나를 골라 바로 변환하는 흐름과 긴 목록의 선택 관리, 편집 후 사용성을 점검한다.
 - [ ] 마감 시 검증한 범위와 외부 앱·실기에서 남은 확인을 나눠 인계하고 원격 상태를 대조한다.
 
 ## ABR 샘플 읽기
@@ -634,4 +635,17 @@ cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline 
 
 ```sh
 cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline -j 1 -p parfait --bin parfait -- brushes::export::tests:: brushes::tips::tests::import_keys brushes::tips::tests::convert_ brushes::tips::tests::import_command brushes::tips::tests::canceled_read brushes::tips::tests::pack_ brushes::tips::tests::image_pack brushes::tips::tests::png_sheet_pack brushes::tips::tests::gih_exports brushes::tips::tests::append_ brushes::tips::tests::keyboard_filters brushes::tips::tests::guide_ brushes::tips::guide::tests:: brushes::tips::tests::sheet_split brushes::tips::tests::define_brush --test-threads=1
+```
+
+## APNG 프레임
+
+[꽃잎 샘플](samples/Petals.apng)을 보조 도구에 놓으면 [8개의 모양](images/petaltips-2026-12-29.png)이 나온다. 프레임별로 알파나 명암을 고르고 등록하거나, F7로 변환해 GIH나 PNG 시트 등으로 저장할 수 있다. 브러시 검토에서는 .apng와 애니메이션을 포함하는 .png를 직접 또는 ZIP 안에서 읽는다. 캔버스의 .png 단독 드롭은 기존 그림 열기를 유지한다. .apng 단독 드롭은 브러시로 연다.
+
+[W3C PNG 사양의 APNG 구조](https://www.w3.org/TR/png-3/#animated-png)를 참고해 [프레임 합성](../apps/parfait/src/brushes/tips/apng.rs)을 구현했다. 저장소에 이미 고정한 png 0.18.1로 픽셀을 읽고 부분 프레임 위치, 교체·겹치기, 유지·배경 지우기·이전 상태 복귀를 적용한다. 별도 표지와 완전히 투명한 프레임을 건너뛰며 원래 프레임 번호는 보존한다. 원본 색상 프로필, 재생 시간과 반복은 적용하지 않는다. 개별 팁으로 저장한다.
+
+- 파일당 16 MiB, 1~128프레임, 각 변 2048 px, 채널당 최대 8비트. 표지를 포함한 전체 화면 RGBA 환산량은 파일당 64 MiB, 누적 256 MiB 예산을 적용한다. 메모리에는 한 장씩 합성하고 최대 256px 팁으로 축소한다.
+- [합성·오류·저장 검사](../apps/parfait/src/brushes/tips/tests.rs) 포함 25건 통과. 직접 만든 RGBA 파일의 표지 유무, 반투명 겹침, 위치, 프레임 복원과 빈 칸 번호, 취소, 용량, 청크 손상, 잘린 파일, 혼합 ZIP, 등록 후 원본 없이 다시 열기를 확인했다. 별도 macOS 프로필에서 회색조·알파 꽃잎 샘플을 Lagoon 17pt로 확인했다. 외부 제작 앱과 Windows·Linux에서의 확인은 남았다.
+
+```sh
+cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline -j 1 -p parfait --bin parfait -- brushes::tips::tests::apng_ brushes::tips::tests::raster_tip brushes::tips::tests::drop_ brushes::tips::tests::sheet_split brushes::tips::tests::append_ brushes::tips::tests::convert_ brushes::tips::tests::netpbm_zip brushes::tips::tests::mixed_files brushes::tips::tests::guide_ brushes::tips::guide::tests:: brushes::tips::masks:: file_opens::tests::raster_commands_and_narrow_drop --test-threads=1
 ```
