@@ -1,4 +1,4 @@
-//! Krita resource bundles. Never extract paths or open unlisted assets.
+//! Local painting archives and resource bundles. Never extract paths to disk.
 //! https://docs.krita.org/en/reference_manual/resource_management.html
 use anyhow::{Context, Result, bail, ensure};
 use quick_xml::{Reader, XmlVersion, events::Event};
@@ -9,6 +9,7 @@ use std::{
 use zip::{ZipReadOptions, read::ZipFileEntry, unstable::read::ZipIterable};
 
 pub mod brush_zip;
+pub mod painting;
 const MIB: u64 = 1024 * 1024;
 const MANIFEST: &str = "META-INF/manifest.xml";
 const BUNDLE: &str = "application/x-krita-resourcebundle";
