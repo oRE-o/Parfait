@@ -51,7 +51,8 @@
 - [x] [APNG 프레임](#apng-프레임)을 합성해 팁으로 가져오고 손상된 입력과 용량 제한을 확인했다.
 - [x] [한 항목만 선택하고 복원](#한-항목만-선택하고-복원)에서 숨긴 선택과 파일 추가, 단일 PNG 저장 후 복원을 확인했다.
 - [x] [큰 묶음을 나눠 변환](#큰-묶음을-나눠-변환)할 때 남은 자리와 파일 한도, 숨긴 체크, 범위별 저장을 확인했다.
-- [ ] 색상표 교환의 형식과 경로를 확인하고 가져오기 편의를 개선한다.
+- [x] [색상표 교환과 미리보기](#색상표-교환과-미리보기)로 5종의 RGB 견본을 창에 놓거나 파일로 열어 확인하고 다른 형식으로 저장한다.
+- [ ] 색상표를 여러 번 가져왔을 때 마지막 추가만 되돌리는 기능과 큰 글씨에서의 버튼 정렬을 점검한다.
 - [ ] 마감 시 검증한 범위와 외부 앱·실기에서 남은 확인을 나눠 인계하고 원격 상태를 대조한다.
 
 ## ABR 샘플 읽기
@@ -674,4 +675,19 @@ cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline 
 
 ```sh
 cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline -j 1 -p parfait --bin parfait -- brushes::tips::tests::batch_pages brushes::tips::tests::filtering_ brushes::tips::tests::new_shapes brushes::tips::tests::solo_ brushes::tips::tests::apng_drop brushes::tips::tests::drop_review brushes::tips::tests::import_keys brushes::tips::tests::convert_ brushes::tips::tests::import_command brushes::tips::tests::canceled_read brushes::tips::tests::pack_ brushes::tips::tests::image_pack brushes::tips::tests::png_sheet_pack brushes::tips::tests::gih_exports brushes::tips::tests::append_ brushes::tips::tests::keyboard_filters brushes::tips::tests::guide_ brushes::tips::guide::tests:: brushes::tips::tests::sheet_split brushes::tips::tests::define_brush --test-threads=1
+```
+
+## 색상표 교환과 미리보기
+
+문서가 열린 메인 창이나 색상 세트 편집 창에 [Dusk.hex](samples/Dusk.hex) 한 파일을 놓는다. 가져오기 버튼으로도 같은 미리보기가 열린다. 기존 편집 내용 뒤에 새 견본이 붙고 잘못된 파일을 열어도 편집 내용은 유지된다. **저장**은 세트만 확정하고 **색상 사용**은 선택한 색까지 적용한다. **취소**나 Esc로 편집을 버릴 수 있다. **내보내기**는 활성 세트 한 개를 즉시 기록하므로 이후 창을 취소해도 파일은 남는다.
+
+- 기존 ACO v1·v2 RGB 및 GPL과 함께 아래 세 형식을 읽고 쓴다. 파일 하나당 최대 128 KiB, 기존 세트 포함 최대 16세트다. 24색을 채우거나 같은 색을 다시 만나면 다음 세트로 나누어 순서와 중복을 보존한다. 용량을 넘거나 여러 파일을 동시에 놓으면 부분 적용하지 않는다.
+- ACT는 [Adobe 파일 형식 사양의 Color Table](https://www.adobe.com/devnet-apps/photoshop/fileformatashtml/)을 참고했다. 768바이트면 256색, 772바이트면 끝의 빅엔디언 색 수 1~256과 투명색 번호를 검사한다. 투명색 번호는 유효한 인덱스나 FFFF만 받는다. 투명색도 RGB로 읽는다. 쓰기는 772바이트, 투명색 없음으로 통일했다.
+- PAL은 [Paint Shop Pro의 Jasc Palette File Format 부록](https://p2infohouse.org/ref/33/32014.pdf#page=330)을 참고했다. 텍스트 JASC-PAL 0100에서 색 수와 행 수가 맞고 각 성분이 0~255여야 한다. Parfait는 1~256색을 읽지만 구형 도구가 16색 또는 256색만 받으면 16색 세트를 내보낸다. RIFF PAL은 지원하지 않는다.
+- HEX는 UTF-8 한 줄에 RRGGBB 또는 #RRGGBB 한 개를 받는다. 빈 줄과 첫 BOM은 허용한다. 내보낼 때는 # 없이 대문자 6자리로 쓴다.
+
+[형식 구현](../apps/parfait/src/tools/recent_colors/palette.rs)과 [검사](../apps/parfait/src/tools/recent_colors/tests/palette.rs)를 확인했다. 아래 관련 검사 25건이 통과했다. 직접 만든 24색 샘플로 macOS 격리 프로필에서 [Plum 18](images/palettedusk-2026-12-29.png)과 [Graphite 24](images/palettedusklarge-2026-12-29.png)를 확인했다. 드롭은 합성 입력과 미리보기 경로로 확인했다. 실제 Finder 드롭과 외부 앱 간 왕복, Windows·Linux 실기는 남았다.
+
+```sh
+cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline -j 1 -p parfait --bin parfait -- tools::recent_colors::tests::aco:: tools::recent_colors::tests::gpl:: tools::recent_colors::tests::palette:: tools::recent_colors::tests::sets:: tools::recent_colors::tests::swatch_editor file_opens::tests::swatch_drop file_opens::tests::preference_file file_opens::tests::skin_drop file_opens::tests::shortcut_drop file_opens::tests::raster_commands_and_narrow_drop --test-threads=1
 ```
