@@ -1,7 +1,7 @@
 //! Local swatch exchange. Preserve ordered sRGB triples, including
 //! repeated swatches, without relaxing the per-set uniqueness invariant.
 use super::{
-    ColorSets, Ink, LIMIT, aco, gpl,
+    ColorSets, Ink, LIMIT, aco, gpl, palette,
     sets::{MAX_SETS, NAME_LEN},
 };
 use anyhow::{Result, ensure};
@@ -14,26 +14,34 @@ pub(super) enum Format {
     #[default]
     Gpl,
     Aco,
+    Act,
+    Pal,
+    Hex,
 }
 
 impl Format {
-    pub(super) fn for_input(path: &Path) -> Self {
-        if path.extension().is_some_and(|s| s.eq_ignore_ascii_case("aco")) {
-            Self::Aco
-        } else {
-            Self::Gpl
-        }
+    pub(super) const ALL: [Self; 5] =
+        [Self::Gpl, Self::Aco, Self::Act, Self::Pal, Self::Hex];
+    pub(super) fn for_input(path: &Path) -> Option<Self> {
+        let ext = path.extension()?;
+        Self::ALL.into_iter().find(|f| ext.eq_ignore_ascii_case(f.extension()))
     }
     pub(super) fn extension(self) -> &'static str {
         match self {
             Self::Gpl => "gpl",
             Self::Aco => "aco",
+            Self::Act => "act",
+            Self::Pal => "pal",
+            Self::Hex => "hex",
         }
     }
     pub(super) fn description(self) -> &'static str {
         match self {
             Self::Gpl => "GIMP Palette",
             Self::Aco => "Photoshop RGB",
+            Self::Act => "Adobe Color Table",
+            Self::Pal => "JASC-PAL 0100",
+            Self::Hex => "HEX · RRGGBB",
         }
     }
 }
@@ -72,13 +80,18 @@ impl ColorSets {
         ensure!(bytes.len() as u64 <= MAX_BYTES, "견본 파일이 너무 큽니다.");
         let fallback =
             path.file_stem().and_then(|s| s.to_str()).unwrap_or("가져온 견본");
-        let (title, Pages(pages)) = if Format::for_input(path) == Format::Aco {
-            (fallback, aco::parse(&bytes)?)
-        } else {
-            let text = std::str::from_utf8(&bytes).map_err(|_| {
+        let text = || {
+            std::str::from_utf8(&bytes).map_err(|_| {
                 anyhow::anyhow!("UTF-8로 저장된 견본을 선택하세요.")
-            })?;
-            gpl::parse(text, fallback)?
+            })
+        };
+        let (title, Pages(pages)) = match Format::for_input(path) {
+            Some(Format::Aco) => (fallback, aco::parse(&bytes)?),
+            Some(Format::Act) => (fallback, palette::act(&bytes)?),
+            Some(Format::Hex) => (fallback, palette::hex(text()?)?),
+            Some(Format::Pal) => (fallback, palette::jasc(text()?)?),
+            Some(Format::Gpl) => gpl::parse(text()?, fallback)?,
+            None => anyhow::bail!("지원하지 않는 색상표 확장자입니다."),
         };
         ensure!(
             !title.chars().any(char::is_control),
@@ -139,6 +152,9 @@ impl ColorSets {
         let bytes = match format {
             Format::Gpl => gpl::encode(self.name(), &self.pins().0)?,
             Format::Aco => aco::encode(&self.pins().0),
+            Format::Act => palette::encode_act(&self.pins().0),
+            Format::Pal => palette::encode_jasc(&self.pins().0)?,
+            Format::Hex => palette::encode_hex(&self.pins().0)?,
         };
         crate::file_exports::write_small_export(&dest, &bytes, exact)
     }

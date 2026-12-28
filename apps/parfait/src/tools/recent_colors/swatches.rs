@@ -16,6 +16,58 @@ pub(crate) struct SwatchDialog {
 }
 
 impl Parfait {
+    pub(crate) fn swatch_file(path: &std::path::Path) -> bool {
+        super::exchange::Format::for_input(path).is_some()
+    }
+
+    pub(crate) fn swatch_drop_reason(
+        &self,
+        ctx: &egui::Context,
+    ) -> Option<&'static str> {
+        if self.file_opens.waiting()
+            || !self.tabs.pending.is_empty()
+            || self.tabs.in_flight.is_some()
+        {
+            return Some("파일 열기가 끝나면 색상표를 놓아 주세요.");
+        }
+        if self.error.is_none()
+            && let Some(dialog) = &self.settings.swatches
+        {
+            return (!dialog.ready_for_import()
+                || egui::Popup::is_any_open(ctx))
+            .then_some("세트 이름 편집이나 삭제 확인을 마쳐 주세요.");
+        }
+        if self.dialog_open() {
+            return Some("현재 편집 창을 먼저 닫아 주세요.");
+        }
+        if self.documents.is_empty() {
+            return Some("그림을 연 뒤 색상표를 놓아 주세요.");
+        }
+        self.command_disabled_reason(Command::ColorSet)
+    }
+
+    pub(crate) fn preview_swatch_drop(
+        &mut self,
+        ctx: &egui::Context,
+        path: &std::path::Path,
+    ) {
+        if crate::file_dialog::input_blocked(ctx) {
+            return;
+        }
+        if let Some(reason) = self.swatch_drop_reason(ctx) {
+            self.notice = Some(reason.into());
+            return;
+        }
+        if self.settings.swatches.is_none() {
+            self.execute_command(Command::ColorSet, ctx);
+        }
+        if let Some(dialog) = &mut self.settings.swatches {
+            dialog.stage_palette(path);
+            ctx.memory_mut(|m| m.stop_text_input());
+            ctx.request_repaint();
+        }
+    }
+
     pub(crate) fn open_swatches(
         &mut self,
         command: Command,

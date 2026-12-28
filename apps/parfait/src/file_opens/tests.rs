@@ -604,3 +604,23 @@ fn skin_drop_hover_routes_share_bilingual_hints_without_opening_files() {
         assert!(!app.dialog_open() && !app.file_opens.waiting());
     }
 }
+
+#[test]
+fn swatch_drop_is_single_and_routes_to_a_draft_without_opening_art() {
+    let (dir, mut app) = app();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    let path = dir.path().join("Light.HEX");
+    std::fs::write(&path, "FFFFFF\n000000").unwrap();
+    let old = app.tools.clone();
+    drop_files(&ctx, &mut app, vec![path.clone(), path.with_extension("abr")]);
+    assert!(
+        !app.dialog_open() && app.notice.as_deref().unwrap().contains("하나만")
+    );
+    for ext in ["gpl", "ACO", "Act", "pal", "HEX"] {
+        assert!(Parfait::swatch_file(&path.with_extension(ext)));
+    }
+    drop_files(&ctx, &mut app, vec![path]);
+    assert!(app.settings.swatches.is_some() && app.tools == old);
+    assert!(!app.file_opens.waiting() && !app.tip_import.is_open());
+}

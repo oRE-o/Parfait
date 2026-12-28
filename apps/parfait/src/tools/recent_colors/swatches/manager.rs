@@ -154,16 +154,43 @@ impl SwatchDialog {
         self.error.is_some() || self.manager.notice.is_some()
     }
 
+    pub(super) fn ready_for_import(&self) -> bool {
+        self.manager.rename.is_none() && self.can_apply()
+    }
+
+    pub(super) fn stage_palette(&mut self, path: &std::path::Path) {
+        self.error = None;
+        self.manager.notice = None;
+        match self.draft.import_palette(path) {
+            Ok((colors, sets)) => {
+                self.export_format =
+                    Format::for_input(path).unwrap_or_default();
+                self.reset_selection();
+                self.use_color = self.draft.pins().0.first().copied();
+                self.history_first = false;
+                let note = if self.export_format == Format::Act {
+                    " · 투명 정보 제외"
+                } else {
+                    ""
+                };
+                self.manager.notice = Some(format!(
+                    "{colors}색 · {sets}세트 추가 예정{note} · 저장 시 적용"
+                ));
+            }
+            Err(error) => self.error = Some(error.to_string()),
+        }
+    }
+
     fn exchange_ui(&mut self, ui: &mut Ui) {
-        let ready = self.manager.rename.is_none() && !self.manager.confirm;
+        let ready = self.ready_for_import();
         let (import, export) = ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 5.;
             let width = ((ui.available_width() - 88.) / 2.).min(124.);
             let import = exchange_button(
                 ui, width, "가져오기…", ready, self.draft.len() < MAX_SETS,
-                concat!("Photoshop RGB (.aco) · GIMP Palette (.gpl)\n",
+                concat!("Photoshop RGB (.aco) · ACT · GPL · JASC PAL · HEX\n",
                     "RGB 순서대로 새 세트를 만듭니다. 24색 또는 중복색에서 나눕니다.\n",
-                    "ACO는 8비트로 반올림합니다. 색 이름과 열 수는 가져오지 않습니다."),
+                    "ACO는 8비트로 반올림합니다. 이름·열 수·ACT 투명 정보는 제외합니다.\nHEX는 한 줄에 RRGGBB 또는 #RRGGBB 한 색입니다."),
                 "최대 16세트까지 저장할 수 있습니다.",
             );
             let export = exchange_button(
@@ -177,7 +204,7 @@ impl SwatchDialog {
                 .width(w)
                 .truncate()
                 .show_ui(ui, |ui| {
-                    for format in [Format::Gpl, Format::Aco] {
+                    for format in Format::ALL {
                         let choice = ui.selectable_value(
                             &mut self.export_format,
                             format,
@@ -187,7 +214,7 @@ impl SwatchDialog {
                         ui.data_mut(|d| d.insert_temp(egui::Id::new(("format", format.extension())), choice.rect));
                         let _ = choice;
                     }
-                }).response.on_hover_text("내보낼 파일 형식 · Photoshop RGB 또는 GIMP Palette");
+                }).response.on_hover_text("내보낼 형식 · GPL / ACO / ACT / JASC PAL / HEX");
             #[cfg(test)]
             ui.data_mut(|d| d.insert_temp(egui::Id::new("export_format"), combo.rect));
             let _ = combo;
@@ -197,24 +224,24 @@ impl SwatchDialog {
             return;
         }
         let picker = rfd::FileDialog::new();
-        let result = if import {
+        if import {
             let Some(path) = picker
-                .add_filter("Photoshop RGB · GIMP Palette", &["aco", "gpl"])
+                .add_filter(
+                    "RGB 색상표 · Swatches",
+                    &Format::ALL.map(Format::extension),
+                )
+                .add_filter("Adobe · Photoshop RGB", &["aco", "act"])
+                .add_filter("GIMP · JASC · HEX", &["gpl", "pal", "hex"])
                 .set_title("견본 가져오기")
                 .guarded(ui.ctx())
                 .pick_file()
             else {
                 return;
             };
-            self.draft.import_palette(&path).map(|(colors, sets)| {
-                self.export_format = Format::for_input(&path);
-                self.reset_selection();
-                self.use_color = self.draft.pins().0.first().copied();
-                format!(
-                    "{colors}색 · {sets}세트 추가 예정 · 저장하면 적용됩니다."
-                )
-            })
-        } else {
+            self.stage_palette(&path);
+            return;
+        }
+        let result = {
             let filename: String = self
                 .draft
                 .name()
