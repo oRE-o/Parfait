@@ -23,6 +23,15 @@ pub(super) fn prepare(
     check: &impl Fn() -> Result<()>,
 ) -> Result<(Sample, Masks)> {
     let (width, height) = img.dimensions();
+    from_pixels(width, height, |x, y| img.get_pixel(x, y).0, check)
+}
+
+pub(super) fn from_pixels(
+    width: u32,
+    height: u32,
+    pixel: impl Fn(u32, u32) -> [u8; 4],
+    check: &impl Fn() -> Result<()>,
+) -> Result<(Sample, Masks)> {
     ensure!(width > 0 && height > 0, "이미지 크기가 올바르지 않습니다.");
     let longest = width.max(height);
     let side = longest.min(256);
@@ -44,7 +53,7 @@ pub(super) fn prepare(
             let (mut alpha, mut ink) = (0u64, 0u64);
             for sy in top..bottom {
                 for sx in left..right {
-                    let [r, g, b, a] = img.get_pixel(sx, sy).0.map(u64::from);
+                    let [r, g, b, a] = pixel(sx, sy).map(u64::from);
                     transparent |= a < 255;
                     alpha += a;
                     ink += (255 - (r + g + b) / 3) * a;

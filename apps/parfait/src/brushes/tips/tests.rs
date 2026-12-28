@@ -916,3 +916,105 @@ fn export_brush_formats_reimport_exact_masks_and_keep_spacing_only_where_support
     assert!(!review.items[3].preset.brush.pressure_spacing);
     assert_eq!(review.items[1].preset.brush.spacing, Brush::default().spacing);
 }
+
+#[test]
+fn define_brush_keeps_selection_margins_mask_coverage_and_art_after_cancel_and_save()
+ {
+    use parfait_core::{Document, MaskCoverage};
+    let dir = tempfile::tempdir().unwrap();
+    let profile = dir.path().join("profile");
+    let mut app = Parfait::open_legacy(profile.clone()).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    app.options.font_size = 24.;
+    app.apply_font_options(&ctx).unwrap();
+    let mut art = Document::new(5, 2);
+    art.layers[1].name = "새싹".into();
+    Arc::make_mut(&mut art.layers[1].pixels)[0..16].copy_from_slice(&[
+        0, 0, 0, 255, 0, 0, 0, 128, 0, 0, 0, 255, 255, 255, 255, 255,
+    ]);
+    assert!(art.create_layer_mask(1, 128));
+    art.selection = Some(MaskCoverage::Dense(Arc::new(vec![
+        0, 128, 0, 255, 255, 0, 0, 0, 0, 0,
+    ])));
+    app.documents.active_session.document = art.clone();
+    let old = app.presets.clone();
+    let cmd = Command::DefineBrush;
+    app.execute_command(cmd, &ctx);
+    ready(&mut app);
+    assert!(app.command_disabled_reason(cmd).is_some());
+    let item = &app.tip_import.review.as_ref().unwrap().items[0];
+    assert_eq!(item.original, [4, 1]);
+    assert!(
+        matches!(&item.preset.brush.tip,BrushTip::Image{mask,..} if &mask[4..8]==[32,0,128,0])
+    );
+    click(&mut app, &ctx, ("action_button", "취소"));
+    assert!(app.presets == old && app.documents.active_session.document == art);
+    app.execute_command(cmd, &ctx);
+    ready(&mut app);
+    click(&mut app, &ctx, ("tip-mask", "새싹"));
+    click(&mut app, &ctx, ("tip-channel", "어두운 부분"));
+    click(&mut app, &ctx, ("brush-spacing", "넓게"));
+    app.tip_import.review.as_mut().unwrap().canvas.as_mut().unwrap().text =
+        old[0].name.clone();
+    frame(&mut app, &ctx, keys(Key::Enter, Modifiers::COMMAND), vec![]);
+    assert!(app.dialog_open() && app.presets == old);
+    app.tip_import.review.as_mut().unwrap().canvas.as_mut().unwrap().text =
+        "  잎사귀  ".into();
+    click(&mut app, &ctx, ("action_button", "브러시 추가"));
+    assert!(!app.dialog_open(), "{:?}", app.error);
+    assert_eq!(app.documents.active_session.document, art);
+    assert_eq!(app.tip_name, "잎사귀");
+    assert_eq!(app.brush_library.imported, [old.len()]);
+    drop(app);
+    let app = Parfait::open_legacy(profile).unwrap();
+    let saved = app.presets.last().unwrap();
+    assert_eq!(saved.name, "잎사귀");
+    assert_eq!(app.tools.preset_category(saved), ToolCategory::Decoration);
+    assert_eq!(saved.brush.spacing, 1.5);
+    assert!(!saved.brush.pressure);
+    assert!(
+        matches!(&saved.brush.tip,BrushTip::Image{mask,..} if mask.as_slice()==[0,0,0,0,32,0,0,0,0,0,0,0,0,0,0,0])
+    );
+}
+
+#[test]
+fn canvas_brush_trims_only_without_selection_caps_size_and_rejects_empty_sources()
+ {
+    use parfait_core::{Document, MaskCoverage};
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().join("profile")).unwrap();
+    let ctx = egui::Context::default();
+    let cmd = Command::DefineBrush;
+    let mut art = Document::new_with_paper(520, 4);
+    let px = Arc::make_mut(&mut art.layers[1].pixels);
+    for x in 4..516 {
+        px[(520 + x) * 4 + 3] = 255;
+    }
+    art.layers[1].name = app.presets[0].name.clone();
+    app.documents.active_session.document = art;
+    app.execute_command(cmd, &ctx);
+    ready(&mut app);
+    let review = app.tip_import.review.take().unwrap();
+    assert_eq!(review.items[0].original, [512, 1]);
+    assert!(review.items[0].preset.name.ends_with(" (2)"));
+    assert!(matches!(
+        &review.items[0].preset.brush.tip,
+        BrushTip::Image { width: 256, height: 256, .. }
+    ));
+    app.documents.active_session.document.active = 0;
+    assert!(app.command_disabled_reason(cmd).is_some());
+    app.documents.active_session.document.active = 1;
+    app.documents.active_session.document.selection =
+        Some(MaskCoverage::Uniform(0));
+    assert!(app.command_disabled_reason(cmd).is_some());
+    let mut outside = vec![0; 520 * 4];
+    outside[0] = 255;
+    app.documents.active_session.document.selection =
+        Some(MaskCoverage::Dense(Arc::new(outside)));
+    app.execute_command(cmd, &ctx);
+    let job = app.tip_import.job.take().unwrap();
+    let error = job.thread.join().unwrap().err().unwrap();
+    assert!(error.to_string().contains("레이어"));
+    assert!(app.tip_import.review.is_none());
+}

@@ -282,6 +282,7 @@ fn preset_command_search_adds_brush_and_settings_buttons_and_restores_after_rest
     app.execute_command(EditCommandBarSettings, &ctx);
     settle(&mut app, &ctx);
     for (term, command) in [
+        ("Brush from selection", DefineBrush),
         ("ABR", ImportBrushes),
         ("키맵", ShortcutPresets),
         ("settings profiles", PreferencePresets),

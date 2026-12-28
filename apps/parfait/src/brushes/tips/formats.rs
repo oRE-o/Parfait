@@ -16,6 +16,7 @@ const MAX_INPUT: u64 = 128 * 1024 * 1024;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Source {
+    Canvas,
     Abr,
     Bundle,
     Gbr,
@@ -55,6 +56,7 @@ impl Source {
     }
     pub fn label(self) -> &'static str {
         match self {
+            Self::Canvas => "레이어",
             Self::Abr => "ABR",
             Self::Bundle => "Krita",
             Self::Gbr => "GBR",
@@ -295,7 +297,7 @@ fn from_bytes(
     Ok(make_items(source, stem, filename, samples, masks))
 }
 
-fn make_items(
+pub(super) fn make_items(
     source: Source,
     stem: &str,
     filename: &str,

@@ -328,7 +328,7 @@ impl Review {
             notes.join(" · ")
         } else {
             match first.source {
-                Source::Bundle => unreachable!(),
+                Source::Canvas | Source::Bundle => unreachable!(),
                 Source::Abr => concat!(
                     "모양만 가져옵니다. 필압·간격은 ",
                     "기본값을 쓰며 질감은 제외됩니다."

@@ -1,4 +1,5 @@
 //! Tip imports are staged outside the saved library until the user confirms.
+mod canvas;
 mod duplicates;
 mod filter;
 mod formats;
@@ -73,6 +74,7 @@ struct Item {
     stroke: Option<egui::TextureHandle>,
 }
 struct Review {
+    canvas: Option<canvas::Draft>,
     keys: widgets::dialog_keys::DialogKeys,
     repeats: usize,
     filter: filter::Filter,
@@ -169,12 +171,27 @@ impl Parfait {
             "브러시를 읽을 메모리 여유가 없습니다."
         );
         let data = self.recovery_path.parent().unwrap().to_owned();
+        let paths = paths.to_vec();
+        self.spawn_tip_job(paths.len(), ctx, move |stop, finished| {
+            formats::read_files(&paths, &data, stop, finished)
+        })
+    }
+
+    fn spawn_tip_job(
+        &mut self,
+        total: usize,
+        ctx: &egui::Context,
+        read: impl FnOnce(
+            &AtomicBool,
+            &std::sync::atomic::AtomicUsize,
+        ) -> Result<Batch>
+        + Send
+        + 'static,
+    ) -> Result<()> {
         let cancel = Arc::new(AtomicBool::new(false));
         let stop = cancel.clone();
         let progress = Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let finished = progress.clone();
-        let total = paths.len();
-        let paths = paths.to_vec();
         // Snapshot the tiny headers only. Comparing mask bytes belongs on the worker.
         let library: Vec<_> = self
             .presets
@@ -187,8 +204,7 @@ impl Parfait {
         let thread = std::thread::Builder::new()
             .name("tip-import".into())
             .spawn(move || {
-                let mut batch =
-                    formats::read_files(&paths, &data, &stop, &finished)?;
+                let mut batch = read(&stop, &finished)?;
                 duplicates::index(&mut batch.items, library, &stop)?;
                 Ok(batch)
             })?;
@@ -225,17 +241,24 @@ impl Parfait {
             item.preset.name = label;
             item.selected = single && !item.already_saved();
         }
+        let canvas = (batch.items[0].source == Source::Canvas)
+            .then(|| canvas::Draft::new(&batch.items[0], taken));
         Review {
+            canvas,
             keys: Default::default(),
             repeats: duplicates::annotate(&mut batch.items),
             filter: Default::default(),
-            items: batch.items,
             files: batch.files,
             warnings: batch.warnings,
             details: false,
             copied: false,
             strokes: false,
-            category: self.tools.category,
+            category: if batch.items[0].source == Source::Canvas {
+                ToolCategory::Decoration
+            } else {
+                self.tools.category
+            },
+            items: batch.items,
         }
     }
 
@@ -345,6 +368,9 @@ impl Parfait {
             ctx.request_repaint_after(Duration::from_millis(32));
         } else if let Some(mut review) = self.tip_import.review.take() {
             let result = modal.show(ctx, |ui| {
+                if review.canvas.is_some() {
+                    return review.canvas_ui(ui);
+                }
                 review.ui(
                     ui,
                     64 - self.presets.len(),

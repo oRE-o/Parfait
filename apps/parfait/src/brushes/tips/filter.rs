@@ -31,7 +31,7 @@ impl Filter {
                     Source::Gbr | Source::Gih => "GIMP 김프",
                     Source::Abr => "Photoshop 포토샵",
                     Source::Bundle => "Krita 크리타",
-                    Source::Image => "Image 그림",
+                    Source::Canvas | Source::Image => "Image 그림",
                     Source::Preset => "Parfait 파페 프리셋",
                 };
                 (needle.is_empty()

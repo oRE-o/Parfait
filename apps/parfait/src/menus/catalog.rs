@@ -155,6 +155,7 @@ const EDIT: &[MenuItem] = &[
         "소재 등록",
         &[
             Action(Command::EditMaterialImage),
+            Action(Command::DefineBrush),
             Action(Command::EditMaterialTemplate),
         ],
     ),
