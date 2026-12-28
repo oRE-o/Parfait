@@ -197,6 +197,7 @@ impl Review {
         &mut self,
         ui: &mut egui::Ui,
         slots: usize,
+        can_copy: bool,
     ) -> Option<bool> {
         let screen = ui.ctx().content_rect().size();
         ui.set_width((screen.x - 48.).clamp(240., 548.));
@@ -229,11 +230,17 @@ impl Review {
                     self.warnings.len()
                 ))
                 .color(ui.visuals().warn_fg_color);
-                if ui
+                let details = ui
                     .selectable_label(self.details, text)
-                    .on_hover_text("가져오지 못한 항목 · Import issues")
-                    .clicked()
-                {
+                    .on_hover_text("제외한 항목과 이유 보기 · Import issues");
+                #[cfg(test)]
+                ui.data_mut(|d| {
+                    d.insert_temp(
+                        egui::Id::new(("tip-filter", "issues")),
+                        details.rect,
+                    )
+                });
+                if details.clicked() {
                     self.details = !self.details;
                 }
             }
@@ -269,9 +276,28 @@ impl Review {
                         ui.separator();
                     }
                 });
-            if widgets::action_button(ui, "목록으로", 124.).clicked() {
-                self.details = false;
-            }
+            ui.horizontal_wrapped(|ui| {
+                if widgets::action_button(ui, "목록으로", 116.).clicked() {
+                    self.details = false;
+                }
+                let label =
+                    if self.copied { "복사됨" } else { "내역 복사" };
+                let copy = ui
+                    .add_enabled_ui(can_copy, |ui| {
+                        widgets::action_button(ui, label, 116.)
+                    })
+                    .inner
+                    .on_hover_text(
+                        "파일 이름과 제외 이유 복사 · Copy import issues",
+                    )
+                    .on_disabled_hover_text(
+                        "개인정보 설정에서 클립보드 쓰기를 허용하세요.",
+                    );
+                if can_copy && copy.clicked() {
+                    ui.ctx().copy_text(self.warnings.join("\n\n"));
+                    self.copied = true;
+                }
+            });
             return None;
         }
         let mut info = if mixed {

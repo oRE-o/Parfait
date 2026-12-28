@@ -79,6 +79,7 @@ struct Review {
     files: usize,
     warnings: Vec<String>,
     details: bool,
+    copied: bool,
     strokes: bool,
     category: ToolCategory,
 }
@@ -225,6 +226,7 @@ impl Parfait {
             files: batch.files,
             warnings: batch.warnings,
             details: false,
+            copied: false,
             strokes: false,
             category: self.tools.category,
         }
@@ -335,8 +337,13 @@ impl Parfait {
             });
             ctx.request_repaint_after(Duration::from_millis(32));
         } else if let Some(mut review) = self.tip_import.review.take() {
-            let result =
-                modal.show(ctx, |ui| review.ui(ui, 64 - self.presets.len()));
+            let result = modal.show(ctx, |ui| {
+                review.ui(
+                    ui,
+                    64 - self.presets.len(),
+                    self.options.clipboard_write,
+                )
+            });
             match result.inner {
                 None if !result.should_close() => {
                     self.tip_import.review = Some(review);
