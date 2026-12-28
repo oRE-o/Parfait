@@ -47,7 +47,8 @@
 - [x] [단축키 파일 놓기](#단축키-파일-놓기)에서 변경 비교, 혼합 드롭·잘못된 파일 거절, 브러시 재연결과 기존 초안 보존을 확인했다.
 - [x] [스킨 파일 놓기와 비교](#스킨-파일-놓기와-비교)에서 .pskin v1·v2 미리보기, 이전 색과 비교, 다른 설정 유지, 저장과 취소를 확인했다.
 - [x] [등록 없이 브러시 변환](#등록-없이-브러시-변환)에서 선택 편집과 최대 용량, 취소·저장 오류·시트 픽셀을 확인했다.
-- [ ] 팁 하나를 ZIP 없이 단일 파일로 바로 변환하고, 편집 안내와 모드 전환 키를 점검한다.
+- [x] [팁 하나를 단일 파일로 변환](#팁-하나를-단일-파일로-변환)하고 F6·F7과 편집 안내를 확인했다.
+- [ ] 다중 이미지 파일에서 추가로 읽을 수 있는 팁 형식과 손상된 입력 차단을 검토한다.
 - [ ] 마감 시 검증한 범위와 외부 앱·실기에서 남은 확인을 나눠 인계하고 원격 상태를 대조한다.
 
 ## ABR 샘플 읽기
@@ -622,4 +623,15 @@ cargo test --locked --offline -j 1 -p parfait --bin parfait -- settings::prefere
 
 ```sh
 cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline -j 1 -p parfait --bin parfait -- brushes::tips::tests::convert_ brushes::tips::tests::import_command brushes::tips::tests::canceled_read brushes::tips::tests::pack_ brushes::tips::tests::image_pack brushes::tips::tests::png_sheet_pack brushes::tips::tests::gih_exports brushes::tips::tests::append_ brushes::tips::tests::keyboard_filters brushes::tips::tests::guide_ brushes::tips::guide::tests:: brushes::tips::tests::sheet_split brushes::tips::tests::define_brush --test-threads=1
+```
+
+## 팁 하나를 단일 파일로 변환
+
+[단일 GBR 변환](images/directstar-2026-12-29.png)처럼 **변환**을 열고 형식 목록의 **단일 · PBRUSH / GBR / PNG** 중 하나를 고른다. 검색에 가려진 팁을 포함해 정확히 1개를 선택해야 저장된다. 여러 개를 선택했다면 F3으로 선택한 항목만 보고 불필요한 체크를 해제한다. F2 편집창은 선택한 형식에서 남는 설정을 알려 준다. 새 파일 이름은 편집한 브러시 이름을 바탕으로 제안한다.
+
+- F7로 등록과 변환을 오가면 마지막 출력 형식과 선택이 남는다. 보관함이 가득 차면 변환만 가능하다. F6과 Shift+F6은 등록할 때 분류를, 변환할 때 형식을 바꾼다. 한글 조합과 키 반복 중에는 전환하지 않는다.
+- [파일 처리](../apps/parfait/src/brushes/tips/pack.rs)와 [관련 검사](../apps/parfait/src/brushes/tips/tests.rs) 24건 통과. 직접 만든 ABR의 두 번째 팁을 편집하고 세 파일을 각각 다시 열어 모양, GBR 이름·간격, PBRUSH 설정과 덮어쓰기 차단을 확인했다. macOS에서 직접 만든 별 모양 VBR로 Graphite 24pt 화면을 확인했다. 운영체제 저장창은 검사에서 모의했으며 GIMP에서의 재사용과 Windows·Linux 실기는 남았다.
+
+```sh
+cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline -j 1 -p parfait --bin parfait -- brushes::export::tests:: brushes::tips::tests::import_keys brushes::tips::tests::convert_ brushes::tips::tests::import_command brushes::tips::tests::canceled_read brushes::tips::tests::pack_ brushes::tips::tests::image_pack brushes::tips::tests::png_sheet_pack brushes::tips::tests::gih_exports brushes::tips::tests::append_ brushes::tips::tests::keyboard_filters brushes::tips::tests::guide_ brushes::tips::guide::tests:: brushes::tips::tests::sheet_split brushes::tips::tests::define_brush --test-threads=1
 ```
