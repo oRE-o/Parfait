@@ -52,6 +52,10 @@ pub(super) fn cell(
     let mut channels: [Vec<u8>; 3] =
         std::array::from_fn(|_| vec![0; (side * side) as usize]);
     let mut transparent = false;
+    // A sparse sheet can contain real marks even if every thumbnail pixel
+    // rounds to zero. Keep one location per channel for this case only.
+    let mut faint_alpha = None;
+    let mut faint_dark = None;
     // Compute ink *before* averaging, so hidden RGB cannot tint the edges.
     // Accumulate directly into the destination grid without a full RGBA copy.
     for y in 0..h {
@@ -75,6 +79,12 @@ pub(super) fn cell(
                 ((y + (side - h) / 2) * side + x + (side - w) / 2) as usize;
             let a = ((alpha + count / 2) / count) as u8;
             let dark = ((ink + count * 255 / 2) / (count * 255)) as u8;
+            if a == 0 && alpha != 0 {
+                faint_alpha.get_or_insert(dst);
+            }
+            if dark == 0 && ink != 0 {
+                faint_dark.get_or_insert(dst);
+            }
             channels[ALPHA][dst] = a;
             channels[DARK][dst] = dark;
             channels[LIGHT][dst] = a - dark;
@@ -82,7 +92,16 @@ pub(super) fn cell(
     }
     let nonempty = |v: &Vec<u8>| v.iter().any(|&a| a != 0);
     if !nonempty(&channels[ALPHA]) {
-        return Ok(None);
+        let Some(dst) = faint_dark.or(faint_alpha) else { return Ok(None) };
+        channels[ALPHA][dst] = 1;
+        channels[LIGHT][dst] = 1;
+    }
+    if !nonempty(&channels[DARK])
+        && let Some(dst) = faint_dark
+        && channels[ALPHA][dst] > 0
+    {
+        channels[DARK][dst] = 1;
+        channels[LIGHT][dst] -= 1;
     }
     let active = if transparent {
         ALPHA
@@ -265,4 +284,25 @@ fn image_mask_thumbnail_ignores_hidden_rgb_and_keeps_empty_margins() {
     assert_eq!(sample.mask.iter().filter(|&&a| a != 0).count(), 256);
     assert_eq!(sample.mask[127 * 256], 128);
     assert!(prepare(&image, &|| anyhow::bail!("cancel")).is_err());
+}
+
+#[test]
+fn sparse_sheet_preview_keeps_the_only_mark_without_reviving_hidden_rgb() {
+    for (background, mark, channel) in [
+        ([0, 0, 0, 0], [0, 0, 0, 1], ALPHA),
+        ([255; 4], [254, 254, 254, 255], DARK),
+    ] {
+        let image = image::DynamicImage::ImageRgba8(image::RgbaImage::from_fn(
+            512,
+            256,
+            |x, y| {
+                image::Rgba(if (x, y) == (510, 80) { mark } else { background })
+            },
+        ));
+        let (sample, masks) = prepare(&image, &|| Ok(())).unwrap();
+        assert_eq!(masks.active, channel);
+        assert_eq!(sample.mask.iter().filter(|&&a| a != 0).count(), 1);
+        assert_eq!(sample.mask[(64 + 40) * 256 + 255], 1);
+    }
+    assert!(cell(512, 1, |_, _| [255, 0, 0, 0], &|| Ok(())).unwrap().is_none());
 }
