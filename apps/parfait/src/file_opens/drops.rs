@@ -16,6 +16,7 @@ enum Route {
 struct Contents {
     count: usize,
     images: usize,
+    has_psd: bool,
     tips: usize,
     layout: bool,
     sut: usize,
@@ -39,6 +40,9 @@ impl Contents {
                 c.layout = true;
             } else if crate::brushes::is_tip_image(path) {
                 c.images += 1;
+                c.has_psd |= path
+                    .extension()
+                    .is_some_and(|e| e.eq_ignore_ascii_case("psd"));
             }
         }
         c
@@ -221,6 +225,8 @@ impl Parfait {
                 };
                 let hint = if content.sut > 0 {
                     "SUT 제외 · 지원하는 팁만 검토"
+                } else if content.has_psd {
+                    "PSD 통합 이미지만 사용\nStored composite only"
                 } else {
                     "끝 모양과 획 미리보기\nImport brush tips"
                 };

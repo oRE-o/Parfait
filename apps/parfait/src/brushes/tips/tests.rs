@@ -1020,7 +1020,7 @@ fn canvas_brush_trims_only_without_selection_caps_size_and_rejects_empty_sources
 }
 
 #[test]
-fn drop_zip_reads_abr_gbr_png_and_preset_without_extracting_or_recursing() {
+fn drop_zip_reads_mixed_psd_and_brushes_without_extracting_or_recursing() {
     use std::io::Write;
     use zip::{ZipWriter, write::SimpleFileOptions};
     let dir = tempfile::tempdir().unwrap();
@@ -1044,6 +1044,7 @@ fn drop_zip_reads_abr_gbr_png_and_preset_without_extracting_or_recursing() {
             serde_json::to_vec(&super::super::BrushFile { version: 9, preset })
                 .unwrap(),
         ),
+        ("ink/leaf.psd", psd_bytes()),
         ("ink/빈.pbrush", vec![]),
         ("ink/invalid.abr", vec![]),
         ("__MACOSX/._별.png", vec![]),
@@ -1060,8 +1061,12 @@ fn drop_zip_reads_abr_gbr_png_and_preset_without_extracting_or_recursing() {
     frame(&mut app, &ctx, vec![], vec![path]);
     ready(&mut app);
     let review = app.tip_import.review.as_ref().unwrap();
-    assert_eq!(review.items.len(), 5);
+    assert_eq!(review.items.len(), 6);
     assert!(review.items.iter().all(|i| i.in_zip && !i.selected));
+    assert!(
+        review.items[5].source == Source::Psd
+            && review.items[5].masks.is_some()
+    );
     assert_eq!(review.items[0].preset.name, "별 01");
     assert_eq!(review.items[4].preset.name, "별 (2)");
     assert!(review.items[2].masks.is_some());
@@ -1275,16 +1280,31 @@ fn drop_on_visible_brush_palette_reviews_mixed_tips_while_canvas_keeps_opening_p
                 .join(" ")
         };
     let rect = layout(&mut app);
+    let psd = dir.path().join("leaf.PsD");
+    std::fs::write(&psd, psd_bytes()).unwrap();
+    let labels = drop_at(&mut app, rect.center(), vec![&psd], true);
+    assert!(
+        labels.contains("통합 이미지") && !labels.contains("새 탭"),
+        "{labels}"
+    );
+    let labels = drop_at(&mut app, screen.center(), vec![&psd], true);
+    assert!(
+        labels.contains("새 탭")
+            && labels.contains("여기에 놓기")
+            && !labels.contains("통합 이미지"),
+        "{labels}"
+    );
     let labels = drop_at(&mut app, rect.center(), vec![&abr, &stamp], true);
     assert!(
         labels.contains("2개를 브러시로") && !labels.contains("새 탭"),
         "{labels}"
     );
     assert!(!app.tip_import.is_open());
-    drop_at(&mut app, rect.center(), vec![&abr, &stamp], false);
+    drop_at(&mut app, rect.center(), vec![&abr, &stamp, &psd], false);
     ready(&mut app);
     let review = app.tip_import.review.take().unwrap();
-    assert_eq!(review.items.len(), 3);
+    assert_eq!(review.items.len(), 4);
+    assert!(review.items[3].source == Source::Psd);
     assert!(review.items[2].source == Source::Image);
     assert!(
         app.presets == before
@@ -1310,7 +1330,7 @@ fn drop_on_visible_brush_palette_reviews_mixed_tips_while_canvas_keeps_opening_p
     assert_eq!(app.tip_import.review.take().unwrap().items.len(), 1);
     app.hide_panels = true;
     assert!(app.brush_drop_rect(&ctx).is_none());
-    drop_at(&mut app, floating.center(), vec![&stamp], false);
+    drop_at(&mut app, floating.center(), vec![&psd], false);
     assert!(app.file_opens.waiting() && !app.tip_import.is_open());
 }
 
@@ -1342,7 +1362,14 @@ fn detached_brush_window_rejects_documents_and_blocked_drops_but_accepts_image_w
         );
         output.textures_delta.clear();
     };
-    deliver(&mut app, dir.path().join("file.psd"), true);
+    let psd = dir.path().join("file.psd");
+    std::fs::write(&psd, psd_bytes()).unwrap();
+    deliver(&mut app, psd, true);
+    ready(&mut app);
+    assert!(
+        app.tip_import.review.take().unwrap().items[0].source == Source::Psd
+    );
+    deliver(&mut app, dir.path().join("file.parfait"), true);
     assert!(app.notice.as_deref().unwrap().contains("메인 창"));
     deliver(&mut app, dir.path().join("tool.sut"), true);
     assert!(app.notice.as_deref().unwrap().contains("SUT"));
@@ -1352,4 +1379,70 @@ fn detached_brush_window_rejects_documents_and_blocked_drops_but_accepts_image_w
     ready(&mut app);
     assert_eq!(app.tip_import.review.take().unwrap().items.len(), 1);
     assert!(!app.file_opens.waiting());
+}
+
+fn psd_bytes() -> Vec<u8> {
+    use parfait_storage::psd;
+    let mut doc = parfait_core::Document::new(2, 2);
+    doc.layers[0].pixels = Arc::new(vec![0; 16]);
+    doc.layers[1].pixels = Arc::new(vec![
+        0, 0, 0, 128, 255, 255, 255, 200, 110, 110, 110, 255, 0, 0, 0, 0,
+    ]);
+    doc.set_selection(Some(parfait_core::MaskCoverage::Uniform(19)));
+    doc.save_selection_layer("region".into()).unwrap();
+    let mut data = vec![];
+    psd::write(&doc, &mut data, psd::Options::default(), || false).unwrap();
+    data
+}
+
+#[test]
+fn psd_tip_picker_skips_bad_data_and_saves_only_the_chosen_mask() {
+    use crate::file_dialog::tests::mock;
+    let dir = tempfile::tempdir().unwrap();
+    let profile = dir.path().join("profile");
+    let mut app = Parfait::open_legacy(profile.clone()).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    let art = app.documents.active_session.document.clone();
+    let before = app.presets.clone();
+    let data = psd_bytes();
+    let path = dir.path().join("leaf.PSD");
+    let missing = dir.path().join("no-merged.psd");
+    let bad = dir.path().join("not-psd.psd");
+    std::fs::write(&path, &data).unwrap();
+    std::fs::write(&missing, &data[..data.len() - 22]).unwrap();
+    std::fs::write(&bad, b"wrong").unwrap();
+    mock(&ctx, vec![Some(vec![bad, path.clone(), missing])]);
+    app.execute_command(Command::ImportBrushes, &ctx);
+    ready(&mut app);
+    let review = app.tip_import.review.as_ref().unwrap();
+    assert_eq!(review.items.len(), 1);
+    assert_eq!(review.warnings.len(), 2);
+    assert!(review.warnings[0].contains("not-psd.psd"));
+    assert!(review.warnings[1].contains("저장된 통합 이미지"));
+    assert!(review.items[0].source == Source::Psd);
+    let coverage = |brush: &Brush| match &brush.tip {
+        BrushTip::Image { mask, .. } => mask.clone(),
+        _ => unreachable!(),
+    };
+    assert_eq!(
+        coverage(&review.items[0].preset.brush).as_slice(),
+        [128, 200, 255, 0]
+    );
+    click(&mut app, &ctx, ("action_button", "취소"));
+    assert!(app.presets == before && !app.tip_import.is_open());
+    app.queue_tips(std::slice::from_ref(&path), &ctx).unwrap();
+    ready(&mut app);
+    click(&mut app, &ctx, ("tip-mask", "leaf"));
+    click(&mut app, &ctx, ("tip-channel", "어두운 부분"));
+    click(&mut app, &ctx, ("action_button", "1개 추가"));
+    assert_eq!(app.presets.len(), before.len() + 1);
+    assert_eq!(app.documents.active_session.document, art);
+    assert_eq!(std::fs::read(&path).unwrap(), data);
+    drop(app);
+    std::fs::remove_file(path).unwrap();
+    let app = Parfait::open_legacy(profile).unwrap();
+    let saved = app.presets.last().unwrap();
+    assert_eq!(saved.name, "leaf");
+    assert_eq!(coverage(&saved.brush).as_slice(), [128, 0, 145, 0]);
 }

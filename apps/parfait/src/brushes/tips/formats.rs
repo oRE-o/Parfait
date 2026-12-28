@@ -19,6 +19,7 @@ pub(super) enum Source {
     Zip,
     Canvas,
     Abr,
+    Psd,
     Bundle,
     Gbr,
     Gih,
@@ -33,7 +34,10 @@ pub(super) struct Batch {
 
 pub(crate) fn is_image(path: &Path) -> bool {
     path.extension().is_some_and(|ext| {
-        image_import::EXTENSIONS.iter().any(|s| ext.eq_ignore_ascii_case(s))
+        ext.eq_ignore_ascii_case("psd")
+            || image_import::EXTENSIONS
+                .iter()
+                .any(|s| ext.eq_ignore_ascii_case(s))
     })
 }
 impl Source {
@@ -51,6 +55,8 @@ impl Source {
             Some(Self::Gih)
         } else if ext.eq_ignore_ascii_case("pbrush") {
             Some(Self::Preset)
+        } else if ext.eq_ignore_ascii_case("psd") {
+            Some(Self::Psd)
         } else if is_image(path) {
             Some(Self::Image)
         } else {
@@ -62,6 +68,7 @@ impl Source {
             Self::Zip => "ZIP",
             Self::Canvas => "레이어",
             Self::Abr => "ABR",
+            Self::Psd => "PSD",
             Self::Bundle => "Krita",
             Self::Gbr => "GBR",
             Self::Gih => "GIH",
@@ -91,6 +98,8 @@ pub(super) fn read_files(
     };
     let mut out = Batch { items: vec![], warnings: vec![], files: paths.len() };
     let mut remaining = MAX_INPUT;
+    // Bound the aggregate expansion of compressed PSDs, including ZIP members.
+    let mut psd_remaining = 256 * 1024 * 1024;
     for (index, path) in paths.iter().enumerate() {
         check()?;
         let file = display(path.file_name().unwrap_or_default());
@@ -123,6 +132,7 @@ pub(super) fn read_files(
                 &file,
                 &check,
                 &mut warnings,
+                &mut psd_remaining,
             )?;
             ensure!(
                 items.len() + out.items.len() <= MAX_TIPS,
@@ -160,7 +170,16 @@ fn read_file(
     filename: &str,
     check: &impl Fn() -> Result<()>,
     warnings: &mut Vec<String>,
+    psd_remaining: &mut u64,
 ) -> Result<(Vec<Item>, usize)> {
+    if source == Source::Psd {
+        let file = std::fs::File::open(path)?;
+        ensure!(
+            file.metadata()?.len() <= MAX_INPUT,
+            "PSD는 최대 128 MiB입니다."
+        );
+        return Ok((psd_tip(file, stem, filename, check, psd_remaining)?, 0));
+    }
     if matches!(source, Source::Bundle | Source::Zip) {
         let mut items = Vec::new();
         let mut decoded = 256 * 1024 * 1024;
@@ -179,6 +198,15 @@ fn read_file(
                     empty += library.skipped;
                     abr_items(library, &stem, name)
                 })
+            } else if inner == Source::Psd {
+                // Count PSD work against both the archive and the whole job.
+                let limit = decoded.min(*psd_remaining);
+                let mut left = limit;
+                let result =
+                    psd_tip(Cursor::new(data), &stem, name, check, &mut left);
+                decoded -= limit - left;
+                *psd_remaining -= limit - left;
+                result
             } else {
                 from_bytes(inner, path, data, &stem, name, check, &mut decoded)
             };
@@ -221,6 +249,7 @@ fn read_file(
                         Some(
                             Source::Abr
                                 | Source::Image
+                                | Source::Psd
                                 | Source::Gbr
                                 | Source::Gih
                                 | Source::Preset
@@ -261,6 +290,32 @@ fn read_file(
             &mut decoded,
         )?,
         0,
+    ))
+}
+
+fn psd_tip(
+    mut input: impl Read + std::io::Seek,
+    stem: &str,
+    filename: &str,
+    check: &impl Fn() -> Result<()>,
+    remaining: &mut u64,
+) -> Result<Vec<Item>> {
+    let doc = parfait_storage::psd::read_composite(
+        &mut input, remaining, || check().is_err()
+    ).context("PSD 통합 이미지를 읽지 못했습니다. RGB 8비트, 한 변 4096px 이하를 확인하세요.")?;
+    let pixels = doc.layers[0].pixels.as_chunks::<4>().0;
+    let (sample, masks) = super::masks::from_pixels(
+        doc.width,
+        doc.height,
+        |x, y| pixels[(y * doc.width + x) as usize],
+        check,
+    )?;
+    Ok(make_items(
+        Source::Psd,
+        stem,
+        filename,
+        vec![(sample, None, None)],
+        Some(masks),
     ))
 }
 

@@ -30,6 +30,9 @@ impl Filter {
                 let aliases = match item.source {
                     Source::Gbr | Source::Gih => "GIMP 김프",
                     Source::Abr => "Photoshop 포토샵",
+                    Source::Psd => {
+                        "Photoshop 포토샵 통합 이미지 합성 그림 composite image"
+                    }
                     Source::Zip => "ZIP 압축",
                     Source::Bundle => "Krita 크리타",
                     Source::Canvas | Source::Image => "Image 그림",
