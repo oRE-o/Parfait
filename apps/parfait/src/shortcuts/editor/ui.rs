@@ -23,6 +23,7 @@ impl ShortcutEditor {
         active: &Keymap,
         brushes: &[crate::brushes::Preset],
         enabled: bool,
+        profile_file: &std::path::Path,
     ) -> Outcome {
         if self.is_capturing() {
             // Key assignment must never read/write through the text widgets.
@@ -31,7 +32,7 @@ impl ShortcutEditor {
             super::super::input::strip_paired_keys(ctx);
         }
         if let Some(mut exchange) = self.exchange.take() {
-            if !exchange.show(ctx, self, brushes, enabled) {
+            if !exchange.show(ctx, self, brushes, enabled, profile_file) {
                 self.exchange = Some(exchange);
             } else {
                 self.focus_search = true;

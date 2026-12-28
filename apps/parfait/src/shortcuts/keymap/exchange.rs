@@ -11,7 +11,7 @@ const VERSION: u32 = 1;
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct ShortcutFile {
+pub(in crate::shortcuts) struct ShortcutFile {
     version: u32,
     bindings: Vec<Entry>,
 }
@@ -144,19 +144,32 @@ impl Keymap {
         path: PathBuf,
         presets: &[Preset],
     ) -> Result<()> {
+        FORMAT.save(path, &self.portable(presets)?)
+    }
+
+    pub(in crate::shortcuts) fn portable(
+        &self,
+        presets: &[Preset],
+    ) -> Result<ShortcutFile> {
         ensure!(self.validate(), "충돌하는 키 지정을 먼저 확인하세요.");
         let bindings = self
             .bindings
             .iter()
             .map(|b| Entry::encode(b, presets))
             .collect::<Result<_>>()?;
-        FORMAT.save(path, &ShortcutFile { version: VERSION, bindings })
+        Ok(ShortcutFile { version: VERSION, bindings })
     }
     pub(in crate::shortcuts) fn import_file(
         path: &Path,
         presets: &[Preset],
     ) -> Result<Self> {
-        let file: ShortcutFile = FORMAT.read(path)?;
+        Self::from_portable(&FORMAT.read(path)?, presets)
+    }
+
+    pub(in crate::shortcuts) fn from_portable(
+        file: &ShortcutFile,
+        presets: &[Preset],
+    ) -> Result<Self> {
         ensure!(
             file.version == VERSION,
             "지원하지 않는 단축키 파일 버전입니다 (v{}).",

@@ -1,11 +1,14 @@
 //! Review imports independently of both the draft and the saved keymap.
 use super::*;
+use crate::named_presets::{Change, Manager};
+use crate::shortcuts::keymap::exchange::ShortcutFile;
 use crate::{brushes::Preset, file_dialog::GuardedDialog};
 use std::path::Path;
 
 #[derive(Default)]
 pub(super) struct Exchange {
     preview: Option<Keymap>,
+    local: Option<Manager<ShortcutFile>>,
     feedback: Option<anyhow::Result<&'static str>>,
     include_same: bool,
     reset_scroll: bool,
@@ -22,6 +25,9 @@ fn keys(map: &Keymap, command: Command) -> &str {
 
 impl Exchange {
     fn read(&mut self, path: &Path, brushes: &[Preset]) {
+        if let Some(local) = &mut self.local {
+            local.clear();
+        }
         self.preview = None;
         self.include_same = false;
         self.reset_scroll = true;
@@ -32,6 +38,47 @@ impl Exchange {
             }
             Err(error) => Some(Err(error)),
         };
+    }
+
+    fn presets(
+        &mut self,
+        ui: &mut egui::Ui,
+        draft: &Keymap,
+        brushes: &[Preset],
+        profile_file: &Path,
+    ) {
+        let local = self.local.get_or_insert_with(|| {
+            Manager::open(profile_file.with_file_name("shortcut-presets.json"))
+        });
+        let change = local.show(ui, || draft.portable(brushes));
+        self.feedback = match change {
+            Change::None => return,
+            Change::Preview(file) => {
+                self.preview = None;
+                match Keymap::from_portable(file, brushes) {
+                    Ok(next) => {
+                        self.preview = Some(next);
+                        None
+                    }
+                    Err(e) => Some(Err(e)),
+                }
+            }
+            Change::Saved => {
+                self.preview = Some(draft.clone());
+                Some(Ok("초안을 새 프리셋으로 저장했습니다."))
+            }
+            Change::Deleted => {
+                self.preview = None;
+                Some(Ok("프리셋을 삭제했습니다. 현재 초안은 유지됩니다."))
+            }
+            Change::Clear => {
+                self.preview = None;
+                None
+            }
+            Change::Failed(e) => Some(Err(e)),
+        };
+        self.include_same = false;
+        self.reset_scroll = true;
     }
 
     fn toolbar(
@@ -76,6 +123,8 @@ impl Exchange {
 
     fn contents(&self, ui: &mut egui::Ui, draft: &Keymap) {
         ui.set_width(ui.available_width());
+        // Leave space for pixel rounding at the top of the scroll clip.
+        ui.add_space(2.);
         if let Some(message) = &self.feedback {
             match message {
                 Ok(text) => {
@@ -90,12 +139,16 @@ impl Exchange {
             }
             ui.separator();
         }
-        if self.preview.is_some() {
-            ui.label("초안 전체를 교체합니다. 파일에서 빠진 키는 해제됩니다.");
-            ui.weak("‘적용 후 닫기’를 눌러야 저장됩니다. 브러시는 같은 이름으로 연결합니다.");
+        if self.preview.as_ref() == Some(draft) {
+            ui.weak("현재 초안과 같은 키 배치입니다. ‘전체 보기’로 키를 확인하세요.");
+        } else if self.preview.is_some() {
+            ui.label("초안 전체를 교체합니다. 포함되지 않은 키는 해제됩니다.");
+            ui.weak("‘적용 후 닫기’에서 실제 키 배치가 바뀝니다. 브러시는 이름으로 연결합니다.");
         } else {
-            ui.label("단축키 전체를 .pkeys 파일로 옮깁니다.");
-            ui.weak("브러시는 이름만 포함합니다. Cmd와 Ctrl은 기기에 맞춰 바뀌며 Ctrl+Tab은 유지됩니다.");
+            ui.label(
+                "‘초안 저장’은 현재 편집 중인 키 배치를 이 기기에 저장합니다.",
+            );
+            ui.weak("다른 기기에는 .pkeys 파일로 옮기세요. 브러시는 이름으로 연결합니다.");
         }
         ui.separator();
         let after = self.preview.as_ref().unwrap_or(draft);
@@ -142,21 +195,17 @@ impl Exchange {
         editor: &mut ShortcutEditor,
         brushes: &[Preset],
         enabled: bool,
+        profile_file: &Path,
     ) -> bool {
-        if enabled
-            && ctx.input_mut(|i| {
-                i.consume_key(egui::Modifiers::NONE, Key::Escape)
-            })
-        {
-            return true;
-        }
+        let popup = egui::Popup::is_any_open(ctx);
+        let confirming = self.local.as_ref().is_some_and(Manager::confirming);
         let screen = ctx.content_rect();
         let width = (screen.width() - 40.).clamp(240., 624.);
         let height = (screen.height() - 84.).clamp(290., 530.);
         let mut open = true;
         let mut cancel = false;
         let mut accept = false;
-        egui::Window::new("단축키 파일")
+        egui::Window::new("단축키 프리셋과 파일")
             .open(&mut open)
             .enabled(enabled)
             .collapsible(false)
@@ -170,7 +219,12 @@ impl Exchange {
                 ui.spacing_mut().item_spacing.y = 4.;
                 let top = ui.cursor().top();
                 let draft = &editor.draft;
-                self.toolbar(ui, draft, brushes);
+                self.presets(ui, draft, brushes, profile_file);
+                let deleting =
+                    self.local.as_ref().is_some_and(Manager::confirming);
+                ui.add_enabled_ui(!deleting, |ui| {
+                    self.toolbar(ui, draft, brushes)
+                });
                 ui.separator();
                 let mut changes = 0;
                 if let Some(preview) = &self.preview {
@@ -212,13 +266,22 @@ impl Exchange {
                     cancel =
                         widgets::action_button(ui, "돌아가기", w).clicked();
                     accept = ui
-                        .add_enabled_ui(changes > 0, |ui| {
+                        .add_enabled_ui(changes > 0 && !deleting, |ui| {
                             widgets::primary_button(ui, "초안 교체", w)
                                 .clicked()
                         })
                         .inner;
                 });
             });
+        if enabled
+            && !popup
+            && !confirming
+            && ctx.input_mut(|i| {
+                i.consume_key(egui::Modifiers::NONE, Key::Escape)
+            })
+        {
+            cancel = true;
+        }
         if !open || cancel {
             return true;
         }

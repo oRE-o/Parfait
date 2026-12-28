@@ -39,6 +39,7 @@ mod memory_budget;
 mod menus;
 #[cfg(test)]
 mod multi_document_tests;
+mod named_presets;
 mod native_content;
 mod navigator;
 mod new_drawing;

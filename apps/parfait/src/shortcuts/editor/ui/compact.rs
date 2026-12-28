@@ -14,7 +14,7 @@ impl ShortcutEditor {
         let mut changed =
             std::mem::replace(&mut self.reset_scroll, ui.is_sizing_pass());
         let file_width =
-            ui.text_style_height(&egui::TextStyle::Button) * 3. + 16.;
+            ui.text_style_height(&egui::TextStyle::Button) * 7. + 16.;
         let half = (ui.available_width() - ui.spacing().item_spacing.x) * 0.5;
         ui.horizontal(|ui| {
             let category = egui::ComboBox::from_id_salt("shortcut_category")
@@ -66,8 +66,8 @@ impl ShortcutEditor {
 
     fn exchange_button(&mut self, ui: &mut egui::Ui, ime_owned: bool) {
         let button = ui
-            .add_enabled(!ime_owned, egui::Button::new("파일…"))
-            .on_hover_text("단축키 파일 가져오기 · 내보내기 (.pkeys)");
+            .add_enabled(!ime_owned, egui::Button::new("프리셋·파일…"))
+            .on_hover_text("단축키 프리셋 저장·전환 · .pkeys 가져오기·내보내기 · Presets and files");
         #[cfg(test)]
         ui.data_mut(|d| {
             d.insert_temp(egui::Id::new("shortcut_files"), button.rect)
