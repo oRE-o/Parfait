@@ -33,7 +33,9 @@ fn stream_listed_resources_only() {
         "brushes/1.gbr",
         "brushes/2.gih",
         "brushes/vector.svg",
-        "patterns/skip.png",
+        "patterns/tile.png",
+        "patterns/spot.PAT",
+        "patterns/invalid.gih",
     ]);
     let file = pack(
         &doc,
@@ -41,8 +43,11 @@ fn stream_listed_resources_only() {
             ("brushes/1.gbr", b"a"),
             ("brushes/unlisted.png", b"b"),
             ("brushes/A&B.PNG", b"c"),
-            ("patterns/skip.png", b"d"),
+            ("patterns/tile.png", b"d"),
             ("brushes/2.gih", b"e"),
+            ("patterns/spot.PAT", b"f"),
+            ("patterns/invalid.gih", b"g"),
+            ("patterns/unlisted.pat", b"h"),
         ],
     );
     let mut bytes = vec![];
@@ -51,14 +56,15 @@ fn stream_listed_resources_only() {
         Ok(())
     })
     .unwrap();
-    assert_eq!(bytes, b"ace");
-    assert_eq!(skipped, 1);
+    assert_eq!(bytes, b"acdef");
+    assert_eq!(skipped, 2);
     assert!(read(file, &|| bail!("cancel"), |_, _| panic!()).is_err());
 }
 #[test]
 fn malformed_or_ambiguous_lists_do_not_import() {
     for xml in [
         manifest(&["brushes/../a.png"]),
+        manifest(&["patterns/../a.pat"]),
         manifest(&["brushes/a.png", "brushes/a.png"]),
         manifest(&["brushes/missing.png"]),
         manifest(&["paintoppresets/ink.kpp"]),
