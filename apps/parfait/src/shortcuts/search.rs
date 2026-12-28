@@ -201,6 +201,13 @@ impl Command {
                 "크리타브러시",
             ],
             PreferencePresets => &[
+                ".pprefs",
+                "importpreferences",
+                "exportpreferences",
+                "preferencesfile",
+                "환경설정파일",
+                "환경설정가져오기",
+                "환경설정내보내기",
                 "settingspresets",
                 "preferenceprofiles",
                 "settingsprofiles",

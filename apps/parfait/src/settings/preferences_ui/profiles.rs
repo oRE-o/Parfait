@@ -9,6 +9,7 @@ use crate::{
 };
 use anyhow::{Result, ensure};
 use parfait_core::CopyNaming;
+mod portable;
 
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -208,6 +209,7 @@ impl Profile {
 }
 
 struct Preview {
+    filename: Option<String>,
     value: Profile,
     rows: [Vec<(String, String, String)>; 4],
     scope: Scope,
@@ -224,12 +226,13 @@ impl Preview {
                 })
                 .collect()
         });
-        Self { value: after.clone(), rows, scope: [true; 4] }
+        Self { filename: None, value: after.clone(), rows, scope: [true; 4] }
     }
 }
 
 pub(in crate::settings) struct Profiles {
     manager: Manager<Profile>,
+    keys: dialog_keys::DialogKeys,
     current: Profile,
     summary: [Vec<(String, String)>; 4],
     preview: Option<Preview>,
@@ -258,6 +261,7 @@ impl SettingsDialog {
             self.profiles = Some(Box::new(Profiles {
                 current,
                 summary,
+                keys: Default::default(),
                 manager: Manager::open(
                     profile.with_file_name("preference-presets.json"),
                 ),
@@ -273,7 +277,8 @@ impl SettingsDialog {
         ui: &mut egui::Ui,
         path: &std::path::Path,
     ) {
-        let label = "환경 설정 프리셋 저장·전환 · Preference presets";
+        let label =
+            "환경 설정 프리셋과 .pprefs 파일 · Preference presets and files";
         let button = if ui.available_width()
             > ui.text_style_height(&egui::TextStyle::Button) * 5.
         {
@@ -367,6 +372,18 @@ impl Profiles {
             ui.separator();
         }
         if let Some(preview) = &self.preview {
+            if preview.rows.iter().all(Vec::is_empty) {
+                return;
+            }
+            if !preview
+                .rows
+                .iter()
+                .zip(preview.scope)
+                .any(|(rows, yes)| yes && !rows.is_empty())
+            {
+                ui.label("초안에 반영할 분류를 선택하세요.");
+                return;
+            }
             ui.weak("선택한 분류만 초안에 반영합니다. 환경 설정에서 확인을 눌러야 저장됩니다.");
             for (i, rows) in preview.rows.iter().enumerate() {
                 if rows.is_empty() || !preview.scope[i] {
@@ -430,13 +447,42 @@ impl Profiles {
         };
         let mut count = 0;
         ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 10.;
+            if preview.rows.iter().any(|rows| !rows.is_empty()) {
+                let all = preview
+                    .rows
+                    .iter()
+                    .zip(preview.scope)
+                    .all(|(rows, yes)| rows.is_empty() || yes);
+                let toggle = widgets::icon(
+                    ui,
+                    widgets::Icon::Check,
+                    all,
+                    if all {
+                        "전체 해제 · Clear selection"
+                    } else {
+                        "전체 선택 · Select all"
+                    },
+                );
+                #[cfg(test)]
+                ui.data_mut(|d| {
+                    d.insert_temp(egui::Id::new("pprefs_all"), toggle.rect)
+                });
+                if toggle.clicked() {
+                    preview.scope.fill(!all);
+                    self.reset_scroll = true;
+                }
+            }
             for (i, label) in GROUPS.iter().enumerate() {
                 let n = preview.rows[i].len();
                 if n == 0 {
                     continue;
                 }
-                let check =
-                    ui.checkbox(&mut preview.scope[i], format!("{label} {n}"));
+                let check = ui
+                    .checkbox(&mut preview.scope[i], format!("{label} {n}"))
+                    .on_hover_text(
+                        ["Interface", "Tools", "Canvas", "Layers"][i],
+                    );
                 #[cfg(test)]
                 ui.data_mut(|d| {
                     d.insert_temp(
@@ -470,6 +516,10 @@ impl Profiles {
         let height = (screen.height() - 84.).clamp(290., 530.);
         let mut open = true;
         let mut close = false;
+        let apply_key = !confirming
+            && self.preview.is_some()
+            && self.keys.apply_shortcut(ctx)
+            && !ctx.text_edit_focused();
         let mut apply = false;
         let mut undo = false;
         egui::Window::new("환경 설정 프리셋")
@@ -482,7 +532,8 @@ impl Profiles {
                 ui.set_width(width);
                 ui.spacing_mut().item_spacing.y = 4.;
                 let top = ui.cursor().top();
-                self.select(ui);
+                if !confirming {self.files(ui);}
+                if !self.file_header(ui){self.select(ui);}
                 ui.separator();
                 let count = self.groups(ui);
                 let line = ui.text_style_height(&egui::TextStyle::Button).max(24.);
@@ -497,14 +548,16 @@ impl Profiles {
                 scroll.show(ui, |ui| self.review(ui));
                 ui.separator();
                 let active = !self.manager.confirming();
-                widgets::action_row(ui, |ui| {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+                    ui.spacing_mut().item_spacing.x = 6.;
                     let w = ((width - 12.) / 3.).min(154.);
                     close = widgets::action_button(ui, "돌아가기", w).clicked();
-                    let tip = format!("선택한 설정 {count}개 변경 · Apply to draft");
+                    let tip = format!("선택한 설정 {count}개 변경 · Apply to draft · {}",dialog_keys::APPLY);
                     apply = ui.add_enabled_ui(count > 0 && active, |ui| {
                         widgets::primary_button(ui, "초안 반영", w)
                             .on_hover_text(tip).clicked()
                     }).inner;
+                    apply |= apply_key && count>0 && active && !crate::file_dialog::input_blocked(ctx);
                     let restore = dialog.restore_profile.is_some() && active;
                     undo = ui.add_enabled_ui(restore, |ui| {
                         widgets::action_button(ui, "복원", w)

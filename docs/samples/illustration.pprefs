@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "profile": {
+    "skin": "lagoon",
+    "brightness": "dim",
+    "accent": { "custom": [81, 198, 173] },
+    "font_size": 16.0,
+    "layer_density": "compact",
+    "subtool_density": "compact",
+    "brush_samples": "tip",
+    "spring_tools": true,
+    "spring_delay_ms": 220,
+    "gestures": [true, true, true, true, true, true],
+    "overrides": [["Pen", [null, false, null, null, null, null]]],
+    "brush_cursor": true,
+    "rulers": false,
+    "pixel_grid": false,
+    "scrollbars": false,
+    "background": 42,
+    "rotation_step": 15.0,
+    "navigator_frame": true,
+    "navigator_controls": true,
+    "copy_naming": "number",
+    "folder_through": true,
+    "mask_color": [86, 141, 221],
+    "mask_opacity": 35,
+    "show_new_masks": true
+  }
+}
