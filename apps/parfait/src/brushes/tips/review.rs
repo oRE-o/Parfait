@@ -8,6 +8,7 @@ impl Item {
         available: bool,
         strokes: bool,
         mixed: bool,
+        packing: bool,
         stroke_budget: &mut usize,
         cursor: bool,
         reveal: bool,
@@ -76,9 +77,7 @@ impl Item {
             strokes || !matches!(brush.tip, BrushTip::Image { .. });
         if use_stroke && self.stroke.is_none() {
             // Avoid rendering a full grid of strokes during one UI frame.
-            if *stroke_budget == 0 {
-                ui.ctx().request_repaint();
-            } else {
+            if *stroke_budget > 0 {
                 *stroke_budget -= 1;
                 self.stroke = Some(ui.ctx().load_texture(
                     name.as_str(),
@@ -179,7 +178,7 @@ impl Item {
         }
         let text = super::super::fit_brush_name(
             ui,
-            name,
+            if packing { super::super::finder::names(name).0 } else { name },
             footer.width() - 6.,
             font,
             color,
@@ -204,23 +203,35 @@ impl Review {
         ui.spacing_mut().item_spacing = egui::vec2(6., 6.);
         let large = ui.text_style_height(&egui::TextStyle::Body) > 20.;
         let compact = screen.y < 520. || (large && screen.y < 640.);
+        let packing = self.pack.is_some();
         let first = &self.items[0];
         let has_images = self.items.iter().any(|i| i.masks.is_some());
-        let bundled = self.items.iter().any(|i| i.bundle.is_some());
+        let bundled =
+            self.items.iter().any(|i| i.bundle.is_some() && !i.in_zip);
         let mixed = self.items.iter().any(|item| item.source != first.source);
         ui.horizontal_wrapped(|ui| {
             let heading =
                 egui::TextStyle::Body.resolve(ui.style()).size.max(17.);
             ui.label(
-                egui::RichText::new("브러시 가져오기").strong().size(heading),
+                egui::RichText::new(if packing {
+                    "브러시 묶음 내보내기"
+                } else {
+                    "브러시 가져오기"
+                })
+                .strong()
+                .size(heading),
             );
-            if bundled && self.files == 1 {
+            if packing || (first.in_zip && self.files == 1) {
+                ui.weak("ZIP");
+            } else if bundled && self.files == 1 {
                 ui.weak("Krita · BUNDLE");
             } else if !mixed {
                 ui.weak(first.source.label());
             }
         });
-        let summary = if self.files == 1 {
+        let summary = if packing {
+            "저장된 프리셋 · 현재 편집과 즐겨찾기 제외".to_owned()
+        } else if self.files == 1 {
             first.bundle.clone().unwrap_or_else(|| first.filename.clone())
         } else {
             format!("파일 {}개", self.files)
@@ -312,7 +323,9 @@ impl Review {
             });
             return None;
         }
-        let mut info = if mixed {
+        let mut info = if let Some(format) = self.pack {
+            super::pack::hint(format).into()
+        } else if mixed {
             let mut notes = vec![];
             for (source, note) in [
                 (Source::Abr, "ABR 모양만"),
@@ -328,7 +341,7 @@ impl Review {
             notes.join(" · ")
         } else {
             match first.source {
-                Source::Canvas | Source::Bundle => unreachable!(),
+                Source::Zip | Source::Canvas | Source::Bundle => unreachable!(),
                 Source::Abr => concat!(
                     "모양만 가져옵니다. 필압·간격은 ",
                     "기본값을 쓰며 질감은 제외됩니다."
@@ -400,29 +413,39 @@ impl Review {
                 toggle
             });
         let mut count = self.items.iter().filter(|i| i.selected).count();
-        let results =
-            self.filter.show(ui, &mut self.items, slots, &mut count, columns);
+        let results = self.filter.show(
+            ui,
+            &mut self.items,
+            slots,
+            &mut count,
+            columns,
+            packing,
+        );
         let visible = &results.indices;
         let filtered = visible.len() != self.items.len();
-        let hidden =
-            count - visible.iter().filter(|&&i| self.items[i].selected).count();
+        let marked =
+            visible.iter().filter(|&&i| self.items[i].selected).count();
         let hint =
             "표시한 항목만 선택 또는 해제 · Select or clear visible items";
         ui.horizontal_wrapped(|ui| {
-            egui::ComboBox::from_id_salt("abr-target")
-                .width(if large { 126. } else { 108. })
-                .selected_text(self.category.label())
-                .show_ui(ui, |ui| {
-                    for category in ToolCategory::ALL {
-                        ui.selectable_value(
-                            &mut self.category,
-                            category,
-                            category.label(),
-                        );
-                    }
-                })
-                .response
-                .on_hover_text("보조 도구 분류 · Sub tool group");
+            if let Some(format) = &mut self.pack {
+                super::pack::format_picker(ui, format);
+            } else {
+                egui::ComboBox::from_id_salt("abr-target")
+                    .width(if large { 126. } else { 108. })
+                    .selected_text(self.category.label())
+                    .show_ui(ui, |ui| {
+                        for category in ToolCategory::ALL {
+                            ui.selectable_value(
+                                &mut self.category,
+                                category,
+                                category.label(),
+                            );
+                        }
+                    })
+                    .response
+                    .on_hover_text("보조 도구 분류 · Sub tool group");
+            }
             if ui
                 .selectable_label(self.strokes, "획 보기")
                 .on_hover_text("획 미리보기 · Preview strokes · Ctrl/Cmd+P")
@@ -431,7 +454,6 @@ impl Review {
             {
                 self.strokes = !self.strokes;
             }
-            let marked = count - hidden;
             let all = marked > 0 && (marked == visible.len() || count == slots);
             let label = if all {
                 if filtered { "결과 해제" } else { "선택 해제" }
@@ -492,10 +514,20 @@ impl Review {
                     ui.ctx().request_repaint();
                 }
             }
-            ui.label(format!("선택 {count} / {slots}"))
-                .on_hover_text("선택한 수 / 남은 자리 · Selected / Available");
+            let selection_hint = if packing {
+                "선택한 수 / 전체 · Selected / Total"
+            } else {
+                "선택한 수 / 남은 자리 · Selected / Available"
+            };
+            ui.label(format!("선택 {count} / {slots}")).on_hover_text(selection_hint);
         });
+        if let Some(format) = self.pack {
+            count -=
+                super::pack::remove_incompatible(ui, &mut self.items, format);
+        }
         if filtered {
+            let hidden = count
+                - visible.iter().filter(|&&i| self.items[i].selected).count();
             let hint = concat!(
                 "검색 결과 밖의 선택도 함께 저장합니다.",
                 " · Hidden selections are included."
@@ -574,6 +606,7 @@ impl Review {
                                             count < slots,
                                             self.strokes,
                                             mixed,
+                                            packing,
                                             &mut stroke_budget,
                                             results.cursor == Some(pos),
                                             results.scroll_to_cursor
@@ -596,6 +629,11 @@ impl Review {
                 }
             });
         }
+        // Keep screenshot capture in sync with the visible, budgeted previews.
+        self.preview_pending = stroke_budget == 0;
+        if self.preview_pending {
+            ui.ctx().request_repaint();
+        }
         if changed {
             self.repeats = super::duplicates::annotate(&mut self.items);
         }
@@ -609,13 +647,19 @@ impl Review {
             {
                 return Some(false);
             }
-            let label = if count == 0 {
+            let valid = count > 0
+                && self.pack.is_none_or(|f| {
+                    super::pack::unsupported(&self.items, f) == 0
+                });
+            let label = if packing {
+                "저장 위치…".to_owned()
+            } else if count == 0 {
                 "가져오기".to_owned()
             } else {
                 format!("{count}개 추가")
             };
             if ui
-                .add_enabled_ui(count > 0, |ui| {
+                .add_enabled_ui(valid, |ui| {
                     widgets::primary_button(
                         ui,
                         &label,
@@ -624,11 +668,16 @@ impl Review {
                 })
                 .inner
                 .on_hover_text(format!(
-                    "선택한 모양을 새 브러시로 저장 · Import selected tips · {}",
+                    "{} · {}",
+                    if packing {
+                        "선택한 브러시를 ZIP으로 저장 · Export brush ZIP"
+                    } else {
+                        "선택한 모양을 새 브러시로 저장 · Import selected tips"
+                    },
                     widgets::dialog_keys::APPLY
                 ))
                 .clicked()
-                || (apply && count > 0)
+                || (apply && valid)
             {
                 return Some(true);
             }

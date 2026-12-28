@@ -30,6 +30,7 @@ impl Filter {
                 let aliases = match item.source {
                     Source::Gbr | Source::Gih => "GIMP 김프",
                     Source::Abr => "Photoshop 포토샵",
+                    Source::Zip => "ZIP 압축",
                     Source::Bundle => "Krita 크리타",
                     Source::Canvas | Source::Image => "Image 그림",
                     Source::Preset => "Parfait 파페 프리셋",
@@ -39,7 +40,9 @@ impl Filter {
                         &item.preset.name[..],
                         &item.filename,
                         item.bundle.as_deref().unwrap_or_default(),
-                        if item.bundle.is_some() {
+                        if item.in_zip {
+                            "ZIP 압축 묶음"
+                        } else if item.bundle.is_some() {
                             "Krita 크리타 bundle 묶음"
                         } else {
                             ""
@@ -72,6 +75,7 @@ impl Filter {
         slots: usize,
         count: &mut usize,
         columns: usize,
+        packing: bool,
     ) -> Matches {
         if items.len() == 1 {
             return Matches {
@@ -110,10 +114,15 @@ impl Filter {
                 }
             });
         }
-        let hint = concat!(
-            "이름·파일·형식 · Find · Ctrl/Cmd+F\n",
-            "↑ ↓ 한 항목 · PgUp PgDn 한 줄 · Enter 선택\n",
-            "Esc 검색어 지우기 · Ctrl/Cmd+P 획 보기"
+        let scope =
+            if packing { "이름·분류" } else { "이름·파일·형식" };
+        let hint = format!(
+            concat!(
+                "{} · Find · Ctrl/Cmd+F\n",
+                "↑ ↓ 한 항목 · PgUp PgDn 한 줄 · Enter 선택\n",
+                "Esc 검색어 지우기 · Ctrl/Cmd+P 획 보기"
+            ),
+            scope
         );
         ui.horizontal(|ui| {
             let field = ui
@@ -122,7 +131,7 @@ impl Filter {
                     egui::TextEdit::singleline(&mut self.query)
                         .id(id)
                         .char_limit(80)
-                        .hint_text("이름·파일·형식 찾기"),
+                        .hint_text(format!("{scope} 찾기")),
                 )
                 .on_hover_text(hint);
             if nav.find {

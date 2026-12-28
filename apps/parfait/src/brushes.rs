@@ -4,7 +4,7 @@ mod preview;
 mod tips;
 pub(crate) const IMPORT_TIPS: &str = concat!(
     "브러시 끝·프리셋 가져오기 · Import brush tips and presets\n",
-    "ABR · GBR · GIH · Krita BUNDLE · PBRUSH\n",
+    "ABR · GBR · GIH · Krita BUNDLE · PBRUSH · ZIP\n",
     "PNG · JPEG · BMP · TIFF · TGA · WebP",
 );
 pub(crate) use tips::{TipImport, is_tip_file};
@@ -970,6 +970,10 @@ impl Parfait {
                             ui,
                             crate::shortcuts::Command::ExportBrush,
                         );
+                        self.command_menu_item(
+                            ui,
+                            crate::shortcuts::Command::ExportBrushSet,
+                        );
                         ui.separator();
                         let active = self
                             .presets
@@ -1075,9 +1079,10 @@ impl Parfait {
             return;
         }
         let mut formats = crate::image_import::EXTENSIONS.to_vec();
-        formats.extend(["abr", "gbr", "gih", "bundle", "pbrush"]);
+        formats.extend(["abr", "gbr", "gih", "bundle", "pbrush", "zip"]);
         let Some(paths) = rfd::FileDialog::new()
             .add_filter("Brush presets / image tips", &formats)
+            .add_filter("브러시 묶음 · Brush ZIP", &["zip"])
             .add_filter(
                 "Photoshop · GIMP · Krita",
                 &["abr", "gbr", "gih", "bundle"],
@@ -1714,6 +1719,7 @@ mod tests {
         for label in [
             "브러시 끝·프리셋 가져오기…",
             "현재 프리셋 내보내기…",
+            "브러시 묶음 내보내기…",
             "프리셋 저장",
             "다른 이름으로 저장…",
             "브러시 이름 변경…",

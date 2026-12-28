@@ -87,13 +87,13 @@ pub(crate) struct Exports {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-struct Fingerprint {
+pub(crate) struct Fingerprint {
     length: u64,
     modified: SystemTime,
     created: Option<SystemTime>,
 }
 impl Fingerprint {
-    fn read(path: &Path) -> anyhow::Result<Option<Self>> {
+    pub(crate) fn read(path: &Path) -> anyhow::Result<Option<Self>> {
         match path.metadata() {
             Ok(meta) => {
                 anyhow::ensure!(
@@ -111,7 +111,7 @@ impl Fingerprint {
         }
     }
 }
-fn atomic_write(
+pub(crate) fn atomic_write(
     path: &Path,
     expected: Option<Fingerprint>,
     cancel: &AtomicBool,

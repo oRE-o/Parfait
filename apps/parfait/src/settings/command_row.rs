@@ -25,6 +25,7 @@ pub(crate) fn command_icon(command: Command) -> Option<Icon> {
         ImportImage => Icon::Import,
         ImportBrushes => Icon::ImportBrushes,
         DefineBrush => Icon::DefineBrush,
+        ExportBrushSet => Icon::ExportBrushSet,
         ExportBrush => Icon::ExportBrush,
         PreferencePresets => Icon::PreferencePresets,
         ShortcutPresets => Icon::ShortcutPresets,

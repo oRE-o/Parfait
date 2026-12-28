@@ -809,7 +809,7 @@ impl Parfait {
         if !self.image_edit_preview_pending()
             && !self.image_import.preview_pending()
             && !self.psd_import.preview_pending()
-            && !self.tip_import.loading()
+            && !self.tip_import.preview_pending()
             && let Some(mut capture) = self.capture.take()
         {
             match capture.update(&ctx) {

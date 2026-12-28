@@ -350,6 +350,8 @@ fn run() -> anyhow::Result<()> {
         .collect();
     let preview_canvas_brush =
         once.is_some() && args.iter().any(|s| s == "--canvas-brush");
+    let preview_brush_pack =
+        once.is_some() && args.iter().any(|s| s == "--brush-pack");
     let preview_brush_export =
         once.is_some() && args.iter().any(|s| s == "--brush-export");
     let preview_rename =
@@ -382,6 +384,9 @@ fn run() -> anyhow::Result<()> {
             }
             if preview_canvas_brush {
                 app.preview_canvas_brush(&cc.egui_ctx)?;
+            }
+            if preview_brush_pack {
+                app.begin_pack(&cc.egui_ctx);
             }
             if preview_brush_export
                 && let Some(slot) = app.presets.iter().position(|p| {

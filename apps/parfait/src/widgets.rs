@@ -40,6 +40,7 @@ pub enum Icon {
     Import,
     ImportBrushes,
     DefineBrush,
+    ExportBrushSet,
     ExportBrush,
     PreferencePresets,
     ShortcutPresets,
@@ -257,6 +258,7 @@ impl Icon {
             Icon::Blend => "\u{f043}",
             Icon::Export(_)
             | Icon::DefineBrush
+            | Icon::ExportBrushSet
             | Icon::ExportBrush
             | Icon::ImportBrushes
             | Icon::PreferencePresets
