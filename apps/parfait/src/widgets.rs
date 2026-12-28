@@ -736,17 +736,25 @@ pub(crate) fn icon_button(
     paint_flat_icon(ui, slot, kind, selected, 24.);
     if dropdown {
         let center = rect.right_center() - egui::vec2(8., 0.);
-        ui.painter().add(egui::Shape::convex_polygon(
-            vec![
-                center + egui::vec2(-4., -2.),
-                center + egui::vec2(4., -2.),
-                center + egui::vec2(0., 2.),
-            ],
-            visuals.fg_stroke.color,
-            egui::Stroke::NONE,
-        ));
+        dropdown_mark(ui, center, visuals.fg_stroke.color);
     }
     response.on_hover_text(label)
+}
+
+pub(crate) fn dropdown_mark(
+    ui: &egui::Ui,
+    center: egui::Pos2,
+    color: egui::Color32,
+) {
+    ui.painter().add(egui::Shape::convex_polygon(
+        vec![
+            center + egui::vec2(-4., -2.),
+            center + egui::vec2(4., -2.),
+            center + egui::vec2(0., 2.),
+        ],
+        color,
+        egui::Stroke::NONE,
+    ));
 }
 
 pub(crate) fn paint_flat_icon(

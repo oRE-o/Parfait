@@ -389,7 +389,7 @@ fn brightness_preview_revert_and_cancel_preserve_document_and_inks() {
     assert!(panel().r() > initial.r());
     let bright = panel();
     assert_eq!(app.options, original);
-    assert!(visible(&narrow(&mut app, &ctx, vec![]), "변경됨 1 ▾"));
+    assert!(visible(&narrow(&mut app, &ctx, vec![]), "변경됨 1"));
     tap(&mut app, &ctx, Id::new(("skin_sample", Skin::Classic)));
     tap(&mut app, &ctx, level(Brightness::Dim));
     assert_eq!(panel(), Skin::Classic.visuals().panel_fill);
@@ -567,7 +567,7 @@ fn preference_changes_jump_from_empty_results_and_clear_after_revert() {
         narrow(&mut app, &ctx, vec![Event::Text(term.into())]);
         let out = narrow(&mut app, &ctx, vec![]);
         assert!(visible(&out, "일치하는 설정이 없습니다."));
-        assert!(visible(&out, "변경됨 1 ▾"));
+        assert!(visible(&out, "변경됨 1"));
         if term == "zzzz" {
             tap(&mut app, &ctx, Id::new(("preference_suggestion", "필압")));
             let out = narrow(&mut app, &ctx, vec![]);
@@ -590,7 +590,7 @@ fn preference_changes_jump_from_empty_results_and_clear_after_revert() {
     assert_eq!(draft.candidate.skin, Skin::Plum);
     tap(&mut app, &ctx, Id::new("skin_revert"));
     assert_eq!(count(&app), 0);
-    assert!(!visible(&narrow(&mut app, &ctx, vec![]), "변경됨 1 ▾"));
+    assert!(!visible(&narrow(&mut app, &ctx, vec![]), "변경됨 1"));
     tap(&mut app, &ctx, Id::new("settings_cancel"));
     assert_eq!(app.options, before);
     assert!(app.documents.active_session.document.same_edit_state(&artwork));
@@ -1373,4 +1373,70 @@ fn preference_profile_file_review_export_scope_cancel_and_restore() {
     assert_eq!(app.options, before);
     assert!(!dir.path().join("preference-presets.json").exists());
     assert_eq!(app.documents.active_session.document, body);
+}
+
+#[test]
+fn skin_drop_compare_keeps_other_drafts_and_rejects_invalid_accent() {
+    use crate::theme::{Accent, Brightness, Skin};
+    let (dir, mut app, ctx) = setup();
+    let art = app.documents.active_session.document.clone();
+    let before = app.options.clone();
+    let path = dir.path().join("유리.pskin");
+    let old = dir.path().join("v1.pskin");
+    std::fs::write(
+        &path,
+        include_str!("../../../../../../docs/samples/sea-glass.pskin"),
+    )
+    .unwrap();
+    std::fs::write(&old, r#"{"version":1,"skin":"plum","accent":"coral"}"#)
+        .unwrap();
+    let d = app.settings.dialog.as_mut().unwrap();
+    d.candidate.spring_delay_ms = 512;
+    d.candidate.accent = Accent::Custom([2, 4, 6]);
+    d.accent_hex = Some("not-a-color".into());
+    let edited = d.candidate.clone();
+    app.preview_skin_drop(&ctx, &path);
+    assert_eq!(app.preview_options(), &edited);
+    let d = app.settings.dialog.as_mut().unwrap();
+    d.accent_hex = Some("020406".into());
+    d.page = Page::Canvas;
+    d.page_search.query = "zoom".into();
+    let settle = |app: &mut Parfait| {
+        for _ in 0..5 {
+            narrow(app, &ctx, vec![]);
+        }
+    };
+    app.preview_skin_drop(&ctx, &path);
+    settle(&mut app);
+    let mut expected = edited.clone();
+    expected.skin = Skin::Lagoon;
+    expected.brightness = Brightness::Dim;
+    expected.accent = Accent::Custom([110, 220, 194]);
+    assert_eq!(app.preview_options(), &expected);
+    assert_eq!(app.options, before);
+    assert_eq!(app.settings.dialog.as_ref().unwrap().page, Page::Interface);
+    let compare = |app: &mut Parfait, label: &str| {
+        tap(app, &ctx, Id::new(("skin_compare", label)))
+    };
+    compare(&mut app, "이전");
+    assert_eq!(app.preview_options(), &edited);
+    assert_eq!(
+        app.settings.dialog.as_ref().unwrap().accent_hex.as_deref(),
+        Some("020406")
+    );
+    compare(&mut app, "파일");
+    assert_eq!(app.preview_options(), &expected);
+    app.preview_skin_drop(&ctx, &path.with_extension("bad"));
+    settle(&mut app);
+    assert_eq!(app.preview_options(), &expected);
+    app.preview_skin_drop(&ctx, &old);
+    settle(&mut app);
+    assert_eq!(app.preview_options().skin, Skin::Plum);
+    assert_eq!(app.preview_options().brightness, Brightness::Normal);
+    assert_eq!(app.preview_options().accent, Accent::Coral);
+    tap(&mut app, &ctx, Id::new("skin_undo"));
+    assert_eq!(app.preview_options(), &expected);
+    tap(&mut app, &ctx, Id::new("settings_cancel"));
+    assert_eq!(app.preview_options(), &before);
+    assert_eq!(app.documents.active_session.document, art);
 }

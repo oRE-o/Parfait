@@ -1,0 +1,6 @@
+{
+  "version": 2,
+  "skin": "lagoon",
+  "brightness": "dim",
+  "accent": { "custom": [110, 220, 194] }
+}

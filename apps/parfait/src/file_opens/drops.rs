@@ -1,7 +1,7 @@
 //! A picture can be artwork or a brush tip. Decide before queuing any file
 //! and use the same routing for hover feedback and delivery.
 use super::*;
-use crate::brushes::is_tip_file;
+use crate::{brushes::is_tip_file, widgets::Icon};
 use egui::{Color32, Rect};
 
 #[derive(Debug, PartialEq, Eq)]
@@ -9,9 +9,38 @@ enum Route {
     Tips,
     Art,
     Layout,
+    Preset(PresetKind),
+    Reject(&'static str),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PresetKind {
     Preferences,
     Shortcuts,
-    Reject(&'static str),
+    Skin,
+}
+
+impl PresetKind {
+    fn from_path(path: &Path) -> Option<Self> {
+        let ext = path.extension()?;
+        [
+            ("pprefs", Self::Preferences),
+            ("pkeys", Self::Shortcuts),
+            ("pskin", Self::Skin),
+        ]
+        .into_iter()
+        .find_map(|(suffix, kind)| {
+            ext.eq_ignore_ascii_case(suffix).then_some(kind)
+        })
+    }
+
+    fn hint(self) -> &'static str {
+        match self {
+            Self::Preferences => ".pprefs · Preview preferences",
+            Self::Shortcuts => ".pkeys · Preview shortcuts",
+            Self::Skin => ".pskin · Preview interface colors",
+        }
+    }
 }
 
 #[derive(Default)]
@@ -22,8 +51,7 @@ struct Contents {
     has_painting: bool,
     tips: usize,
     layout: bool,
-    preferences: bool,
-    shortcuts: bool,
+    preset: Option<PresetKind>,
     sut: usize,
     kpp: usize,
 }
@@ -47,16 +75,8 @@ impl Contents {
                 {
                     c.kpp += 1;
                 }
-            } else if path
-                .extension()
-                .is_some_and(|e| e.eq_ignore_ascii_case("pprefs"))
-            {
-                c.preferences = true;
-            } else if path
-                .extension()
-                .is_some_and(|e| e.eq_ignore_ascii_case("pkeys"))
-            {
-                c.shortcuts = true;
+            } else if let Some(kind) = PresetKind::from_path(path) {
+                c.preset = Some(kind);
             } else if is_layout(path) {
                 c.layout = true;
             } else if crate::brushes::is_tip_image(path) {
@@ -72,18 +92,11 @@ impl Contents {
     }
 
     fn route(&self, palette: bool) -> Route {
-        if self.preferences {
+        if let Some(kind) = self.preset {
             return if self.count == 1 {
-                Route::Preferences
+                Route::Preset(kind)
             } else {
-                Route::Reject("환경 설정 파일 하나만 따로 놓아 주세요.")
-            };
-        }
-        if self.shortcuts {
-            return if self.count == 1 {
-                Route::Shortcuts
-            } else {
-                Route::Reject("단축키 파일 하나만 따로 놓아 주세요.")
+                Route::Reject("설정 파일 하나만 따로 놓아 주세요.")
             };
         }
         if palette && self.images + self.tips == self.count
@@ -199,13 +212,7 @@ impl Parfait {
         let route = content.route(palette);
         if detached {
             ctx.request_repaint_of(egui::ViewportId::ROOT);
-            if matches!(
-                route,
-                Route::Layout
-                    | Route::Art
-                    | Route::Preferences
-                    | Route::Shortcuts
-            ) {
+            if matches!(route, Route::Layout | Route::Art | Route::Preset(_)) {
                 self.notice = Some(
                     "그림과 배치·설정 파일은 메인 창에 놓아 주세요.".into(),
                 );
@@ -219,10 +226,18 @@ impl Parfait {
                     files.iter().map(|f| f.path().to_owned()).collect();
                 self.start_tip_import(&paths, ctx);
             }
-            Route::Preferences => {
-                self.preview_preference_file(ctx, files[0].path())
+            Route::Preset(kind) => {
+                let path = files[0].path();
+                match kind {
+                    PresetKind::Preferences => {
+                        self.preview_preference_file(ctx, path)
+                    }
+                    PresetKind::Shortcuts => {
+                        self.preview_keymap_drop(ctx, path)
+                    }
+                    PresetKind::Skin => self.preview_skin_drop(ctx, path),
+                }
             }
-            Route::Shortcuts => self.preview_keymap_drop(ctx, files[0].path()),
             Route::Layout => {
                 if let Some(reason) = self.layout_drop_reason(files.len()) {
                     self.notice = Some(reason.into());
@@ -312,11 +327,8 @@ impl Parfait {
                 };
                 (title, hint)
             }
-            Route::Reject(reason) if content.shortcuts => {
-                (reason.into(), ".pkeys · Keyboard shortcuts")
-            }
-            Route::Reject(reason) if content.preferences => {
-                (reason.into(), ".pprefs · Preferences")
+            Route::Reject(reason) if content.preset.is_some() => {
+                (reason.into(), ".pprefs · .pkeys · .pskin")
             }
             Route::Reject(reason) => {
                 (reason.into(), "보조 도구 → 가져오기 · Import brush tips")
@@ -325,18 +337,20 @@ impl Parfait {
                 "그림과 배치·설정 파일은 메인 창에 놓아 주세요.".into(),
                 "보조 도구 · Brush tips",
             ),
-            Route::Shortcuts => (
-                self.keymap_drop_reason(ctx)
-                    .unwrap_or("단축키 변경 내용 미리보기")
-                    .into(),
-                ".pkeys · Preview shortcuts",
-            ),
-            Route::Preferences => (
-                self.profile_drop_reason()
-                    .unwrap_or("환경 설정 변경 내용 미리보기")
-                    .into(),
-                ".pprefs · Preview preferences",
-            ),
+            Route::Preset(kind) => {
+                let title = match kind {
+                    PresetKind::Shortcuts => self
+                        .keymap_drop_reason(ctx)
+                        .unwrap_or("단축키 변경 내용 미리보기"),
+                    PresetKind::Preferences => self
+                        .profile_drop_reason()
+                        .unwrap_or("환경 설정 변경 내용 미리보기"),
+                    PresetKind::Skin => self
+                        .skin_drop_reason(ctx)
+                        .unwrap_or("스킨·밝기·강조색 미리보기"),
+                };
+                (title.into(), kind.hint())
+            }
             Route::Layout => (
                 self.layout_drop_reason(count)
                     .unwrap_or("워크스페이스 배치 미리 보기")
@@ -361,6 +375,16 @@ impl Parfait {
             egui::Id::new("file_drop_target"),
         ));
         let accent = ctx.global_style().visuals.selection.stroke.color;
+        let icon = match route {
+            Route::Tips => Some(Icon::ImportBrushes),
+            Route::Preset(PresetKind::Shortcuts) => Some(Icon::ShortcutPresets),
+            Route::Preset(PresetKind::Preferences) => {
+                Some(Icon::PreferencePresets)
+            }
+            Route::Preset(PresetKind::Skin) => Some(Icon::Palette),
+            Route::Layout => Some(Icon::WorkspaceFiles),
+            _ => None,
+        };
         let focus = target.filter(|_| compatible || detached);
         if let Some(slot) = focus {
             let rect = slot.shrink(2.);
@@ -371,14 +395,7 @@ impl Parfait {
                 egui::Stroke::new(2., accent),
                 egui::StrokeKind::Inside,
             );
-            drop_card(
-                &painter,
-                rect,
-                &title,
-                hint,
-                accent,
-                route == Route::Tips,
-            );
+            drop_card(&painter, rect, &title, hint, accent, icon);
         } else {
             let rect = ctx.content_rect().shrink(8.);
             painter.rect_filled(rect, 4., Color32::from_black_alpha(145));
@@ -388,14 +405,7 @@ impl Parfait {
                 egui::Stroke::new(2., accent),
                 egui::StrokeKind::Inside,
             );
-            drop_card(
-                &painter,
-                rect,
-                &title,
-                hint,
-                accent,
-                route == Route::Tips,
-            );
+            drop_card(&painter, rect, &title, hint, accent, icon);
             if compatible
                 && content.images > 0
                 && let Some(slot) = bounds
@@ -418,7 +428,7 @@ impl Parfait {
                         "브러시로 가져오기",
                         "여기에 놓기 · Brush tips",
                         accent,
-                        true,
+                        Some(Icon::ImportBrushes),
                     );
                 }
             }
@@ -432,7 +442,7 @@ fn drop_card(
     title: &str,
     hint: &str,
     accent: Color32,
-    brush: bool,
+    kind: Option<Icon>,
 ) {
     if rect.width() < 32. || rect.height() < 26. {
         return;
@@ -454,7 +464,8 @@ fn drop_card(
     let hint = wrap(hint, 13., Color32::LIGHT_GRAY);
     let detail = title.size().y + hint.size().y + 30. <= rect.height();
     let height = title.size().y + if detail { hint.size().y + 10. } else { 0. };
-    let icon = if brush && height + 56. <= rect.height() { 32. } else { 0. };
+    let icon =
+        if kind.is_some() && height + 56. <= rect.height() { 32. } else { 0. };
     let center = rect.center();
     let card = Rect::from_center_size(
         center,
@@ -471,17 +482,18 @@ fn drop_card(
         egui::StrokeKind::Inside,
     );
     let top = center.y - (height - icon) / 2.;
-    if icon > 0. {
-        crate::widgets::tool_icons::paint(
-            &p,
-            Rect::from_center_size(
-                egui::pos2(center.x, top - 20.),
-                egui::vec2(24., 24.),
-            ),
-            crate::widgets::Icon::ImportBrushes,
-            accent,
-            24.,
-        );
+    if let Some(kind) = kind.filter(|_| icon > 0.) {
+        let center = egui::pos2(center.x, top - 20.);
+        let bounds = Rect::from_center_size(center, egui::Vec2::splat(24.));
+        if !crate::widgets::tool_icons::paint(&p, bounds, kind, accent, 24.) {
+            p.text(
+                center,
+                egui::Align2::CENTER_CENTER,
+                kind.glyph(),
+                egui::FontId::new(22., egui::FontFamily::Name("icons".into())),
+                accent,
+            );
+        }
     }
     p.galley(egui::pos2(center.x, top), title, Color32::WHITE);
     if detail {
