@@ -1,0 +1,259 @@
+//! Per-tip edits stay in the import review until the batch is registered.
+use super::{Item, Parfait, Review, duplicates, egui, ui_text, widgets};
+use crate::{brushes::preview::Preview, settings::search};
+use egui::{Key, Modifiers, Ui, vec2};
+
+#[derive(Clone)]
+pub(super) struct Values {
+    pub(super) name: String,
+    spacing: f32,
+}
+
+impl Item {
+    fn values(&self) -> Values {
+        Values {
+            name: self.preset.name.clone(),
+            spacing: self.preset.brush.spacing,
+        }
+    }
+}
+
+pub(super) struct Draft {
+    index: usize,
+    values: Values,
+    field: search::SearchInput,
+    focus: bool,
+    preview: Preview,
+    keys: widgets::dialog_keys::DialogKeys,
+}
+
+impl Review {
+    pub(super) fn edit_tip(&mut self, index: usize) {
+        if self.pack.is_some() || self.canvas.is_some() {
+            return;
+        }
+        self.edit = Some(Draft {
+            index,
+            values: self.items[index].values(),
+            field: Default::default(),
+            focus: true,
+            preview: Default::default(),
+            keys: Default::default(),
+        });
+    }
+
+    pub(super) fn edit_ui(&mut self, app: &Parfait, ctx: &egui::Context) {
+        let Some(mut draft) = self.edit.take() else { return };
+        let index = draft.index;
+        let modal = egui::Modal::new(egui::Id::new("edit-import-tip"));
+        let result = modal.show(ctx, |ui| draft.show(ui, app, &self.items));
+        match result.inner {
+            Some(true) => {
+                let item = &mut self.items[index];
+                if item.initial.is_none() {
+                    item.initial = Some(item.values());
+                }
+                item.preset.name =
+                    ui_text::display_name(draft.values.name.trim());
+                if item.preset.brush.spacing != draft.values.spacing {
+                    item.preset.brush.spacing = draft.values.spacing;
+                    item.stroke = None;
+                }
+                self.repeats = duplicates::annotate(&mut self.items);
+            }
+            None if !result.should_close() => {
+                self.edit = Some(draft);
+                return;
+            }
+            _ => {}
+        }
+        self.filter.reveal_after_edit(index);
+        ctx.memory_mut(|m| m.stop_text_input());
+        ctx.request_repaint();
+    }
+}
+
+impl Draft {
+    fn validate(
+        &self,
+        app: &Parfait,
+        items: &[Item],
+    ) -> Result<(), &'static str> {
+        let name = ui_text::display_name(self.values.name.trim());
+        if name.is_empty() || name.chars().any(char::is_control) {
+            return Err("브러시 이름을 입력하세요.");
+        }
+        // Older PBRUSH files allow names up to 128 bytes. Keep them intact
+        // when only spacing changes, and permit restoring their initial value.
+        let current = &items[self.index];
+        let original =
+            current.initial.as_ref().map_or(&current.preset.name, |v| &v.name);
+        if (name != *original && name.chars().count() > 32) || name.len() > 128
+        {
+            return Err("이름은 최대 32자입니다.");
+        }
+        let key = ui_text::search_text(&name);
+        if key == ui_text::search_text(&app.tip_name)
+            || app.brush_name_taken(&name, None)
+        {
+            return Err("같은 이름의 도구가 있습니다.");
+        }
+        if items.iter().enumerate().any(|(i, other)| {
+            i != self.index && ui_text::search_text(&other.preset.name) == key
+        }) {
+            return Err("목록에서 이미 사용 중인 이름입니다.");
+        }
+        Ok(())
+    }
+
+    fn show(
+        &mut self,
+        ui: &mut Ui,
+        app: &Parfait,
+        items: &[Item],
+    ) -> Option<bool> {
+        let item = &items[self.index];
+        let screen = ui.ctx().content_rect().size();
+        ui.set_width((screen.x - 48.).clamp(234., 424.));
+        ui.spacing_mut().item_spacing = vec2(6., 7.);
+        let apply = self.keys.apply_shortcut(ui.ctx());
+        ui.horizontal_wrapped(|ui| {
+            let (rect, _) =
+                ui.allocate_exact_size(vec2(24., 24.), egui::Sense::hover());
+            widgets::paint_flat_icon(
+                ui,
+                rect,
+                widgets::Icon::Rename,
+                true,
+                22.,
+            );
+            ui.strong("브러시 이름과 간격");
+            ui.weak(format!("{} / {}", self.index + 1, items.len()));
+        });
+        let source = format!("{}  ·  {}", item.source.label(), item.filename);
+        let origin = item.bundle.as_ref().map_or_else(
+            || source.clone(),
+            |bundle| format!("{bundle}\n{source}"),
+        );
+        ui.add(egui::Label::new(&source).truncate()).on_hover_text(origin);
+        ui.separator();
+        let room = (screen.y - ui.min_rect().height() - 120.).max(88.);
+        let (enter, valid) = egui::ScrollArea::vertical()
+            .max_height(room)
+            .show(ui, |ui| {
+                let id = egui::Id::new(("import-tip-name", self.index));
+                let nav = self.field.read_popup(ui, id, &mut self.values.name);
+                let field = ui.add(
+                    egui::TextEdit::singleline(&mut self.values.name)
+                        .id(id)
+                        .hint_text("브러시 이름 · Brush name")
+                        .char_limit(128)
+                        .desired_width(f32::INFINITY),
+                );
+                field.widget_info(|| egui::WidgetInfo::labeled(
+                    egui::WidgetType::TextEdit, true, "브러시 이름 · Brush name",
+                ));
+                if std::mem::take(&mut self.focus) {
+                    search::select_all(&field, &self.values.name);
+                }
+                let count = ui_text::display_name(self.values.name.trim()).chars().count();
+                let validation = self.validate(app, items);
+                ui.horizontal_wrapped(|ui| {
+                    ui.weak(format!("{count} / 32"));
+                    if let Err(message) = validation {
+                        ui.colored_label(ui.visuals().warn_fg_color, message);
+                    }
+                });
+                self.spacing_ui(ui, item);
+                ui.weak("검토 목록에만 반영됩니다. 선택한 브러시는 추가할 때 저장됩니다.");
+                (nav.enter, validation.is_ok() && !self.field.composing)
+            }).inner;
+        ui.separator();
+        let mut reset = false;
+        let action = widgets::action_row(ui, |ui| {
+            if widgets::action_button(ui, "취소", 72.)
+                .on_hover_text("Esc · Cancel")
+                .clicked()
+            {
+                return Some(false);
+            }
+            let accept = ui
+                .add_enabled_ui(valid, |ui| {
+                    widgets::primary_button(ui, "적용", 82.)
+                })
+                .inner
+                .on_hover_text("목록에 반영 · Apply to review · Enter");
+            let restore = widgets::icon(
+                ui,
+                widgets::Icon::Undo,
+                false,
+                "가져올 때의 이름과 간격으로 복원 · Reset name and spacing",
+            );
+            #[cfg(test)]
+            ui.data_mut(|d| {
+                d.insert_temp(
+                    egui::Id::new(("tip-edit", "reset")),
+                    restore.rect,
+                )
+            });
+            reset = restore.clicked();
+            if valid && (accept.clicked() || enter || apply) {
+                return Some(true);
+            }
+            None
+        })
+        .inner;
+        if reset {
+            self.values = item.initial.clone().unwrap_or_else(|| item.values());
+            self.preview = Default::default();
+            self.focus = true;
+        }
+        action
+    }
+
+    fn spacing_ui(&mut self, ui: &mut Ui, item: &Item) {
+        let before = self.values.spacing;
+        ui.horizontal_wrapped(|ui| {
+            let label = ui.label("간격");
+            let mut percent = self.values.spacing * 100.;
+            if ui
+                .add(
+                    egui::DragValue::new(&mut percent)
+                        .range(1.0..=1000.)
+                        .speed(0.5)
+                        .suffix("%")
+                        .max_decimals(1),
+                )
+                .labelled_by(label.id)
+                .on_hover_text("브러시 지름 기준 · Spacing")
+                .changed()
+            {
+                self.values.spacing = (percent / 100.).clamp(0.01, 10.);
+            }
+            for (label, value) in [("연속", 0.1), ("도장", 1.), ("넓게", 1.5)]
+            {
+                let _button = ui
+                    .selectable_value(&mut self.values.spacing, value, label)
+                    .on_hover_text(format!("{}%", (value * 100.) as u32));
+                #[cfg(test)]
+                ui.data_mut(|d| {
+                    d.insert_temp(
+                        egui::Id::new(("tip-spacing", label)),
+                        _button.rect,
+                    )
+                });
+            }
+        });
+        if self.values.spacing != before {
+            self.preview = Default::default();
+        }
+        let mut brush = item.preset.brush.clone();
+        brush.spacing = self.values.spacing;
+        self.preview.show(ui, &brush, false);
+    }
+}
+
+pub(super) fn f2(ui: &Ui) -> bool {
+    !egui::Popup::is_any_open(ui.ctx())
+        && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::F2))
+}

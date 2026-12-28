@@ -138,6 +138,7 @@ impl Parfait {
             preview_pending: true,
             pack: Some(Format::Preset),
             canvas: None,
+            edit: None,
             items,
             files: 0,
             filter: Default::default(),

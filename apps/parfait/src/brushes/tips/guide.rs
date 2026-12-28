@@ -85,6 +85,15 @@ const ENTRIES: &[Entry] = &[
         ],
     },
     Entry {
+        title: "F2  ·  이름과 간격  ·  Name and spacing",
+        aliases: "편집 이름 변경 도장 연속 넓게 복원 rename edit stamp reset",
+        icon: Icon::Rename,
+        text: [
+            "검토 중 연필을 누르거나 검색 결과에서 F2를 누르세요. 끝 모양과 획을 보며 간격을 바꿉니다. 적용 후 체크한 브러시만 추가됩니다.",
+            "Click the pencil or press F2 on a search result. Preview the tip and stroke while adjusting spacing. Apply, then add the checked brushes.",
+        ],
+    },
+    Entry {
         title: "64 files  ·  128 MiB",
         aliases: "제한 용량 최대 한도 limit size slots",
         icon: Icon::Information,
@@ -419,6 +428,8 @@ mod tests {
             "CSP",
             "클튜",
             "한도",
+            "F2",
+            "rename",
             "Photoshop .PAT",
             "pressure",
             "KPP",

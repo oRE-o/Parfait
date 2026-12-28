@@ -12,9 +12,14 @@ impl Item {
         stroke_budget: &mut usize,
         cursor: bool,
         reveal: bool,
-    ) {
-        let (rect, response) =
-            ui.allocate_exact_size(cell, egui::Sense::click());
+    ) -> bool {
+        let (id, rect) = ui.allocate_space(cell);
+        let font = egui::TextStyle::Body.resolve(ui.style());
+        let caption = font.size + 13.;
+        let area = rect.with_max_y(rect.bottom() - caption);
+        let footer = rect.with_min_y(area.bottom()).shrink(2.);
+        let pen = footer.with_min_x(footer.right() - 24.);
+        let response = ui.interact(rect, id, egui::Sense::click());
         let name = &self.preset.name;
         let [w, h] = self.original;
         let size = if w == 0 {
@@ -41,8 +46,17 @@ impl Item {
         if let Some(other) = &self.duplicate {
             label.push_str(&format!("\n같은 모양 · {other}\n설정은 다를 수 있습니다. · Same tip, settings may differ."));
         }
+        if let Some(values) = &self.initial {
+            label.push_str(&format!("\n처음 이름 · {}", values.name));
+        }
         let active = self.selected || available;
-        if active && response.clicked() {
+        if active
+            && response.clicked()
+            && (packing
+                || !response
+                    .interact_pointer_pos()
+                    .is_some_and(|p| pen.contains(p)))
+        {
             self.selected = !self.selected;
         }
         response.widget_info(|| {
@@ -61,8 +75,23 @@ impl Item {
             response.scroll_to_me(None);
         }
         if !ui.is_rect_visible(rect) {
-            return;
+            return false;
         }
+        let edit = (!packing).then(|| {
+            let button =
+                ui.interact(pen, id.with("edit"), egui::Sense::click());
+            let hint = format!(
+                "{name} · 이름과 간격 편집 · Edit name and spacing · F2"
+            );
+            button.widget_info(|| {
+                egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &hint)
+            });
+            #[cfg(test)]
+            ui.data_mut(|d| {
+                d.insert_temp(egui::Id::new(("tip-edit", name)), pen)
+            });
+            button.on_hover_text(hint)
+        });
         let hovered = cursor || response.hovered() || response.has_focus();
         response.on_hover_text(if active {
             label
@@ -116,9 +145,6 @@ impl Item {
         };
         let color =
             if active { style.text_color() } else { style.weak_text_color() };
-        let font = egui::TextStyle::Body.resolve(ui.style());
-        let caption = font.size + 13.;
-        let area = rect.with_max_y(rect.bottom() - caption);
         if let Some(texture) = texture {
             let original = texture.size_vec2();
             let size = original
@@ -178,10 +204,24 @@ impl Item {
             ui.painter().rect_filled(slot, 3., bg);
             widgets::paint_flat_icon(ui, slot, widgets::Icon::Copy, false, 18.);
         }
-        let footer = rect.with_min_y(area.bottom()).shrink(2.);
         if self.selected {
             ui.painter().rect_filled(footer, 3., style.selection.bg_fill);
         }
+        let footer = if let Some(button) = &edit {
+            let hot = button.has_focus() || button.hovered();
+            if hot {
+                ui.painter().rect_stroke(
+                    pen,
+                    3.,
+                    style.selection.stroke,
+                    egui::StrokeKind::Inside,
+                );
+            }
+            widgets::paint_flat_icon(ui, pen, widgets::Icon::Rename, hot, 18.);
+            footer.with_max_x(pen.left())
+        } else {
+            footer
+        };
         let text = super::super::fit_brush_name(
             ui,
             if packing { super::super::finder::names(name).0 } else { name },
@@ -194,6 +234,7 @@ impl Item {
             text,
             color,
         );
+        edit.is_some_and(|button| button.clicked())
     }
 }
 
@@ -455,6 +496,10 @@ impl Review {
             packing,
         );
         let visible = &results.indices;
+        let mut edit_index = None;
+        if !packing && !self.filter.composing(ui) && super::edit::f2(ui) {
+            edit_index = visible.get(results.cursor.unwrap_or(0)).copied();
+        }
         let filtered = visible.len() != self.items.len();
         let marked =
             visible.iter().filter(|&&i| self.items[i].selected).count();
@@ -633,7 +678,7 @@ impl Review {
                                         } else {
                                             egui::vec2(tile.x, row_height)
                                         };
-                                        item.tile(
+                                        if item.tile(
                                             ui,
                                             size,
                                             count < slots,
@@ -644,7 +689,9 @@ impl Review {
                                             results.cursor == Some(pos),
                                             results.scroll_to_cursor
                                                 && results.cursor == Some(pos),
-                                        );
+                                        ) {
+                                            edit_index = Some(index);
+                                        }
                                         changed |= item.mask_picker(ui, tile.x);
                                     },
                                 );
@@ -672,6 +719,11 @@ impl Review {
             self.repeats = super::duplicates::annotate(&mut self.items);
         }
         ui.separator();
+        if let Some(index) = edit_index {
+            self.edit_tip(index);
+            ui.ctx().request_repaint();
+            return None;
+        }
         // Anchor both buttons to the top so a large font cannot shift the
         // second button when the first one expands the row.
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {

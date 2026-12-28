@@ -1,6 +1,7 @@
 //! Tip imports are staged outside the saved library until the user confirms.
 mod canvas;
 mod duplicates;
+mod edit;
 mod filter;
 mod formats;
 pub(crate) use formats::is_image;
@@ -86,6 +87,7 @@ struct Item {
     in_zip: bool,
     filename: String,
     preset: Preset,
+    initial: Option<edit::Values>,
     original: [usize; 2],
     selected: bool,
     texture: Option<egui::TextureHandle>,
@@ -94,6 +96,7 @@ struct Item {
 struct Review {
     preview_pending: bool,
     canvas: Option<canvas::Draft>,
+    edit: Option<edit::Draft>,
     pack: Option<super::export::Format>,
     keys: widgets::dialog_keys::DialogKeys,
     repeats: usize,
@@ -277,6 +280,7 @@ impl Parfait {
             .then(|| canvas::Draft::new(&batch.items[0], taken));
         Review {
             canvas,
+            edit: None,
             preview_pending: true,
             pack: None,
             keys: Default::default(),
@@ -409,6 +413,20 @@ impl Parfait {
             });
             ctx.request_repaint_after(Duration::from_millis(32));
         } else if let Some(mut review) = self.tip_import.review.take() {
+            if ctx
+                .data_mut(|d| {
+                    d.remove_temp::<bool>(egui::Id::new("preview-tip-edit"))
+                })
+                .unwrap_or_default()
+            {
+                review.edit_tip(0);
+                review.preview_pending = false;
+            }
+            if review.edit.is_some() {
+                review.edit_ui(self, ctx);
+                self.tip_import.review = Some(review);
+                return;
+            }
             let result = modal.show(ctx, |ui| {
                 if review.canvas.is_some() {
                     return review.canvas_ui(ui);

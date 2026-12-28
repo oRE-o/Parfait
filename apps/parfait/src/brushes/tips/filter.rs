@@ -8,6 +8,7 @@ pub(super) struct Filter {
     selected_only: bool,
     input: search::SearchInput,
     cursor: Option<usize>,
+    edited: Option<usize>,
 }
 
 pub(super) struct Matches {
@@ -19,7 +20,11 @@ pub(super) struct Matches {
 }
 
 impl Filter {
-    fn matches(&self, items: &[Item]) -> Vec<usize> {
+    pub(super) fn reveal_after_edit(&mut self, index: usize) {
+        self.edited = Some(index);
+    }
+
+    pub(super) fn matches(&self, items: &[Item]) -> Vec<usize> {
         let needle = ui_text::search_text(&self.query);
         items
             .iter()
@@ -45,6 +50,7 @@ impl Filter {
                 (needle.is_empty()
                     || [
                         &item.preset.name[..],
+                        item.initial.as_ref().map_or("", |v| v.name.as_str()),
                         &item.filename,
                         item.bundle.as_deref().unwrap_or_default(),
                         if item.in_zip {
@@ -124,7 +130,7 @@ impl Filter {
         }
         let scope =
             if packing { "이름·분류" } else { "이름·파일·형식" };
-        let hint = format!(
+        let mut hint = format!(
             concat!(
                 "{} · Find · Ctrl/Cmd+F\n",
                 "↑ ↓ 한 항목 · PgUp PgDn 한 줄 · Enter 선택\n",
@@ -132,6 +138,10 @@ impl Filter {
             ),
             scope
         );
+        if !packing {
+            hint.push_str("\nF2 이름과 간격 편집 · Edit name and spacing");
+        }
+        let edited = self.edited.take();
         let batch =
             items.iter().filter(|item| item.masks.is_some()).take(2).count()
                 == 2;
@@ -150,7 +160,7 @@ impl Filter {
                 if nav.find {
                     search::select_all(&field, &self.query);
                 }
-                if nav.enter {
+                if nav.enter || edited.is_some() {
                     field.request_focus();
                 }
                 if widgets::icon(
@@ -193,6 +203,9 @@ impl Filter {
         if reset || !focused {
             self.cursor = None;
         }
+        if let Some(index) = edited {
+            self.cursor = indices.iter().position(|&i| i == index);
+        }
         if !indices.is_empty() && (nav.direction != 0 || nav.enter) {
             let row = match self.cursor {
                 None if nav.direction < 0 => indices.len() - 1,
@@ -218,7 +231,9 @@ impl Filter {
             indices,
             reset,
             cursor: self.cursor,
-            scroll_to_cursor: nav.direction != 0 || nav.enter,
+            scroll_to_cursor: nav.direction != 0
+                || nav.enter
+                || edited.is_some(),
             masks_changed,
         }
     }
