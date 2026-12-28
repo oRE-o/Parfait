@@ -11,8 +11,18 @@ const MODES: [(GapMode, &str, usize, f32); 4] = [
 ];
 
 pub fn gap_selector(ui: &mut egui::Ui, brush: &mut Brush) {
-    ui.horizontal(|ui| {
+    let label = ui.painter().layout_no_wrap(
+        "간격 방식".into(),
+        egui::TextStyle::Body.resolve(ui.style()),
+        ui.visuals().text_color(),
+    );
+    let stacked = ui.available_width()
+        < label.size().x + 96. + ui.spacing().item_spacing.x;
+    if stacked {
         ui.label("간격 방식");
+    }
+    ui.horizontal(|ui| {
+        if !stacked {ui.label("간격 방식");}
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 0.;
             for (mode, label, count, distance) in MODES.into_iter().rev() {

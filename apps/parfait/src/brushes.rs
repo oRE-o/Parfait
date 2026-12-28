@@ -10,6 +10,9 @@ pub(crate) const IMPORT_TIPS: &str = concat!(
 );
 pub(crate) use tips::{TipImport, is_image as is_tip_image, is_tip_file};
 mod finder;
+pub(crate) fn display_name(name: &str) -> &str {
+    finder::names(name).0
+}
 mod naming;
 use crate::brush_details::PropertyLayout;
 use crate::file_dialog::GuardedDialog;
@@ -1109,23 +1112,27 @@ pub(crate) fn pressure_graph(
     let id = ui.id().with("brush_pressure_selection");
     let mut selected =
         ui.data(|d| d.get_temp::<Option<usize>>(id)).unwrap_or(Some(0));
-    let plot = crate::curve_editor::edit_brush(
-        ui,
-        "brush_pressure",
-        curve,
-        &mut selected,
-        crate::curve_editor::Options {
-            input: "필압",
-            side: 200.,
-            fixed_x: false,
-            fixed_endpoints: false,
-            increasing: false,
-            max_points: parfait_core::MAX_CURVE_POINTS,
-            delete_on_drag_out: true,
-            marker: Some(pressure),
-            ..Default::default()
-        },
-    );
+    let plot = ui
+        .vertical_centered(|ui| {
+            crate::curve_editor::edit_brush(
+                ui,
+                "brush_pressure",
+                curve,
+                &mut selected,
+                crate::curve_editor::Options {
+                    input: "필압",
+                    side: 200.,
+                    fixed_x: false,
+                    fixed_endpoints: false,
+                    increasing: false,
+                    max_points: parfait_core::MAX_CURVE_POINTS,
+                    delete_on_drag_out: true,
+                    marker: Some(pressure),
+                    ..Default::default()
+                },
+            )
+        })
+        .inner;
     ui.data_mut(|d| d.insert_temp(id, selected));
     ui.weak(format!(
         "기준점 {}/{} · 선택하여 핸들 조절",

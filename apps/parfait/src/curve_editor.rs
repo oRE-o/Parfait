@@ -148,9 +148,22 @@ fn edit_inner(
         if selected.is_some_and(|i| i >= points.len()) {
             *selected = None;
         }
-        let side = (ui.available_width() - 42.).min(options.side).max(40.);
-        let (outer, response) =
-            ui.allocate_exact_size(egui::vec2(side + 42., side + 36.), Sense::click_and_drag());
+        let axis = if controls.is_some() {
+            (egui::TextStyle::Body.resolve(ui.style()).size * 0.8).clamp(10., 18.)
+        } else {10.};
+        let axis_font = egui::FontId::proportional(axis);
+        let left = if controls.is_some() {
+            ["100%", options.output].into_iter().map(|s| {
+                ui.painter().layout_no_wrap(
+                    s.into(), axis_font.clone(), Color32::LIGHT_GRAY,
+                ).size().x.ceil() + 5.
+            }).fold(30., f32::max)
+        } else { 30. };
+        let side = (ui.available_width() - left - 12.).min(options.side).max(40.);
+        let (outer, response) = ui.allocate_exact_size(
+            egui::vec2(side + left + 12., side + 26. + axis),
+            Sense::click_and_drag(),
+        );
         response.widget_info(|| {
             egui::WidgetInfo::labeled(
                 egui::WidgetType::Other,
@@ -158,7 +171,7 @@ fn edit_inner(
                 format!("{} 반응 곡선", options.input),
             )
         });
-        let r = Rect::from_min_size(outer.min + egui::vec2(30., 12.), egui::vec2(side, side));
+        let r = Rect::from_min_size(outer.min + egui::vec2(left, 12.), egui::vec2(side, side));
         let pos =
             |v: [f32; 2]| egui::pos2(r.left() + v[0] * r.width(), r.bottom() - v[1] * r.height());
         let value = |p: Pos2| {
@@ -318,7 +331,7 @@ fn edit_inner(
                 at,
                 align,
                 text,
-                egui::FontId::proportional(10.),
+                axis_font.clone(),
                 Color32::LIGHT_GRAY,
             );
         };
