@@ -36,7 +36,8 @@
 - [단축키의 브러시 다시 연결](brush-workflow-2026-12-28.md#단축키의-브러시-다시-연결)에서 프리셋과 PKEYS의 누락·중복 이름을 직접 연결한다. [Graphite 18 pt](images/linkbrushes-2026-12-28.png), [Plum 24 pt](images/linklarge-2026-12-28.png)와 관련 검사 33건 통과. 다른 브러시가 이전 이름을 쓰면 자동으로 연결되는 한계가 있다.
 - [브러시 시트 분할](brush-workflow-2026-12-28.md#브러시-시트-분할)은 이미지 한 장을 2~128칸으로 나눠 선택 등록한다. [Graphite 18 pt](images/sheetmasks-2026-12-28.png)와 [Plum 24 pt](images/sheetlarge-2026-12-28.png), 관련 검사 36건 통과. 같은 크기의 칸만 지원한다.
 - [시트 여백과 칸 간격](brush-workflow-2026-12-28.md#시트-여백과-칸-간격)에서 네 변의 여백과 두 축의 간격을 제외해 팁을 나눈다. 38건 통과. [큰 글꼴 미리보기](images/sheetinsetslarge-2026-12-28.png). 불규칙한 칸은 미지원이다.
-- 다음은 [단축키 연결](../apps/parfait/src/shortcuts/editor/exchange/links.rs)에서 누락된 브러시를 검색하고 모양을 보며 다시 연결하는 작업이다. 작은 창과 큰 글꼴, 키보드 선택과 취소를 확인한다.
+- [단축키 연결 대상 찾기](brush-workflow-2026-12-28.md#단축키-연결-대상-찾기)에서 한영 검색·팁 비교·키보드 선택을 지원한다. 34건 통과. [큰 글꼴 검색](images/linkfinderlarge-2026-12-28.png). 실제 IME와 화면 읽기 프로그램 확인이 남았다.
+- 다음은 [브러시 묶음](../apps/parfait/src/brushes/tips/pack.rs)의 이미지 팁을 한 장의 PNG 시트로 내보내는 작업이다. 원래 설정을 보존하는 ZIP과 구분하고 크기가 다른 팁의 가운데 정렬, 누락될 설정, 마지막 줄의 빈 칸과 마스크 픽셀 왕복을 확인한다.
 
 ## 12월 27~28일 스킨과 기능 개발
 

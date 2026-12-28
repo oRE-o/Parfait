@@ -489,7 +489,7 @@ fn library_preview_image(brush: &Brush) -> egui::ColorImage {
     stroke_preview(brush, [0, 0, 0, 0], [235, 235, 235])
 }
 
-fn library_tip_image(brush: &Brush) -> egui::ColorImage {
+pub(crate) fn library_tip_image(brush: &Brush) -> egui::ColorImage {
     // Imported tips are raw coverage, independent of the current ink and dynamics.
     if let BrushTip::Image { width, height, mask } = &brush.tip {
         return egui::ColorImage::new(

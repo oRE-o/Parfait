@@ -676,3 +676,72 @@ fn missing_file_brush_relinks_all_its_keys_without_overwriting_source() {
     }
     assert_eq!(std::fs::read(&path).unwrap(), bytes);
 }
+
+#[test]
+fn brush_link_search_filters_aliases_and_keeps_ime_and_escape_local() {
+    use crate::file_dialog::tests::mock;
+    let (dir, mut app, ctx) = setup();
+    let before = app.keymap.clone();
+    let mut old = app.presets.clone();
+    old[0].name = "옛 펜".into();
+    let mut source = before.clone();
+    let key = Chord::new(Key::F8, false, false, false);
+    source.assign(Command::BrushPreset(0), None, key, false).unwrap();
+    let path = dir.path().join("missing.pkeys");
+    source.export_file(path.clone(), &old).unwrap();
+    mock(&ctx, vec![Some(vec![path])]);
+    tap(&mut app, &ctx, Id::new("shortcut_files"));
+    button(&mut app, &ctx, "가져오기…");
+    let open = |app: &mut Parfait| tap(app, &ctx, Id::new(("link_to", 0usize)));
+    open(&mut app);
+    narrow(&mut app, &ctx, vec![Event::Text("xyz".into())]);
+    let out = narrow(&mut app, &ctx, vec![]);
+    visible(&ctx, &out, &["일치하는 브러시가 없습니다."]);
+    press(&mut app, &ctx, Key::Enter, Modifiers::NONE);
+    assert!(egui::Popup::is_any_open(&ctx));
+    press(&mut app, &ctx, Key::Escape, Modifiers::NONE);
+    assert!(!egui::Popup::is_any_open(&ctx));
+    assert!(app.shortcut_editor.as_ref().unwrap().exchange.is_some());
+    open(&mut app);
+    narrow(&mut app, &ctx, vec![Event::Text("rOund Pen".into())]);
+    let out = narrow(&mut app, &ctx, vec![]);
+    visible(&ctx, &out, &["둥근 펜"]);
+    press(&mut app, &ctx, Key::Escape, Modifiers::NONE);
+    open(&mut app);
+    narrow(
+        &mut app,
+        &ctx,
+        vec![Event::Ime(egui::ImeEvent::Preedit {
+            text: "페".into(),
+            active_range_chars: None,
+        })],
+    );
+    let mut release = super::key(Key::Enter, Modifiers::NONE);
+    if let Event::Key { pressed, .. } = &mut release {
+        *pressed = false;
+    }
+    narrow(
+        &mut app,
+        &ctx,
+        vec![
+            Event::Ime(egui::ImeEvent::Commit("펜".into())),
+            super::key(Key::Enter, Modifiers::NONE),
+            release,
+        ],
+    );
+    assert!(egui::Popup::is_any_open(&ctx));
+    let out = narrow(&mut app, &ctx, vec![]);
+    visible(&ctx, &out, &["둥근 펜", "점선 펜"]);
+    press(&mut app, &ctx, Key::ArrowDown, Modifiers::NONE);
+    press(&mut app, &ctx, Key::Enter, Modifiers::NONE);
+    assert!(!egui::Popup::is_any_open(&ctx));
+    button(&mut app, &ctx, "초안 교체");
+    let slot =
+        app.presets.iter().position(|p| p.name == "Dotted pen").unwrap() as u8;
+    assert_eq!(
+        app.shortcut_editor.as_ref().unwrap().draft.resolve(key, None),
+        Some(Command::BrushPreset(slot))
+    );
+    button(&mut app, &ctx, "취소");
+    assert!(app.keymap == before);
+}

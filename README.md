@@ -102,7 +102,7 @@ Ctrl/Cmd + Plus/Minus no longer scales the UI. Space + pointer drag pans; pressi
 
 ## Controls
 
-**단축키 설정 → 프리셋·파일** opens local shortcut layouts and `.pkeys` files. If an old brush name is missing or ambiguous, [choose a replacement](docs/images/linkbrushes-2026-12-28.png) for all its keys. Each destination must have a unique name and can serve one source brush. Once every row has a match, review the changes. **초안 교체** replaces the entire draft, including removal of omitted shortcuts. Use **되돌리기** to undo or **적용 후 닫기** to save. To reuse your choices, save the draft under a new preset name. An exact name match still links automatically, even if a different brush now uses that name.
+**단축키 설정 → 프리셋·파일** opens local shortcut layouts and `.pkeys` files. If an old brush name is missing or ambiguous, [choose a replacement](docs/images/linkbrushes-2026-12-28.png) for all its keys. Use the [brush finder](docs/images/linkfinder-2026-12-28.png) to compare tip shapes or search built-in names in Korean or English. Press ↑ or ↓ to move, Enter to link and Esc to dismiss the finder. Each destination must have a unique name and can serve one source brush. Once every row has a match, review the changes. **초안 교체** replaces the entire draft, including removal of omitted shortcuts. Use **되돌리기** to undo or **적용 후 닫기** to save. To reuse your choices, save the draft under a new preset name. An exact name match still links automatically, even if a different brush now uses that name.
 
 | Action | Shortcut |
 | --- | --- |

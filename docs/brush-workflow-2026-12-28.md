@@ -36,7 +36,8 @@
 - [x] [단축키의 브러시 다시 연결](#단축키의-브러시-다시-연결). 프리셋과 PKEYS의 빠진 이름을 직접 연결하고 변경 미리보기·해제·되돌리기·저장 후 복원을 확인했다.
 - [x] [브러시 시트 분할](#브러시-시트-분할). 원본 해상도에서 분리한 뒤 마스크별 빈 칸·순서·크기·개수 제한과 취소, 저장 후 재시작을 확인했다.
 - [x] [시트 여백과 칸 간격](#시트-여백과-칸-간격)에서 가장자리 네 곳과 가로·세로 간격, 초기화, 잘못된 치수와 원본 보존을 확인했다.
-- [ ] 단축키 프리셋에서 빠진 브러시를 다시 연결할 때 이름으로 찾고 모양을 확인하도록 한다. 큰 글꼴과 좁은 창에서 키보드 선택 및 취소를 확인한다.
+- [x] [단축키 연결 대상 찾기](#단축키-연결-대상-찾기)에서 한영 이름 검색과 모양 미리보기, 작은 창과 큰 글꼴에서 키보드 선택과 취소를 확인했다.
+- [ ] 묶음에서 여러 이미지 팁을 한 장의 PNG 시트로 내보내 다른 앱에서도 꺼내 쓰게 한다. 원래 설정을 보존하는 ZIP과 차이를 설명하고 픽셀 왕복과 빈 칸을 검증한다.
 - [ ] 마감 시 검증한 범위와 외부 앱·실기에서 남은 확인을 나눠 인계하고 원격 상태를 대조한다.
 
 ## ABR 샘플 읽기
@@ -450,4 +451,14 @@ cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline 
 
 ```sh
 cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline -j 1 -p parfait --bin parfait -- brushes::tips:: brushes::naming:: --test-threads=1
+```
+
+## 단축키 연결 대상 찾기
+
+**단축키 설정 → 프리셋·파일**에서 이름이 달라진 브러시의 **브러시 선택…**을 누른다. [검색창](images/linkfinder-2026-12-28.png)에서 기본 브러시는 한글과 영문 이름, 사용자 브러시는 저장한 이름으로 찾는다. 대소문자와 공백은 무시한다. 팁 모양을 비교하고 ↑ ↓로 이동해 Enter로 연결한다. 다른 항목과 연결된 브러시나 이름이 중복된 후보는 건너뛴다. Esc는 검색창만 닫는다. 연결을 바꾼 뒤에도 **초안 교체 → 적용 후 닫기** 전까지 실제 키는 유지된다.
+
+[검색 목록](../apps/parfait/src/shortcuts/editor/exchange/links.rs)은 한 번 그릴 때 화면에 보이는 팁 한 개까지만 새로 만들며 화면 밖의 텍스처는 목록을 갱신할 때 해제한다. [작은 창 검사](../apps/parfait/src/shortcuts/editor/tests/compact.rs) 등 34건 통과. 410 × 520, 24pt에서 한글 조합 확정 Enter와 실제 선택을 구분하고 결과 없음, 영문 검색, 선택·취소, 기존 연결 해제, 저장 후 다시 열기를 확인했다. macOS 별도 프로필의 Graphite 18pt와 [Plum 24pt](images/linkfinderlarge-2026-12-28.png)에서 후보와 키보드 안내를 확인했고 두 실행 모두 정상 종료했다. 팁 하나의 모양을 보여 주므로 간격과 필압에 따른 획 차이는 보조 도구에서 확인한다. 실제 IME와 화면 읽기 프로그램, 타 OS 실기는 미검증이다.
+
+```sh
+cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline -j 1 -p parfait --bin parfait -- shortcuts::editor::tests shortcuts::keymap:: named_presets:: --test-threads=1
 ```
