@@ -122,8 +122,18 @@ pub fn read(
     let mut bytes = Vec::new();
     check()?;
     source.take(MAX_BYTES as u64 + 1).read_to_end(&mut bytes)?;
+    let mut remaining = MAX_PIXELS;
+    read_bytes(&bytes, &mut remaining, check)
+}
+
+/// Archive imports also bound the total pixels across multiple ABR members.
+pub fn read_bytes(
+    bytes: &[u8],
+    remaining: &mut usize,
+    check: impl Fn() -> Result<()>,
+) -> Result<Library> {
     ensure!(bytes.len() <= MAX_BYTES, "ABR 파일은 최대 64 MiB입니다.");
-    let mut input = Input(&bytes);
+    let mut input = Input(bytes);
     let (version, minor) = (input.short()?, input.short()?);
     let header = match (version, minor) {
         (6 | 10, 1) => 47,
@@ -132,7 +142,7 @@ pub fn read(
             "지원하지 않는 ABR 버전입니다. v6·v10 샘플 브러시를 사용하세요."
         ),
     };
-    let mut budget = MAX_PIXELS;
+    let mut budget = MAX_PIXELS.min(*remaining);
     let mut library = Library { samples: Vec::new(), skipped: 0 };
     let mut sections = 0;
     while !input.0.is_empty() {
@@ -159,7 +169,10 @@ pub fn read(
             if !table.0.is_empty() {
                 table.take(padding)?;
             }
-            match sample(record, index, header, &mut budget, &check)? {
+            let before = budget;
+            let result = sample(record, index, header, &mut budget, &check);
+            *remaining -= before - budget;
+            match result? {
                 Some(tip) => library.samples.push(tip),
                 None => library.skipped += 1,
             }
