@@ -1,6 +1,6 @@
 //! The same local reference is available before choosing files and inside a review.
 use super::{Parfait, egui, widgets};
-use crate::{settings::search, ui_text};
+use crate::{settings::search, shortcuts::Command, ui_text};
 use egui::{Key, RichText, Ui, vec2};
 use widgets::Icon;
 
@@ -217,8 +217,8 @@ const DROP: Entry = Entry {
     aliases: "놓기 끌기 끌어놓기 드래그 드롭 drag drop canvas palette",
     icon: Icon::Move,
     text: [
-        "이미지와 브러시를 함께 보조 도구 팔레트에 놓으면 한 번에 검토합니다. 이미지만 캔버스에 놓으면 그림을 새 탭으로 엽니다.",
-        "Drop images and brushes together on the Sub tools palette to review them as tips. Drop just images on the canvas to open artwork in new tabs.",
+        "이미지와 브러시를 함께 보조 도구 팔레트에 놓으면 한 번에 검토합니다. 캔버스에서 PNG·PSD 등은 그림으로, .apng와 Netpbm은 팁으로 열립니다.",
+        "Drop images and brushes together on the Sub tools palette to review them as tips. Canvas drops open PNG and PSD as artwork, .apng and Netpbm as tips.",
     ],
 };
 
@@ -288,6 +288,102 @@ enum Action {
     Stay,
     Back,
     Pick,
+    Tool(Command),
+}
+
+struct Tool {
+    command: Command,
+    label: [&'static str; 2],
+    formats: &'static str,
+    icon: Icon,
+}
+
+const TOOLS: &[Tool] = &[
+    Tool {
+        command: Command::ColorSet,
+        label: ["색상표", "Swatches"],
+        formats: "ACO RGB · ACT · GPL · JASC PAL · HEX",
+        icon: Icon::Swatches,
+    },
+    Tool {
+        command: Command::ShortcutPresets,
+        label: ["단축키", "Shortcuts"],
+        formats: ".pkeys",
+        icon: Icon::ShortcutPresets,
+    },
+    Tool {
+        command: Command::PreferencePresets,
+        label: ["설정", "Preferences"],
+        formats: ".pprefs",
+        icon: Icon::PreferencePresets,
+    },
+    Tool {
+        command: Command::EditPreferences,
+        label: ["스킨", "Skin"],
+        formats: ".pskin",
+        icon: Icon::Palette,
+    },
+    Tool {
+        command: Command::WorkspaceFiles,
+        label: ["배치", "Layout"],
+        formats: ".playout",
+        icon: Icon::WorkspaceFiles,
+    },
+];
+
+impl Tool {
+    // Some command icons are vector artwork with no corresponding font glyph.
+    fn button(&self, ui: &mut Ui, english: bool, reason: Option<&str>) -> bool {
+        let label = self.label[english as usize];
+        let font = egui::TextStyle::Button.resolve(ui.style());
+        let color = if reason.is_none() {
+            ui.visuals().text_color()
+        } else {
+            ui.visuals().weak_text_color()
+        };
+        let galley = ui.painter().layout_no_wrap(label.into(), font, color);
+        let size = vec2(galley.size().x + 37., (galley.size().y + 7.).max(28.));
+        let response = ui.add_enabled(
+            reason.is_none(),
+            egui::Button::new("").min_size(size),
+        );
+        response.widget_info(|| {
+            egui::WidgetInfo::labeled(
+                egui::WidgetType::Button,
+                response.enabled(),
+                format!("{label} · {}", self.formats),
+            )
+        });
+        let mid = response.rect.left_center();
+        let slot =
+            egui::Rect::from_center_size(mid + vec2(15., 0.), vec2(21., 21.));
+        widgets::paint_flat_icon(ui, slot, self.icon, false, 19.);
+        let position = mid + vec2(29., -galley.size().y / 2.);
+        ui.painter().galley(position, galley, color);
+        #[cfg(test)]
+        ui.data_mut(|d| {
+            d.insert_temp(
+                egui::Id::new(("action_button", label)),
+                response.rect,
+            )
+        });
+        response
+            .on_hover_text(self.formats)
+            .on_disabled_hover_text(reason.unwrap_or_default())
+            .clicked()
+    }
+
+    fn matches(&self, query: &str) -> bool {
+        let haystack = ui_text::search_text(&format!(
+            "{} {}",
+            self.label.join(" "),
+            self.formats
+        ));
+        query.split_whitespace().all(|word| {
+            haystack
+                .contains(&ui_text::search_text(word.trim_start_matches('.')))
+        })
+    }
 }
 
 impl Guide {
@@ -300,6 +396,7 @@ impl Guide {
         ui: &mut Ui,
         review: bool,
         blocked: Option<&str>,
+        app: &Parfait,
     ) -> Action {
         let screen = ui.ctx().content_rect().size();
         let width = (screen.x - 44.).clamp(240., 598.);
@@ -314,7 +411,11 @@ impl Guide {
             let (slot, _) =
                 ui.allocate_exact_size(vec2(24., 24.), egui::Sense::hover());
             widgets::paint_flat_icon(ui, slot, Icon::Guide, true, 22.);
-            ui.strong(text("브러시 형식 안내", "Brush formats"));
+            ui.strong(if review {
+                text("브러시 형식 안내", "Brush formats")
+            } else {
+                text("파일 형식·가져오기", "Import tools")
+            });
             ui.with_layout(
                 egui::Layout::right_to_left(egui::Align::Center),
                 |ui| {
@@ -391,6 +492,12 @@ impl Guide {
         if nav.enter {
             ui.memory_mut(|m| m.request_focus(id));
         }
+        let mut action = Action::Stay;
+        let tools: Vec<_> = TOOLS
+            .iter()
+            .filter(|t| !review && t.matches(&self.query))
+            .collect();
+        let tools_only = results.is_empty() && !tools.is_empty();
         let body = (screen.y - 4. * line - 130.).clamp(85., 405.);
         ui.separator();
         egui::ScrollArea::vertical()
@@ -404,6 +511,23 @@ impl Guide {
                 if let Some(reason) = blocked {
                     ui.colored_label(ui.visuals().warn_fg_color, reason);
                 }
+                if !tools.is_empty() {
+                    ui.horizontal_wrapped(|ui| {
+                        for tool in &tools {
+                            let reason = if app.documents.is_empty() {
+                                Some(text("그림을 먼저 열어 주세요.", "Open a drawing first."))
+                            } else { app.command_disabled_reason(tool.command) };
+                            if tool.button(ui, en, reason) {
+                                action = Action::Tool(tool.command);
+                            }
+                        }
+                    });
+                    if !self.query.trim().is_empty() {
+                        for tool in &tools {ui.label(tool.formats);}
+                    }
+                    ui.weak(text("색상표·설정·배치 파일은 한 번에 하나씩 이 창에 놓으세요.", "Drop one swatch, settings or layout file here at a time."));
+                    ui.separator();
+                }
                 if self.query.trim().is_empty() {
                     let placement = if review {
                         text(
@@ -412,14 +536,14 @@ impl Guide {
                         )
                     } else {
                         text(
-                            "이 창이나 보조 도구에 이미지와 브러시를 함께 놓으세요. 캔버스에 놓은 이미지는 그림으로 열립니다.",
-                            "Drop images and brushes together here or on Sub tools. Drop images on the canvas to open artwork.",
+                            "브러시와 이미지를 이 창이나 보조 도구에 함께 놓으세요. 캔버스에서 PNG·PSD 등은 그림으로, .apng와 Netpbm은 팁으로 열립니다.",
+                            "Drop brushes and images together here or on Sub tools. On the canvas, PNG and PSD open as art. .apng and Netpbm open as tips.",
                         )
                     };
                     ui.add(egui::Label::new(placement).wrap());
                     ui.separator();
                 }
-                if results.is_empty() {
+                if results.is_empty() && tools.is_empty() {
                     ui.label(text(
                         "일치하는 항목이 없습니다. 확장자나 앱 이름으로 찾아보세요.",
                         "No matches. Try a file extension or an app name.",
@@ -448,42 +572,39 @@ impl Guide {
                 }
             });
         ui.separator();
-        let mut action = Action::Stay;
-        ui.with_layout(
-            egui::Layout::right_to_left(egui::Align::Center),
-            |ui| {
-                let label = match (review, en) {
-                    (true, true) => "Back",
-                    (true, false) => "검토로 돌아가기",
-                    (false, true) => "Close",
-                    (false, false) => "닫기",
-                };
-                if widgets::action_button(
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+            let label = match (review, en) {
+                (true, true) => "Back",
+                (true, false) => "검토로 돌아가기",
+                (false, true) => "Close",
+                (false, false) => "닫기",
+            };
+            if widgets::action_button(
+                ui,
+                label,
+                if review { 160. } else { 80. },
+            )
+            .on_hover_text("Esc · F1")
+            .clicked()
+            {
+                action = Action::Back;
+            }
+            if !review
+                && !tools_only
+                && widgets::labeled_action(
                     ui,
-                    label,
-                    if review { 160. } else { 80. },
+                    Icon::Import,
+                    text("브러시 파일 선택…", "Brush files…"),
+                    "브러시 가져오기 · Import brush tips",
+                    true,
+                    blocked.is_none(),
                 )
-                .on_hover_text("Esc · F1")
+                .on_disabled_hover_text(blocked.unwrap_or_default())
                 .clicked()
-                {
-                    action = Action::Back;
-                }
-                if !review
-                    && widgets::labeled_action(
-                        ui,
-                        Icon::Import,
-                        text("파일 선택…", "Choose files…"),
-                        "브러시 가져오기 · Import brush tips",
-                        true,
-                        blocked.is_none(),
-                    )
-                    .on_disabled_hover_text(blocked.unwrap_or_default())
-                    .clicked()
-                {
-                    action = Action::Pick;
-                }
-            },
-        );
+            {
+                action = Action::Pick;
+            }
+        });
         if !self.input.composing && toggle(ui) {
             action = Action::Back;
         }
@@ -492,6 +613,22 @@ impl Guide {
 }
 
 impl Parfait {
+    // Temporarily lift only the standalone, read-only guide. A guide above a
+    // pending brush review never yields its modal to a different editor.
+    pub(crate) fn with_format_hub_closed(&mut self, f: impl FnOnce(&mut Self)) {
+        let guide = if self.tip_import.browsing_formats() {
+            self.tip_import.guide.take()
+        } else {
+            None
+        };
+        f(self);
+        if let Some(guide) = guide
+            && !self.dialog_open()
+        {
+            self.tip_import.guide = Some(guide);
+        }
+    }
+
     pub(crate) fn open_brush_formats(&mut self, ctx: &egui::Context) {
         if self.brush_exchange_reason().is_none() {
             self.tip_import.guide = Some(Guide::default());
@@ -504,7 +641,7 @@ impl Parfait {
         let reviewing = self.tip_import.review.is_some();
         let blocked = (!reviewing).then(|| self.tip_import_reason()).flatten();
         let result = egui::Modal::new(egui::Id::new("brush-formats"))
-            .show(ctx, |ui| guide.show(ui, reviewing, blocked));
+            .show(ctx, |ui| guide.show(ui, reviewing, blocked, self));
         if result.inner == Action::Stay && !result.should_close() {
             self.tip_import.guide = Some(guide);
             return;
@@ -513,7 +650,17 @@ impl Parfait {
             review.filter.refocus();
         }
         self.tabs.input_barrier = true;
-        if result.inner == Action::Pick {
+        if let Action::Tool(command) = result.inner {
+            ctx.memory_mut(|m| m.stop_text_input());
+            if command == Command::EditPreferences {
+                self.open_skin_settings(ctx);
+            } else {
+                self.execute_command(command, ctx);
+            }
+            if !self.dialog_open() {
+                self.tip_import.guide = Some(guide);
+            }
+        } else if result.inner == Action::Pick {
             self.import_brushes(ctx);
             if !self.tip_import.is_open() {
                 self.tip_import.guide = Some(guide);
@@ -529,6 +676,22 @@ mod tests {
     #[test]
     fn bilingual_queries_cover_every_file_picker_extension_and_known_alternatives()
      {
+        for (term, command) in [
+            (".PKEYS", Command::ShortcutPresets),
+            (".pskin", Command::EditPreferences),
+            ("배치", Command::WorkspaceFiles),
+            ("preferences", Command::PreferencePresets),
+            ("JASC .PAL", Command::ColorSet),
+        ] {
+            assert_eq!(
+                TOOLS
+                    .iter()
+                    .filter(|t| t.matches(term))
+                    .map(|t| t.command)
+                    .collect::<Vec<_>>(),
+                vec![command]
+            );
+        }
         assert!(matches(&DROP, "drag drop"));
         assert!(matches(&DROP, "끌어놓기"));
         for term in crate::image_import::EXTENSIONS.iter().copied().chain([

@@ -38,6 +38,9 @@ impl Parfait {
         if command == Command::ExportBrush {
             return self.brush_export_reason();
         }
+        if command == Command::FormatHub {
+            return self.brush_exchange_reason();
+        }
         if command == Command::ImportBrushes {
             return self.tip_import_reason();
         }
