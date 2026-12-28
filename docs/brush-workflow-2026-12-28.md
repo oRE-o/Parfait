@@ -25,7 +25,8 @@
 - [x] [선택 영역으로 브러시 만들기](#선택-영역으로-브러시-만들기). 활성 레이어의 선택 농도와 마스크, 등록 후 재시작, 선택 범위 런처 설정 이관을 확인했다.
 - [x] [브러시 ZIP 묶음](#브러시-zip-묶음)으로 여러 프리셋을 옮기고 형식별 보존 범위와 일부 손상, 저장 취소와 재시도를 확인했다.
 - [x] [보조 도구에 끌어놓기](#보조-도구에-끌어놓기)에서 이미지와 브러시를 함께 검토한다. 캔버스의 그림 열기와 구분하고 숨김·분리 팔레트를 확인했다.
-- [ ] 도구 속성에서 큰 글꼴과 좁은 폭을 함께 쓸 때 크기·불투명도·필압 설정과 슬라이더가 겹치지 않고 조작 가능한지 점검한다.
+- [x] [도구 속성과 필압 설정](#도구-속성과-필압-설정)에서 글꼴과 폭에 맞춰 숫자·트랙과 필압 버튼을 배치하고 최소 창에서 저장과 닫기를 확인했다.
+- [ ] 보조 도구의 획 견본과 이름이 큰 글꼴에서도 읽히도록 조절하고 여러 열과 좁은 폭에서 이름 끝 번호와 선택 상태를 확인한다.
 - [ ] 마감 시 검증한 범위와 외부 앱·실기에서 남은 확인을 나눠 인계하고 원격 상태를 대조한다.
 
 ## ABR 샘플 읽기
@@ -304,4 +305,14 @@ cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline 
 
 ```sh
 cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline -j 1 -p parfait --bin parfait -- file_opens:: brushes::tips:: palette_contents_fit_narrow_widths solid_dock_scrollbars manage_menu_keeps --test-threads=1
+```
+
+## 도구 속성과 필압 설정
+
+- [기본 12 pt 화면](images/properties-compact-2026-12-28.png)에서는 짧은 트랙과 촘촘한 배치를 유지한다. [속성 행](../apps/parfait/src/brush_widgets.rs)은 글꼴의 숫자 폭과 값의 범위를 기준으로 입력란을 고정한다. 공간이 부족하면 항목명을 위로 옮기고 트랙이 너무 짧으면 아래에 따로 둔다. 필압 설정은 활성 곡선과 비활성 점선으로 구분하며 버튼의 선택 상태도 전달한다.
+- [Graphite 24 pt와 Verdana](images/pressure-graphite-2026-12-28.png)에서 [필압 설정](../apps/parfait/src/brush_details.rs)과 [반응 곡선](../apps/parfait/src/curve_editor.rs)을 확인했다. 한글은 내장 글꼴로 보완한다. 곡선 축의 여백은 실제 글자 폭을 반영한다. 작은 화면에서 설정 내용은 스크롤되고 저장·닫기는 하단에 남는다. [Classic 24 pt](images/stroke-classic-2026-12-28.png)에서 보조 도구 상세의 간격 방식 네 버튼, 간격과 분사 속도, 도움말 및 하단 동작을 확인했다.
+- macOS 격리 프로필의 위 화면 3개와 관련 검사 32건 통과. 156 pt 폭·24 pt 글꼴과 260 pt 폭·12 pt에서 슬라이더·증감·필압·직접 입력·방향키를 조작하고 값 변경 시 트랙 좌표가 유지되는지 검사했다. 960×640 pt에서 세 필압 창과 상세 분류 여섯 개의 하단 버튼, 그림과 설정 보존을 확인했다. 큰 글꼴에서 팔레트 하단 속성은 스크롤해 사용한다. 다른 설치 글꼴·Windows·Linux·실제 펜의 조작감과 화면 읽기 프로그램은 미검증이다.
+
+```sh
+cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline -j 1 -p parfait --bin parfait -- curve_editor:: brush_widgets:: brush_details:: brush_stroke:: tool_sliders:: palette_contents_fit_narrow_widths solid_dock_scrollbars --test-threads=1
 ```
