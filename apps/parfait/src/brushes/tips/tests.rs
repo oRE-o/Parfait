@@ -2799,3 +2799,108 @@ fn convert_oversize_rectangular_image_uses_bounded_mask_for_layout() {
     assert_eq!(img.dimensions(), (expected.0, expected.1));
     assert!(img.pixels().map(|p| p[3]).eq(expected.2.iter().copied()));
 }
+
+#[test]
+fn convert_single_abr_tip_to_three_files_reopen_and_protect_destination() {
+    use crate::brushes::export::Format;
+    use crate::file_dialog::tests::mock;
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().join("library")).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    app.options.font_size = 24.;
+    app.apply_font_options(&ctx).unwrap();
+    let before = app.presets.clone();
+    app.queue_tips(&[sample(dir.path())], &ctx).unwrap();
+    ready(&mut app);
+    click(&mut app, &ctx, ("brush-tip", "별빛 02"));
+    let item = &mut app.tip_import.review.as_mut().unwrap().items[1];
+    item.set_spacing(0.38);
+    item.preset.name = "은하수".to_owned();
+    let expected = item.preset.clone();
+    frame(&mut app, &ctx, keys(Key::F7, Modifiers::NONE), vec![]);
+    let mut reader = Parfait::open_legacy(dir.path().join("reader")).unwrap();
+    for format in [Format::Png, Format::Gbr, Format::Preset] {
+        let target = dir.path().join("converted");
+        let path = target.with_extension(format.ext());
+        let output = pack::Output::Single(format);
+        mock(&ctx, vec![Some(vec![target]), Some(vec![path.clone()])]);
+        frame(&mut app, &ctx, keys(Key::F6, Modifiers::SHIFT), vec![]);
+        assert!(app.tip_import.review.as_ref().unwrap().pack == Some(output));
+        click(&mut app, &ctx, ("action_button", "저장 위치…"));
+        finish_pack(&mut app, &ctx);
+        let bytes = std::fs::read(&path).unwrap();
+        assert!(!bytes.starts_with(b"PK"));
+        click(&mut app, &ctx, ("action_button", "저장 위치…"));
+        assert!(app.error.take().unwrap().contains("새 이름"));
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        reader.queue_tips(&[path], &ctx).unwrap();
+        ready(&mut reader);
+        let review = reader.tip_import.review.take().unwrap();
+        assert_eq!(review.items.len(), 1);
+        let got = &review.items[0].preset;
+        assert!(got.brush.tip == expected.brush.tip);
+        if format != Format::Png {
+            assert_eq!(got.name, expected.name);
+            assert_eq!(got.brush.spacing, expected.brush.spacing);
+        }
+        if format == Format::Preset {
+            assert!(got.brush == expected.brush);
+        }
+    }
+    assert!(app.presets == before);
+}
+
+#[test]
+fn convert_single_keeps_hidden_checks_and_format_and_skips_ime_or_repeats() {
+    use crate::brushes::export::Format;
+    use crate::file_dialog::tests::{calls, mock};
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().join("library")).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    app.queue_tips(&[sample(dir.path())], &ctx).unwrap();
+    ready(&mut app);
+    click(&mut app, &ctx, ("tip-filter", "toggle"));
+    let mut ime = vec![Event::Ime(egui::ImeEvent::Commit(String::new()))];
+    ime.extend(keys(Key::F7, Modifiers::NONE));
+    frame(&mut app, &ctx, ime, vec![]);
+    assert!(!app.tip_import.review.as_ref().unwrap().converting());
+    // egui derives key repeat from pressed state over consecutive frames.
+    let press = keys(Key::F7, Modifiers::NONE);
+    frame(&mut app, &ctx, vec![press[0].clone()], vec![]);
+    assert!(app.tip_import.review.as_ref().unwrap().converting());
+    frame(&mut app, &ctx, press, vec![]);
+    assert!(app.tip_import.review.as_ref().unwrap().converting());
+    let toggle = |app: &mut Parfait| {
+        frame(app, &ctx, keys(Key::F7, Modifiers::NONE), vec![])
+    };
+    frame(&mut app, &ctx, keys(Key::F6, Modifiers::SHIFT), vec![]);
+    toggle(&mut app);
+    assert!(app.tip_import.review.as_ref().unwrap().pack.is_none());
+    toggle(&mut app);
+    frame(&mut app, &ctx, vec![], vec![]);
+    frame(&mut app, &ctx, vec![Event::Text("별빛 01".into())], vec![]);
+    let r = app.tip_import.review.as_ref().unwrap();
+    assert!(r.pack == Some(pack::Output::Single(Format::Png)));
+    assert_eq!(r.filter.matches(&r.items), vec![0]);
+    assert!(r.items.iter().all(|i| i.selected));
+    mock(&ctx, vec![None]);
+    click(&mut app, &ctx, ("action_button", "1개만 선택"));
+    frame(&mut app, &ctx, keys(Key::Enter, Modifiers::COMMAND), vec![]);
+    assert!(calls(&ctx).is_empty());
+    assert!(
+        app.tip_import
+            .review
+            .as_ref()
+            .unwrap()
+            .items
+            .iter()
+            .all(|i| i.selected)
+    );
+    frame(&mut app, &ctx, keys(Key::F6, Modifiers::NONE), vec![]);
+    assert!(
+        app.tip_import.review.as_ref().unwrap().pack
+            == Some(pack::Output::Zip(Format::Preset))
+    );
+}
