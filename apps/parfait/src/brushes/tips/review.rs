@@ -1,4 +1,6 @@
-use super::{BrushTip, Item, Review, Source, ToolCategory, egui, widgets};
+use super::{
+    BrushTip, Item, Review, Source, ToolCategory, egui, pack::Output, widgets,
+};
 
 impl Item {
     fn tile(
@@ -342,7 +344,9 @@ impl Review {
                     }
                 });
             }
-            if self.pack == Some(super::pack::Output::Sheet) {
+            if self.pack.is_some_and(Output::single) {
+                ui.weak("단일 파일");
+            } else if self.pack == Some(super::pack::Output::Sheet) {
                 ui.weak("PNG");
             } else if self.pack == Some(super::pack::Output::Pipe) {
                 ui.weak("GIH");
@@ -596,6 +600,8 @@ impl Review {
                 toggle
             });
         let mut count = self.items.iter().filter(|i| i.selected).count();
+        // A search field may consume the commit event while rendering.
+        let composing = self.filter.composing(ui);
         let results = self.filter.show(
             ui,
             &mut self.items,
@@ -604,6 +610,7 @@ impl Review {
             columns,
             library,
         );
+        let composing = composing || self.filter.composing(ui);
         let visible = &results.indices;
         if results.edit_spacing {
             self.edit_spacing(visible);
@@ -611,7 +618,7 @@ impl Review {
             return None;
         }
         let mut edit_index = None;
-        if !library && !self.filter.composing(ui) && super::edit::f2(ui) {
+        if !library && !composing && super::edit::f2(ui) {
             edit_index = visible.get(results.cursor.unwrap_or(0)).copied();
         }
         let filtered = visible.len() != self.items.len();
@@ -620,9 +627,14 @@ impl Review {
         let hint = "표시한 항목만 선택 또는 해제 · Select or clear visible items · Shift+F3";
         ui.horizontal_wrapped(|ui| {
             if let Some(format) = &mut self.pack {
-                format.picker(ui);
+                let before = *format;
+                format.picker(ui, converting, composing);
+                if *format != before {
+                    self.converted = None;
+                    ui.ctx().request_repaint();
+                }
             } else {
-                group_picker(ui, &mut self.category, self.filter.composing(ui));
+                group_picker(ui, &mut self.category, composing);
             }
             if ui
                 .selectable_label(self.strokes, "획 보기")
@@ -692,14 +704,22 @@ impl Review {
                     ui.ctx().request_repaint();
                 }
             }
-            let selection_hint = if converting {
+            let single = self.pack.is_some_and(Output::single);
+            let selection_hint = if single {
+                "한 개만 선택하세요 · Select exactly one tip, including hidden selections"
+            } else if converting {
                 "선택한 수 / 변환 가능 수 · Up to 64 per file"
             } else if packing {
                 "선택한 수 / 전체 · Selected / Total"
             } else {
                 "선택한 수 / 남은 자리 · Selected / Available"
             };
-            ui.label(format!("선택 {count} / {slots}")).on_hover_text(selection_hint);
+            if single && count != 1 {
+                ui.colored_label(ui.visuals().warn_fg_color,format!("선택 {count} / 1")).on_hover_text(selection_hint);
+            } else {
+                let limit = if single { 1 } else { slots };
+                ui.label(format!("선택 {count} / {limit}")).on_hover_text(selection_hint);
+            }
         });
         if let Some(format) = self.pack {
             count -=
@@ -837,11 +857,14 @@ impl Review {
             }
             let valid = count > 0 && count <= slots
                 && self.pack.is_none_or(|f| {
-                    super::pack::unsupported(&self.items, f) == 0
+                    f.accepts(count) && super::pack::unsupported(&self.items, f) == 0
                 });
             let sheet = self.pack == Some(super::pack::Output::Sheet);
             let pipe = self.pack == Some(super::pack::Output::Pipe);
-            let label = if pipe {
+            let single = self.pack.is_some_and(Output::single);
+            let label = if single && count != 1 {
+                "1개만 선택".to_owned()
+            } else if pipe {
                 "GIH 설정…".to_owned()
             } else if sheet {
                 "시트 배치…".to_owned()
@@ -869,6 +892,8 @@ impl Review {
                         "팁 순서와 전환 방식 · Configure image pipe"
                     } else if sheet {
                         "PNG 한 장으로 내보내기 · Arrange PNG sheet"
+                    } else if single {
+                        "단일 파일로 저장 · Save one tip without ZIP"
                     } else if packing {
                         "선택한 브러시를 ZIP으로 저장 · Export brush ZIP"
                     } else {
@@ -884,9 +909,9 @@ impl Review {
             if !library && free > 0 {
                 let label = if converting { "등록으로" } else { "변환" };
                 let hint = if converting {
-                    "등록 화면으로 · Return to import"
+                    "등록 화면으로 · Return to import · F7"
                 } else {
-                    "보관함에 추가하지 않고 새 파일로 저장 · Convert without installing"
+                    "보관함에 추가하지 않고 새 파일로 저장 · Convert without installing · F7"
                 };
                 let icon = if converting { widgets::Icon::Import } else { widgets::Icon::SaveAs };
                 let toggle = if ui.available_width() > if converting { 136. } else { 96. } {
@@ -896,8 +921,14 @@ impl Review {
                 };
                 #[cfg(test)]
                 ui.data_mut(|d| d.insert_temp(egui::Id::new(("tip-convert","toggle")),toggle.rect));
-                if toggle.clicked() {
-                    self.pack = (!converting).then_some(super::pack::Output::Zip(crate::brushes::export::Format::Preset));
+                if toggle.clicked() || (!composing
+                    && !egui::Popup::is_any_open(ui.ctx())
+                    && super::filter::pressed(ui, egui::Key::F7, false)) {
+                    if converting {
+                        self.previous_output = self.pack.take();
+                    } else {
+                        self.pack = self.previous_output.take().or(Some(Output::Zip(crate::brushes::export::Format::Preset)));
+                    }
                     self.converted = None;
                     self.filter.refocus();
                     ui.ctx().request_repaint();

@@ -1,4 +1,4 @@
-//! Export saved presets, without including current edits, favorites or key bindings.
+//! Export saved presets or convert a reviewed selection without installing it.
 use super::{
     Arc, AtomicBool, Item, Ordering, Parfait, Path, Result, Review, egui,
     ensure,
@@ -30,20 +30,40 @@ pub(super) enum Layout {
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Output {
     Zip(Format),
+    Single(Format),
     Pipe,
     Sheet,
 }
 
 impl Output {
+    const CHOICES: [Self; 8] = [
+        Self::Zip(Format::Preset),
+        Self::Zip(Format::Gbr),
+        Self::Zip(Format::Png),
+        Self::Pipe,
+        Self::Sheet,
+        Self::Single(Format::Preset),
+        Self::Single(Format::Gbr),
+        Self::Single(Format::Png),
+    ];
+
+    pub(super) fn single(self) -> bool {
+        matches!(self, Self::Single(_))
+    }
+
+    pub(super) fn accepts(self, count: usize) -> bool {
+        if self.single() { count == 1 } else { (1..=64).contains(&count) }
+    }
+
     pub(super) fn hint(self) -> &'static str {
         match self {
-            Self::Zip(Format::Preset) => {
+            Self::Single(Format::Preset) | Self::Zip(Format::Preset) => {
                 "PBRUSH · 이름, 필압, 간격, 속성 배치 유지 · 분류와 단축키 제외"
             }
-            Self::Zip(Format::Gbr) => {
+            Self::Single(Format::Gbr) | Self::Zip(Format::Gbr) => {
                 "GBR · 이미지 팁의 이름과 기본 간격만 유지 · 필압 제외"
             }
-            Self::Zip(Format::Png) => {
+            Self::Single(Format::Png) | Self::Zip(Format::Png) => {
                 "PNG · 검은색과 투명도로 끝 모양만 저장 · 필압과 간격 제외"
             }
             Self::Pipe => {
@@ -52,9 +72,27 @@ impl Output {
             Self::Sheet => "PNG 한 장에 이미지 팁 배치 · 이름·필압·간격 제외",
         }
     }
-    pub(super) fn picker(&mut self, ui: &mut egui::Ui) {
+    pub(super) fn picker(
+        &mut self,
+        ui: &mut egui::Ui,
+        converting: bool,
+        composing: bool,
+    ) {
+        let choices =
+            if converting { &Self::CHOICES[..] } else { &Self::CHOICES[..5] };
+        if !composing && !egui::Popup::is_any_open(ui.ctx()) {
+            let next = super::filter::pressed(ui, egui::Key::F6, false);
+            let prev = super::filter::pressed(ui, egui::Key::F6, true);
+            if next != prev
+                && let Some(i) = choices.iter().position(|f| f == self)
+            {
+                let n = choices.len();
+                *self = choices[(i + if next { 1 } else { n - 1 }) % n];
+                ui.ctx().request_repaint();
+            }
+        }
         let title = match self {
-            Self::Zip(f) => f.ext().to_uppercase(),
+            Self::Zip(f) | Self::Single(f) => f.ext().to_uppercase(),
             Self::Sheet => "PNG 시트".to_owned(),
             Self::Pipe => "GIH".to_owned(),
         };
@@ -64,37 +102,44 @@ impl Output {
             .selected_text(title)
             .show_ui(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 3.;
-                for f in [Format::Preset, Format::Gbr, Format::Png] {
-                    let output = Self::Zip(f);
-                    ui.selectable_value(
-                        self,
+                for &output in choices {
+                    if matches!(
                         output,
-                        format!("ZIP · {}", f.ext().to_uppercase()),
-                    )
-                    .on_hover_text(output.hint());
+                        Self::Pipe | Self::Single(Format::Preset)
+                    ) {
+                        ui.separator();
+                    }
+                    let label = match output {
+                        Self::Zip(f) => {
+                            format!("ZIP · {}", f.ext().to_uppercase())
+                        }
+                        Self::Single(f) => {
+                            format!("단일 · {}", f.ext().to_uppercase())
+                        }
+                        Self::Pipe => "GIMP · GIH".to_owned(),
+                        Self::Sheet => "PNG 시트".to_owned(),
+                    };
+                    let _action = ui
+                        .selectable_value(self, output, label)
+                        .on_hover_text(output.hint());
+                    #[cfg(test)]
+                    ui.data_mut(|d| {
+                        let id = match output {
+                            Self::Pipe => ("pack", "pipe"),
+                            Self::Sheet => ("pack", "sheet"),
+                            Self::Single(f) => ("single", f.ext()),
+                            Self::Zip(f) => ("zip", f.ext()),
+                        };
+                        d.insert_temp(egui::Id::new(id), _action.rect)
+                    });
                 }
-                ui.separator();
-                let _pipe = ui
-                    .selectable_value(self, Self::Pipe, "GIMP · GIH")
-                    .on_hover_text("이미지 파이프 · GIMP image pipe");
-                #[cfg(test)]
-                ui.data_mut(|d| {
-                    d.insert_temp(egui::Id::new(("pack", "pipe")), _pipe.rect)
-                });
-                let _sheet = ui
-                    .selectable_value(self, Self::Sheet, "PNG 시트")
-                    .on_hover_text("한 장에 모으기 · PNG sheet");
-                #[cfg(test)]
-                ui.data_mut(|d| {
-                    d.insert_temp(egui::Id::new(("pack", "sheet")), _sheet.rect)
-                });
             })
             .response;
         #[cfg(test)]
         ui.data_mut(|d| {
             d.insert_temp(egui::Id::new(("pack", "output")), picker.rect)
         });
-        picker.on_hover_text("브러시 묶음 형식 · ZIP / GIH / PNG sheet");
+        picker.on_hover_text("저장 형식 · Output format\nF6 다음 · Next   Shift+F6 이전 · Previous");
     }
 }
 
@@ -114,7 +159,11 @@ pub(super) fn unsupported(items: &[Item], format: Output) -> usize {
         .iter()
         .filter(|i| {
             i.selected
-                && format != Output::Zip(Format::Preset)
+                && !matches!(
+                    format,
+                    Output::Zip(Format::Preset)
+                        | Output::Single(Format::Preset)
+                )
                 && i.mask_size() == [0, 0]
         })
         .count()
@@ -208,6 +257,7 @@ impl Parfait {
             preview_pending: true,
             pack: Some(Output::Zip(Format::Preset)),
             converted: None,
+            previous_output: None,
             output_layout: None,
             sheet: None,
             original_sheet: None,
@@ -236,14 +286,23 @@ impl Parfait {
             return;
         }
         let picker = rfd::FileDialog::new();
-        let picker = match &review.output_layout {
-            Some(Layout::Sheet(grid)) => picker
+        let picker = match (&review.output_layout, review.pack) {
+            (Some(Layout::Sheet(grid)), _) => picker
                 .add_filter("브러시 시트 · PNG", &["png"])
                 .set_file_name(grid.filename()),
-            Some(Layout::Pipe(_)) => picker
+            (Some(Layout::Pipe(_)), _) => picker
                 .add_filter("GIMP 이미지 파이프 · GIH", &["gih"])
                 .set_file_name("Parfait-brushes.gih"),
-            None => picker
+            (None, Some(Output::Single(f))) => {
+                let Some(item) = review.items.iter().find(|i| i.selected)
+                else {
+                    return;
+                };
+                picker
+                    .add_filter(f.title(), &[f.ext()])
+                    .set_file_name(export::filename(&item.preset.name, f))
+            }
+            (None, _) => picker
                 .add_filter("브러시 묶음 · ZIP", &["zip"])
                 .set_file_name("Parfait-brushes.zip"),
         };
@@ -252,7 +311,7 @@ impl Parfait {
         };
         match self.queue_pack(review, &path) {
             Ok(saving) => self.tip_import.saving = Some(saving),
-            Err(e) => self.error = Some(format!("브러시 묶음 내보내기\n{e:#}")),
+            Err(e) => self.error = Some(format!("브러시 내보내기\n{e:#}")),
         }
     }
     fn queue_pack(&self, review: &Review, picked: &Path) -> Result<Saving> {
@@ -266,6 +325,7 @@ impl Parfait {
             (Output::Sheet, Some(Layout::Sheet(_))) => "png",
             (Output::Pipe, Some(Layout::Pipe(_))) => "gih",
             (Output::Zip(_), None) => "zip",
+            (Output::Single(f), None) if review.converting() => f.ext(),
             _ => anyhow::bail!("내보내기 형식을 다시 선택하세요."),
         };
         let selected = if let Some(Layout::Pipe(pipe)) = &layout {
@@ -279,7 +339,7 @@ impl Parfait {
                 .collect()
         };
         let count = selected.len();
-        ensure!((1..=64).contains(&count), "저장할 브러시를 선택하세요.");
+        ensure!(output.accepts(count), "저장할 브러시 수를 확인하세요.");
         let (path, exact) = export::destination(self, picked, ext)?;
         // Conversion is a copy operation. Never overwrite an input (including
         // a ZIP loaded earlier in the review), or another existing file.
@@ -318,6 +378,16 @@ impl Parfait {
                             }
                             None => match output {
                                 Output::Zip(f) => f,
+                                Output::Single(f) => {
+                                    use std::io::Write;
+                                    let (_, bytes) = export::pack_member(
+                                        selected[0].clone(),
+                                        f,
+                                    )?;
+                                    file.write_all(&bytes)?;
+                                    done.store(1, Ordering::Relaxed);
+                                    return Ok(());
+                                }
                                 _ => anyhow::bail!(
                                     "내보내기 형식이 일치하지 않습니다."
                                 ),
@@ -354,7 +424,7 @@ impl Parfait {
                     ui.horizontal(|ui| {
                         ui.spinner();
                         ui.label(format!(
-                            "브러시 묶음 저장 중   {} / {}",
+                            "브러시 저장 중   {} / {}",
                             saving.progress.load(Ordering::Relaxed),
                             saving.count
                         ));

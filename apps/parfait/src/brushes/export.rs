@@ -73,6 +73,14 @@ pub(super) fn destination(
     Ok((path, exact))
 }
 
+pub(super) fn filename(name: &str, format: Format) -> String {
+    let stem = name
+        .replace(|c: char| c.is_control() || r#"\/:*?"<>|"#.contains(c), "_");
+    let stem =
+        stem.trim_matches([' ', '.']).chars().take(48).collect::<String>();
+    format!("{}-brush.{}", stem, format.ext())
+}
+
 pub(super) fn pack_member(
     preset: Preset,
     format: Format,
@@ -113,13 +121,7 @@ impl Draft {
     }
 
     fn filename(&self) -> String {
-        let stem = self.file.preset.name.replace(
-            |c: char| c.is_control() || r#"\/:*?"<>|"#.contains(c),
-            "_",
-        );
-        let stem =
-            stem.trim_matches([' ', '.']).chars().take(48).collect::<String>();
-        format!("{}-brush.{}", stem, self.format.ext())
+        filename(&self.file.preset.name, self.format)
     }
 
     fn encode(&self) -> Result<Vec<u8>> {
