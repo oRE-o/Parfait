@@ -67,6 +67,15 @@ const ENTRIES: &[Entry] = &[
         ],
     },
     Entry {
+        title: "VBR  ·  GIMP",
+        aliases: "김프 매개변수 생성 브러시 generated parametric circle square diamond",
+        icon: Icon::Brush,
+        text: [
+            "1.0·1.5의 원·사각형·마름모를 고정 이미지로 근사합니다. 크기와 간격을 환산하며 경도·회전·꼭짓점은 다시 편집할 수 없습니다. 필압은 기본값입니다.",
+            "Approximate v1.0 and v1.5 shapes as fixed masks. Size and spacing are converted. Hardness, rotation and spikes are baked in. Pressure uses Parfait defaults.",
+        ],
+    },
+    Entry {
         title: "PAT  ·  GIMP",
         aliases: "김프 Photoshop 포토샵 타일 패턴",
         icon: Icon::Grid,
@@ -470,6 +479,8 @@ mod tests {
             "Netpbm",
             "회색조",
             "abr",
+            "vbr",
+            "parametric",
             "gbr",
             "gih",
             "pat",

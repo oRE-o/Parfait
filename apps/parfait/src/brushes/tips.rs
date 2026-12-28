@@ -15,6 +15,7 @@ mod pattern;
 mod review;
 mod sheet;
 mod spacing;
+mod vbr;
 use super::{Brush, BrushTip, Parfait, Preset, widgets};
 use crate::{tools::ToolCategory, ui_text};
 use anyhow::{Result, ensure};
@@ -35,6 +36,7 @@ pub(crate) fn is_tip_file(path: &Path) -> bool {
         Some(
             Source::Abr
                 | Source::Netpbm(_)
+                | Source::Vbr
                 | Source::Gbr
                 | Source::Pat
                 | Source::Gih
@@ -89,7 +91,7 @@ struct Item {
     masks: Option<masks::Masks>,
     source: Source,
     bundle: Option<String>,
-    pipe_info: Option<Arc<str>>,
+    source_info: Option<Arc<str>>,
     in_zip: bool,
     filename: String,
     preset: Preset,

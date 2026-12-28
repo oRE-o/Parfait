@@ -2240,7 +2240,7 @@ fn gih_exports_ordered_cells_and_reopens_distinct_names_before_registration() {
     ready(&mut reader);
     let view = reader.tip_import.review.as_ref().unwrap();
     assert!(
-        view.items.iter().all(|item| item.pipe_info.as_deref()
+        view.items.iter().all(|item| item.source_info.as_deref()
             == Some("잎과 별 · 필압 · Pressure"))
     );
     assert_eq!(view.items.len(), 2);
@@ -2331,4 +2331,62 @@ fn netpbm_zip_keeps_alpha_and_plain_tips_when_an_entry_is_broken() {
         };
         assert_eq!(mask.as_slice(), *expect);
     }
+}
+
+#[test]
+fn generated_vbr_drop_and_mixed_zip_save_only_the_requested_shape() {
+    use parfait_core::{Document, Point, Stroke};
+    use std::io::Write;
+    use zip::{ZipWriter, write::SimpleFileOptions};
+    let dir = tempfile::tempdir().unwrap();
+    let profile = dir.path().join("profile");
+    let mut app = Parfait::open_legacy(profile.clone()).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    app.options.font_size = 24.;
+    app.apply_font_options(&ctx).unwrap();
+    let path = dir.path().join("oval.Vbr");
+    std::fs::write(&path, "GIMP-VBR\n1.0\n납작펜\n10\n12\n0.4\n2\n30\n")
+        .unwrap();
+    let archive = dir.path().join("set.zip");
+    let mut zip = ZipWriter::new(std::fs::File::create(&archive).unwrap());
+    zip.start_file("stamps/bad.vbr", SimpleFileOptions::default()).unwrap();
+    zip.write_all(b"GIMP-VBR\n1.5\n").unwrap();
+    zip.start_file("stamps/star.VBR", SimpleFileOptions::default()).unwrap();
+    zip.write_all(
+        "GIMP-VBR\n1.5\n별도장\ndiamond\n135\n24\n5\n1\n3\n0\n".as_bytes(),
+    )
+    .unwrap();
+    zip.finish().unwrap();
+    let count = app.presets.len();
+    frame(&mut app, &ctx, vec![], vec![path, archive.clone()]);
+    ready(&mut app);
+    let view = app.tip_import.review.as_ref().unwrap();
+    assert_eq!(view.items.len(), 2);
+    assert_eq!(view.items[0].preset.name, "납작펜");
+    assert!(view.items[1].source == Source::Vbr && view.items[1].in_zip);
+    assert_eq!(view.warnings.len(), 1);
+    assert!(view.warnings[0].contains("bad.vbr"));
+    let expected = view.items[1].preset.brush.clone();
+    assert_eq!((expected.size, expected.spacing), (48., 1.35));
+    click(&mut app, &ctx, ("brush-tip", "별도장"));
+    click(&mut app, &ctx, ("action_button", "1개 추가"));
+    assert_eq!(app.tip_name, "별도장");
+    drop(app);
+    std::fs::remove_file(archive).unwrap();
+    let app = Parfait::open_legacy(profile).unwrap();
+    assert_eq!(app.presets.len(), count + 1);
+    let saved = &app.presets.last().unwrap().brush;
+    assert!(*saved == expected);
+    let mut doc = Document::new(64, 64);
+    Stroke::begin(
+        &mut doc,
+        saved.clone(),
+        Point { x: 32.5, y: 32.5, pressure: 1. },
+    );
+    let coverage = |x: usize, y: usize| {
+        doc.layers[doc.active].pixels[4 * (y * 64 + x) + 3]
+    };
+    assert!(coverage(32, 32) > 0 && coverage(50, 32) > 0);
+    assert_eq!(coverage(14, 32), 0);
 }
