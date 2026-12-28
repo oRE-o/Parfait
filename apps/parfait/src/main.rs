@@ -385,6 +385,16 @@ fn run() -> anyhow::Result<()> {
                         std::path::Path::new(&pair[1]),
                         &app.presets,
                     );
+                    if let Some(pair) =
+                        args.windows(2).find(|p| p[0] == "--find-link")
+                    {
+                        cc.egui_ctx.data_mut(|data| {
+                            data.insert_temp(
+                                eframe::egui::Id::new("capture-link-search"),
+                                pair[1].clone(),
+                            )
+                        });
+                    }
                 }
             } else if preview_profiles {
                 app.execute_command(

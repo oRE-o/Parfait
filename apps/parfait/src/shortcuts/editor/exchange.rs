@@ -10,6 +10,7 @@ use std::path::Path;
 pub(super) struct Exchange {
     preview: Option<Keymap>,
     relink: Option<Import>,
+    picker: links::Picker,
     local: Option<Manager<ShortcutFile>>,
     feedback: Option<anyhow::Result<&'static str>>,
     include_same: bool,
@@ -158,7 +159,7 @@ impl Exchange {
         if let Some(source) = &mut self.relink {
             if ui
                 .add_enabled_ui(!deleting, |ui| {
-                    links::show(ui, source, brushes, draft)
+                    self.picker.show(ui, source, brushes, draft)
                 })
                 .inner
             {
