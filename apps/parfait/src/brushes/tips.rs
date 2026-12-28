@@ -1,10 +1,12 @@
-//! ABR imports are staged outside the saved library until the user confirms.
+//! Tip imports are staged outside the saved library until the user confirms.
+mod formats;
+use formats::{Batch, Source};
+pub(super) use formats::{image_sample, is_image};
 mod review;
 use super::{Brush, BrushTip, Parfait, Preset, widgets};
 use crate::{tools::ToolCategory, ui_text};
 use anyhow::{Result, ensure};
 use eframe::egui;
-use parfait_storage::abr;
 use std::{
     path::{Path, PathBuf},
     sync::{
@@ -15,21 +17,21 @@ use std::{
     time::Duration,
 };
 
-pub(crate) fn is_abr(path: &Path) -> bool {
-    path.extension().is_some_and(|e| e.eq_ignore_ascii_case("abr"))
+pub(crate) fn is_tip_file(path: &Path) -> bool {
+    matches!(Source::of(path), Some(Source::Abr | Source::Gbr))
 }
 
 struct Job {
     cancel: Arc<AtomicBool>,
-    thread: JoinHandle<Result<abr::Library>>,
+    thread: JoinHandle<Result<Batch>>,
     name: String,
 }
 #[derive(Default)]
-pub(crate) struct AbrImport {
+pub(crate) struct TipImport {
     job: Option<Job>,
     review: Option<Review>,
 }
-impl AbrImport {
+impl TipImport {
     pub(crate) fn is_open(&self) -> bool {
         self.loading() || self.review.is_some()
     }
@@ -37,7 +39,7 @@ impl AbrImport {
         self.job.is_some()
     }
 }
-impl Drop for AbrImport {
+impl Drop for TipImport {
     fn drop(&mut self) {
         if let Some(job) = self.job.take() {
             job.cancel.store(true, Ordering::Relaxed);
@@ -52,6 +54,7 @@ struct Item {
     texture: Option<egui::TextureHandle>,
 }
 struct Review {
+    source: Source,
     name: String,
     items: Vec<Item>,
     skipped: usize,
@@ -59,22 +62,22 @@ struct Review {
 }
 
 impl Parfait {
-    pub(crate) fn start_abr_import(
+    pub(crate) fn start_tip_import(
         &mut self,
         paths: &[PathBuf],
         ctx: &egui::Context,
     ) {
         if let [path] = paths {
-            if let Err(error) = self.queue_abr(path.clone(), ctx) {
-                self.notice = Some(format!("ABR 가져오기 · {error:#}"));
+            if let Err(error) = self.queue_tips(path.clone(), ctx) {
+                self.notice = Some(format!("브러시 가져오기 · {error:#}"));
             }
         } else {
             self.notice =
-                Some("ABR 묶음 하나만 따로 선택하거나 놓아 주세요.".into());
+                Some("ABR 또는 GBR 하나만 따로 선택하거나 놓아 주세요.".into());
         }
     }
 
-    pub(crate) fn queue_abr(
+    pub(crate) fn queue_tips(
         &mut self,
         path: PathBuf,
         ctx: &egui::Context,
@@ -124,9 +127,15 @@ impl Parfait {
             "그리기와 이동을 먼저 마쳐 주세요."
         );
         ensure!(
-            self.can_reserve_pixel_headroom(96 * 1024 * 1024),
+            self.can_reserve_pixel_headroom(if is_image(&path) {
+                192 * 1024 * 1024
+            } else {
+                96 * 1024 * 1024
+            }),
             "브러시를 읽을 메모리 여유가 없습니다."
         );
+        let source = Source::of(&path)
+            .ok_or_else(|| anyhow::anyhow!("지원하지 않는 팁 형식입니다."))?;
         let data = self.recovery_path.parent().unwrap().to_owned();
         let cancel = Arc::new(AtomicBool::new(false));
         let stop = cancel.clone();
@@ -138,39 +147,46 @@ impl Parfait {
         .take(96)
         .collect::<String>();
         let thread = std::thread::Builder::new()
-            .name("abr-import".into())
+            .name("tip-import".into())
             .spawn(move || {
                 let target = crate::project_paths::allowed(&path, &data)?;
-                let meta = target.metadata()?;
-                ensure!(
-                    meta.is_file() && meta.len() <= abr::MAX_BYTES as u64,
-                    "64 MiB 이하의 ABR 파일을 선택하세요."
-                );
-                abr::read(std::fs::File::open(target)?, || {
+                source.read(&target, || {
                     ensure!(!stop.load(Ordering::Relaxed), "가져오기 취소");
                     Ok(())
                 })
             })?;
-        self.abr_import.job = Some(Job { cancel, thread, name });
+        self.tip_import.job = Some(Job { cancel, thread, name });
         ctx.request_repaint_of(egui::ViewportId::ROOT);
         Ok(())
     }
 
-    fn review_abr(&self, name: String, library: abr::Library) -> Review {
-        let base = name.trim().chars().take(22).collect::<String>();
-        let base = if base.is_empty() { "ABR" } else { &base };
+    fn review_tips(&self, name: String, batch: Batch) -> Review {
+        let Batch { library, source, spacing, title } = batch;
+        let base = title
+            .as_deref()
+            .unwrap_or(&name)
+            .trim()
+            .chars()
+            .take(22)
+            .collect::<String>();
+        let base = if base.is_empty() { source.label() } else { &base };
         let single = library.samples.len() == 1;
         let items = library
             .samples
             .into_iter()
             .map(|sample| {
-                let mut label = format!("{base} {:02}", sample.index);
+                let stem = if source == Source::Abr {
+                    format!("{base} {:02}", sample.index)
+                } else {
+                    base.to_owned()
+                };
+                let mut label = stem.clone();
                 let mut suffix = 1;
                 while self.brush_name_taken(&label, None)
                     || self.tip_name == label
                 {
                     suffix += 1;
-                    label = format!("{base} {:02} ({suffix})", sample.index);
+                    label = format!("{stem} ({suffix})");
                 }
                 let side = sample.side as u32;
                 Item {
@@ -188,6 +204,8 @@ impl Parfait {
                                 mask: Arc::new(sample.mask),
                             },
                             size: (side as f32).clamp(1., 128.),
+                            spacing: spacing
+                                .unwrap_or_else(|| Brush::default().spacing),
                             ..Default::default()
                         },
                     },
@@ -195,6 +213,7 @@ impl Parfait {
             })
             .collect();
         Review {
+            source,
             name,
             items,
             skipped: library.skipped,
@@ -202,7 +221,7 @@ impl Parfait {
         }
     }
 
-    fn apply_abr(&mut self, review: &Review) -> Result<usize> {
+    fn apply_tips(&mut self, review: &Review) -> Result<usize> {
         let start = self.presets.len();
         let count = review.items.iter().filter(|i| i.selected).count();
         ensure!(
@@ -257,38 +276,39 @@ impl Parfait {
         Ok(count)
     }
 
-    fn poll_abr(&mut self) {
+    fn poll_tips(&mut self) {
         if !self
-            .abr_import
+            .tip_import
             .job
             .as_ref()
             .is_some_and(|job| job.thread.is_finished())
         {
             return;
         }
-        let job = self.abr_import.job.take().unwrap();
+        let job = self.tip_import.job.take().unwrap();
         let result = job.thread.join();
         if job.cancel.load(Ordering::Relaxed) {
             return;
         }
         match result {
             Ok(Ok(library)) => {
-                self.abr_import.review =
-                    Some(self.review_abr(job.name, library))
+                self.tip_import.review =
+                    Some(self.review_tips(job.name, library))
             }
             Ok(Err(error)) => {
-                self.error = Some(format!("ABR · {}\n{error:#}", job.name))
+                self.error =
+                    Some(format!("브러시 끝 · {}\n{error:#}", job.name))
             }
             Err(_) => {
-                self.error = Some("ABR 파일 읽기가 중단되었습니다.".into())
+                self.error = Some("브러시 끝 읽기가 중단되었습니다.".into())
             }
         }
     }
 
-    pub(crate) fn abr_import_ui(&mut self, ctx: &egui::Context) {
-        self.poll_abr();
-        let modal = egui::Modal::new(egui::Id::new("abr-import"));
-        if let Some(job) = &self.abr_import.job {
+    pub(crate) fn tip_import_ui(&mut self, ctx: &egui::Context) {
+        self.poll_tips();
+        let modal = egui::Modal::new(egui::Id::new("tip-import"));
+        if let Some(job) = &self.tip_import.job {
             modal.show(ctx, |ui| {
                 ui.horizontal(|ui| {
                     ui.spinner();
@@ -301,15 +321,15 @@ impl Parfait {
                 });
             });
             ctx.request_repaint_after(Duration::from_millis(32));
-        } else if let Some(mut review) = self.abr_import.review.take() {
+        } else if let Some(mut review) = self.tip_import.review.take() {
             let result =
                 modal.show(ctx, |ui| review.ui(ui, 64 - self.presets.len()));
             match result.inner {
                 None if !result.should_close() => {
-                    self.abr_import.review = Some(review);
+                    self.tip_import.review = Some(review);
                     return;
                 }
-                Some(true) => match self.apply_abr(&review) {
+                Some(true) => match self.apply_tips(&review) {
                     Ok(count) => {
                         self.notice = Some(format!(
                             "{}에 브러시 끝 {count}개를 추가했습니다.",

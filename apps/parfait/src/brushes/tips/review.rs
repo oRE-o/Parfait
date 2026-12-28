@@ -1,4 +1,4 @@
-use super::{BrushTip, Item, Review, ToolCategory, egui, widgets};
+use super::{BrushTip, Item, Review, Source, ToolCategory, egui, widgets};
 
 impl Item {
     fn tile(&mut self, ui: &mut egui::Ui, cell: egui::Vec2, available: bool) {
@@ -20,7 +20,9 @@ impl Item {
             )
         });
         #[cfg(test)]
-        ui.data_mut(|d| d.insert_temp(egui::Id::new(("abr-tip", name)), rect));
+        ui.data_mut(|d| {
+            d.insert_temp(egui::Id::new(("brush-tip", name)), rect)
+        });
         if !ui.is_rect_visible(rect) {
             return;
         }
@@ -124,21 +126,22 @@ impl Review {
         ui.spacing_mut().item_spacing = egui::vec2(6., 6.);
         ui.horizontal(|ui| {
             ui.heading("브러시 끝 가져오기");
-            ui.weak("ABR");
+            ui.weak(self.source.label());
         });
         ui.add(
             egui::Label::new(format!(
-                "{}.abr   ·   {}개",
+                "{}   ·   {}개",
                 self.name,
                 self.items.len()
             ))
             .truncate(),
         )
         .on_hover_text(&self.name);
-        let mut info = String::from(concat!(
-            "끝 모양만 가져옵니다. 필압·간격은 기본값을 쓰며 ",
-            "질감은 제외됩니다."
-        ));
+        let mut info = match self.source {
+            Source::Abr => concat!("끝 모양만 가져옵니다. 필압·간격은 기본값을 쓰며 ", "질감은 제외됩니다.").to_owned(),
+            Source::Gbr => format!("적용 간격 {:.1}% · 모양은 현재 그리기 색으로 칠합니다.",self.items[0].preset.brush.spacing*100.),
+            Source::Image => "투명한 이미지에서는 불투명도를, 배경이 불투명하면 어두운 부분을 사용합니다.".to_owned(),
+        };
         if self
             .items
             .iter()
@@ -157,7 +160,7 @@ impl Review {
         if compact {
             ui.add(
                 egui::Label::new(format!(
-                    "모양만 · 최대 256px · {}개 제외",
+                    "최대 256px · {}개 제외",
                     self.skipped
                 ))
                 .truncate(),
@@ -220,7 +223,7 @@ impl Review {
         let height =
             room.clamp(tile.y, 402.).min(rows as f32 * (tile.y + 6.) - 6.);
         egui::ScrollArea::vertical()
-            .id_salt("abr-tips")
+            .id_salt("brush-tips")
             .auto_shrink([false, false])
             .max_height(height)
             .min_scrolled_height(height)

@@ -30,7 +30,7 @@ pub struct Parfait {
     pub(crate) screen_capture_busy:
         std::sync::Arc<std::sync::atomic::AtomicBool>,
     pub(crate) native_dialog: Option<crate::native_content::NativeDialog>,
-    pub(crate) abr_import: crate::brushes::AbrImport,
+    pub(crate) tip_import: crate::brushes::TipImport,
     pub(crate) psd_import: crate::psd_import::PsdImport,
     pub(crate) image_import: crate::image_import::ImageImport,
     pub(crate) image_edit: crate::image_edit::ImageEditState,
@@ -142,7 +142,7 @@ impl Parfait {
             image_edit: Default::default(),
             region_tools: Default::default(),
             image_import: Default::default(),
-            abr_import: Default::default(),
+            tip_import: Default::default(),
             psd_import: Default::default(),
             tabs: Default::default(),
             render_cache: WindowRenderCache::default(),
@@ -230,7 +230,7 @@ impl Parfait {
             || self.calibration_dialog.is_some()
             || self.brush_details.dialog_open()
             || self.brush_name_open()
-            || self.abr_import.is_open()
+            || self.tip_import.is_open()
             || self.shortcut_editor.is_some()
             || self.show_display_settings
             || self.show_help
@@ -717,7 +717,7 @@ impl Parfait {
             self.tab_close_prompt_ui(&ctx);
             self.brush_details_ui(&ctx);
             self.brush_name_ui(&ctx);
-            self.abr_import_ui(&ctx);
+            self.tip_import_ui(&ctx);
             self.calibration_ui(&ctx);
             self.display_settings_ui(&ctx);
             self.selection_launcher_settings_ui(&ctx);
@@ -807,7 +807,7 @@ impl Parfait {
         if !self.image_edit_preview_pending()
             && !self.image_import.preview_pending()
             && !self.psd_import.preview_pending()
-            && !self.abr_import.loading()
+            && !self.tip_import.loading()
             && let Some(mut capture) = self.capture.take()
         {
             match capture.update(&ctx) {
@@ -815,7 +815,7 @@ impl Parfait {
                 Ok(true) if capture.close_after_save => {
                     self.image_import.dismiss_capture_preview();
                     self.psd_import.dismiss_capture_preview();
-                    self.abr_import = Default::default();
+                    self.tip_import = Default::default();
                     self.request_close(&ctx)
                 }
                 Ok(true) => {}

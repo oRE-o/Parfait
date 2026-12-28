@@ -186,10 +186,10 @@ impl Parfait {
         if files.is_empty() {
             return;
         }
-        if files.iter().any(|f| crate::brushes::is_abr(f.path())) {
+        if files.iter().any(|f| crate::brushes::is_tip_file(f.path())) {
             let paths: Vec<_> =
                 files.iter().map(|f| f.path().to_owned()).collect();
-            self.start_abr_import(&paths, ctx);
+            self.start_tip_import(&paths, ctx);
             return;
         }
         if files.iter().any(|file| is_layout(file.path())) {
