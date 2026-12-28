@@ -35,7 +35,8 @@
 - [선택한 브러시 간격 일괄 변경](brush-workflow-2026-12-28.md#선택한-브러시-간격-일괄-변경)은 Shift+F2로 연다. [연속 획](images/spacingresults-2026-12-28.png)과 [도장](images/spacingpreview-2026-12-28.png), 선택 보호와 재시작 등 관련 검사 35건 통과. 실제 펜 입력 대조는 남았다.
 - [단축키의 브러시 다시 연결](brush-workflow-2026-12-28.md#단축키의-브러시-다시-연결)에서 프리셋과 PKEYS의 누락·중복 이름을 직접 연결한다. [Graphite 18 pt](images/linkbrushes-2026-12-28.png), [Plum 24 pt](images/linklarge-2026-12-28.png)와 관련 검사 33건 통과. 다른 브러시가 이전 이름을 쓰면 자동으로 연결되는 한계가 있다.
 - [브러시 시트 분할](brush-workflow-2026-12-28.md#브러시-시트-분할)은 이미지 한 장을 2~128칸으로 나눠 선택 등록한다. [Graphite 18 pt](images/sheetmasks-2026-12-28.png)와 [Plum 24 pt](images/sheetlarge-2026-12-28.png), 관련 검사 36건 통과. 같은 크기의 칸만 지원한다.
-- 다음은 시트의 가로·세로 여백과 칸 사이 간격을 선택 설정으로 추가한다. [시트 분할](../apps/parfait/src/brushes/tips/sheet.rs)의 미리보기와 실제 추출에서 같은 좌표를 사용하고 가장자리 픽셀과 잘못된 치수를 검사한다. 이후 단축키 연결 대상 검색과 미리보기를 검토한다.
+- [시트 여백과 칸 간격](brush-workflow-2026-12-28.md#시트-여백과-칸-간격)에서 네 변의 여백과 두 축의 간격을 제외해 팁을 나눈다. 38건 통과. [큰 글꼴 미리보기](images/sheetinsetslarge-2026-12-28.png). 불규칙한 칸은 미지원이다.
+- 다음은 [단축키 연결](../apps/parfait/src/shortcuts/editor/exchange/links.rs)에서 누락된 브러시를 검색하고 모양을 보며 다시 연결하는 작업이다. 작은 창과 큰 글꼴, 키보드 선택과 취소를 확인한다.
 
 ## 12월 27~28일 스킨과 기능 개발
 
