@@ -10,7 +10,7 @@
 - [x] [여러 파일과 GIH 가져오기](#여러-파일과-gih-가져오기). 형식별 안내와 실패한 파일 목록, 획 미리보기, 다시 연 팁의 반투명 픽셀 확인.
 - [x] [가져올 브러시 찾기](#가져올-브러시-찾기). 검색 결과만 선택·해제하고 긴 이름의 끝 번호와 숨겨진 선택 수를 확인한다.
 - [x] [최근 가져온 브러시](#최근-가져온-브러시)에서 시험 그리기·즐겨찾기·이름 변경·단축키 설정을 연다. 긴 목록과 삭제 후 연결도 확인했다.
-- [ ] 단축키 설정에서 충돌하는 기존 명령을 보고 변경·취소·복원하는 비용을 줄인다. 기존 [도구 키 묶음](validation/tool-key-presets-2026-12-27.md)과 .pkeys 교환부터 대조한다.
+- [x] [단축키 교환](#단축키-교환)에서 변경할 두 키를 확인하고 두 명령의 키를 교환하거나 교체한다. 공유 키와 취소·복원 동작을 확인했다.
 - [ ] 키 배치에 사용자가 이름을 붙여 여러 개를 로컬에 저장하고 전환한다. 누락된 브러시나 중복 이름으로 다른 명령에 잘못 연결되지 않게 한다.
 - [ ] 자주 바꾸는 환경 설정을 이름 있는 프리셋으로 묶는다. 적용 범위와 달라질 항목을 보여 주고 취소·복원과 재시작을 확인한다. 최근 파일·복구 정보·문서 경로는 제외한다.
 - [ ] 좁은 팔레트와 큰 글꼴, 현대 스킨과 클래식의 대비, 한영 검색, 아이콘과 키보드 탐색을 실행 화면에서 점검한다. 이후는 실제 불편과 미구현 기능을 우선한다.
@@ -89,4 +89,16 @@ cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline 
 
 ```sh
 cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline -j 1 -p parfait --bin parfait -- brushes::tips:: brushes::naming::tests scratch_ compact_library finder_ list_density imported_batch favorites_filters manage_menu_keeps dropped_files_validate --test-threads=1
+```
+
+## 단축키 교환
+
+[단축키 설정](../apps/parfait/src/shortcuts/editor/ui.rs)에서 키 변경을 누르고 다른 명령이 쓰는 키를 입력하면 변경 전후와 기존 명령을 표시한다. ‘키 교환’에 마우스를 올리면 두 명령의 변경 내용을 함께 볼 수 있다. [교환](../apps/parfait/src/shortcuts/keymap.rs)하면 기존 명령은 편집 중인 명령의 이전 키를 받는다. 다른 보조 단축키는 유지한다. ‘기존 지정 바꾸기’는 기존 명령에서 입력한 키를 해제한다. 충돌할 때 Enter로 교체되지 않는다.
+
+키 추가 중이거나 한 키를 여러 도구가 공유할 때는 교환을 제안하지 않는다. 도구끼리는 기존처럼 같은 키로 순환하도록 지정할 수 있다. Esc로 키 입력을 취소하고, 교환 후 되돌리기로 두 명령을 함께 복원한다. ‘적용 후 닫기’에서 저장한다.
+
+[macOS 실행 화면](images/shortcut-swap-2026-12-28.png)은 별도 캐시 프로필에서 `--shortcut-swap --screenshot-once`로 실행 취소와 다시 실행의 키 교환을 미리 본 예다. 정상 종료 표시 1을 확인했다. [410×520pt, 글꼴 24 입력 검사](../apps/parfait/src/shortcuts/editor/tests/compact.rs)와 키맵 검사 등 24건 통과. 공유 키 양쪽과 예약 키, 중복, 다른 명령으로 바뀐 키에 대한 교환 거부, 적용 전 원본 보존, 되돌리기와 재시작을 확인했다. Windows·Linux 키보드 실기는 미확인이다.
+
+```sh
+cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline -j 1 -p parfait --bin parfait -- shortcuts::editor::tests shortcuts::keymap::tests --test-threads=1
 ```
