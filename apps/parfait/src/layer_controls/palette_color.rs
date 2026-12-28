@@ -113,6 +113,7 @@ impl Parfait {
         let (selected, common) = self.palette_color_state(active);
         let label =
             egui::RichText::new(if common.is_none() { "≠" } else { "■" })
+                .size(14.)
                 .color(
                     common
                         .flatten()

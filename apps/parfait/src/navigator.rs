@@ -133,23 +133,34 @@ impl Parfait {
 
     pub(crate) fn navigator_ui(&mut self, ui: &mut egui::Ui, height: f32) {
         // Keep this frame's geometry stable when the popup changes its layout.
-        let controls = self.display.navigator_controls;
-        self.navigator_preview_ui(ui, height);
-        if !controls {
+        if !self.display.navigator_controls {
+            self.navigator_preview_ui(ui, height);
             return;
         }
+        let width = ui.available_width();
+        let auto_button = width >= 180.;
+        // Four 20 pt zoom actions and five 16 pt rotation actions both
+        // require 80 pt in a narrow dock. Reserve six two-point gaps.
+        let side = if auto_button { 20. } else { 16. };
+        let remaining = width - 5. * side - 12.;
+        let gap = 4.;
+        ui.spacing_mut().item_spacing.y = gap;
+        let field = widgets::NumericField::fit(
+            ui,
+            "8888.8%",
+            48.,
+            egui::vec2(remaining - 34., (height - 12.) * 0.5 - gap),
+        );
+        let rail = (remaining - field.size.x - 2.).max(10.);
+        self.navigator_preview_ui(ui, height - 2. * (field.size.y + gap));
         let enabled =
             self.navigator_input_enabled(ui) && !self.navigator.owns_pointer;
         ui.add_enabled_ui(enabled, |ui| {
             ui.spacing_mut().item_spacing.x = 2.;
-            ui.spacing_mut().interact_size.y = 20.;
+            ui.spacing_mut().interact_size.y = field.size.y;
+            field.fit_slider(ui);
             ui.horizontal(|ui| {
-                // Keep the four fixed actions in the narrowest palette; its menu
-                // always exposes automatic fitting too.
-                let auto_button = ui.available_width() >= 180.;
-                ui.spacing_mut().slider_width = (ui.available_width()
-                    - if auto_button { 166. } else { 144. })
-                .max(12.);
+                ui.spacing_mut().slider_width = rail;
                 let mut percent =
                     self.documents.active_session.view.zoom * 100.;
                 let slider = ui.add(
@@ -170,8 +181,8 @@ impl Parfait {
                         "확대율 (%)",
                     )
                 });
-                let number = ui.add_sized(
-                    [48., 20.],
+                let number = field.add(
+                    ui,
                     egui::DragValue::new(&mut percent)
                         .range(crate::canvas::View::percent_range())
                         .suffix("%")
@@ -219,9 +230,7 @@ impl Parfait {
                 }
             });
             ui.horizontal(|ui| {
-                let side = if ui.available_width() < 180. { 16. } else { 20. };
-                let width = (ui.available_width() - 5. * side - 66.).max(10.);
-                self.navigator_rotation(ui, width);
+                self.navigator_rotation(ui, rail, &field);
                 for command in [
                     Command::RotateLeft,
                     Command::RotateRight,
@@ -263,8 +272,7 @@ impl Parfait {
         let document_size = egui::vec2(doc.width as f32, doc.height as f32);
         // Palette geometry belongs to its host, not the drawing's aspect ratio
         // or whether a background texture has arrived yet.
-        let footer = if self.display.navigator_controls { 48. } else { 0. };
-        let size = egui::vec2(ui.available_width(), (height - footer).max(12.));
+        let size = egui::vec2(ui.available_width(), height.max(12.));
         let texture = self
             .local_canvas_texture()
             .or(self.transform_canvas_texture())

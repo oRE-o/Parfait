@@ -100,12 +100,17 @@ impl Parfait {
         }
     }
 
-    pub(super) fn navigator_rotation(&mut self, ui: &mut egui::Ui, width: f32) {
+    pub(super) fn navigator_rotation(
+        &mut self,
+        ui: &mut egui::Ui,
+        width: f32,
+        field: &widgets::NumericField,
+    ) {
         let mut degrees = self.documents.active_session.view.angle_degrees();
         ui.spacing_mut().slider_width = width;
         let slider =
             rotation_slider(ui, &mut degrees, self.display.rotation_step);
-        let angle = ui.add_sized([48., 20.], angle_input(&mut degrees));
+        let angle = field.add(ui, angle_input(&mut degrees));
         angle.widget_info(|| {
             let mut info = egui::WidgetInfo::drag_value(
                 ui.is_enabled(),
