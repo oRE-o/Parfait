@@ -493,59 +493,145 @@ impl ShortcutEditor {
         }
     }
 
+    fn capture_hint(
+        &self,
+        ui: &mut egui::Ui,
+        old: Option<Chord>,
+        candidate: Option<Chord>,
+        conflict: bool,
+        can_swap: bool,
+    ) {
+        let keys = match (old, candidate) {
+            (Some(from), Some(to)) => {
+                format!("{}  →  {}", from.label(), to.label())
+            }
+            (_, Some(to)) => to.label(),
+            _ => "지정할 키를 누르세요…".into(),
+        };
+        ui.strong(keys);
+        let owners = candidate
+            .into_iter()
+            .flat_map(|chord| self.draft.owners(chord))
+            .filter(|owner| *owner != self.selected)
+            .map(|cmd| self.draft.label(cmd))
+            .collect::<Vec<_>>()
+            .join(", ");
+        if candidate.is_some_and(|key| !key.validate()) {
+            ui.colored_label(
+                egui::Color32::LIGHT_RED,
+                "예약 키입니다. 다른 조합을 입력해 주세요.",
+            );
+        } else if conflict {
+            let detail = if let Some(old) = old.filter(|_| can_swap) {
+                format!("교환하면 {} 키로 이동합니다.", old.label())
+            } else {
+                "바꾸면 이 키의 기존 지정이 모두 해제됩니다.".into()
+            };
+            ui.colored_label(
+                ui.visuals().warn_fg_color,
+                format!("{owners}에서 사용 중 · {detail}"),
+            );
+        } else if !owners.is_empty() {
+            ui.label(format!(
+                "도구 키 공유 · {owners}와 같은 키를 반복해 순환합니다."
+            ));
+        } else {
+            ui.weak("Enter로 지정 · Esc로 키 입력 취소");
+        }
+    }
+
     fn information_ui(&mut self, ui: &mut egui::Ui, action: f32, height: f32) {
         let candidate =
             self.capture.as_ref().and_then(|capture| capture.candidate);
         let conflict = candidate
             .is_some_and(|chord| self.draft.conflicts(self.selected, chord));
-        egui::ScrollArea::vertical().id_salt("shortcut_information")
-            .min_scrolled_height(height).max_height(height).auto_shrink([false, false])
-            .show(ui, |ui| {
-                if let Some(message) = &self.message {
-                    ui.colored_label(egui::Color32::LIGHT_RED,message);
-                } else if self.capture.is_some() {
-                    ui.label(egui::RichText::new(candidate.map_or_else(|| "지정할 키를 누르세요…".into(), Chord::label)).color(ui.visuals().selection.stroke.color));
-                    if let Some(chord) = candidate {
-                        let owners = self.draft.owners(chord).filter(|owner| *owner != self.selected)
-                            .map(|cmd|self.draft.label(cmd)).collect::<Vec<_>>().join(", ");
-                        if !chord.validate() { ui.colored_label(egui::Color32::LIGHT_RED, "예약 키입니다. 다른 조합을 입력해 주세요."); }
-                        else if conflict { ui.colored_label(egui::Color32::LIGHT_RED, format!("{owners}에서 사용 중 · 교체하려면 ‘기존 지정 바꾸기’")); }
-                        else if !owners.is_empty() { ui.label(format!("도구 키 공유: {owners}. 같은 키를 반복하면 도구가 순환합니다.")); }
-                        else { ui.weak("Enter로 지정 · Esc로 키 입력 취소"); }
-                    } else { ui.weak("Enter로 지정 · Esc로 키 입력 취소"); }
-                } else {
-                    ui.label("↑ ↓ 명령 이동 · Enter 키 편집 · Shift+Enter 키 추가");
-                    ui.weak("Tab 목록 이동 · 목록에서 ← → 키 선택 · Delete 키 삭제");
-                }
-
-            });
-        if self.capture.is_some() {
-            let action = action.min((ui.available_width() - 6.) / 2.5);
-            widgets::action_row(ui, |ui| {
-                if widgets::action_button(ui, "키 입력 취소", action).clicked()
-                {
-                    self.capture = None;
-                    self.message = None;
-                }
-                ui.add_enabled_ui(
-                    candidate.is_some_and(Chord::validate),
-                    |ui| {
-                        if widgets::action_button(
-                            ui,
-                            if conflict {
-                                "기존 지정 바꾸기"
-                            } else {
-                                "지정"
-                            },
-                            action * 1.5,
-                        )
-                        .clicked()
-                        {
-                            self.assign_candidate(conflict);
-                        }
-                    },
+        let old = self.capture.as_ref().and_then(|c| c.old);
+        let swap = old.zip(candidate).and_then(|(old, new)| {
+            self.draft
+                .swap_partner(self.selected, old, new)
+                .map(|other| (old, new, other))
+        });
+        let compact = ui.available_width()
+            < 18. * ui.text_style_height(&egui::TextStyle::Button);
+        let mut info = egui::ScrollArea::vertical()
+            .id_salt("shortcut_information")
+            .min_scrolled_height(height)
+            .max_height(height)
+            .auto_shrink([false, false]);
+        let last_id = ui.id().with("last_shortcut_candidate");
+        let changed = ui.data_mut(|data| {
+            let last = data.get_temp_mut_or_default::<Option<Chord>>(last_id);
+            std::mem::replace(last, candidate) != candidate
+        });
+        if changed {
+            info = info.vertical_scroll_offset(0.);
+        }
+        info.show(ui, |ui| {
+            if let Some(message) = &self.message {
+                ui.colored_label(egui::Color32::LIGHT_RED, message);
+            } else if self.capture.is_some() {
+                self.capture_hint(ui, old, candidate, conflict, swap.is_some());
+            } else {
+                ui.label("↑ ↓ 명령 이동 · Enter 키 편집 · Shift+Enter 키 추가");
+                ui.weak(
+                    "Tab 목록 이동 · 목록에서 ← → 키 선택 · Delete 키 삭제",
                 );
+            }
+        });
+        if self.capture.is_some() {
+            let split = swap.is_some() && compact;
+            let action = if swap.is_some() && !split {
+                action.min((ui.available_width() - 12.) / 3.5)
+            } else {
+                action.min((ui.available_width() - 6.) / 2.5)
+            };
+            let mut swap_clicked = false;
+            let mut cancel = false;
+            let mut assign = false;
+            let swap_button = |ui: &mut egui::Ui, width: f32| {
+                let Some((old, new, other)) = swap else { return false };
+                widgets::action_button(ui, "키 교환", width)
+                    .on_hover_text(format!(
+                        "{}  {} → {}\n{}  {} → {}\nSwap shortcuts",
+                        self.draft.label(self.selected),
+                        old.label(),
+                        new.label(),
+                        self.draft.label(other),
+                        new.label(),
+                        old.label()
+                    ))
+                    .clicked()
+            };
+            if split {
+                swap_clicked = swap_button(ui, ui.available_width());
+            }
+            widgets::action_row(ui, |ui| {
+                cancel = widgets::action_button(ui, "키 입력 취소", action)
+                    .clicked();
+                if !split {
+                    swap_clicked = swap_button(ui, action);
+                }
+                let label =
+                    if conflict { "기존 지정 바꾸기" } else { "지정" };
+                let button = ui
+                    .add_enabled_ui(
+                        candidate.is_some_and(Chord::validate),
+                        |ui| widgets::action_button(ui, label, action * 1.5),
+                    )
+                    .inner;
+                assign = button.clicked();
+                if conflict {
+                    button.on_hover_text("이 키를 사용하는 다른 명령에서 키 지정을 해제합니다. 다른 단축키는 유지합니다. · Replace");
+                }
             });
+            if cancel {
+                self.capture = None;
+                self.message = None;
+            } else if swap_clicked {
+                self.swap_candidate();
+            } else if assign {
+                self.assign_candidate(conflict);
+            }
         } else {
             ui.allocate_ui_with_layout(
                 egui::vec2(ui.available_width(), 24.),
