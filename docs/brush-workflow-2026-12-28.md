@@ -35,7 +35,8 @@
 - [x] [선택한 브러시 간격 일괄 변경](#선택한-브러시-간격-일괄-변경). 숨긴 선택, 이름과 PBRUSH 보호, 변경 수, 각 간격 복원과 저장 후 재시작을 확인했다.
 - [x] [단축키의 브러시 다시 연결](#단축키의-브러시-다시-연결). 프리셋과 PKEYS의 빠진 이름을 직접 연결하고 변경 미리보기·해제·되돌리기·저장 후 복원을 확인했다.
 - [x] [브러시 시트 분할](#브러시-시트-분할). 원본 해상도에서 분리한 뒤 마스크별 빈 칸·순서·크기·개수 제한과 취소, 저장 후 재시작을 확인했다.
-- [ ] 바깥 여백이나 칸 사이 틈이 있는 시트에도 분할선을 맞춘다. 양축별 수치·복원, 불가능한 치수 거부, 경계 픽셀과 원본 보존을 확인한다.
+- [x] [시트 여백과 칸 간격](#시트-여백과-칸-간격)에서 가장자리 네 곳과 가로·세로 간격, 초기화, 잘못된 치수와 원본 보존을 확인했다.
+- [ ] 단축키 프리셋에서 빠진 브러시를 다시 연결할 때 이름으로 찾고 모양을 확인하도록 한다. 큰 글꼴과 좁은 창에서 키보드 선택 및 취소를 확인한다.
 - [ ] 마감 시 검증한 범위와 외부 앱·실기에서 남은 확인을 나눠 인계하고 원격 상태를 대조한다.
 
 ## ABR 샘플 읽기
@@ -434,6 +435,18 @@ cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline 
 파일을 한 장만 열었을 때 지원하는 일반 이미지와 PSD·ORA·KRA의 저장된 통합 이미지를 사용한다. [가져오기 작업](../apps/parfait/src/brushes/tips/formats.rs)에서 방향을 반영한 이미지를 검토 중 보관한다. [분할 처리](../apps/parfait/src/brushes/tips/sheet.rs)는 원본 파일을 다시 열지 않고 각 칸을 먼저 자른 뒤 256px 이내로 줄인다. 칸은 왼쪽 위부터 가로 순서로 번호를 붙인다. 선택한 마스크에서 빈 칸은 번호를 건너뛰고 주의 목록에 표시한다. 이름과 간격은 시트 값에서 시작하고 각 팁을 별도로 편집할 수 있다. 폭과 높이가 나누어떨어지는 동일 크기 2~128칸을 지원한다. ZIP 내부나 여러 파일을 한꺼번에 연 경우, 임의 크기나 간격의 배치는 지원하지 않는다.
 
 [관련 검사 36건](../apps/parfait/src/brushes/tips/tests.rs) 통과. 410×520 pt, 글꼴 24 pt에서 512×512 PNG를 읽고 원본 파일을 제거한 후 2×2로 나눠 한 픽셀 차이까지 확인했다. 분할 개수·나머지 오류, 취소, 빈 칸 번호, 원본 복원, 명암 반전과 재시작을 포함한다. 별도 macOS 프로필로 [Graphite 18 pt](images/sheetmasks-2026-12-28.png)와 [Plum 24 pt](images/sheetlarge-2026-12-28.png)를 확인했다. 화면 재현 시 `--screenshot-once`에 `--preview-tip docs/images/brush-sheet-sample-2026-12-28.png --sheet-grid 3x2`를 더한다. 실물 외부 앱 파일과 Windows·Linux의 분할 동작은 미검증이다.
+
+```sh
+cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline -j 1 -p parfait --bin parfait -- brushes::tips:: brushes::naming:: --test-threads=1
+```
+
+## 시트 여백과 칸 간격
+
+[직접 만든 880 × 584 예제](images/brush-sheet-insets-2026-12-28.png)를 보조 도구에 놓고 **격자 분할… → 여백·간격**을 연다. 어두운 부분을 기준으로 3열 2행을 지정한다. 첫 줄 왼쪽·오른쪽·열 간격에 40, 24, 24를 넣고 둘째 줄 위·아래·행 간격에 20, 20, 32를 넣으면 점무늬를 제외한 256 × 256 여섯 칸이 남는다. 값을 접어도 적용하며 되돌림 아이콘은 여섯 값만 0으로 만든다. 한 줄인 축의 간격은 무시한다.
+
+[치수 계산](../apps/parfait/src/brushes/tips/sheet/layout.rs)에서 픽셀이 남는 방향과 수를 알려 주고 잘못된 분할을 막는다. [미리보기와 추출](../apps/parfait/src/brushes/tips/sheet.rs)은 같은 원본 좌표를 사용한다. 단일 이미지의 균일한 격자만 지원하고 칸마다 다른 간격이나 불규칙한 윤곽을 자동으로 찾지는 않는다.
+
+[관련 검사](../apps/parfait/src/brushes/tips/tests.rs) 포함 38건 통과. 410 × 520, 24pt에서 초기화 후 잘못된 치수 거부, 접은 상태의 추출, 네 칸 각각의 첫·끝 픽셀과 구분선 제외, 원본 파일 보존을 검사했다. Mac에서 별도 프로필로 [Graphite 18pt](images/sheetinsets-2026-12-28.png)와 [Plum 24pt](images/sheetinsetslarge-2026-12-28.png)의 분할선과 버튼을 확인했다. 두 실행 모두 정상 종료를 기록했다. 외부 앱에서 만든 시트와 Windows·Linux 실기 검증은 남았다.
 
 ```sh
 cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline -j 1 -p parfait --bin parfait -- brushes::tips:: brushes::naming:: --test-threads=1

@@ -6,10 +6,14 @@ use super::{
 };
 use egui::{Color32, Rect, Ui, pos2, vec2};
 use image::{DynamicImage, GenericImageView};
+mod layout;
+use layout::{Insets, Layout};
 
 pub(super) struct Sheet {
     image: Arc<DynamicImage>,
     pub(super) grid: [u32; 2],
+    insets: Insets,
+    expanded: bool,
     pub(super) open: bool,
     preview: Option<(usize, egui::TextureHandle)>,
     channel: Option<usize>,
@@ -17,25 +21,9 @@ pub(super) struct Sheet {
     pub(super) error: Option<String>,
 }
 
-fn cell_size(image: &DynamicImage, [cols, rows]: [u32; 2]) -> Result<[u32; 2]> {
-    let (w, h) = image.dimensions();
-    ensure!(
-        cols > 0
-            && rows > 0
-            && (2..=formats::MAX_TIPS as u32)
-                .contains(&cols.saturating_mul(rows)),
-        "전체 칸 수를 2~128개로 맞춰 주세요."
-    );
-    ensure!(
-        w.is_multiple_of(cols) && h.is_multiple_of(rows),
-        "폭과 높이가 열과 행으로 나누어떨어져야 합니다."
-    );
-    Ok([w / cols, h / rows])
-}
-
 struct Split {
     image: Arc<DynamicImage>,
-    grid: [u32; 2],
+    layout: Layout,
     name: String,
     filename: String,
     source: Source,
@@ -49,8 +37,7 @@ impl Split {
         stop: &super::AtomicBool,
         progress: &std::sync::atomic::AtomicUsize,
     ) -> Result<Batch> {
-        let [w, h] = cell_size(&self.image, self.grid)?;
-        let [cols, rows] = self.grid;
+        let [w, h] = self.layout.cell;
         let mut items = vec![];
         let mut empty = Vec::new();
         let check = || {
@@ -58,10 +45,9 @@ impl Split {
             Ok(())
         };
         let base: String = self.name.chars().take(28).collect();
-        for n in 0..cols * rows {
+        for n in 0..self.layout.count {
             check()?;
-            let left = n % cols * w;
-            let top = n / cols * h;
+            let [left, top] = self.layout.origin(n);
             let cell = masks::cell(
                 w,
                 h,
@@ -117,12 +103,27 @@ impl Sheet {
         Self {
             image: Arc::new(image),
             grid,
+            insets: Insets::default(),
+            expanded: false,
             open: false,
             preview: None,
             channel: None,
             keys: Default::default(),
             error: None,
         }
+    }
+
+    pub(super) fn set_insets(
+        &mut self,
+        [left, top, right, bottom, x, y]: [u32; 6],
+    ) {
+        self.insets =
+            Insets { start: [left, top], end: [right, bottom], gap: [x, y] };
+        self.expanded = true;
+    }
+
+    fn layout(&self) -> Result<Layout> {
+        self.insets.layout([self.image.width(), self.image.height()], self.grid)
     }
 
     pub(super) fn begin(&mut self) {
@@ -137,6 +138,7 @@ impl Sheet {
         item: &Item,
         channel: usize,
         height: f32,
+        layout: Option<&Layout>,
     ) {
         let BrushTip::Image { width, mask, .. } = &item.preset.brush.tip else {
             return;
@@ -188,15 +190,42 @@ impl Sheet {
             Rect::from_min_max(pos2(0., 0.), pos2(1., 1.)),
             Color32::WHITE,
         );
-        let [cols, rows] = self.grid;
+        let Some(layout) = layout else { return };
+        let point = |x: u32, y: u32| {
+            frame.min + frame.size() * vec2(x as f32, y as f32) / size
+        };
         let stroke = egui::Stroke::new(1., ui.visuals().selection.stroke.color);
-        for i in 0..=cols {
-            let x = frame.left() + frame.width() * i as f32 / cols as f32;
-            painter.vline(x, frame.y_range(), stroke);
-        }
-        for i in 0..=rows {
-            let y = frame.top() + frame.height() * i as f32 / rows as f32;
-            painter.hline(frame.x_range(), y, stroke);
+        let shade = |left, top, right, bottom| {
+            if left < right && top < bottom {
+                painter.rect_filled(
+                    Rect::from_min_max(point(left, top), point(right, bottom)),
+                    0.,
+                    Color32::from_black_alpha(170),
+                );
+            }
+        };
+        let [cw, ch] = layout.cell;
+        let [first_x, first_y] = layout.origin(0);
+        let [last_x, last_y] = layout.origin(layout.count - 1);
+        shade(0, 0, w, first_y);
+        shade(0, last_y + ch, w, h);
+        shade(0, first_y, first_x, last_y + ch);
+        shade(last_x + cw, first_y, w, last_y + ch);
+        for n in 0..layout.count {
+            let [x, y] = layout.origin(n);
+            if x > first_x {
+                let [prev, _] = layout.origin(n - 1);
+                shade(prev + cw, y, x, y + ch);
+            } else if y > first_y {
+                let [_, prev] = layout.origin(n - 1);
+                shade(first_x, prev + ch, last_x + cw, y);
+            }
+            painter.rect_stroke(
+                Rect::from_min_max(point(x, y), point(x + cw, y + ch)),
+                0.,
+                stroke,
+                egui::StrokeKind::Inside,
+            );
         }
     }
 
@@ -215,7 +244,7 @@ impl Sheet {
         ui.add(egui::Label::new(&item.filename).truncate())
             .on_hover_text(&item.filename);
         ui.separator();
-        let old = self.grid;
+        let old = (self.grid, self.insets);
         ui.horizontal_wrapped(|ui| {
             for (i, label, hint) in [
                 (0, "열", "가로 칸 수 · Columns"),
@@ -239,9 +268,21 @@ impl Sheet {
             if swap.clicked() {
                 self.grid.swap(0, 1);
             }
+            let text = if !self.expanded && self.insets != Insets::default() {
+                "여백·간격 설정됨"
+            } else {
+                "여백·간격"
+            };
+            let toggle = ui
+                .selectable_label(self.expanded, text)
+                .on_hover_text("바깥 여백과 칸 사이 간격 · Margins and gaps");
+            if toggle.clicked() {
+                self.expanded = !self.expanded;
+            }
             #[cfg(test)]
             ui.data_mut(|d| {
-                d.insert_temp(egui::Id::new(("sheet", "swap")), swap.rect)
+                d.insert_temp(egui::Id::new(("sheet", "swap")), swap.rect);
+                d.insert_temp(egui::Id::new(("sheet", "options")), toggle.rect);
             });
         });
         ui.horizontal_wrapped(|ui| {
@@ -268,27 +309,50 @@ impl Sheet {
                 }
             }
         });
-        if self.grid != old {
-            self.error = None;
-        }
-        let size = cell_size(&self.image, self.grid);
         let room = (screen.y - ui.min_rect().height() - 116.).max(75.);
-        egui::ScrollArea::vertical().max_height(room).show(ui, |ui| {
-            if let Some(message) = &self.error {
-                ui.colored_label(ui.visuals().error_fg_color, message);
-            }
-            match &size {
-                Ok([x, y]) => {
-                    let total = self.grid[0] * self.grid[1];
-                    ui.label(format!("{total}칸  ·  한 칸 {x} × {y} px"));
+        let valid = egui::ScrollArea::vertical()
+            .max_height(room)
+            .show(ui, |ui| {
+                let start = ui.cursor().top();
+                if self.expanded {
+                    self.insets.controls(ui, [w, h], self.grid);
                 }
-                Err(e) => {
-                    ui.colored_label(ui.visuals().warn_fg_color, e.to_string());
+                if (self.grid, self.insets) != old {
+                    self.error = None;
                 }
-            }
-            self.preview(ui, item, channel, (room - 105.).clamp(80., 255.));
-            ui.weak("왼쪽 위부터 가로 순서로 나눕니다. 빈 칸은 건너뜁니다.");
-        });
+                if let Some(message) = &self.error {
+                    ui.colored_label(ui.visuals().error_fg_color, message);
+                }
+                let layout = self.layout();
+                match &layout {
+                    Ok(layout) => {
+                        let [x, y] = layout.cell;
+                        ui.label(format!(
+                            "{}칸  ·  한 칸 {x} × {y} px",
+                            layout.count
+                        ));
+                    }
+                    Err(e) => {
+                        ui.colored_label(
+                            ui.visuals().warn_fg_color,
+                            e.to_string(),
+                        );
+                    }
+                }
+                let free = room - (ui.cursor().top() - start);
+                self.preview(
+                    ui,
+                    item,
+                    channel,
+                    (free - 68.).clamp(98., 255.),
+                    layout.as_ref().ok(),
+                );
+                ui.weak(
+                    "왼쪽 위부터 가로 순서로 나눕니다. 빈 칸은 건너뜁니다.",
+                );
+                layout.is_ok()
+            })
+            .inner;
         ui.separator();
         widgets::action_row(ui, |ui| {
             if widgets::action_button(ui, "취소", 76.)
@@ -298,7 +362,7 @@ impl Sheet {
                 return Some(false);
             }
             let confirm = ui
-                .add_enabled_ui(size.is_ok(), |ui| {
+                .add_enabled_ui(valid, |ui| {
                     widgets::primary_button(ui, "분할 검토", 126.)
                 })
                 .inner
@@ -306,7 +370,7 @@ impl Sheet {
                     "Split and review · {}",
                     widgets::dialog_keys::APPLY
                 ));
-            (size.is_ok() && (confirm.clicked() || apply)).then_some(true)
+            (valid && (confirm.clicked() || apply)).then_some(true)
         })
         .inner
     }
@@ -318,10 +382,12 @@ impl Review {
         let item = &self.items[0];
         let result = egui::Modal::new(egui::Id::new("split-brush-sheet"))
             .show(ctx, |ui| sheet.show(ui, item));
-        if result.inner == Some(true) {
+        if result.inner == Some(true)
+            && let Ok(layout) = sheet.layout()
+        {
             let split = Split {
                 image: sheet.image.clone(),
-                grid: sheet.grid,
+                layout,
                 name: item.preset.name.clone(),
                 filename: item.filename.clone(),
                 source: item.source,
@@ -330,7 +396,7 @@ impl Review {
                     .unwrap_or(item.masks.as_ref().unwrap().active),
                 spacing: item.preset.brush.spacing,
             };
-            let total = (split.grid[0] * split.grid[1]) as usize;
+            let total = split.layout.count as usize;
             sheet.error = app
                 .spawn_tip_job(total, ctx, move |stop, progress| {
                     split.read(stop, progress)
