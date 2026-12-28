@@ -147,7 +147,7 @@ impl Pipe {
             *pending = true;
         }
 
-        let [w, h] = item.original;
+        let [w, h] = item.mask_size();
         let spacing = export::gbr_spacing(&item.preset);
         let text = format!("{name}\n{w} × {h} px · {spacing}%");
         let width = (ui.available_width() - 64.).max(30.);

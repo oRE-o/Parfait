@@ -52,7 +52,7 @@ pub(super) struct Draft {
 
 impl Review {
     pub(super) fn edit_tip(&mut self, index: usize) {
-        if self.pack.is_some() || self.canvas.is_some() {
+        if self.library_export() || self.canvas.is_some() {
             return;
         }
         self.edit = Some(Draft {

@@ -112,6 +112,7 @@ struct Review {
     edit: Option<edit::Draft>,
     spacing: Option<spacing::Draft>,
     pack: Option<pack::Output>,
+    converted: Option<String>,
     output_layout: Option<pack::Layout>,
     keys: widgets::dialog_keys::DialogKeys,
     repeats: usize,
@@ -155,11 +156,6 @@ impl Parfait {
     pub(crate) fn tip_capacity_reason(&self) -> Option<&'static str> {
         if self.preferences_read_failed {
             return Some("설정을 읽지 못해 브러시를 추가할 수 없습니다.");
-        }
-        if self.presets.len() >= 64 {
-            return Some(
-                "브러시 64개가 등록되어 있습니다. 빈자리를 만들어 주세요.",
-            );
         }
         None
     }
@@ -337,6 +333,7 @@ impl Parfait {
 
     fn review_tips(&self, mut batch: Batch) -> Review {
         let taken = self.prepare_names(&mut batch, None);
+        let full = self.presets.len() >= 64;
         let canvas = (batch.items[0].source == Source::Canvas)
             .then(|| canvas::Draft::new(&batch.items[0], taken));
         Review {
@@ -349,7 +346,9 @@ impl Parfait {
             edit: None,
             spacing: None,
             preview_pending: true,
-            pack: None,
+            pack: full
+                .then_some(pack::Output::Zip(super::export::Format::Preset)),
+            converted: None,
             output_layout: None,
             keys: Default::default(),
             repeats: duplicates::annotate(&mut batch.items),
@@ -369,6 +368,7 @@ impl Parfait {
     }
 
     fn apply_tips(&mut self, review: &Review) -> Result<usize> {
+        ensure!(review.pack.is_none(), "파일 변환 중에는 등록할 수 없습니다.");
         let start = self.presets.len();
         let count = review.items.iter().filter(|i| i.selected).count();
         ensure!(
@@ -456,6 +456,7 @@ impl Parfait {
                 if let Some(mut original) = self.tip_import.review.take() {
                     // A split keeps the original review for an explicit return.
                     next.category = original.category;
+                    next.pack = original.pack;
                     next.strokes = original.strokes;
                     if let Some(sheet) = &mut original.sheet {
                         sheet.open = false;
@@ -565,6 +566,18 @@ impl Parfait {
                 sheet.open = true;
                 review.preview_pending = false;
             }
+            if ctx
+                .data_mut(|d| {
+                    d.remove_temp::<bool>(egui::Id::new("preview-tip-convert"))
+                })
+                .unwrap_or_default()
+            {
+                review.pack =
+                    Some(pack::Output::Zip(super::export::Format::Gbr));
+                for item in review.items.iter_mut().take(64) {
+                    item.selected = item.original != [0, 0];
+                }
+            }
             if review.output_layout.is_some() {
                 review.output_layout_ui(self, ctx);
                 self.tip_import.review = Some(review);
@@ -591,11 +604,7 @@ impl Parfait {
                 }
                 review.ui(
                     ui,
-                    if review.pack.is_some() {
-                        review.items.len()
-                    } else {
-                        64 - self.presets.len()
-                    },
+                    64usize.saturating_sub(self.presets.len()),
                     self.options.clipboard_write,
                     &mut self.tip_import.guide,
                 )

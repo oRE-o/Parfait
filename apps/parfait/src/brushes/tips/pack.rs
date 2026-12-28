@@ -98,13 +98,24 @@ impl Output {
     }
 }
 
+impl Item {
+    // Imported images may be padded and downsampled. Use the selected mask,
+    // never the dimensions of the file, for layout and output sizes.
+    fn mask_size(&self) -> [u32; 2] {
+        match &self.preset.brush.tip {
+            super::BrushTip::Image { width, height, .. } => [*width, *height],
+            _ => [0, 0],
+        }
+    }
+}
+
 pub(super) fn unsupported(items: &[Item], format: Output) -> usize {
     items
         .iter()
         .filter(|i| {
             i.selected
                 && format != Output::Zip(Format::Preset)
-                && i.original == [0, 0]
+                && i.mask_size() == [0, 0]
         })
         .count()
 }
@@ -140,7 +151,7 @@ pub(super) fn remove_incompatible(
         return 0;
     }
     for item in items {
-        if item.original == [0, 0] {
+        if item.mask_size() == [0, 0] {
             item.selected = false;
         }
     }
@@ -196,6 +207,7 @@ impl Parfait {
             additions: Default::default(),
             preview_pending: true,
             pack: Some(Output::Zip(Format::Preset)),
+            converted: None,
             output_layout: None,
             sheet: None,
             original_sheet: None,
@@ -269,8 +281,19 @@ impl Parfait {
         let count = selected.len();
         ensure!((1..=64).contains(&count), "저장할 브러시를 선택하세요.");
         let (path, exact) = export::destination(self, picked, ext)?;
-        let expected =
-            if exact { file_exports::Fingerprint::read(&path)? } else { None };
+        // Conversion is a copy operation. Never overwrite an input (including
+        // a ZIP loaded earlier in the review), or another existing file.
+        if review.converting() {
+            ensure!(
+                !path.try_exists()?,
+                "변환한 파일은 새 이름으로 저장하세요."
+            );
+        }
+        let expected = if exact && !review.converting() {
+            file_exports::Fingerprint::read(&path)?
+        } else {
+            None
+        };
         let stop = Arc::new(AtomicBool::new(false));
         let progress = Arc::new(AtomicUsize::new(0));
         let cancel = stop.clone();
@@ -349,8 +372,7 @@ impl Parfait {
         }
         match saving.worker.take().unwrap().join() {
             Ok(Ok(())) => {
-                self.tip_import.review = None;
-                self.notice = Some(format!(
+                let message = format!(
                     "브러시 {}개 저장 완료 · {}",
                     saving.count,
                     saving
@@ -358,7 +380,17 @@ impl Parfait {
                         .file_name()
                         .unwrap_or_default()
                         .to_string_lossy()
-                ));
+                );
+                if let Some(review) =
+                    self.tip_import.review.as_mut().filter(|r| r.converting())
+                {
+                    review.output_layout = None;
+                    review.converted = Some(message);
+                    review.filter.refocus();
+                } else {
+                    self.tip_import.review = None;
+                    self.notice = Some(message);
+                }
             }
             Ok(Err(_)) if saving.stop.load(Ordering::Acquire) => {}
             Ok(Err(e)) => self.error = Some(format!("브러시 저장 실패\n{e:#}")),
@@ -370,6 +402,16 @@ impl Parfait {
 }
 
 impl Review {
+    // A library export has no source files. A conversion uses the same
+    // bounded writer on the staged presets, without copying the review.
+    pub(super) fn library_export(&self) -> bool {
+        self.files == 0 && self.pack.is_some()
+    }
+
+    pub(super) fn converting(&self) -> bool {
+        self.files != 0 && self.pack.is_some()
+    }
+
     pub(super) fn start_layout(&mut self) {
         self.output_layout = match self.pack {
             Some(Output::Sheet) => Some(Layout::Sheet(Grid::new(&self.items))),
@@ -418,7 +460,7 @@ impl Parfait {
         {
             review.pack = Some(if pipe { Output::Pipe } else { Output::Sheet });
             for item in &mut review.items {
-                item.selected = item.original != [0, 0];
+                item.selected = item.mask_size() != [0, 0];
             }
             if review.items.iter().any(|item| item.selected) {
                 review.start_layout();

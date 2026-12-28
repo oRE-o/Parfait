@@ -44,7 +44,7 @@ impl TipImport {
 
 impl Review {
     fn can_extend(&self) -> bool {
-        self.pack.is_none()
+        !self.library_export()
             && self.canvas.is_none()
             && self.edit.is_none()
             && self.spacing.is_none()

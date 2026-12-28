@@ -42,6 +42,11 @@ impl Parfait {
         if let Some(reason) = self.tip_import_reason() {
             return Some(reason);
         }
+        if self.presets.len() >= 64 {
+            return Some(
+                "브러시 64개가 등록되어 있습니다. 빈자리를 만들어 주세요.",
+            );
+        }
         let doc = &self.documents.active_session.document;
         if doc.quick_mask.is_some() {
             return Some("퀵 마스크 편집을 마쳐 주세요.");

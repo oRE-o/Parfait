@@ -40,7 +40,9 @@ pub(super) struct Draft {
 
 impl Review {
     pub(super) fn edit_spacing(&mut self, visible: &[usize]) {
-        if self.pack.is_some() || self.canvas.is_some() || self.items.len() < 2
+        if self.library_export()
+            || self.canvas.is_some()
+            || self.items.len() < 2
         {
             return;
         }
