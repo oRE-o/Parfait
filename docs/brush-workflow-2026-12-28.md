@@ -52,7 +52,8 @@
 - [x] [한 항목만 선택하고 복원](#한-항목만-선택하고-복원)에서 숨긴 선택과 파일 추가, 단일 PNG 저장 후 복원을 확인했다.
 - [x] [큰 묶음을 나눠 변환](#큰-묶음을-나눠-변환)할 때 남은 자리와 파일 한도, 숨긴 체크, 범위별 저장을 확인했다.
 - [x] [색상표 교환과 미리보기](#색상표-교환과-미리보기)로 5종의 RGB 견본을 창에 놓거나 파일로 열어 확인하고 다른 형식으로 저장한다.
-- [ ] 색상표를 여러 번 가져왔을 때 마지막 추가만 되돌리는 기능과 큰 글씨에서의 버튼 정렬을 점검한다.
+- [x] [마지막 색상표만 되돌리기](#마지막-색상표만-되돌리기)와 큰 글씨에서의 버튼 정렬을 확인했다.
+- [ ] 가져오기 전용 형식과 문서용 이미지의 드롭 경로 및 도구 안내를 비교한다.
 - [ ] 마감 시 검증한 범위와 외부 앱·실기에서 남은 확인을 나눠 인계하고 원격 상태를 대조한다.
 
 ## ABR 샘플 읽기
@@ -691,3 +692,9 @@ cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline 
 ```sh
 cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline -j 1 -p parfait --bin parfait -- tools::recent_colors::tests::aco:: tools::recent_colors::tests::gpl:: tools::recent_colors::tests::palette:: tools::recent_colors::tests::sets:: tools::recent_colors::tests::swatch_editor file_opens::tests::swatch_drop file_opens::tests::preference_file file_opens::tests::skin_drop file_opens::tests::shortcut_drop file_opens::tests::raster_commands_and_narrow_drop --test-threads=1
 ```
+
+## 마지막 색상표만 되돌리기
+
+파일을 여러 번 추가한 뒤 미리보기 안내 줄의 **↶**를 누르면 마지막 파일로 생긴 세트들만 사라진다. 그 전에 고른 색과 세트, 내보내기 형식도 돌아온다. 세트를 둘러보거나 잘못된 파일을 다시 넣어도 취소할 수 있다. 견본이나 세트 내용을 직접 수정하면 이후 편집을 보호하기 위해 버튼이 사라진다. 이미 내보낸 파일은 유지된다.
+
+[구현](../apps/parfait/src/tools/recent_colors/swatches/manager.rs)은 창이 열려 있는 동안 최근 한 파일의 전후 상태만 보관한다. 위 색상표 검사 명령으로 27건 통과. [잘못된 파일 이후 복원과 견본 편집 보호](../apps/parfait/src/tools/recent_colors/tests/palette.rs), [410×520에서 24pt 하단 버튼 상단선과 경계](../apps/parfait/src/tools/recent_colors/tests/sets.rs)를 확인했다. [macOS Graphite 24pt](images/paletteundo-2026-12-29.png)는 별도 캐시 프로필에서 같은 Dusk 파일로 촬영했다.
