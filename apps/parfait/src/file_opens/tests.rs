@@ -449,3 +449,43 @@ fn raster_commands_and_narrow_drop_overlay_share_open_and_recent_routes() {
     assert_eq!(app.documents.tab_order.len(), 3);
     assert_eq!(app.recent_files, recent);
 }
+
+#[test]
+fn preference_file_drop_is_preview_only_and_rejects_mixed_routes() {
+    let (dir, mut app) = app();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    let original = app.options.clone();
+    let art = app.documents.active_session.document.clone();
+    let path = dir.path().join("사용자.PPREFS");
+    std::fs::write(
+        &path,
+        include_str!("../../../../docs/samples/illustration.pprefs"),
+    )
+    .unwrap();
+    let drop_files = |app: &mut Parfait, paths: Vec<PathBuf>| {
+        let mut out = ctx.run_ui(
+            egui::RawInput {
+                dropped_files: paths
+                    .into_iter()
+                    .map(|p| {
+                        std::sync::Arc::new(TestDrop(p))
+                            as egui::DroppedFileHandle
+                    })
+                    .collect(),
+                ..Default::default()
+            },
+            |ui| app.file_drop_input(ui.ctx()),
+        );
+        out.textures_delta.clear();
+    };
+    drop_files(&mut app, vec![path.clone(), path.with_extension("abr")]);
+    assert!(!app.dialog_open() && !app.file_opens.waiting());
+    assert!(app.notice.as_deref().unwrap().contains("하나만"));
+    drop_files(&mut app, vec![path]);
+    assert!(app.settings.dialog.is_some());
+    assert_eq!(app.preview_options(), &original);
+    assert_eq!(app.options, original);
+    assert!(!app.file_opens.waiting());
+    assert_eq!(app.documents.active_session.document, art);
+}
