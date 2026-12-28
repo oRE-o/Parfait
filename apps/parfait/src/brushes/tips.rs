@@ -7,6 +7,7 @@ pub(crate) use formats::is_image;
 use formats::{Batch, Source};
 mod masks;
 mod pack;
+mod pattern;
 mod review;
 use super::{Brush, BrushTip, Parfait, Preset, widgets};
 use crate::{tools::ToolCategory, ui_text};
@@ -28,6 +29,7 @@ pub(crate) fn is_tip_file(path: &Path) -> bool {
         Some(
             Source::Abr
                 | Source::Gbr
+                | Source::Pat
                 | Source::Gih
                 | Source::Zip
                 | Source::Bundle

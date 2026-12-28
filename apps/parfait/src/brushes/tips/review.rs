@@ -35,6 +35,9 @@ impl Item {
         if matches!(self.source, Source::Psd | Source::Painting(_)) {
             label.push_str("\n저장된 통합 이미지 · 레이어와 저장 선택 제외\nStored composite only · No layers or saved selections");
         }
+        if self.source == Source::Pat {
+            label.push_str("\nGIMP 패턴 한 칸 · 반복과 원본 색상 제외\nSingle tile as brush tip · No tiling or source colors");
+        }
         if let Some(other) = &self.duplicate {
             label.push_str(&format!("\n같은 모양 · {other}\n설정은 다를 수 있습니다. · Same tip, settings may differ."));
         }
@@ -346,6 +349,7 @@ impl Review {
                     "KRA 통합 이미지만",
                 ),
                 (Source::Gih, "GIH 낱개로 분리"),
+                (Source::Pat, "GIMP PAT 한 칸만"),
                 (Source::Gbr, "GBR 모양과 간격"),
                 (Source::Image, "이미지별 알파·명암 선택"),
                 (Source::Preset, "PBRUSH 설정 유지"),
@@ -370,6 +374,7 @@ impl Review {
                 Source::Gbr => {
                     "모양과 간격을 가져옵니다. 현재 색을 씁니다.".into()
                 }
+                Source::Pat => "GIMP 패턴 한 칸에서 알파나 명암을 선택합니다. 현재 색으로 그리며 패턴은 반복되지 않습니다.".into(),
                 Source::Gih => concat!(
                     "각 모양을 개별 브러시로 가져옵니다. ",
                     "순환과 무작위 전환은 제외됩니다."
@@ -389,7 +394,7 @@ impl Review {
         if bundled {
             info.insert_str(
                 0,
-                "Krita 묶음은 팁만 지원 · KPP 설정·패턴 제외 · ",
+                "Krita 묶음 · 패턴은 한 칸만 사용 · KPP 설정 제외 · ",
             );
         }
         if self

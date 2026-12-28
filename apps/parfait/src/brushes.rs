@@ -4,7 +4,7 @@ mod preview;
 mod tips;
 pub(crate) const IMPORT_TIPS: &str = concat!(
     "브러시 끝·프리셋 가져오기 · Import brush tips and presets\n",
-    "ABR · GBR · GIH · Krita BUNDLE · PBRUSH · ZIP\n",
+    "ABR · GBR · GIH · GIMP PAT · Krita BUNDLE · PBRUSH · ZIP\n",
     "PSD · ORA · KRA 통합 이미지\nPNG · JPEG · BMP · TIFF · TGA · WebP\n",
     "보조 도구에 이미지와 브러시를 함께 놓아도 됩니다. · Drop files here",
 );
@@ -1138,9 +1138,12 @@ impl Parfait {
             return;
         }
         let mut formats = crate::image_import::EXTENSIONS.to_vec();
-        formats.extend(["abr", "psd", "gbr", "gih", "bundle", "pbrush", "zip"]);
+        formats.extend([
+            "abr", "psd", "gbr", "gih", "pat", "bundle", "pbrush", "zip",
+        ]);
         let Some(paths) = rfd::FileDialog::new()
             .add_filter("Brush presets / image tips", &formats)
+            .add_filter("GIMP 패턴 한 칸 · Single tile", &["pat"])
             .add_filter("브러시 묶음 · Brush ZIP", &["zip"])
             .add_filter(
                 "통합 이미지 · PSD RGB/8 · ORA · KRA",
@@ -1148,7 +1151,7 @@ impl Parfait {
             )
             .add_filter(
                 "Photoshop · GIMP · Krita",
-                &["abr", "psd", "gbr", "gih", "bundle", "kra"],
+                &["abr", "psd", "gbr", "gih", "pat", "bundle", "kra"],
             )
             .add_filter(
                 crate::image_import::FILTER,

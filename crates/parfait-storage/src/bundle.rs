@@ -64,14 +64,16 @@ fn listed(data: &[u8]) -> Result<(HashSet<String>, usize)> {
                         "Krita 자원 묶음이 아닙니다."
                     );
                     kind = true;
-                } else if path.starts_with("brushes/") {
+                } else if path.starts_with("brushes/")
+                    || path.starts_with("patterns/")
+                {
                     ensure!(
                         safe_name(&path) && names.len() < 128,
-                        "브러시 경로가 잘못되었거나 128개를 넘습니다."
+                        "브러시·패턴 경로가 잘못되었거나 128개를 넘습니다."
                     );
                     ensure!(
                         names.insert(path),
-                        "브러시가 목록에 중복되었습니다."
+                        "브러시·패턴이 목록에 중복되었습니다."
                     );
                 }
             }
@@ -86,16 +88,19 @@ fn listed(data: &[u8]) -> Result<(HashSet<String>, usize)> {
     ensure!(depth == 0 && kind, "Krita 자원 목록이 없거나 잘렸습니다.");
     names.retain(|path| {
         let supported = path.rsplit_once('.').is_some_and(|(_, ext)| {
-            ["png", "gbr", "gih"]
-                .iter()
-                .any(|kind| ext.eq_ignore_ascii_case(kind))
+            let formats: &[&str] = if path.starts_with("patterns/") {
+                &["png", "pat"]
+            } else {
+                &["png", "gbr", "gih"]
+            };
+            formats.iter().any(|kind| ext.eq_ignore_ascii_case(kind))
         });
         skipped += usize::from(!supported);
         supported
     });
     ensure!(
         !names.is_empty(),
-        "brushes/ 안에 PNG·GBR·GIH 팁이 없습니다. KPP 프리셋은 지원하지 않습니다."
+        "PNG·GBR·GIH 브러시 또는 PNG·GIMP PAT 패턴이 없습니다. KPP 프리셋은 지원하지 않습니다."
     );
     Ok((names, skipped))
 }
@@ -155,7 +160,10 @@ pub fn read<R: Read + Seek>(
         ensure!(seen.insert(name), "묶음 경로가 중복되었습니다.");
     }
     let (mut names, skipped) = list.context("Krita 자원 목록이 없습니다.")?;
-    ensure!(names.is_subset(&seen), "목록의 브러시 파일이 묶음에 없습니다.");
+    ensure!(
+        names.is_subset(&seen),
+        "목록의 브러시·패턴 파일이 묶음에 없습니다."
+    );
     let mut remaining = 64 * MIB;
     let files = archive.files()?;
     while let Some(entry) = files.next() {
