@@ -192,10 +192,30 @@ fn canceled_read_full_library_and_failed_save_preserve_existing_tools() {
     let file = dir.path().join("preferences.sqlite");
     std::fs::rename(&file, dir.path().join("original")).unwrap();
     std::fs::create_dir(&file).unwrap();
-    assert!(app.apply_tips(&review).is_err());
+    crate::theme::apply(&ctx);
+    review.items[0].set_spacing(0.38);
+    app.tip_import.review = Some(review);
+    click(&mut app, &ctx, ("action_button", "2개 추가"));
     assert!(app.presets == old && app.tools == tools && app.brush == brush);
     assert_eq!(app.brush_library.imported, [0, 1]);
     assert!(app.error.take().is_some());
+    assert!(
+        app.tip_import
+            .review
+            .as_ref()
+            .unwrap()
+            .items
+            .iter()
+            .all(|i| i.selected)
+    );
+    std::fs::remove_dir(&file).unwrap();
+    std::fs::rename(dir.path().join("original"), &file).unwrap();
+    std::fs::remove_file(dir.path().join("별빛.ABR")).unwrap();
+    click(&mut app, &ctx, ("action_button", "2개 추가"));
+    assert!(!app.tip_import.is_open());
+    assert_eq!(app.presets.len(), old.len() + 2);
+    assert_eq!(app.presets[old.len()].brush.spacing, 0.38);
+    assert_eq!(app.tools.category, ToolCategory::Pencil);
 }
 
 #[test]
@@ -2005,6 +2025,8 @@ fn sheet_split_preserves_original_pixels_channels_order_and_parent_review() {
     );
     click(&mut app, &ctx, ("action_button", "분할 검토"));
     ready(&mut app);
+    assert!(!app.tip_import.reviewing_files());
+    assert!(app.queue_tips(&[sample(dir.path())], &ctx).is_err());
     let review = app.tip_import.review.as_ref().unwrap();
     assert_eq!(
         review.items.iter().map(|i| i.preset.name.as_str()).collect::<Vec<_>>(),
@@ -2528,7 +2550,13 @@ fn append_files_preserves_masks_choices_and_sheet_on_cancel_and_undo() {
     assert!(app.queue_tips(&vec![abr.clone(); 64], &ctx).is_err());
     app.queue_tips(&[abr.clone()], &ctx).unwrap();
     assert!(app.queue_tips(&[abr.clone()], &ctx).is_err());
-    app.tip_import.job.as_ref().unwrap().cancel.store(true, Ordering::Relaxed);
+    // Even when the read has finished, Escape cancels only the new files.
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    while !app.tip_import.job.as_ref().unwrap().thread.is_finished() {
+        assert!(std::time::Instant::now() < deadline);
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    frame(&mut app, &ctx, keys(Key::Escape, Modifiers::NONE), vec![]);
     ready(&mut app);
     assert!(app.tip_import.review.as_ref().unwrap().sheet.is_some());
     app.queue_tips(&[bad], &ctx).unwrap();
@@ -2565,4 +2593,45 @@ fn append_files_preserves_masks_choices_and_sheet_on_cancel_and_undo() {
         app.tools.preset_category(app.presets.last().unwrap()),
         ToolCategory::Decoration
     );
+}
+
+#[test]
+fn append_rejects_whole_overflow_file_and_undo_restores_filter_and_budget() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().join("profile")).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    let abr = sample(dir.path());
+    let pipe = dir.path().join("set.gih");
+    let mut data = b"Pipe\n125 ncells:125\n".to_vec();
+    for i in 0..125 {
+        data.extend(gimp_cell(2, i));
+    }
+    std::fs::write(&pipe, data).unwrap();
+    let gbr = dir.path().join("one.gbr");
+    std::fs::write(&gbr, gimp_cell(2, 177)).unwrap();
+    app.queue_tips(&[pipe, abr.clone()], &ctx).unwrap();
+    ready(&mut app);
+    for _ in 0..3 {
+        frame(&mut app, &ctx, vec![], vec![]);
+    }
+    frame(&mut app, &ctx, vec![Event::Text("별빛".into())], vec![]);
+    let r = app.tip_import.review.as_ref().unwrap();
+    assert_eq!(r.filter.matches(&r.items), [125, 126]);
+    app.queue_tips(&[abr, gbr.clone()], &ctx).unwrap();
+    ready(&mut app);
+    let r = app.tip_import.review.as_ref().unwrap();
+    assert_eq!(r.items.len(), 128);
+    assert!(r.items.last().unwrap().source == Source::Gbr);
+    assert!(r.warnings.iter().any(|w| w.contains("128")));
+    assert_eq!(r.filter.matches(&r.items).len(), 128);
+    assert!(app.queue_tips(std::slice::from_ref(&gbr), &ctx).is_err());
+    click(&mut app, &ctx, ("tip-append", "undo"));
+    let r = app.tip_import.review.as_ref().unwrap();
+    assert_eq!(r.filter.matches(&r.items), [125, 126]);
+    app.queue_tips(&[gbr], &ctx).unwrap();
+    ready(&mut app);
+    let r = app.tip_import.review.as_ref().unwrap();
+    assert_eq!(r.items.len(), 128);
+    assert!(r.warnings.is_empty());
 }

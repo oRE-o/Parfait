@@ -436,6 +436,11 @@ impl Parfait {
         }
         let job = self.tip_import.job.take().unwrap();
         let result = job.thread.join();
+        if job.append
+            && let Some(r) = &mut self.tip_import.review
+        {
+            r.filter.refocus();
+        }
         if job.cancel.load(Ordering::Relaxed) {
             return;
         }
@@ -626,6 +631,10 @@ impl Parfait {
                         ))
                     }
                     Err(e) => {
+                        // Persistence rolled back the library. Retain staged
+                        // masks and edits so a retry needs no source files.
+                        review.filter.refocus();
+                        self.tip_import.review = Some(review);
                         self.error.get_or_insert_with(|| e.to_string());
                     }
                 },
