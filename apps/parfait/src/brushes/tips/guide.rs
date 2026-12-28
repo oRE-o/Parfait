@@ -1,0 +1,438 @@
+//! The same local reference is available before choosing files and inside a review.
+use super::{Parfait, egui, widgets};
+use crate::{settings::search, ui_text};
+use egui::{Key, RichText, Ui, vec2};
+use widgets::Icon;
+
+struct Entry {
+    title: &'static str,
+    aliases: &'static str,
+    icon: Icon,
+    text: [&'static str; 2],
+}
+
+const ENTRIES: &[Entry] = &[
+    Entry {
+        title: "ABR  ·  Photoshop",
+        aliases: "포토샵 어도비 Adobe sampled brush",
+        icon: Icon::Brush,
+        text: [
+            "v6·v10의 8비트 샘플 모양을 가져옵니다. 필압과 간격은 기본값을 쓰며 질감·이중 브러시·계산형 팁은 제외됩니다.",
+            "Import 8-bit sampled shapes from v6 or v10. Pressure and spacing use defaults. Textures, dual and computed brushes are skipped.",
+        ],
+    },
+    Entry {
+        title: "SUT  ·  CLIP STUDIO PAINT",
+        aliases: "클립 스튜디오 페인트 클튜 CSP 소재",
+        icon: Icon::Import,
+        text: [
+            "SUT는 직접 읽을 수 없습니다. 원본 ABR이 있으면 선택하세요. 직접 만든 모양은 투명 PNG로 저장한 뒤 알파를 선택하세요.",
+            "SUT files cannot be read directly. Choose the original ABR if available. For your own stamp, save a transparent PNG and select Alpha.",
+        ],
+    },
+    Entry {
+        title: "PNG · JPEG · BMP · TIFF · TGA · WebP",
+        aliases: "이미지 사진 그림 JPG TIF Targa image stamp",
+        icon: Icon::Raster,
+        text: [
+            "투명 배경은 알파, 흰 바탕의 선은 어두운 부분, 검은 바탕의 무늬는 밝은 부분을 고르세요. 현재 색으로 그립니다.",
+            "Use Alpha on transparency, Dark for ink on white, or Light for marks on black. Paint with the current color.",
+        ],
+    },
+    Entry {
+        title: "PSD · ORA · KRA",
+        aliases: "Photoshop 포토샵 OpenRaster 오픈래스터 Krita 크리타",
+        icon: Icon::Layers,
+        text: [
+            "저장된 통합 이미지 한 장에서 알파나 명암을 선택합니다. PSD는 RGB 8비트만 지원합니다. 통합 이미지가 없으면 PNG로 저장하세요.",
+            "Choose alpha or brightness from the stored composite. PSD requires 8-bit RGB. Save as PNG if the composite is missing. Layers are skipped.",
+        ],
+    },
+    Entry {
+        title: "GBR · GIH  ·  GIMP",
+        aliases: "김프 이미지 파이프 image pipe",
+        icon: Icon::Pen,
+        text: [
+            "GBR v1·v2는 회색조나 RGBA 알파를 읽고 v2는 간격도 가져옵니다. GIH는 칸별로 등록하며 순환 규칙은 제외됩니다.",
+            "GBR v1/v2 uses grayscale or RGBA alpha. V2 also imports spacing. GIH cells become separate tips without cycling.",
+        ],
+    },
+    Entry {
+        title: "PAT  ·  GIMP",
+        aliases: "김프 Photoshop 포토샵 타일 패턴",
+        icon: Icon::Grid,
+        text: [
+            "GIMP PAT v1 패턴 한 칸을 팁으로 씁니다. 반복 채우기는 지원하지 않습니다. Photoshop PAT는 타일을 PNG로 저장해 가져오세요.",
+            "Use a single GIMP PAT v1 pattern tile without repeating. For Photoshop PAT, save the tile as PNG first.",
+        ],
+    },
+    Entry {
+        title: "BUNDLE · KPP  ·  Krita",
+        aliases: "크리타 묶음 패턴",
+        icon: Icon::Folder,
+        text: [
+            "묶음의 PNG·GBR·GIH 팁과 PNG·GIMP PAT 패턴을 읽습니다. KPP 설정은 제외됩니다. 모양만 옮기려면 PNG를 사용하세요.",
+            "Bundles can contain PNG, GBR and GIH tips or PNG and GIMP PAT tiles. KPP settings are skipped. Use a PNG to transfer just the shape.",
+        ],
+    },
+    Entry {
+        title: "PBRUSH · ZIP  ·  Parfait",
+        aliases: "파페 프리셋 설정 묶음 압축",
+        icon: Icon::ExportBrushSet,
+        text: [
+            "PBRUSH는 필압, 간격, 도구 속성을 유지합니다. ZIP에는 여러 팁과 프리셋을 담을 수 있습니다. ORA·KRA·BUNDLE 등 중첩 압축은 따로 여세요.",
+            "PBRUSH preserves pressure, spacing and tool properties. ZIP accepts mixed tips and presets. Open nested archives including ORA, KRA and BUNDLE separately.",
+        ],
+    },
+    Entry {
+        title: "64 files  ·  128 MiB",
+        aliases: "제한 용량 최대 한도 limit size slots",
+        icon: Icon::Information,
+        text: [
+            "한 번에 파일 64개, 합계 128 MiB, 팁 128개까지 검토합니다. 개별 형식에는 추가 제한이 있습니다. 등록은 기본 브러시 포함 64개, 끝 모양은 최대 256px입니다.",
+            "Review up to 64 files, 128 MiB total and 128 tips. Format limits also apply. The library holds 64 brushes including defaults. Tips are up to 256 px.",
+        ],
+    },
+];
+
+const DROP: Entry = Entry {
+    title: "보조 도구  ·  Sub tools",
+    aliases: "놓기 끌기 끌어놓기 드래그 드롭 drag drop canvas palette",
+    icon: Icon::Move,
+    text: [
+        "이미지와 브러시를 함께 보조 도구 팔레트에 놓으면 한 번에 검토합니다. 이미지만 캔버스에 놓으면 그림을 새 탭으로 엽니다.",
+        "Drop images and brushes together on the Sub tools palette to review them as tips. Drop just images on the canvas to open artwork in new tabs.",
+    ],
+};
+
+#[derive(Default)]
+pub(super) struct Guide {
+    query: String,
+    input: search::SearchInput,
+    english: bool,
+    focused: bool,
+    navigated: bool,
+    cursor: usize,
+}
+
+fn matches(entry: &Entry, query: &str) -> bool {
+    let query = query.trim().trim_start_matches('.');
+    if query.is_empty() {
+        return true;
+    }
+    let source = ui_text::search_text(&format!(
+        "{} {} {} {}",
+        entry.title, entry.aliases, entry.text[0], entry.text[1]
+    ));
+    query.split_whitespace().all(|word| {
+        source.contains(&ui_text::search_text(word.trim_start_matches('.')))
+    })
+}
+
+fn toggle(ui: &Ui) -> bool {
+    !egui::Popup::is_any_open(ui.ctx())
+        && ui.input_mut(|input| {
+            let mut toggle = false;
+            input.events.retain(|event| {
+                if let egui::Event::Key {
+                    key: Key::F1,
+                    pressed: true,
+                    repeat,
+                    modifiers,
+                    ..
+                } = event
+                    && modifiers.is_none()
+                {
+                    toggle |= !repeat;
+                    return false;
+                }
+                true
+            });
+            toggle
+        })
+}
+
+pub(super) fn button(ui: &mut Ui, composing: bool) -> bool {
+    let action = widgets::icon(
+        ui,
+        Icon::Guide,
+        false,
+        "브러시 형식 안내 · Brush formats · F1",
+    );
+    #[cfg(test)]
+    ui.data_mut(|d| {
+        d.insert_temp(egui::Id::new(("tip-guide", "open")), action.rect)
+    });
+    action.clicked() || (!composing && toggle(ui))
+}
+
+#[derive(PartialEq)]
+enum Action {
+    Stay,
+    Back,
+    Pick,
+}
+
+impl Guide {
+    fn show(
+        &mut self,
+        ui: &mut Ui,
+        review: bool,
+        blocked: Option<&str>,
+    ) -> Action {
+        let screen = ui.ctx().content_rect().size();
+        let width = (screen.x - 44.).clamp(240., 598.);
+        let line = ui.text_style_height(&egui::TextStyle::Body).max(18.);
+        ui.set_width(width);
+        ui.spacing_mut().item_spacing = vec2(6., 6.);
+        let en = self.english;
+        let text = |ko: &'static str, en_text: &'static str| {
+            if en { en_text } else { ko }
+        };
+        ui.horizontal(|ui| {
+            let (slot, _) =
+                ui.allocate_exact_size(vec2(24., 24.), egui::Sense::hover());
+            widgets::paint_flat_icon(ui, slot, Icon::Guide, true, 22.);
+            ui.strong(text("브러시 형식 안내", "Brush formats"));
+            ui.with_layout(
+                egui::Layout::right_to_left(egui::Align::Center),
+                |ui| {
+                    let language = ui
+                        .button(text("EN", "한글"))
+                        .on_hover_text("한국어 / English");
+                    #[cfg(test)]
+                    ui.data_mut(|d| {
+                        d.insert_temp(
+                            egui::Id::new(("tip-guide", "language")),
+                            language.rect,
+                        )
+                    });
+                    if language.clicked() {
+                        self.english = !en;
+                    }
+                },
+            );
+        });
+        let id = egui::Id::new("brush-guide-query");
+        let first = !self.focused;
+        let before = self.query.clone();
+        let nav = self.input.read(ui, id, &mut self.query, true);
+        ui.horizontal(|ui| {
+            let field = ui
+                .add_sized(
+                    [(ui.available_width() - 33.).max(70.), line + 7.],
+                    egui::TextEdit::singleline(&mut self.query)
+                        .id(id)
+                        .char_limit(80)
+                        .hint_text(text(
+                            "형식·앱·설정 찾기",
+                            "Format, app or setting",
+                        )),
+                )
+                .on_hover_text("Ctrl/Cmd+F · ↑ ↓ · Esc");
+            if !self.focused || nav.find {
+                self.focused = true;
+                search::select_all(&field, &self.query);
+            }
+            if widgets::icon(
+                ui,
+                Icon::Close,
+                false,
+                "검색어 지우기 · Clear search",
+            )
+            .clicked()
+                && !self.input.composing
+            {
+                self.query.clear();
+                field.request_focus();
+            }
+        });
+        let results: Vec<_> = ENTRIES
+            .iter()
+            .chain((!self.query.trim().is_empty()).then_some(&DROP))
+            .filter(|entry| matches(entry, &self.query))
+            .collect();
+        let reset = before != self.query || first || en != self.english;
+        if reset {
+            self.cursor = 0;
+            self.navigated = false;
+        }
+        let step = nav.direction + isize::from(nav.enter);
+        if step != 0 {
+            if self.navigated {
+                self.cursor = self
+                    .cursor
+                    .saturating_add_signed(step)
+                    .min(results.len().saturating_sub(1));
+            }
+            self.navigated = true;
+        }
+        if nav.enter {
+            ui.memory_mut(|m| m.request_focus(id));
+        }
+        let body = (screen.y - 4. * line - 130.).clamp(85., 405.);
+        ui.separator();
+        egui::ScrollArea::vertical()
+            .id_salt("brush-formats-list")
+            .max_height(body)
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                if reset {
+                    ui.scroll_to_cursor(Some(egui::Align::Min));
+                }
+                if let Some(reason) = blocked {
+                    ui.colored_label(ui.visuals().warn_fg_color, reason);
+                }
+                if self.query.trim().is_empty() {
+                    let placement = if review {
+                        text(
+                            "검토로 돌아가면 선택이 유지됩니다. 보조 도구에 이미지를 놓으면 팁으로, 캔버스에 놓으면 그림으로 엽니다.",
+                            "Go back to keep your selection. Drop images on Sub tools for tips or on the canvas for artwork.",
+                        )
+                    } else {
+                        text(
+                            "이 창이나 보조 도구에 이미지와 브러시를 함께 놓으세요. 캔버스에 놓은 이미지는 그림으로 열립니다.",
+                            "Drop images and brushes together here or on Sub tools. Drop images on the canvas to open artwork.",
+                        )
+                    };
+                    ui.add(egui::Label::new(placement).wrap());
+                    ui.separator();
+                }
+                if results.is_empty() {
+                    ui.label(text(
+                        "일치하는 항목이 없습니다. 확장자나 앱 이름으로 찾아보세요.",
+                        "No matches. Try a file extension or an app name.",
+                    ));
+                }
+                for (i, entry) in results.iter().enumerate() {
+                    let current = self.navigated && i == self.cursor;
+                    let response = ui.horizontal(|ui| {
+                        let (slot, _) = ui.allocate_exact_size(
+                            vec2(24., 24.), egui::Sense::hover(),
+                        );
+                        widgets::paint_flat_icon(ui, slot, entry.icon, current, 21.);
+                        let mut title = RichText::new(entry.title).strong();
+                        if current {
+                            title = title
+                                .background_color(ui.visuals().selection.bg_fill)
+                                .color(ui.visuals().selection.stroke.color);
+                        }
+                        ui.add(egui::Label::new(title).wrap());
+                    });
+                    if current && step != 0 {
+                        response.response.scroll_to_me(Some(egui::Align::Min));
+                    }
+                    ui.add(egui::Label::new(entry.text[en as usize]).wrap());
+                    ui.separator();
+                }
+            });
+        ui.separator();
+        let mut action = Action::Stay;
+        ui.with_layout(
+            egui::Layout::right_to_left(egui::Align::Center),
+            |ui| {
+                let label = match (review, en) {
+                    (true, true) => "Back",
+                    (true, false) => "검토로 돌아가기",
+                    (false, true) => "Close",
+                    (false, false) => "닫기",
+                };
+                if widgets::action_button(
+                    ui,
+                    label,
+                    if review { 160. } else { 80. },
+                )
+                .on_hover_text("Esc · F1")
+                .clicked()
+                {
+                    action = Action::Back;
+                }
+                if !review
+                    && widgets::labeled_action(
+                        ui,
+                        Icon::Import,
+                        text("파일 선택…", "Choose files…"),
+                        "브러시 가져오기 · Import brush tips",
+                        true,
+                        blocked.is_none(),
+                    )
+                    .on_disabled_hover_text(blocked.unwrap_or_default())
+                    .clicked()
+                {
+                    action = Action::Pick;
+                }
+            },
+        );
+        if !self.input.composing && toggle(ui) {
+            action = Action::Back;
+        }
+        action
+    }
+}
+
+impl Parfait {
+    pub(crate) fn open_brush_formats(&mut self, ctx: &egui::Context) {
+        if self.brush_exchange_reason().is_none() {
+            self.tip_import.guide = Some(Guide::default());
+            ctx.request_repaint_of(egui::ViewportId::ROOT);
+        }
+    }
+
+    pub(super) fn brush_formats_ui(&mut self, ctx: &egui::Context) {
+        let Some(mut guide) = self.tip_import.guide.take() else { return };
+        let reviewing = self.tip_import.review.is_some();
+        let blocked = (!reviewing).then(|| self.tip_import_reason()).flatten();
+        let result = egui::Modal::new(egui::Id::new("brush-formats"))
+            .show(ctx, |ui| guide.show(ui, reviewing, blocked));
+        if result.inner == Action::Stay && !result.should_close() {
+            self.tip_import.guide = Some(guide);
+            return;
+        }
+        self.tabs.input_barrier = true;
+        if result.inner == Action::Pick {
+            self.import_brushes(ctx);
+            if !self.tip_import.is_open() {
+                self.tip_import.guide = Some(guide);
+            }
+        }
+        ctx.request_repaint();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn bilingual_queries_cover_every_file_picker_extension_and_known_alternatives()
+     {
+        assert!(matches(&DROP, "drag drop"));
+        assert!(matches(&DROP, "끌어놓기"));
+        for term in crate::image_import::EXTENSIONS.iter().copied().chain([
+            "abr",
+            "gbr",
+            "gih",
+            "pat",
+            "pbrush",
+            "zip",
+            "psd",
+            "bundle",
+            "CSP",
+            "클튜",
+            "한도",
+            "Photoshop .PAT",
+            "pressure",
+            "KPP",
+            "SUT",
+            "클립 스튜디오",
+            "이미지",
+            "OpenRaster",
+        ]) {
+            assert!(ENTRIES.iter().any(|row| matches(row, term)), "{term}");
+        }
+        assert!(
+            !ENTRIES
+                .iter()
+                .any(|row| matches(row, "unsupported-search-nonsense"))
+        );
+    }
+}

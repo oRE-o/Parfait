@@ -1021,6 +1021,20 @@ impl Parfait {
                             ui,
                             crate::shortcuts::Command::ImportBrushes,
                         );
+                        let guide = ui
+                            .add_enabled(
+                                self.brush_exchange_reason().is_none(),
+                                egui::Button::new("브러시 형식 안내…"),
+                            )
+                            .on_hover_text("지원하는 브러시와 변환 방법 · Brush formats");
+                        #[cfg(test)]
+                        self.brush_library
+                            .targets
+                            .push(("Brush formats".into(), guide.rect));
+                        if guide.clicked() {
+                            self.open_brush_formats(ui.ctx());
+                            ui.close();
+                        }
                         self.command_menu_item(
                             ui,
                             crate::shortcuts::Command::DefineBrush,
@@ -1921,6 +1935,7 @@ mod tests {
         }
         for label in [
             "브러시 끝·프리셋 가져오기…",
+            "브러시 형식 안내…",
             "현재 프리셋 내보내기…",
             "브러시 묶음 내보내기…",
             "프리셋 저장",
@@ -1936,6 +1951,8 @@ mod tests {
                 "{label}"
             );
         }
+        library_click(&mut app, &ctx, "Brush formats");
+        assert!(app.tip_import.browsing_formats());
         assert_eq!(app.documents.active_session.document, artwork);
     }
 

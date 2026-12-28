@@ -21,6 +21,7 @@ struct Contents {
     tips: usize,
     layout: bool,
     sut: usize,
+    kpp: usize,
 }
 
 impl Contents {
@@ -36,6 +37,11 @@ impl Contents {
                     .is_some_and(|e| e.eq_ignore_ascii_case("sut"))
                 {
                     c.sut += 1;
+                } else if path
+                    .extension()
+                    .is_some_and(|e| e.eq_ignore_ascii_case("kpp"))
+                {
+                    c.kpp += 1;
                 }
             } else if is_layout(path) {
                 c.layout = true;
@@ -63,6 +69,16 @@ impl Contents {
             if self.sut == self.count {
                 return Route::Reject(
                     "SUT 직접 읽기는 지원하지 않습니다. 브러시 끝 이미지 또는 ABR을 사용하세요.",
+                );
+            }
+            if self.kpp == self.count {
+                return Route::Reject(
+                    "KPP 설정은 지원하지 않습니다. Krita BUNDLE의 팁 또는 PNG를 사용하세요.",
+                );
+            }
+            if self.sut + self.kpp == self.count {
+                return Route::Reject(
+                    "KPP·SUT 설정은 지원하지 않습니다. PNG 팁이나 원본 BUNDLE·ABR을 사용하세요.",
                 );
             }
             return Route::Tips;
@@ -148,7 +164,8 @@ impl Parfait {
             return;
         }
         let content = Contents::inspect(files.iter().map(|f| Some(f.path())));
-        let palette = detached
+        let palette = self.tip_import.browsing_formats()
+            || detached
             || pointer(ctx).is_some_and(|p| self.over_brush_palette(ctx, p));
         let route = content.route(palette);
         if detached {
@@ -204,7 +221,8 @@ impl Parfait {
         if count == 0 {
             return;
         }
-        let bounds = if detached {
+        let browsing = self.tip_import.browsing_formats();
+        let bounds = if detached || browsing {
             Some(ctx.content_rect())
         } else {
             self.brush_drop_rect(ctx)
@@ -215,18 +233,28 @@ impl Parfait {
         }
         let target = bounds.filter(|_| {
             detached
+                || browsing
                 || preview
                 || pointer(ctx).is_some_and(|p| self.over_brush_palette(ctx, p))
         });
         let route = content.route(target.is_some());
         let (title, hint): (String, &str) = match route {
             Route::Tips => {
-                let title = if let Some(reason) = self.tip_import_reason() {
+                let reason = if browsing {
+                    self.tip_capacity_reason()
+                } else {
+                    self.tip_import_reason()
+                };
+                let title = if let Some(reason) = reason {
                     reason.into()
                 } else {
                     format!("{count}개를 브러시로 가져오기")
                 };
-                let hint = if content.sut > 0 {
+                let hint = if content.kpp > 0 && content.sut > 0 {
+                    "KPP·SUT 제외 · 지원하는 팁만 검토"
+                } else if content.kpp > 0 {
+                    "KPP 제외 · 지원하는 팁만 검토"
+                } else if content.sut > 0 {
                     "SUT 제외 · 지원하는 팁만 검토"
                 } else if content.has_painting {
                     "ORA·KRA 통합 이미지만 사용\nStored composite only"
