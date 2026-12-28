@@ -22,7 +22,10 @@ pub struct ParameterResponse {
     pub dynamics_clicked: bool,
 }
 
+#[derive(Clone, Copy, Debug)]
 struct ParameterGeometry {
+    #[cfg(test)]
+    label: Rect,
     number: Rect,
     track: Rect,
     track_hit: Rect,
@@ -30,64 +33,152 @@ struct ParameterGeometry {
     dynamics: Rect,
 }
 
-impl ParameterLayout {
-    fn height(self) -> f32 {
-        match self {
-            Self::Palette => 28.,
-            Self::Detail => 36.,
-        }
-    }
-
-    fn geometry(self, rect: Rect) -> ParameterGeometry {
-        let right = rect.right() - 2.;
-        // Keep a fixed dynamics column, including rows without that control.
-        let number_right = right - 36.;
-        let (
-            number_width,
-            top,
-            bottom,
-            track_top,
-            dynamics_top,
-            dynamics_height,
-        ) = match self {
-            Self::Palette => (45., 1., 23., 19., 1., 23.),
-            Self::Detail => (49., 1., 22., 27., 1., 23.),
+impl Parameter<'_> {
+    // Reserve space for the full numeric range, not the current value. Crossing
+    // 99 -> 100 while dragging must never move the track under the pointer.
+    fn arrange(
+        &self,
+        ui: &mut egui::Ui,
+    ) -> (Response, ParameterGeometry, egui::FontId) {
+        let width = ui.available_width();
+        let font = egui::TextStyle::Body.resolve(ui.style());
+        let mut numeric = font.clone();
+        let large = font.size > 16.;
+        let button = if large { 24. } else { 19. };
+        let arrow = if large { 18. } else { 13. };
+        let right = width - 2. - button - arrow - 4.;
+        let limit = right.max(36.) - 8.;
+        let minimum =
+            if self.layout == ParameterLayout::Palette { 45. } else { 49. };
+        let (number_width, line, label) = ui.fonts_mut(|fonts| {
+            let widest =
+                self.range.start().abs().max(self.range.end().abs()) as u32;
+            let digits = widest.max(1).ilog10() as usize + 1;
+            let digit = ('0'..='9')
+                .map(|c| fonts.glyph_width(&font, c))
+                .fold(0., f32::max);
+            // Align the editors of size, opacity, density and smoothing.
+            let mut w = digit * (digits + self.decimals) as f32;
+            let dot = fonts.glyph_width(&font, '.');
+            if self.decimals > 0 {
+                w += dot;
+            }
+            if *self.range.start() < 0. {
+                w += fonts
+                    .glyph_width(&font, '−')
+                    .max(fonts.glyph_width(&font, '-'));
+            }
+            w = w.max(4. * digit + dot);
+            if w + 8. > limit {
+                numeric.size =
+                    (numeric.size * (limit - 8.) / w).floor().max(8.);
+            }
+            let line = fonts.row_height(&font).ceil();
+            let label = fonts.layout_no_wrap(
+                self.label.into(),
+                font.clone(),
+                ui.visuals().strong_text_color(),
+            );
+            (
+                (w.ceil() + 8.).max(minimum).min(limit),
+                line.max(label.size().y.ceil()),
+                label,
+            )
+        });
+        let left_width = right - number_width;
+        let below = left_width < 48.;
+        let stacked = left_width < label.size().x + 12. || below;
+        let controls = (line + 4.).max(22.);
+        let height = if stacked {
+            line + controls + if below { 17. } else { 6. }
+        } else if self.layout == ParameterLayout::Detail {
+            36_f32.max(controls + 14.)
+        } else {
+            28_f32.max(line + 14.)
         };
-        let number = Rect::from_min_max(
-            egui::pos2(number_right - number_width, rect.top() + top),
-            egui::pos2(number_right, rect.top() + bottom),
+        let (rect, response) =
+            ui.allocate_exact_size(egui::vec2(width, height), Sense::hover());
+        let y = rect.top() + if stacked { line + 3. } else { 1. };
+        let x = rect.left() + right;
+        let number = Rect::from_min_size(
+            egui::pos2(x - number_width, y),
+            egui::vec2(number_width, controls),
         );
-        let track = Rect::from_min_max(
-            rect.min + egui::vec2(8., track_top),
-            egui::pos2(
-                if self == Self::Palette {
-                    (number.left() - 12.).min(rect.left() + 100.)
-                } else {
-                    right - 26.
-                },
-                rect.top() + track_top + 5.,
+        let arrows = Rect::from_min_size(
+            number.right_top() + egui::vec2(1., 0.),
+            egui::vec2(arrow, controls),
+        );
+        let dynamics = Rect::from_min_size(
+            arrows.right_top() + egui::vec2(3., 0.),
+            egui::vec2(button, controls),
+        );
+        let label_rect = Rect::from_min_size(
+            rect.min + egui::vec2(6., 1.),
+            egui::vec2(
+                (if stacked { width } else { left_width } - 10.).max(1.),
+                line,
             ),
         );
+        let color = ui.visuals().strong_text_color();
+        let label = if label.size().x > label_rect.width() {
+            let mut job = egui::text::LayoutJob::simple_singleline(
+                self.label.into(),
+                font,
+                color,
+            );
+            job.wrap =
+                egui::text::TextWrapping::truncate_at_width(label_rect.width());
+            ui.painter().layout_job(job)
+        } else {
+            label
+        };
+        ui.painter().with_clip_rect(label_rect).galley(
+            label_rect.min,
+            label,
+            color,
+        );
+        let track = if stacked && !below {
+            let track_height = if large { 8. } else { 6. };
+            Rect::from_min_size(
+                egui::pos2(
+                    rect.left() + 5.,
+                    number.center().y - track_height / 2.,
+                ),
+                egui::vec2((left_width - 11.).max(2.), track_height),
+            )
+        } else {
+            let end = if below {
+                rect.right() - 8.
+            } else if self.layout == ParameterLayout::Palette {
+                (number.left() - 10.).min(rect.left() + 100.)
+            } else {
+                dynamics.left() - 5.
+            };
+            Rect::from_min_max(
+                egui::pos2(rect.left() + 8., rect.bottom() - 10.),
+                egui::pos2(end, rect.bottom() - 4.),
+            )
+        };
         let track_hit = Rect::from_min_max(
             egui::pos2(
                 track.left() - 1.,
-                track.top() - if self == Self::Palette { 2. } else { 4. },
+                if stacked && !below { y } else { track.top() - 2. },
             ),
             egui::pos2(track.right() + 1., rect.bottom() - 1.),
         );
-        ParameterGeometry {
-            number,
-            track,
-            track_hit,
-            arrows: Rect::from_min_max(
-                egui::pos2(number_right + 1., rect.top() + top),
-                egui::pos2(number_right + 14., rect.top() + bottom),
-            ),
-            dynamics: Rect::from_min_size(
-                egui::pos2(right - 19., rect.top() + dynamics_top),
-                egui::vec2(19., dynamics_height),
-            ),
-        }
+        (
+            response,
+            ParameterGeometry {
+                #[cfg(test)]
+                label: label_rect,
+                number,
+                track,
+                track_hit,
+                arrows,
+                dynamics,
+            },
+            numeric,
+        )
     }
 }
 
@@ -247,26 +338,13 @@ pub fn parameter(
     options: Parameter<'_>,
 ) -> ParameterResponse {
     let original = *value;
-    let (rect, mut response) = ui.allocate_exact_size(
-        egui::vec2(ui.available_width(), options.layout.height()),
-        Sense::hover(),
-    );
-    let geometry = options.layout.geometry(rect);
+    let (mut response, geometry, numeric) = options.arrange(ui);
+    let rect = response.rect;
+    #[cfg(test)]
+    ui.data_mut(|d| {
+        d.insert_temp(egui::Id::new(("row_geometry", options.label)), geometry)
+    });
     let number_rect = geometry.number;
-    let mut label = egui::text::LayoutJob::simple_singleline(
-        options.label.to_owned(),
-        egui::FontId::proportional(11.5),
-        ui.visuals().strong_text_color(),
-    );
-    label.wrap = egui::text::TextWrapping::truncate_at_width(
-        (number_rect.left() - rect.left() - 12.).max(1.),
-    );
-    let galley = ui.painter().layout_job(label);
-    ui.painter().galley(
-        rect.min + egui::vec2(6., 3.),
-        galley,
-        ui.visuals().strong_text_color(),
-    );
     let track = geometry.track;
     let slider =
         options.track_input(ui, value, track, geometry.track_hit, false);
@@ -290,7 +368,7 @@ pub fn parameter(
     ui.painter().rect_filled(
         filled,
         ui.visuals().widgets.inactive.corner_radius,
-        crate::theme::tone(ui, 88, ui.visuals().selection.stroke.color),
+        crate::theme::tone(ui, 155, ui.visuals().selection.stroke.color),
     );
     ui.painter().rect_stroke(
         track,
@@ -313,10 +391,12 @@ pub fn parameter(
         |ui| {
             // Detail rows can inherit taller pin buttons; the number editor
             // must remain inside its own target above the slider.
-            ui.spacing_mut().interact_size.y = number_rect.height();
+            ui.spacing_mut().interact_size = number_rect.size();
+            ui.spacing_mut().button_padding = egui::vec2(2., 1.);
             ui.set_clip_rect(number_rect.intersect(ui.clip_rect()));
-            ui.style_mut().override_font_id =
-                Some(egui::FontId::proportional(13.));
+            let text_style = ui.style().drag_value_text_style.clone();
+            ui.style_mut().text_styles.insert(text_style, numeric.clone());
+            ui.style_mut().override_font_id = Some(numeric);
             ui.visuals_mut().button_frame = false;
             ui.add_sized(
                 number_rect.size(),
@@ -361,17 +441,18 @@ pub fn parameter(
             )
         });
         button.widget_info(|| {
-            egui::WidgetInfo::labeled(
+            egui::WidgetInfo::selected(
                 egui::WidgetType::Button,
                 ui.is_enabled(),
+                active,
                 format!("{} 필압 설정", options.label),
             )
         });
-        let visuals = ui.style().interact(&button);
+        let visuals = ui.style().interact_selectable(&button, active);
         ui.painter().rect(
             button_rect,
             2.,
-            if button.hovered() || button.has_focus() {
+            if active || button.hovered() || button.has_focus() {
                 visuals.bg_fill
             } else {
                 crate::theme::tone(
@@ -394,40 +475,36 @@ pub fn parameter(
             ),
             egui::StrokeKind::Inside,
         );
-        let center = button_rect.center();
-        let ink = Stroke::new(1.2, visuals.text_color());
+        // A curve and its nodes match the pressure editor. Use a dashed
+        // diagonal when inactive so the state remains visible without color.
+        let side = (button_rect.width() - 7.).min(16.);
+        let at =
+            |x: f32, y: f32| button_rect.center() + egui::vec2(x, y) * side;
+        let ink = Stroke::new(1.35, visuals.text_color());
         if active {
-            ui.painter().line_segment(
-                [center + egui::vec2(0., -6.), center + egui::vec2(0., 3.)],
-                ink,
-            );
-            ui.painter().add(egui::Shape::line(
-                vec![
-                    center + egui::vec2(-3., 0.),
-                    center + egui::vec2(0., 3.),
-                    center + egui::vec2(3., 0.),
-                ],
-                ink,
-            ));
-            ui.painter().line_segment(
-                [center + egui::vec2(-5., 6.), center + egui::vec2(5., 6.)],
-                ink,
-            );
+            let points = vec![
+                at(-0.46, 0.44),
+                at(-0.34, 0.04),
+                at(-0.20, -0.20),
+                at(0.04, -0.34),
+                at(0.46, -0.44),
+            ];
+            ui.painter().add(egui::Shape::line(points, ink));
+            for p in [at(-0.46, 0.44), at(-0.20, -0.20), at(0.46, -0.44)] {
+                ui.painter().circle_filled(p, 1.55, ink.color);
+            }
         } else {
-            ui.painter().rect_stroke(
-                Rect::from_center_size(center, egui::vec2(9., 10.)),
-                1.,
-                ink,
-                egui::StrokeKind::Inside,
-            );
-            ui.painter().line_segment(
-                [center + egui::vec2(-4., 5.), center + egui::vec2(4., -5.)],
-                ink,
-            );
+            for x in [-0.46, -0.08, 0.30] {
+                ui.painter()
+                    .line_segment([at(x, -x), at(x + 0.16, -x - 0.16)], ink);
+            }
+            for p in [at(-0.46, 0.46), at(0.46, -0.46)] {
+                ui.painter().circle_stroke(p, 1.6, ink);
+            }
         }
         dynamics_clicked = exact_clicked(ui, &button);
         button.on_hover_text(format!(
-            "{} 필압 설정 · 현재 {}",
+            "{} 필압 설정 · 현재 {}\nPressure settings",
             options.label,
             if active { "사용" } else { "사용 안 함" }
         ));
@@ -457,12 +534,22 @@ mod tests {
     #[test]
     fn row_arrows_track_keyboard_and_dynamics_are_independent() {
         for layout in [ParameterLayout::Palette, ParameterLayout::Detail] {
-            check_row_interactions(layout);
+            check_row_interactions(layout, 260., 12.);
+            check_row_interactions(layout, 156., 24.);
         }
     }
 
-    fn check_row_interactions(layout: ParameterLayout) {
+    fn row_geometry(ctx: &egui::Context, label: &str) -> ParameterGeometry {
+        ctx.data(|d| d.get_temp(egui::Id::new(("row_geometry", label))))
+            .unwrap()
+    }
+    fn check_row_interactions(layout: ParameterLayout, width: f32, font: f32) {
         let ctx = egui::Context::default();
+        crate::theme::apply(&ctx);
+        ctx.style_mut_of(egui::Theme::Dark, |style| {
+            style.text_styles.get_mut(&egui::TextStyle::Body).unwrap().size =
+                font;
+        });
         let mut value = 12.;
         let mut frame = |events| {
             let mut rect = Rect::NOTHING;
@@ -471,7 +558,7 @@ mod tests {
                 egui::RawInput {
                     screen_rect: Some(Rect::from_min_size(
                         egui::Pos2::ZERO,
-                        egui::vec2(260., 200.),
+                        egui::vec2(width, 200.),
                     )),
                     events,
                     ..Default::default()
@@ -498,8 +585,14 @@ mod tests {
             (rect, value, clicked)
         };
         let (rect, _, _) = frame(vec![]);
-        assert_eq!(rect.height(), layout.height());
-        let geometry = layout.geometry(rect);
+        let geometry = row_geometry(&ctx, "Brush size");
+        assert!(rect.contains_rect(geometry.track));
+        assert!(geometry.track.width() >= 36.);
+        assert!(!geometry.label.intersects(geometry.track_hit));
+        assert!(!geometry.label.intersects(geometry.number));
+        if font == 12. && layout == ParameterLayout::Palette {
+            assert!(rect.height() <= 30.);
+        }
         let button = |pos, pressed| egui::Event::PointerButton {
             pos,
             pressed,
@@ -529,6 +622,9 @@ mod tests {
         ]);
         let (_, maximum, _) = frame(vec![button(track_end, false)]);
         assert_eq!(maximum, 512.);
+        let after = row_geometry(&ctx, "Brush size");
+        assert_eq!(geometry.track, after.track);
+        assert_eq!(geometry.number, after.number);
         frame(vec![
             egui::Event::PointerMoved(track_end),
             button(track_end, true),
@@ -627,7 +723,7 @@ mod tests {
                 (row_rect, value)
             };
             let (rect, _) = frame(vec![]);
-            let geometry = layout.geometry(rect);
+            let geometry = row_geometry(&ctx, "Opacity");
             for target in [
                 geometry.track,
                 geometry.number,
@@ -710,7 +806,7 @@ mod tests {
             };
             let (rects, _) = frame(vec![]);
             let point = egui::pos2(
-                layout.geometry(rects[0]).track.right(),
+                row_geometry(&ctx, "불투명도").track.right(),
                 rects[0].bottom() + 0.5,
             );
             assert!(point.y < rects[1].top());
