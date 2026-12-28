@@ -45,7 +45,8 @@
 - [x] [검토 중 파일 추가](#검토-중-파일-추가)에서 다른 형식 끌어놓기와 파일 선택, 되돌리기, 마스크 중복·선택·분류·편집 보존, 저장 실패 후 재시도와 합산 한도를 확인했다.
 - [x] [환경 설정 파일 교환](#환경-설정-파일-교환)에서 분류별 변경을 비교했다. 예전 파일·알 수 없는 값, 개인정보 제외와 취소를 확인했다.
 - [x] [단축키 파일 놓기](#단축키-파일-놓기)에서 변경 비교, 혼합 드롭·잘못된 파일 거절, 브러시 재연결과 기존 초안 보존을 확인했다.
-- [ ] 스킨 파일도 메인 창에서 바로 비교하고 다른 설정·작품을 유지한다. .pskin v1·v2 미리보기, 저장과 취소를 점검한다.
+- [x] [스킨 파일 놓기와 비교](#스킨-파일-놓기와-비교)에서 .pskin v1·v2 미리보기, 이전 색과 비교, 다른 설정 유지, 저장과 취소를 확인했다.
+- [ ] 브러시 보관함에 등록하지 않고 가져오기 검토에서 선택한 팁을 바로 다른 형식으로 변환하는 흐름을 검토한다.
 - [ ] 마감 시 검증한 범위와 외부 앱·실기에서 남은 확인을 나눠 인계하고 원격 상태를 대조한다.
 
 ## ABR 샘플 읽기
@@ -594,4 +595,16 @@ macOS에서 관련 검사 27건 통과. [410×520, 24pt](../apps/parfait/src/sho
 
 ```sh
 cargo test --locked --offline -j 1 -p parfait --bin parfait -- settings::preferences_ui::tests::compact::preference_profile settings::preferences_ui::profiles:: settings::tests::direct_preset settings::command_picker::tests::search::preset_command_search shortcuts::editor::tests::shortcut_search named_presets:: file_opens::tests::preference_file shortcuts::editor::tests::compact:: shortcuts::keymap::exchange:: file_opens::tests::shortcut_drop --test-threads=1
+```
+
+## 스킨 파일 놓기와 비교
+
+그림을 연 메인 창에 [바다 유리](samples/sea-glass.pskin) 파일을 하나 놓으면 **환경 설정 → 인터페이스 → UI 스킨**에서 색을 바로 확인한다. [이전과 파일 버튼](images/skindrop-2026-12-29.png)으로 직전 초안과 파일을 번갈아 본다. 점은 화면에서 쓰는 강조색이다. 마우스를 올리면 스킨 이름, 밝기와 지정 색을 확인할 수 있다. **가져오기 취소**는 마지막으로 연 파일 직전의 세 값만 되돌린다. **확인**은 현재 초안 전체를 저장하고 **취소**는 환경 설정을 열기 전으로 돌아간다.
+
+[스킨 파일](../apps/parfait/src/settings/preferences_ui/exchange.rs)은 4 KiB 이하 JSON으로 v1은 기본 밝기, v2는 지정 밝기를 사용한다. 클래식은 고정 밝기를 쓴다. 다른 창을 편집하거나 잘못된 HEX를 입력한 동안 드롭을 차단한다. 여러 종류를 한 번에 놓거나 새 파일을 읽지 못해도 기존 초안과 비교 대상은 유지한다. [드롭 안내](../apps/parfait/src/file_opens/drops.rs)는 스킨·환경 설정·단축키·배치·브러시 아이콘을 구별한다.
+
+macOS 별도 캐시에서 18pt와 [24pt](images/skindroplarge-2026-12-29.png) 화면을 확인했다. 24pt에서 밝기 조절이 밀려나던 문제는 좁을 때 파일 조작을 아이콘으로 줄여 해결했다. 글꼴에 따라 네모로 보이던 변경 목록 화살표도 직접 그린다. [410×520 설정](../apps/parfait/src/settings/preferences_ui/tests/compact.rs), [290px 폭 드롭 안내](../apps/parfait/src/file_opens/tests.rs), 손상 파일, 복원, 저장 후 재시작 등 17건 통과. 실제 OS에서 끌어놓기와 분리 팔레트의 실시간 색 동기화는 추가 확인이 필요하다.
+
+```sh
+cargo test --locked --offline -j 1 -p parfait --bin parfait -- settings::preferences_ui::tests::compact::theme_skin settings::preferences_ui::tests::compact::brightness settings::preferences_ui::tests::compact::skin_ settings::preferences_ui::tests::compact::custom_accent settings::preferences_ui::tests::compact::compact_preferences_all settings::preferences_ui::tests::compact::preference_changes settings::preferences_ui::exchange:: file_opens::tests::preference_file file_opens::tests::shortcut_drop file_opens::tests::skin_drop file_opens::tests::raster_commands_and_narrow_drop --test-threads=1
 ```
