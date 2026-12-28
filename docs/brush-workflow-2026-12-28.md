@@ -50,7 +50,8 @@
 - [x] [팁 하나를 단일 파일로 변환](#팁-하나를-단일-파일로-변환)하고 F6·F7과 편집 안내를 확인했다.
 - [x] [APNG 프레임](#apng-프레임)을 합성해 팁으로 가져오고 손상된 입력과 용량 제한을 확인했다.
 - [x] [한 항목만 선택하고 복원](#한-항목만-선택하고-복원)에서 숨긴 선택과 파일 추가, 단일 PNG 저장 후 복원을 확인했다.
-- [ ] 큰 묶음을 나눠 다룰 때 보관함과 변환의 선택 한도를 쉽게 파악할 수 있도록 점검한다.
+- [x] [큰 묶음을 나눠 변환](#큰-묶음을-나눠-변환)할 때 남은 자리와 파일 한도, 숨긴 체크, 범위별 저장을 확인했다.
+- [ ] 색상표 교환의 형식과 경로를 확인하고 가져오기 편의를 개선한다.
 - [ ] 마감 시 검증한 범위와 외부 앱·실기에서 남은 확인을 나눠 인계하고 원격 상태를 대조한다.
 
 ## ABR 샘플 읽기
@@ -661,4 +662,16 @@ cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline 
 
 ```sh
 cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline -j 1 -p parfait --bin parfait -- brushes::tips::tests::solo_ brushes::tips::tests::apng_drop brushes::tips::tests::drop_review brushes::tips::tests::import_keys brushes::tips::tests::convert_ brushes::tips::tests::import_command brushes::tips::tests::canceled_read brushes::tips::tests::pack_ brushes::tips::tests::image_pack brushes::tips::tests::png_sheet_pack brushes::tips::tests::gih_exports brushes::tips::tests::append_ brushes::tips::tests::keyboard_filters brushes::tips::tests::guide_ brushes::tips::guide::tests:: brushes::tips::tests::sheet_split brushes::tips::tests::define_brush --test-threads=1
+```
+
+## 큰 묶음을 나눠 변환
+
+[83개 중 64개를 선택한 화면](images/brushranges-2026-12-29.png)에서 첫 파일을 저장하고 **65–83**을 눌러 나머지 19개를 다른 파일로 저장할 수 있다. **F5**는 다음 범위, **Shift+F5**는 이전 범위, **Shift+F8**은 원래 체크를 복원한다. 목록의 끝에서 다시 처음으로 돌아간다. 임의로 체크한 상태라면 첫 범위 또는 마지막 범위부터 시작한다. F3으로 선택만 볼 때는 범위 버튼을 숨긴다.
+
+- 등록 화면에는 보관함 빈자리, 변환 화면에는 한 파일의 한도를 표시한다. [단일 파일](images/tipranges-2026-12-29.png)에서는 다른 팁을 누르거나 검색 결과에서 Enter를 눌러 한 개만 선택할 수 있다. 형식만 바꿀 때는 기존 체크가 사라지지 않는다.
+- 검색 밖 체크는 **각 범위에 계속 포함**된다. 모든 팁을 중복 없이 나누려면 먼저 필터를 지운다. 결과마다 번호는 1부터 다시 매긴다. 용량이 다 차면 검색을 지우거나 F8로 한 개만 고른다.
+- [범위 계산](../apps/parfait/src/brushes/tips/ranges.rs)과 [회귀 검사](../apps/parfait/src/brushes/tips/tests.rs) 포함 30건 통과. 직접 만든 GIH 128칸에서 64개씩 PBRUSH ZIP 두 개를 만들고 전부 다시 열어 각 알파 표식을 확인했다. 410×520에서 24pt 조작과 숨긴 체크, 남은 1개, 순환, 복원도 확인했다. macOS에서 Graphite 18pt와 Lagoon 24pt로 별도 프로필을 확인했다. Windows·Linux 실기와 외부 프로그램에서의 확인은 남았다.
+
+```sh
+cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline -j 1 -p parfait --bin parfait -- brushes::tips::tests::batch_pages brushes::tips::tests::filtering_ brushes::tips::tests::new_shapes brushes::tips::tests::solo_ brushes::tips::tests::apng_drop brushes::tips::tests::drop_review brushes::tips::tests::import_keys brushes::tips::tests::convert_ brushes::tips::tests::import_command brushes::tips::tests::canceled_read brushes::tips::tests::pack_ brushes::tips::tests::image_pack brushes::tips::tests::png_sheet_pack brushes::tips::tests::gih_exports brushes::tips::tests::append_ brushes::tips::tests::keyboard_filters brushes::tips::tests::guide_ brushes::tips::guide::tests:: brushes::tips::tests::sheet_split brushes::tips::tests::define_brush --test-threads=1
 ```
