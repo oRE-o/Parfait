@@ -43,7 +43,8 @@
 - [x] [GIMP VBR과 등록 전 크기](#gimp-vbr과-등록-전-크기)에서 1.0·1.5 읽기, 한영 검색, 직접 드롭·ZIP, 등록 후 그리기와 크기만 복원하기를 확인했다.
 - [x] [브러시 가져오기 키보드](#브러시-가져오기-키보드)에서 파일 선택기 진입과 취소, 검색·선택·마스크·분류 변경과 등록을 확인했다.
 - [x] [검토 중 파일 추가](#검토-중-파일-추가)에서 다른 형식 끌어놓기와 파일 선택, 되돌리기, 마스크 중복·선택·분류·편집 보존, 저장 실패 후 재시도와 합산 한도를 확인했다.
-- [ ] 환경 설정 프리셋을 로컬 파일로 교환하고 불러온 항목을 적용 전에 비교한다. 예전 파일·알 수 없는 값, 개인정보 제외와 취소를 확인한다.
+- [x] [환경 설정 파일 교환](#환경-설정-파일-교환)에서 분류별 변경을 비교했다. 예전 파일·알 수 없는 값, 개인정보 제외와 취소를 확인했다.
+- [ ] 단축키 파일도 메인 창에 놓아 변경을 비교하고 잘못된 파일·혼합 드롭·다른 편집 창에서 기존 상태를 유지한다.
 - [ ] 마감 시 검증한 범위와 외부 앱·실기에서 남은 확인을 나눠 인계하고 원격 상태를 대조한다.
 
 ## ABR 샘플 읽기
@@ -564,4 +565,18 @@ cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline 
 
 ```sh
 cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline -j 1 -p parfait --bin parfait -- brushes::tips:: file_dialog::tests::import_command file_opens::tests::drop --test-threads=1
+```
+
+## 환경 설정 파일 교환
+
+그림을 연 뒤 [일러스트 작업 예제](samples/illustration.pprefs) 하나를 메인 창에 놓거나 **환경 설정 → 프리셋… → 파일 열기…**에서 고른다. 이름 입력 중이 아니면 Ctrl/Cmd+O도 쓸 수 있다. [변경 비교 화면](images/prefsfinal-2026-12-29.png)의 각 숫자는 달라지는 설정 수다. 맨 왼쪽 체크 표시로 전체를 선택하거나 해제할 수 있다. 파일 이름 왼쪽 ×는 로컬 목록으로 돌아간다.
+
+**초안 반영** 또는 Ctrl/Cmd+Enter로 선택한 분류만 반영한다. 환경 설정에서 확인하기 전까지 취소할 수 있고, 다시 프리셋을 열어 **복원**하면 직전 초안으로 돌아간다. [초안 저장](images/prefsfinallarge-2026-12-29.png)은 이름을 붙여 이 기기에 보관한다. **초안 내보내기…**는 현재 초안의 네 분류를 모두 새 파일에 쓴다. 비교 중인 파일의 일부를 반영해 내보내려면 먼저 초안에 반영한 뒤 프리셋을 다시 연다.
+
+[파일 처리](../apps/parfait/src/settings/preferences_ui/profiles/portable.rs)는 [허용 목록](../apps/parfait/src/settings/preferences_ui/profiles.rs)의 화면·도구·캔버스·레이어 설정만 담는다. 경로·개인정보·복구 설정·장치 필압·키 배치·팔레트 배치는 제외한다. v1 JSON 일반 파일, 16 KiB 이내이며 기존 파일을 덮어쓰지 않는다. 브러시 견본이 없는 이전 설정은 획으로 표시한다. 잘못된 버전, 알 수 없는 필드·값, 중복 도구 설정, 범위 초과는 거절한다.
+
+macOS에서 단일 작업으로 관련 검사 9건 통과. [410×520 조작](../apps/parfait/src/settings/preferences_ui/tests/compact.rs), [단일·혼합 드롭](../apps/parfait/src/file_opens/tests.rs), 예제와 오류, 내보내기 제외 항목, 변경 선택·전체 해제, 취소·복원, 명령 검색을 확인했다. 별도 캐시의 Graphite 18pt와 Plum 24pt로 위 두 실행 화면을 확인했다. 파일 선택기는 모의 입력이다. Finder에서 실제 드롭과 Windows·Linux 실기 확인은 남았다.
+
+```sh
+cargo test --locked --offline -j 1 -p parfait --bin parfait -- settings::preferences_ui::tests::compact::preference_profile settings::preferences_ui::profiles:: settings::tests::direct_preset settings::command_picker::tests::search::preset_command_search shortcuts::editor::tests::shortcut_search named_presets:: file_opens::tests::preference_file --test-threads=1
 ```
