@@ -24,6 +24,7 @@ pub(crate) fn command_icon(command: Command) -> Option<Icon> {
         ExportPsd => Icon::Export("PSD"),
         ImportImage => Icon::Import,
         ImportBrushes => Icon::ImportBrushes,
+        ExportBrush => Icon::ExportBrush,
         PreferencePresets => Icon::PreferencePresets,
         ShortcutPresets => Icon::ShortcutPresets,
         ToolKeyPresets => Icon::ToolKeyPresets,

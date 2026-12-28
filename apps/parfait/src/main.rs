@@ -348,6 +348,8 @@ fn run() -> anyhow::Result<()> {
         })
         .map(|p| PathBuf::from(&p[1]))
         .collect();
+    let preview_brush_export =
+        once.is_some() && args.iter().any(|s| s == "--brush-export");
     let preview_rename =
         once.is_some() && args.iter().any(|s| s == "--brush-rename");
     let preview_recent =
@@ -375,6 +377,13 @@ fn run() -> anyhow::Result<()> {
             }
             if !preview_tips.is_empty() {
                 app.queue_tips(&preview_tips, &cc.egui_ctx)?;
+            }
+            if preview_brush_export
+                && let Some(slot) = app.presets.iter().position(|p| {
+                    matches!(p.brush.tip, parfait_core::BrushTip::Image { .. })
+                })
+            {
+                app.begin_brush_export(Some(slot), &cc.egui_ctx);
             }
             if preview_rename {
                 app.begin_brush_name(Some(0), &cc.egui_ctx);

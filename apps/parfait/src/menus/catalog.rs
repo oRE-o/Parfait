@@ -81,7 +81,11 @@ const FILE: &[MenuItem] = &[
     ),
     Group(
         "기타 내보내기",
-        &[Planned("웹툰 내보내기…"), Planned("벡터 내보내기…")],
+        &[
+            Action(Command::ExportBrush),
+            Planned("웹툰 내보내기…"),
+            Planned("벡터 내보내기…"),
+        ],
     ),
     Separator,
     Group(

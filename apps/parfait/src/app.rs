@@ -231,6 +231,7 @@ impl Parfait {
             || self.brush_details.dialog_open()
             || self.brush_name_open()
             || self.tip_import.is_open()
+            || self.brush_export_open()
             || self.shortcut_editor.is_some()
             || self.show_display_settings
             || self.show_help
@@ -718,6 +719,7 @@ impl Parfait {
             self.brush_details_ui(&ctx);
             self.brush_name_ui(&ctx);
             self.tip_import_ui(&ctx);
+            self.brush_export_ui(&ctx);
             self.calibration_ui(&ctx);
             self.display_settings_ui(&ctx);
             self.selection_launcher_settings_ui(&ctx);
@@ -816,6 +818,7 @@ impl Parfait {
                     self.image_import.dismiss_capture_preview();
                     self.psd_import.dismiss_capture_preview();
                     self.tip_import = Default::default();
+                    self.dismiss_brush_export();
                     self.request_close(&ctx)
                 }
                 Ok(true) => {}

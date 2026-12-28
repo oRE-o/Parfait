@@ -329,6 +329,9 @@ impl Parfait {
             };
         }
         let note = match command {
+            Command::ExportBrush => {
+                "현재 설정은 PBRUSH로, 이미지 브러시 끝은 PNG 또는 GBR로 저장합니다. · Export brush"
+            }
             Command::ToolKeyPresets => {
                 "Parfait · CSP · Photoshop 도구 키를 비교하고 원하는 키만 추가합니다."
             }
