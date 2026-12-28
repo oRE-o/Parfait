@@ -33,7 +33,8 @@
 - [브러시 형식 안내](brush-workflow-2026-12-28.md#브러시-형식-안내)에서 한영 검색, 파일 선택·혼합 드롭을 지원한다. 검토 중 F1로 열고 선택을 유지한다. [Graphite 18 pt](images/formatguide-2026-12-28.png)와 [Plum 24 pt](images/formatguidelarge-2026-12-28.png), 앱 36건 통과. SUT·KPP 설정은 지원하지 않는다.
 - [가져오기 전 이름과 간격](brush-workflow-2026-12-28.md#가져오기-전-이름과-간격)을 [연필 버튼](images/edittipgrid-2026-12-28.png) 또는 F2로 편집한다. [Plum 24 pt](images/tipspacing-2026-12-28.png)와 관련 검사 34건에서 한글 조합, 이름 충돌, 선택·검색 유지와 저장 후 복원을 확인했다. 실제 태블릿과 외부 앱 검증은 남았다.
 - [선택한 브러시 간격 일괄 변경](brush-workflow-2026-12-28.md#선택한-브러시-간격-일괄-변경)은 Shift+F2로 연다. [연속 획](images/spacingresults-2026-12-28.png)과 [도장](images/spacingpreview-2026-12-28.png), 선택 보호와 재시작 등 관련 검사 35건 통과. 실제 펜 입력 대조는 남았다.
-- 다음은 [단축키 교환 창](../apps/parfait/src/shortcuts/editor/exchange.rs)과 [파일 해석](../apps/parfait/src/shortcuts/keymap/exchange.rs)에서 프리셋이나 PKEYS의 없어진 브러시를 사용자가 직접 연결하는 작업이다. 자동 추정 없이 변경 전후와 취소·되돌리기, 중복·잘못된 키 조합 차단, 원본 보존을 확인한다.
+- [단축키의 브러시 다시 연결](brush-workflow-2026-12-28.md#단축키의-브러시-다시-연결)에서 프리셋과 PKEYS의 누락·중복 이름을 직접 연결한다. [Graphite 18 pt](images/linkbrushes-2026-12-28.png), [Plum 24 pt](images/linklarge-2026-12-28.png)와 관련 검사 33건 통과. 다른 브러시가 이전 이름을 쓰면 자동으로 연결되는 한계가 있다.
+- 다음은 외부 브러시를 그림 한 장에 여러 칸으로 담아 옮기는 경우다. 한 이미지의 행·열을 지정해 원본에서 각 팁을 분리한 뒤 기존 검토 목록에서 선택하도록 한다. 빈 칸·나누어떨어지지 않는 크기, 128개 제한, 취소·원본 보존을 확인한다. 이후 단축키의 연결 대상 검색과 미리보기를 검토한다.
 
 ## 12월 27~28일 스킨과 기능 개발
 
