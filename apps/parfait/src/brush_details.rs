@@ -305,7 +305,7 @@ fn pressure_response_editor(
             pressure_graph(ui, &mut curve, pressure)
         })
         .inner;
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         for (name, samples) in [
             ("선형", [0., 0.25, 0.5, 0.75, 1.]),
             ("부드럽게", [0., 0.5, 0.71, 0.87, 1.]),
@@ -533,14 +533,31 @@ impl Parfait {
     }
     fn preview_name(&self, ui: &mut egui::Ui) -> egui::Response {
         let mut name = crate::brushes::brush_label(&self.tip_name).into_owned();
-        if self.preset_modified() {
+        let changed = self.preset_modified();
+        if changed {
             name.push_str(" · 변경됨");
         }
-        ui.add(
-            egui::Label::new(egui::RichText::new(&name).size(11.5).strong())
-                .truncate(),
-        )
-        .on_hover_text(name)
+        let mut label = egui::RichText::new(&name).strong();
+        if ui
+            .painter()
+            .layout_no_wrap(
+                name.clone(),
+                egui::TextStyle::Body.resolve(ui.style()),
+                ui.visuals().text_color(),
+            )
+            .size()
+            .x
+            > ui.available_width()
+        {
+            let local = crate::brushes::display_name(&self.tip_name);
+            label = egui::RichText::new(if changed {
+                format!("* {local}")
+            } else {
+                local.to_owned()
+            })
+            .strong();
+        }
+        ui.add(egui::Label::new(label).truncate()).on_hover_text(name)
     }
     fn brush_preview(&mut self, ui: &mut egui::Ui, height: f32, detail: bool) {
         let label = if detail {
@@ -728,7 +745,9 @@ impl Parfait {
             self.tool_properties(ui);
             return;
         }
-        self.brush_preview(ui, 46., false);
+        let height =
+            (ui.text_style_height(&egui::TextStyle::Body) + 31.).max(46.);
+        self.brush_preview(ui, height, false);
         for property in Property::ALL {
             if self.brush_details.properties.visibility(property)
                 && property_control(
@@ -759,27 +778,36 @@ impl Parfait {
         let mut open = true;
         let mut close = false;
         let calibration_open = self.calibration_dialog.is_some();
+        let screen = ctx.content_rect();
+        let font = egui::TextStyle::Body.resolve(&ctx.global_style()).size;
+        let extra = (font - 14.).max(0.);
+        let width = (410. + extra * 19.).min((screen.width() - 22.).max(410.));
         let controls_height =
-            (ctx.content_rect().height() - 350.).clamp(100., 240.);
+            (screen.height() - 350. - extra * 7.).clamp(100., 240.);
+        let origin = screen.center()
+            - egui::vec2(
+                width / 2.,
+                (screen.height() / 2. - 10.).min(260. + extra * 5.),
+            );
         #[cfg(test)]
         self.brush_details.pin_targets.clear();
         #[cfg(test)]
         self.brush_details.category_targets.clear();
-        egui::Window::new(egui::RichText::new("보조 도구 상세").size(11.5))
+        egui::Window::new("보조 도구 상세")
             .id(egui::Id::new("brush_details"))
             .open(&mut open)
             .collapsible(false)
             .frame(
                 egui::Frame::window(&ctx.style_of(egui::Theme::Dark)),
             )
-            .default_size([410., 480.])
+            .default_size([width, 480.])
             .title_frame(
                 egui::Frame::window(&ctx.style_of(egui::Theme::Dark))
                     .inner_margin(egui::Margin::symmetric(6, 0)),
             )
-            .default_pos(ctx.content_rect().center() - egui::vec2(205., 240.))
+            .default_pos(origin)
             .constrain_to(ctx.content_rect())
-            .min_width(410.)
+            .min_width(width)
             .show(ctx, |ui| {
                 ui.add_enabled_ui(!calibration_open && !dynamics_was_open, |ui| {
                     self.brush_preview(ui, 100., true);
@@ -998,6 +1026,96 @@ impl Parfait {
         }
         self.brush_dynamics_ui(ctx);
     }
+    fn pressure_controls(&mut self, ui: &mut egui::Ui, property: Property) {
+        let spacing = property == Property::Spacing;
+        let supported =
+            !spacing || self.brush.gap_mode == parfait_core::GapMode::Fixed;
+        if !supported {
+            ui.weak("간격 방식을 고정으로 바꾸면 필압 설정을 편집할 수 있습니다. 기존 값은 기억해 둡니다.");
+        }
+        ui.add_enabled_ui(supported, |ui| {
+            let active = match property {
+                Property::Spacing => &mut self.brush.pressure_spacing,
+                Property::Opacity => &mut self.brush.pressure_opacity,
+                _ => &mut self.brush.pressure,
+            };
+            ui.checkbox(active, "필압 사용");
+            if property == Property::Size {
+                property_control(
+                    ui,
+                    &mut self.brush,
+                    Property::Minimum,
+                    None,
+                    &mut self.brush_details.help,
+                );
+            }
+            if property == Property::Opacity {
+                let mut percent = self.brush.minimum_opacity * 100.;
+                let response = crate::brush_widgets::parameter(
+                    ui,
+                    &mut percent,
+                    crate::brush_widgets::Parameter {
+                        label: "최소 불투명도",
+                        range: 0. ..=100.,
+                        decimals: 0,
+                        unit: "%",
+                        logarithmic: false,
+                        dynamics: None,
+                        layout: crate::brush_widgets::ParameterLayout::Detail,
+                    },
+                );
+                if response.response.changed() {
+                    self.brush.minimum_opacity = percent / 100.;
+                }
+            }
+            if spacing {
+                let mut percent = self.brush.minimum_spacing * 100.;
+                crate::brush_widgets::parameter(
+                    ui,
+                    &mut percent,
+                    crate::brush_widgets::Parameter {
+                        label: "최소 간격",
+                        range: 0. ..=100.,
+                        decimals: 0,
+                        unit: "%",
+                        logarithmic: false,
+                        dynamics: None,
+                        layout: crate::brush_widgets::ParameterLayout::Detail,
+                    },
+                );
+                self.brush.minimum_spacing = percent / 100.;
+            }
+            ui.separator();
+            let _plot = pressure_response_editor(
+                ui,
+                &mut self.brush,
+                property,
+                self.calibration.map(self.pressure),
+            );
+            #[cfg(test)]
+            {
+                self.brush_details.dynamics_targets =
+                    Some((_plot, egui::Rect::NOTHING));
+            }
+        });
+        if spacing {
+            ui.label(format!(
+                "필압 0%: {:.2} px · 100%: {:.2} px",
+                self.brush.spacing_pixels_at(0.),
+                self.brush.spacing_pixels_at(1.)
+            ));
+        }
+        ui.separator();
+        ui.collapsing("입력 방식", |ui| {
+            ui.label("사각 점을 움직여 필압에 따른 값을 정하고 둥근 핸들로 곡률을 조절합니다.");
+            if spacing {
+                ui.label("고정 간격에서 각 지점의 필압으로 다음 간격을 정합니다. 최소 간격은 0.5 px입니다.");
+            } else {
+                ui.label("이 곡선은 선택한 속성에만 적용됩니다.");
+            }
+            ui.weak("장치 전체의 감도는 필압 보정에서 설정합니다.");
+        });
+    }
     fn brush_dynamics_ui(&mut self, ctx: &egui::Context) {
         let Some(property) = self.brush_details.dynamics else {
             return;
@@ -1005,59 +1123,48 @@ impl Parfait {
         let mut open = true;
         let mut close = false;
         let popup_was_open = egui::Popup::is_any_open(ctx);
+        let screen = ctx.content_rect();
+        let font = egui::TextStyle::Body.resolve(&ctx.global_style()).size;
+        let width = (320. + (font - 14.).max(0.) * 13.)
+            .min((screen.width() - 22.).max(240.));
+        let body_height = (screen.height() - 128.).max(100.);
+        let half_height =
+            (screen.height() / 2. - 12.).min(234. + (font - 12.).max(0.) * 8.);
         egui::Window::new(format!("{} 필압 설정", property.label()))
             .id(egui::Id::new("brush_dynamics"))
             .open(&mut open)
             .collapsible(false)
             .resizable(false)
-            .default_width(320.)
-            .default_pos(ctx.content_rect().center() - egui::vec2(160., 210.))
+            .default_width(width)
+            .default_pos(screen.center() - egui::vec2(width / 2., half_height))
+            .constrain_to(screen)
             .frame(egui::Frame::window(&ctx.style_of(egui::Theme::Dark)))
             .show(ctx, |ui| {
-                let spacing = property == Property::Spacing;
-                let supported = !spacing || self.brush.gap_mode == parfait_core::GapMode::Fixed;
-                if !supported { ui.weak("간격 방식을 고정으로 바꾸면 필압 설정을 편집할 수 있습니다. 기존 값은 기억해 둡니다."); }
-                ui.add_enabled_ui(supported, |ui| {
-                let active = match property {
-                    Property::Spacing => &mut self.brush.pressure_spacing,
-                    Property::Opacity => &mut self.brush.pressure_opacity,
-                    _ => &mut self.brush.pressure,
-                };
-                ui.checkbox(active, "필압 사용");
-                if property == Property::Size {
-                    property_control(ui, &mut self.brush, Property::Minimum, None, &mut self.brush_details.help);
-                }
-                if property == Property::Opacity {
-                    let mut percent = self.brush.minimum_opacity * 100.;
-                    let response = crate::brush_widgets::parameter(ui, &mut percent, crate::brush_widgets::Parameter {
-                        label: "최소 불투명도", range: 0. ..=100., decimals: 0, unit: "%", logarithmic: false, dynamics: None,
-                        layout: crate::brush_widgets::ParameterLayout::Detail,
+                egui::ScrollArea::vertical()
+                    .id_salt(("pressure_controls", property as usize))
+                    .max_height(body_height)
+                    .auto_shrink([false, true])
+                    .show(ui, |ui| {
+                        self.pressure_controls(ui, property);
                     });
-                    if response.response.changed() { self.brush.minimum_opacity = percent / 100.; }
-                }
-                if spacing {
-                    let mut percent = self.brush.minimum_spacing * 100.;
-                    crate::brush_widgets::parameter(ui, &mut percent, crate::brush_widgets::Parameter {
-                        label: "최소 간격", range: 0. ..=100., decimals: 0, unit: "%", logarithmic: false, dynamics: None,
-                        layout: crate::brush_widgets::ParameterLayout::Detail,
-                    });
-                    self.brush.minimum_spacing = percent / 100.;
-                }
                 ui.separator();
-                let _plot = pressure_response_editor(ui, &mut self.brush, property, self.calibration.map(self.pressure));
-                #[cfg(test)] { self.brush_details.dynamics_targets = Some((_plot, egui::Rect::NOTHING)); }
-                });
-                if spacing { ui.label(format!("필압 0%: {:.2} px · 100%: {:.2} px", self.brush.spacing_pixels_at(0.), self.brush.spacing_pixels_at(1.))); }
-                ui.separator();
-                ui.collapsing("입력 방식", |ui| {
-                    ui.label(if spacing { "사각 점은 필압 반응을, 둥근 핸들은 곡률을 바꿉니다. 이 곡선은 크기·불투명도와 별개로 고정 간격에 적용됩니다. 각 지점의 필압으로 다음 간격을 정하며 최소 0.5 px입니다." } else { "사각 점은 필압 반응을, 둥근 핸들은 곡률을 바꿉니다. 이 곡선은 선택한 속성에만 적용되며 다른 속성의 반응은 유지됩니다." });
-                    ui.weak("장치 전체의 필압 감도는 필압 보정에서 별도로 설정합니다.");
-                });
                 widgets::action_row(ui, |ui| {
                     let response = widgets::action_button(ui, "닫기", 64.);
-                    #[cfg(test)] { if let Some(targets) = &mut self.brush_details.dynamics_targets { targets.1 = response.rect; } }
-                    if response.clicked() { close = true; }
-                    if widgets::action_button(ui, "브러시 저장", 90.).clicked() { self.save_current_preset(); }
+                    #[cfg(test)]
+                    {
+                        if let Some(targets) =
+                            &mut self.brush_details.dynamics_targets
+                        {
+                            targets.1 = response.rect;
+                        }
+                    }
+                    if response.clicked() {
+                        close = true;
+                    }
+                    if widgets::action_button(ui, "브러시 저장", 90.).clicked()
+                    {
+                        self.save_current_preset();
+                    }
                 });
             });
         let popup_active = dismiss_editor_popup(ctx, popup_was_open);
@@ -1105,6 +1212,106 @@ impl Parfait {
 mod tests {
     use super::*;
     use parfait_core::Document;
+
+    #[test]
+    fn maximum_text_keeps_property_gap_buttons_pressure_plot_and_save_on_screen()
+     {
+        let directory = tempfile::tempdir().unwrap();
+        let mut app =
+            Parfait::open_legacy(directory.path().to_owned()).unwrap();
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx);
+        app.options.font_size = 24.;
+        app.apply_font_options(&ctx).unwrap();
+        let original = app.brush.clone();
+        let artwork = app.documents.active_session.document.clone();
+        let screen =
+            egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(960., 640.));
+        let mut out = ctx.run_ui(
+            egui::RawInput { screen_rect: Some(screen), ..Default::default() },
+            |ui| {
+                ui.set_width(156.);
+                property_control(
+                    ui,
+                    &mut app.brush,
+                    Property::Spacing,
+                    None,
+                    &mut app.brush_details.help,
+                );
+            },
+        );
+        out.textures_delta.clear();
+        let mut right = 0.;
+        for label in ["고정", "넓게", "표준", "좁게"] {
+            let rect = ctx
+                .data(|d| {
+                    d.get_temp::<egui::Rect>(egui::Id::new(("gap_mode", label)))
+                })
+                .unwrap();
+            assert!(
+                rect.left() >= right && rect.right() <= 156.,
+                "{label} {rect:?}"
+            );
+            right = rect.right();
+        }
+        for property in [Property::Size, Property::Opacity, Property::Spacing] {
+            app.brush_details.dynamics = Some(property);
+            for _ in 0..4 {
+                let mut out = ctx.run_ui(
+                    egui::RawInput {
+                        screen_rect: Some(screen),
+                        ..Default::default()
+                    },
+                    |ui| app.brush_details_ui(ui.ctx()),
+                );
+                out.textures_delta.clear();
+            }
+            let (plot, close) = app.brush_details.dynamics_targets.unwrap();
+            let save = ctx
+                .data(|d| {
+                    d.get_temp::<egui::Rect>(egui::Id::new((
+                        "action_button",
+                        "브러시 저장",
+                    )))
+                })
+                .unwrap();
+            assert!(plot.width() >= 190. && screen.contains_rect(plot));
+            assert!(
+                screen.contains_rect(close)
+                    && screen.contains_rect(save)
+                    && save.right() < close.left()
+                    && plot.bottom() < save.top(),
+                "{plot:?} {save:?} {close:?}"
+            );
+        }
+        app.brush_details.dynamics = None;
+        app.brush_details.open = true;
+        for category in Category::ALL {
+            app.brush_details.category = category;
+            for _ in 0..3 {
+                let mut out = ctx.run_ui(
+                    egui::RawInput {
+                        screen_rect: Some(screen),
+                        ..Default::default()
+                    },
+                    |ui| app.brush_details_ui(ui.ctx()),
+                );
+                out.textures_delta.clear();
+            }
+            let close = ctx
+                .data(|d| {
+                    d.get_temp::<egui::Rect>(egui::Id::new("detail_close"))
+                })
+                .unwrap();
+            assert!(
+                screen.contains_rect(close),
+                "{} {close:?}",
+                category.label()
+            );
+        }
+        assert!(app.brush == original);
+        assert_eq!(app.documents.active_session.document, artwork);
+    }
 
     #[test]
     fn detail_footer_does_not_move_with_categories_operations_or_long_help() {
