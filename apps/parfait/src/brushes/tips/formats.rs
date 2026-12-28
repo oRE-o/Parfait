@@ -24,6 +24,7 @@ pub(super) enum Source {
     Painting(Painting),
     Bundle,
     Gbr,
+    Pat,
     Gih,
     Image,
     Preset,
@@ -51,6 +52,8 @@ impl Source {
             Some(Self::Abr)
         } else if ext.eq_ignore_ascii_case("bundle") {
             Some(Self::Bundle)
+        } else if ext.eq_ignore_ascii_case("pat") {
+            Some(Self::Pat)
         } else if ext.eq_ignore_ascii_case("gbr") {
             Some(Self::Gbr)
         } else if ext.eq_ignore_ascii_case("gih") {
@@ -76,6 +79,7 @@ impl Source {
             Self::Painting(kind) => kind.label(),
             Self::Bundle => "Krita",
             Self::Gbr => "GBR",
+            Self::Pat => "PAT",
             Self::Gih => "GIH",
             Self::Image => "이미지",
             Self::Preset => "PBRUSH",
@@ -280,6 +284,7 @@ fn read_file(
                                 | Source::Psd
                                 | Source::Gbr
                                 | Source::Gih
+                                | Source::Pat
                                 | Source::Preset
                         )
                     )
@@ -406,6 +411,12 @@ fn from_bytes(
     let samples = match source {
         Source::Gbr => vec![gbr(&data)?],
         Source::Gih => gih(&data, check)?,
+        Source::Pat => {
+            let (sample, choices, title) =
+                super::pattern::read(&data, check, decoded)?;
+            masks = Some(choices);
+            vec![(sample, title, None)]
+        }
         Source::Image => {
             let (sample, choices) = image_sample(path, data, check, decoded)?;
             masks = Some(choices);
@@ -511,7 +522,7 @@ fn bytes(path: &Path) -> Result<Vec<u8>> {
     std::fs::File::open(path)?.take(LIMIT + 1).read_to_end(&mut data)?;
     ensure!(
         data.len() as u64 <= LIMIT,
-        "이미지·GBR·GIH·PBRUSH 파일은 최대 16 MiB입니다."
+        "이미지·GBR·GIH·PAT·PBRUSH 파일은 최대 16 MiB입니다."
     );
     Ok(data)
 }

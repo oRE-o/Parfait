@@ -576,14 +576,15 @@ fn drop_krita_bundle_select_png_and_gih_then_reopen() {
     cells.extend(gimp_cell(2, 15));
     cells.extend(gimp_cell(2, 120));
     for (name, data) in [
-        ("brushes/눈.png", png.into_inner()),
+        ("brushes/눈.png", png.get_ref().clone()),
         ("paintoppresets/example.kpp", vec![1]),
-        ("patterns/ignored.png", vec![1]),
         ("brushes/깨진.png", vec![0]),
         ("brushes/circle.gbr", gimp_cell(2, 200)),
         ("brushes/blank.gbr", vec![]),
         ("brushes/night.gih", cells),
         ("brushes/no.svg", vec![1]),
+        ("patterns/tile.pat", pattern_bytes(1, &[255, 0, 80, 0])),
+        ("patterns/gray.png", png.into_inner()),
     ] {
         list.push_str(&format!(
             r#"<manifest:file-entry manifest:full-path="{name}"/>"#
@@ -603,7 +604,11 @@ fn drop_krita_bundle_select_png_and_gih_then_reopen() {
     frame(&mut app, &ctx, vec![], vec![path]);
     ready(&mut app);
     let view = app.tip_import.review.as_ref().unwrap();
-    assert_eq!(view.items.len(), 4);
+    assert_eq!(view.items.len(), 6);
+    assert!(
+        view.items[4].source == Source::Pat && view.items[4].masks.is_some()
+    );
+    assert_eq!(view.items[5].filename, "patterns/gray.png");
     assert_eq!(view.warnings.len(), 3);
     assert!(view.warnings[0].contains("brushes/깨진.png"));
     assert!(view.warnings[1].contains("brushes/blank.gbr"));
@@ -1045,6 +1050,7 @@ fn drop_zip_reads_mixed_psd_and_brushes_without_extracting_or_recursing() {
                 .unwrap(),
         ),
         ("ink/leaf.psd", psd_bytes()),
+        ("ink/check.pat", pattern_bytes(1, &[10, 20, 30, 40])),
         ("ink/빈.pbrush", vec![]),
         ("ink/invalid.abr", vec![]),
         ("__MACOSX/._별.png", vec![]),
@@ -1061,7 +1067,8 @@ fn drop_zip_reads_mixed_psd_and_brushes_without_extracting_or_recursing() {
     frame(&mut app, &ctx, vec![], vec![path]);
     ready(&mut app);
     let review = app.tip_import.review.as_ref().unwrap();
-    assert_eq!(review.items.len(), 6);
+    assert_eq!(review.items.len(), 7);
+    assert!(review.items[6].source == Source::Pat);
     assert!(review.items.iter().all(|i| i.in_zip && !i.selected));
     assert!(
         review.items[5].source == Source::Psd
@@ -1557,4 +1564,84 @@ fn painting_brush_import_skips_preview_only_files_and_keeps_the_chosen_mask() {
     assert_eq!(saved.name, "petal");
     let BrushTip::Image { mask, .. } = &saved.brush.tip else { panic!() };
     assert_eq!(mask.as_slice(), [128, 0, 155, 0]);
+}
+
+fn pattern_bytes(channels: u32, pixels: &[u8]) -> Vec<u8> {
+    let name = "체크\0".as_bytes();
+    let mut data = Vec::new();
+    for field in [24 + name.len() as u32, 1, 2, 2, channels] {
+        data.extend(field.to_be_bytes());
+    }
+    data.extend(b"GPAT");
+    data.extend(name);
+    data.extend(pixels);
+    data
+}
+
+#[test]
+fn pattern_all_depths_reject_corrupt_names_sizes_and_unrelated_files() {
+    let read = |data: &[u8]| pattern::read(data, &|| Ok(()), &mut 1024);
+    for (channels, pixels, expected) in [
+        (1, vec![100, 0, 255, 127], [155, 255, 0, 128]),
+        (2, vec![20, 50, 255, 0, 0, 220, 80, 255], [50, 0, 220, 255]),
+        (
+            3,
+            vec![255, 0, 0, 0, 255, 0, 0, 0, 255, 255, 255, 255],
+            [170, 170, 170, 0],
+        ),
+        (
+            4,
+            vec![0, 0, 0, 180, 255, 255, 255, 200, 0, 0, 0, 0, 0, 0, 0, 255],
+            [180, 200, 0, 255],
+        ),
+    ] {
+        let data = pattern_bytes(channels, &pixels);
+        let (sample, _, title) = read(&data).unwrap();
+        assert_eq!(sample.mask, expected);
+        assert_eq!(title.as_deref(), Some("체크"));
+        for n in 0..data.len() {
+            assert!(read(&data[..n]).is_err());
+        }
+        assert!(read(&[&data[..], &[0]].concat()).is_err());
+        assert!(pattern::read(&data, &|| Ok(()), &mut 3).is_err());
+        assert!(
+            pattern::read(&data, &|| anyhow::bail!("cancelled"), &mut 1024)
+                .is_err()
+        );
+        for offset in [0, 4, 8, 12, 16, 20, 24] {
+            let mut bad = data.clone();
+            bad[offset] = 255;
+            assert!(read(&bad).is_err());
+        }
+    }
+    assert!(read(&pattern_bytes(2, &[0; 8])).is_err());
+    assert!(
+        read(b"unrelated").err().unwrap().to_string().contains("Photoshop PAT")
+    );
+}
+
+#[test]
+fn pattern_drop_selects_a_channel_and_retains_it_after_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    let profile = dir.path().join("profile");
+    let mut app = Parfait::open_legacy(profile.clone()).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    let path = dir.path().join("tile.PaT");
+    std::fs::write(&path, pattern_bytes(2, &[0, 220, 255, 50, 0, 110, 10, 0]))
+        .unwrap();
+    frame(&mut app, &ctx, vec![], vec![path.clone()]);
+    ready(&mut app);
+    let review = app.tip_import.review.as_ref().unwrap();
+    assert!(review.items[0].source == Source::Pat);
+    click(&mut app, &ctx, ("tip-mask", "체크"));
+    click(&mut app, &ctx, ("tip-channel", "어두운 부분"));
+    click(&mut app, &ctx, ("action_button", "1개 추가"));
+    drop(app);
+    std::fs::remove_file(path).unwrap();
+    let app = Parfait::open_legacy(profile).unwrap();
+    let saved = app.presets.last().unwrap();
+    assert_eq!(saved.name, "체크");
+    let BrushTip::Image { mask, .. } = &saved.brush.tip else { panic!() };
+    assert_eq!(mask.as_slice(), [220, 0, 110, 0]);
 }
