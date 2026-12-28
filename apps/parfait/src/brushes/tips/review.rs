@@ -138,17 +138,7 @@ impl Item {
             self.stroke.as_mut()
         } else {
             Some(self.texture.get_or_insert_with(|| {
-                let BrushTip::Image { width, height, mask } = &brush.tip else {
-                    unreachable!()
-                };
-                let mut image = egui::ColorImage::filled(
-                    [*width as usize, *height as usize],
-                    egui::Color32::TRANSPARENT,
-                );
-                for (pixel, &alpha) in image.pixels.iter_mut().zip(mask.iter())
-                {
-                    *pixel = egui::Color32::from_white_alpha(alpha);
-                }
+                let image = super::super::library_tip_image(brush);
                 ui.ctx().load_texture(
                     name.as_str(),
                     image,

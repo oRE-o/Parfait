@@ -15,6 +15,8 @@ pub(super) const LABELS: [(&str, &str); 3] = [
 pub(super) struct Masks {
     pub(super) active: usize,
     initial: usize,
+    // Built only for the open picker. Indices stay fixed as active swaps.
+    previews: [Option<egui::TextureHandle>; 3],
     // The current mask lives in BrushTip. Empty alternatives are disabled.
     pub(super) other: [Option<Arc<Vec<u8>>>; 3],
 }
@@ -122,6 +124,7 @@ pub(super) fn cell(
         Masks {
             active,
             initial: active,
+            previews: Default::default(),
             other: channels.map(|v| nonempty(&v).then(|| Arc::new(v))),
         },
     )))
@@ -134,22 +137,63 @@ impl Item {
         width: f32,
     ) -> bool {
         let Some(masks) = &mut self.masks else { return false };
+        let BrushTip::Image { width: w, height: h, mask } =
+            &self.preset.brush.tip
+        else {
+            return false;
+        };
         let mut next = masks.active;
-        let _button = egui::ComboBox::from_id_salt("tip-mask")
+        let picker = egui::ComboBox::from_id_salt("tip-mask")
             .width(width)
             .truncate()
             .selected_text(LABELS[next].0)
             .show_ui(ui, |ui| {
                 for (index, (name, hint)) in LABELS.into_iter().enumerate() {
-                    let valid =
-                        index == masks.active || masks.other[index].is_some();
+                    let selected = index == masks.active;
+                    let coverage = if selected {
+                        Some(mask)
+                    } else {
+                        masks.other[index].as_ref()
+                    };
+                    let valid = coverage.is_some();
+                    let texture =
+                        masks.previews[index].get_or_insert_with(|| {
+                            let image = if let Some(values) = coverage {
+                                egui::ColorImage::new(
+                                    [*w as usize, *h as usize],
+                                    values
+                                        .iter()
+                                        .map(|&v| {
+                                            egui::Color32::from_white_alpha(v)
+                                        })
+                                        .collect(),
+                                )
+                            } else {
+                                egui::ColorImage::filled(
+                                    [1, 1],
+                                    egui::Color32::TRANSPARENT,
+                                )
+                            };
+                            ui.ctx().load_texture(
+                                "mask-choice",
+                                image,
+                                egui::TextureOptions::LINEAR,
+                            )
+                        });
+                    let size = ui
+                        .text_style_height(&egui::TextStyle::Button)
+                        .clamp(26., 36.);
+                    let thumb = egui::Image::new((
+                        texture.id(),
+                        egui::Vec2::splat(size),
+                    ))
+                    .bg_fill(ui.visuals().extreme_bg_color)
+                    .tint(ui.visuals().text_color())
+                    .corner_radius(2.);
                     let option = ui
                         .add_enabled(
                             valid,
-                            egui::Button::selectable(
-                                index == masks.active,
-                                name,
-                            ),
+                            egui::Button::selectable(selected, (thumb, name)),
                         )
                         .on_hover_text(hint)
                         .on_disabled_hover_text("칠할 부분 없음 · Empty mask");
@@ -165,7 +209,21 @@ impl Item {
                         ui.close();
                     }
                 }
+            });
+        if ui
+            .data_mut(|d| {
+                d.remove_temp::<bool>(egui::Id::new("preview-tip-masks"))
             })
+            .unwrap_or_default()
+        {
+            // Force the first visible mask menu only for --screenshot-once.
+            egui::Popup::open_id(ui.ctx(), picker.response.id.with("popup"));
+            ui.ctx().request_repaint();
+        }
+        if picker.inner.is_none() {
+            masks.previews = Default::default();
+        }
+        let _button = picker
             .response
             .on_hover_text("브러시 모양으로 쓸 부분 · Brush tip mask");
         #[cfg(test)]

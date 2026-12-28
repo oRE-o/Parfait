@@ -2276,7 +2276,11 @@ fn netpbm_mask_drop_switches_polarity_and_persists_without_the_source() {
         panic!()
     };
     assert_eq!(mask.as_slice(), [255, 170, 85, 0]);
-    click(&mut app, &ctx, ("tip-mask", "꽃잎"));
+    ctx.data_mut(|d| d.insert_temp(egui::Id::new("preview-tip-masks"), true));
+    for _ in 0..3 {
+        frame(&mut app, &ctx, vec![], vec![]);
+    }
+    assert!(egui::Popup::is_any_open(&ctx));
     click(&mut app, &ctx, ("tip-channel", "밝은 부분"));
     click(&mut app, &ctx, ("action_button", "1개 추가"));
     drop(app);
