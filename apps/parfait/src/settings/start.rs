@@ -11,8 +11,8 @@ const ROUTES: [(Command, Icon, &str, &str); 5] = [
         "일러스트 · 코믹 등 6가지 배치와 좌우 전환",
     ),
     (
-        Command::ShortcutSettings,
-        Icon::Settings,
+        Command::ToolKeyPresets,
+        Icon::ToolKeyPresets,
         "익숙한 도구 키 선택하기",
         "Parfait · CSP · Photoshop 키를 비교하고 선택",
     ),
@@ -210,11 +210,6 @@ impl Parfait {
             ctx.request_repaint();
             if let Some(command) = next {
                 self.execute_command(command, ctx);
-                if command == Command::ShortcutSettings
-                    && let Some(editor) = &mut self.shortcut_editor
-                {
-                    editor.show_tool_presets();
-                }
             }
         }
     }

@@ -16,6 +16,71 @@ pub(super) fn paint(
         Rect::from_min_max(point(x, y), point(x + width, y + height))
     };
     match kind {
+        Icon::ImportBrushes => {
+            // A slanted brush with a separate down arrow above its tip.
+            painter.line_segment(
+                [point(-3., 1.), point(6., -9.)],
+                Stroke::new(3.2 * scale, color),
+            );
+            painter.add(egui::Shape::convex_polygon(
+                vec![
+                    point(-10., 9.),
+                    point(-8., 4.),
+                    point(-5., 2.),
+                    point(-2., 5.),
+                    point(-4., 8.),
+                ],
+                color,
+                Stroke::NONE,
+            ));
+            painter.line_segment([point(6., -1.), point(6., 9.)], stroke);
+            for x in [2., 10.] {
+                painter.line_segment([point(x, 5.), point(6., 9.)], stroke);
+            }
+        }
+        Icon::PreferencePresets | Icon::ShortcutPresets => {
+            // Stacked cards share the same silhouette for stored presets.
+            painter.add(egui::Shape::line(
+                vec![point(-10., 4.), point(-10., -9.), point(6., -9.)],
+                stroke,
+            ));
+            painter.rect_stroke(
+                rectangle(-7., -6., 17., 14.),
+                1.5,
+                stroke,
+                egui::StrokeKind::Inside,
+            );
+            if kind == Icon::PreferencePresets {
+                for (x, y) in [(4., -1.5), (-1., 3.5)] {
+                    painter.line_segment([point(-4., y), point(7., y)], stroke);
+                    painter.circle_filled(point(x, y), 1.6 * scale, color);
+                }
+            } else {
+                for x in [-3., 1.5, 6.] {
+                    painter.rect_filled(
+                        rectangle(x - 1.2, -2.5, 2.4, 2.5),
+                        0.3,
+                        color,
+                    );
+                }
+                painter.line_segment([point(-3., 3.5), point(6., 3.5)], stroke);
+            }
+        }
+        Icon::ToolKeyPresets => {
+            for (x, y) in [(-9., -9.), (1., -9.), (-9., 1.), (1., 1.)] {
+                let key = rectangle(x, y, 8., 8.);
+                if x == 1. && y == -9. {
+                    painter.rect_filled(key, 1.5, color);
+                } else {
+                    painter.rect_stroke(
+                        key,
+                        1.5,
+                        stroke,
+                        egui::StrokeKind::Inside,
+                    );
+                }
+            }
+        }
         Icon::Raster => {
             // A pixel grid identifies an existing layer. Only creation has a +.
             for (x, y) in [(-8., -8.), (1., -8.), (-8., 1.), (1., 1.)] {

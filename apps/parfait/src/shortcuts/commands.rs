@@ -310,6 +310,10 @@ pub enum Command {
     WorkspaceFiles,
     AlwaysShowTabs,
     CanvasScrollbars,
+    ImportBrushes,
+    PreferencePresets,
+    ShortcutPresets,
+    ToolKeyPresets,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -653,6 +657,10 @@ impl Command {
         Self::WorkspaceFiles,
         Self::AlwaysShowTabs,
         Self::CanvasScrollbars,
+        Self::ImportBrushes,
+        Self::PreferencePresets,
+        Self::ShortcutPresets,
+        Self::ToolKeyPresets,
     ];
 
     pub fn label(self) -> &'static str {
@@ -699,6 +707,10 @@ impl Command {
             Self::PreviousCanvas => "이전 캔버스",
             Self::CloseCanvas => "닫기",
             Self::Quit => "Parfait 종료",
+            Self::ImportBrushes => "Import brush tips and presets…",
+            Self::PreferencePresets => "Preference presets…",
+            Self::ShortcutPresets => "Shortcut presets and files…",
+            Self::ToolKeyPresets => "Tool key layouts…",
             Self::ImportImage => "이미지를 새 그림으로…",
             Self::ImportImageLayer => "이미지를 레이어로…",
             Self::PlaceImageLayer => "이미지 위치 지정하여 배치…",
@@ -977,6 +989,7 @@ impl Command {
             | Self::LayerMaskSelection => Category::Layer,
             Self::CloseCanvas
             | Self::Quit
+            | Self::ImportBrushes
             | Self::ImportImage
             | Self::ImportImageLayer
             | Self::PlaceImageLayer => Category::File,
@@ -1149,6 +1162,9 @@ impl Command {
         matches!(
             self,
             Self::EditPreferences
+                | Self::PreferencePresets
+                | Self::ShortcutPresets
+                | Self::ToolKeyPresets
                 | Self::EditModifierSettings
                 | Self::EditCommandBarSettings
                 | Self::EditFontSettings
@@ -1415,6 +1431,10 @@ impl Parfait {
             }
             return;
         }
+        if command == Command::ImportBrushes {
+            self.import_brushes(ctx);
+            return;
+        }
         if command.is_window_command() {
             if let Some(reason) = self.command_disabled_reason(command) {
                 self.notice = Some(reason.into());
@@ -1519,6 +1539,7 @@ impl Parfait {
                 self.execute_pixel_selection(command)
             }
             Command::Quit => self.request_close(ctx),
+            Command::ImportBrushes => self.import_brushes(ctx),
             Command::ImportImage
             | Command::ImportImageLayer
             | Command::PlaceImageLayer => self.import_image(command, ctx),

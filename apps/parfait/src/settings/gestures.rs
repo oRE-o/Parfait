@@ -320,7 +320,33 @@ impl Parfait {
         self.options.gesture(self.tools.category, gesture)
     }
     pub(crate) fn command_tooltip(&self, command: Command) -> Cow<'_, str> {
-        self.options.tool_hint(&self.keymap, self.tools.category, command)
+        if command == Command::ImportBrushes {
+            let hint = self.keymap.hint(command);
+            return if hint.is_empty() {
+                Cow::Borrowed(crate::brushes::IMPORT_TIPS)
+            } else {
+                Cow::Owned(format!("{}\n{hint}", crate::brushes::IMPORT_TIPS))
+            };
+        }
+        let note = match command {
+            Command::ToolKeyPresets => {
+                "Parfait · CSP · Photoshop 도구 키를 비교하고 원하는 키만 추가합니다."
+            }
+            Command::ShortcutPresets => {
+                "단축키 배치를 저장하거나 .pkeys 파일을 비교합니다. 적용 전까지 현재 키를 유지합니다."
+            }
+            Command::PreferencePresets => {
+                "화면·도구·캔버스·레이어 중 불러올 설정을 선택합니다. 확인 전까지 취소할 수 있습니다."
+            }
+            _ => {
+                return self.options.tool_hint(
+                    &self.keymap,
+                    self.tools.category,
+                    command,
+                );
+            }
+        };
+        Cow::Owned(format!("{}\n{note}", self.keymap.tooltip(command)))
     }
 }
 

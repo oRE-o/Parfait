@@ -300,6 +300,27 @@ impl Parfait {
         command: Command,
         ctx: &egui::Context,
     ) {
+        // Open the same drafts as the nested buttons. Choosing a route
+        // must never apply a stored profile or change existing bindings.
+        if command == Command::PreferencePresets {
+            self.execute_settings(Command::EditPreferences, ctx);
+            if let Some(dialog) = self.settings.dialog.as_mut() {
+                dialog.open_preference_profiles(&self.recovery_path);
+            }
+            return;
+        }
+        if matches!(command, Command::ShortcutPresets | Command::ToolKeyPresets)
+        {
+            self.open_shortcut_settings();
+            if let Some(editor) = &mut self.shortcut_editor {
+                if command == Command::ShortcutPresets {
+                    editor.show_exchange();
+                } else {
+                    editor.show_tool_presets();
+                }
+            }
+            return;
+        }
         if command == Command::ShowQuickMenu {
             self.settings.quick_open = true;
             self.settings.quick_focus = None;

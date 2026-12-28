@@ -38,6 +38,10 @@ pub enum Icon {
     Rename,
     SaveAs,
     Import,
+    ImportBrushes,
+    PreferencePresets,
+    ShortcutPresets,
+    ToolKeyPresets,
     Display,
     Clock,
     Mix,
@@ -250,6 +254,10 @@ impl Icon {
             Icon::Settings => "\u{f0ad}",
             Icon::Blend => "\u{f043}",
             Icon::Export(_)
+            | Icon::ImportBrushes
+            | Icon::PreferencePresets
+            | Icon::ShortcutPresets
+            | Icon::ToolKeyPresets
             | Icon::WorkspacePresets
             | Icon::WorkspaceFiles
             | Icon::AutoFit
