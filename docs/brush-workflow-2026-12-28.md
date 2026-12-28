@@ -46,7 +46,8 @@
 - [x] [환경 설정 파일 교환](#환경-설정-파일-교환)에서 분류별 변경을 비교했다. 예전 파일·알 수 없는 값, 개인정보 제외와 취소를 확인했다.
 - [x] [단축키 파일 놓기](#단축키-파일-놓기)에서 변경 비교, 혼합 드롭·잘못된 파일 거절, 브러시 재연결과 기존 초안 보존을 확인했다.
 - [x] [스킨 파일 놓기와 비교](#스킨-파일-놓기와-비교)에서 .pskin v1·v2 미리보기, 이전 색과 비교, 다른 설정 유지, 저장과 취소를 확인했다.
-- [ ] 브러시 보관함에 등록하지 않고 가져오기 검토에서 선택한 팁을 바로 다른 형식으로 변환하는 흐름을 검토한다.
+- [x] [등록 없이 브러시 변환](#등록-없이-브러시-변환)에서 선택 편집과 최대 용량, 취소·저장 오류·시트 픽셀을 확인했다.
+- [ ] 팁 하나를 ZIP 없이 단일 파일로 바로 변환하고, 편집 안내와 모드 전환 키를 점검한다.
 - [ ] 마감 시 검증한 범위와 외부 앱·실기에서 남은 확인을 나눠 인계하고 원격 상태를 대조한다.
 
 ## ABR 샘플 읽기
@@ -607,4 +608,18 @@ macOS 별도 캐시에서 18pt와 [24pt](images/skindroplarge-2026-12-29.png) �
 
 ```sh
 cargo test --locked --offline -j 1 -p parfait --bin parfait -- settings::preferences_ui::tests::compact::theme_skin settings::preferences_ui::tests::compact::brightness settings::preferences_ui::tests::compact::skin_ settings::preferences_ui::tests::compact::custom_accent settings::preferences_ui::tests::compact::compact_preferences_all settings::preferences_ui::tests::compact::preference_changes settings::preferences_ui::exchange:: file_opens::tests::preference_file file_opens::tests::shortcut_drop file_opens::tests::skin_drop file_opens::tests::raster_commands_and_narrow_drop --test-threads=1
+```
+
+## 등록 없이 브러시 변환
+
+[가져오기 검토](images/convertreview-2026-12-29.png)에서 **변환**을 누르면 분류 자리에 [출력 형식](images/converttips-2026-12-29.png)이 나온다. 보관함 64칸이 꽉 차면 변환으로 시작한다. 검토 128개 중 숨겨진 선택을 포함해 한 번에 최대 64개를 저장한다. 파일 추가, 채널 선택, F2 이름·크기·간격 편집 후 Ctrl/Cmd+Enter로 진행한다. 기존 파일은 덮어쓰지 않는다. 저장 성공·취소·실패 후에도 선택이 남는다. **등록으로** 돌아가 남은 자리보다 많이 선택했으면 선택 수를 줄인 후 등록한다.
+
+- PBRUSH ZIP은 Parfait에서 적용할 설정을 저장한다. 원본 ABR 동작, 즐겨찾기·단축키·분류는 포함하지 않는다.
+- GBR ZIP은 이름과 기본 간격을, PNG ZIP은 검정색과 투명도로 팁 모양을 담는다. GIH는 순서와 전환 방식을 고를 수 있다. 원본 필압 곡선은 보존하지 않는다.
+- PNG 시트와 GIH 배치에는 최대 256px로 축소된 마스크 크기를 쓴다. 직사각형 팁은 여백을 포함한다. 출력할 수 없는 항목은 선택에서 빼고 저장한다.
+
+[변환 코드](../apps/parfait/src/brushes/tips/pack.rs)와 [회귀 검사](../apps/parfait/src/brushes/tips/tests.rs)를 확인했다. 관련 18건 통과. 1024×256 PNG에서 만든 256×256 시트의 모든 알파 값을 마스크와 대조했다. macOS 별도 프로필에서 직접 생성한 VBR 6개로 18pt 변환과 24pt 등록 화면을 확인했다. 타사 앱에서의 재사용과 Windows·Linux 실기는 미확인이다.
+
+```sh
+cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline -j 1 -p parfait --bin parfait -- brushes::tips::tests::convert_ brushes::tips::tests::import_command brushes::tips::tests::canceled_read brushes::tips::tests::pack_ brushes::tips::tests::image_pack brushes::tips::tests::png_sheet_pack brushes::tips::tests::gih_exports brushes::tips::tests::append_ brushes::tips::tests::keyboard_filters brushes::tips::tests::guide_ brushes::tips::guide::tests:: brushes::tips::tests::sheet_split brushes::tips::tests::define_brush --test-threads=1
 ```
