@@ -116,6 +116,7 @@ struct Review {
     pack: Option<pack::Output>,
     converted: Option<String>,
     previous_output: Option<pack::Output>,
+    previous_selection: Option<Vec<bool>>,
     output_layout: Option<pack::Layout>,
     keys: widgets::dialog_keys::DialogKeys,
     repeats: usize,
@@ -353,6 +354,7 @@ impl Parfait {
                 .then_some(pack::Output::Zip(super::export::Format::Preset)),
             converted: None,
             previous_output: None,
+            previous_selection: None,
             output_layout: None,
             keys: Default::default(),
             repeats: duplicates::annotate(&mut batch.items),
@@ -585,6 +587,15 @@ impl Parfait {
                 for item in review.items.iter_mut().take(64) {
                     item.selected = item.original != [0, 0];
                 }
+            }
+            if let Some(index) = ctx.data_mut(|d| {
+                d.remove_temp::<usize>(egui::Id::new("preview-tip-solo"))
+            }) && index < review.items.len()
+                && review.converting()
+            {
+                review.pack =
+                    Some(pack::Output::Single(super::export::Format::Gbr));
+                review.select_only(index);
             }
             if review.output_layout.is_some() {
                 review.output_layout_ui(self, ctx);

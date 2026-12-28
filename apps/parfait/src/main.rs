@@ -427,6 +427,19 @@ fn run() -> anyhow::Result<()> {
                         )
                     });
                 }
+                if let Some(index) = args
+                    .windows(2)
+                    .find(|p| p[0] == "--solo-tip")
+                    .and_then(|p| p[1].parse::<usize>().ok())
+                    .and_then(|n| n.checked_sub(1))
+                {
+                    cc.egui_ctx.data_mut(|d| {
+                        d.insert_temp(
+                            eframe::egui::Id::new("preview-tip-solo"),
+                            index,
+                        )
+                    });
+                }
                 let more: Vec<_> = args
                     .windows(2)
                     .filter(|p| p[0] == "--append-tip")

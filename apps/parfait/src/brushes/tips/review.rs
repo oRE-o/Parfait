@@ -2,6 +2,14 @@ use super::{
     BrushTip, Item, Review, Source, ToolCategory, egui, pack::Output, widgets,
 };
 
+#[derive(Default)]
+enum TileAction {
+    #[default]
+    None,
+    Edit,
+    Only,
+}
+
 impl Item {
     fn tile(
         &mut self,
@@ -14,7 +22,7 @@ impl Item {
         stroke_budget: &mut usize,
         cursor: bool,
         reveal: bool,
-    ) -> bool {
+    ) -> TileAction {
         let (id, rect) = ui.allocate_space(cell);
         let font = egui::TextStyle::Body.resolve(ui.style());
         let caption = font.size + 13.;
@@ -76,6 +84,7 @@ impl Item {
                 self.original_spacing() * 100.
             ));
         }
+        label.push_str("\n우클릭 · 이 항목만 선택 · Select only this tip · F8");
         let active = self.selected || available;
         if active
             && response.clicked()
@@ -102,8 +111,21 @@ impl Item {
             response.scroll_to_me(None);
         }
         if !ui.is_rect_visible(rect) {
-            return false;
+            return TileAction::None;
         }
+        let mut action = TileAction::None;
+        response.context_menu(|ui| {
+            if widgets::menu_item(ui, "이 항목만 선택", "F8")
+                .on_hover_text("숨긴 선택도 해제합니다. Shift+F8로 복원 · Restore previous checks")
+                .clicked() {
+                action = TileAction::Only;
+                ui.close();
+            }
+            if !packing && widgets::menu_item(ui, "이름·크기·간격", "F2").clicked() {
+                action = TileAction::Edit;
+                ui.close();
+            }
+        });
         let edit = (!packing).then(|| {
             let button =
                 ui.interact(pen, id.with("edit"), egui::Sense::click());
@@ -253,11 +275,47 @@ impl Item {
             text,
             color,
         );
-        edit.is_some_and(|button| button.clicked())
+        if edit.is_some_and(|button| button.clicked()) {
+            TileAction::Edit
+        } else {
+            action
+        }
     }
 }
 
 impl Review {
+    // Keep one checkpoint across successive solo previews. File additions
+    // append to the end, so restoring only touches previously known indices.
+    pub(super) fn select_only(&mut self, index: usize) {
+        if self
+            .items
+            .iter()
+            .enumerate()
+            .all(|(i, item)| item.selected == (i == index))
+        {
+            return;
+        }
+        let saved = self.previous_selection.get_or_insert_with(Vec::new);
+        saved
+            .extend(self.items[saved.len()..].iter().map(|item| item.selected));
+        for (i, item) in self.items.iter_mut().enumerate() {
+            item.selected = i == index;
+        }
+        self.converted = None;
+        self.filter.refocus();
+        self.filter.reveal_after_edit(index);
+    }
+
+    fn restore_selection(&mut self) {
+        if let Some(previous) = self.previous_selection.take() {
+            for (item, checked) in self.items.iter_mut().zip(previous) {
+                item.selected = checked;
+            }
+            self.converted = None;
+            self.filter.refocus();
+        }
+    }
+
     pub(super) fn ui(
         &mut self,
         ui: &mut egui::Ui,
@@ -619,6 +677,13 @@ impl Review {
             ui.ctx().request_repaint();
             return None;
         }
+        let allow_keys = !composing && !egui::Popup::is_any_open(ui.ctx());
+        let mut restore =
+            allow_keys && super::filter::pressed(ui, egui::Key::F8, true);
+        let mut only = None;
+        if allow_keys && super::filter::pressed(ui, egui::Key::F8, false) {
+            only = visible.get(results.cursor.unwrap_or(0)).copied();
+        }
         let mut edit_index = None;
         if !library && !composing && super::edit::f2(ui) {
             edit_index = visible.get(results.cursor.unwrap_or(0)).copied();
@@ -708,7 +773,7 @@ impl Review {
             }
             let single = self.pack.is_some_and(Output::single);
             let selection_hint = if single {
-                "한 개만 선택하세요 · Select exactly one tip, including hidden selections"
+                "우클릭 또는 F8로 한 개만 선택 · Select only one tip including hidden selections"
             } else if converting {
                 "선택한 수 / 변환 가능 수 · Up to 64 per file"
             } else if packing {
@@ -721,6 +786,13 @@ impl Review {
             } else {
                 let limit = if single { 1 } else { slots };
                 ui.label(format!("선택 {count} / {limit}")).on_hover_text(selection_hint);
+            }
+            if self.previous_selection.is_some() {
+                let undo = widgets::icon(ui, widgets::Icon::Undo, false,
+                    "한 항목만 선택하기 전으로 · Restore previous checks · Shift+F8");
+                #[cfg(test)]
+                ui.data_mut(|d| d.insert_temp(egui::Id::new(("tip-filter","restore")),undo.rect));
+                restore |= undo.clicked();
             }
         });
         if let Some(format) = self.pack {
@@ -802,7 +874,7 @@ impl Review {
                                         } else {
                                             egui::vec2(tile.x, row_height)
                                         };
-                                        if item.tile(
+                                        match item.tile(
                                             ui,
                                             size,
                                             count < slots,
@@ -814,7 +886,13 @@ impl Review {
                                             results.scroll_to_cursor
                                                 && results.cursor == Some(pos),
                                         ) {
-                                            edit_index = Some(index);
+                                            TileAction::Edit => {
+                                                edit_index = Some(index)
+                                            }
+                                            TileAction::Only => {
+                                                only = Some(index)
+                                            }
+                                            TileAction::None => {}
                                         }
                                         changed |= item.mask_picker(ui, tile.x);
                                     },
@@ -843,6 +921,16 @@ impl Review {
             self.repeats = super::duplicates::annotate(&mut self.items);
         }
         ui.separator();
+        if restore && self.previous_selection.is_some() {
+            self.restore_selection();
+            ui.ctx().request_repaint();
+            return None;
+        }
+        if let Some(index) = only {
+            self.select_only(index);
+            ui.ctx().request_repaint();
+            return None;
+        }
         if let Some(index) = edit_index {
             self.edit_tip(index);
             ui.ctx().request_repaint();

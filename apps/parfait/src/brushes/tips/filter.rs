@@ -184,7 +184,7 @@ impl Filter {
             concat!(
                 "{} · Find · Ctrl/Cmd+F\n",
                 "↑ ↓ 한 항목 · PgUp PgDn 한 줄 · Enter 선택\n",
-                "F3 선택만 · Shift+F3 결과 전체\nEsc 검색어 지우기 · Ctrl/Cmd+P 획 보기"
+                "F3 선택만 · Shift+F3 결과 전체\nF8 한 항목만 선택 · Shift+F8 이전 선택 복원\nEsc 검색어 지우기 · Ctrl/Cmd+P 획 보기"
             ),
             scope
         );

@@ -3058,3 +3058,104 @@ fn apng_png_and_zip_keep_good_frames_and_reject_mislabeled_static_png() {
     assert_eq!(r.items.iter().filter(|i| i.in_zip).count(), 8);
     assert!(r.warnings.iter().any(|w| w.contains("broken.apng")));
 }
+
+#[test]
+fn solo_filtered_tip_convert_and_restore_hidden_checks_without_registering() {
+    use crate::file_dialog::tests::mock;
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().join("profile")).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    app.options.font_size = 24.;
+    app.apply_font_options(&ctx).unwrap();
+    let before = app.presets.clone();
+    app.queue_tips(&[sample(dir.path())], &ctx).unwrap();
+    ready(&mut app);
+    let press =
+        |app: &mut Parfait, key, m| frame(app, &ctx, keys(key, m), vec![]);
+    click(&mut app, &ctx, ("tip-filter", "toggle"));
+    press(&mut app, Key::F7, Modifiers::NONE);
+    press(&mut app, Key::F6, Modifiers::SHIFT);
+    frame(&mut app, &ctx, vec![], vec![]);
+    frame(&mut app, &ctx, vec![Event::Text("별빛 02".into())], vec![]);
+    let selected = |app: &Parfait| {
+        app.tip_import
+            .review
+            .as_ref()
+            .unwrap()
+            .items
+            .iter()
+            .map(|i| i.selected)
+            .collect::<Vec<_>>()
+    };
+    press(&mut app, Key::F8, Modifiers::NONE);
+    assert_eq!(selected(&app), [false, true]);
+    let path = dir.path().join("solo.png");
+    mock(&ctx, vec![Some(vec![path.clone()])]);
+    click(&mut app, &ctx, ("action_button", "저장 위치…"));
+    finish_pack(&mut app, &ctx);
+    assert_eq!(image::open(path).unwrap().to_rgba8().get_pixel(0, 0)[3], 210);
+    click(&mut app, &ctx, ("tip-filter", "restore"));
+    assert_eq!(selected(&app), [true, true]);
+    let r = app.tip_import.review.as_ref().unwrap();
+    assert_eq!(r.filter.matches(&r.items), vec![1]);
+    assert!(r.converted.is_none() && r.previous_selection.is_none());
+    assert!(app.presets == before);
+}
+
+#[test]
+fn solo_context_menu_then_f8_keeps_original_set_when_adding_more_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().join("profile")).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    let path = sample(dir.path());
+    app.queue_tips(std::slice::from_ref(&path), &ctx).unwrap();
+    ready(&mut app);
+    click(&mut app, &ctx, ("tip-filter", "toggle"));
+    let selected = |app: &Parfait| {
+        app.tip_import
+            .review
+            .as_ref()
+            .unwrap()
+            .items
+            .iter()
+            .map(|i| i.selected)
+            .collect::<Vec<_>>()
+    };
+    let pos = ctx.data(|d| {
+        d.get_temp::<egui::Rect>(egui::Id::new(("brush-tip", "별빛 02")))
+            .unwrap()
+            .center()
+    });
+    for pressed in [true, false] {
+        frame(
+            &mut app,
+            &ctx,
+            vec![
+                Event::PointerMoved(pos),
+                Event::PointerButton {
+                    pos,
+                    button: PointerButton::Secondary,
+                    pressed,
+                    modifiers: Modifiers::NONE,
+                },
+            ],
+            vec![],
+        );
+    }
+    click(&mut app, &ctx, ("menu_item", "이 항목만 선택"));
+    assert_eq!(selected(&app), [false, true]);
+    frame(&mut app, &ctx, vec![], vec![path]);
+    ready(&mut app);
+    click(&mut app, &ctx, ("brush-tip", "별빛 01 (2)"));
+    assert_eq!(selected(&app), [false, true, true, false]);
+    frame(&mut app, &ctx, keys(Key::F8, Modifiers::NONE), vec![]);
+    assert_eq!(selected(&app).iter().filter(|&&x| x).count(), 1);
+    frame(&mut app, &ctx, keys(Key::F8, Modifiers::SHIFT), vec![]);
+    assert_eq!(selected(&app), [true, true, true, false]);
+    frame(&mut app, &ctx, keys(Key::F8, Modifiers::NONE), vec![]);
+    click(&mut app, &ctx, ("tip-append", "undo"));
+    frame(&mut app, &ctx, keys(Key::F8, Modifiers::SHIFT), vec![]);
+    assert_eq!(selected(&app), [true, true]);
+}

@@ -148,6 +148,15 @@ const ENTRIES: &[Entry] = &[
         ],
     },
     Entry {
+        title: "F8  ·  한 항목만 선택  ·  Select only",
+        aliases: "keyboard 단축키 우클릭 선택 복원 solo restore right click",
+        icon: Icon::Check,
+        text: [
+            "팁을 우클릭하거나 검색 결과에서 F8을 누르면 숨긴 선택까지 해제하고 한 개만 남깁니다. 다른 팁을 F8로 비교한 뒤 Shift+F8 또는 선택 수 옆의 화살표로 처음 선택을 복원하세요.",
+            "Right-click a tip or press F8 on a search result to keep only that tip, clearing hidden checks too. Try other tips, then restore your original checks with Shift+F8 or the undo arrow next to the count.",
+        ],
+    },
+    Entry {
         title: "브러시 변환  ·  Convert tips",
         aliases: "등록 없이 파일 직접 저장 단일 F7 F6 single file convert without installing",
         icon: Icon::SaveAs,
@@ -546,6 +555,8 @@ mod tests {
             "convert tips",
             "single file",
             "F7",
+            "F8",
+            "select only",
             "등록 없이",
             "export sheet",
             "export gih",

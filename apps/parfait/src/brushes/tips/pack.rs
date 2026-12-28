@@ -258,6 +258,7 @@ impl Parfait {
             pack: Some(Output::Zip(Format::Preset)),
             converted: None,
             previous_output: None,
+            previous_selection: None,
             output_layout: None,
             sheet: None,
             original_sheet: None,
