@@ -225,7 +225,7 @@ impl Item {
         }
         let _button = picker
             .response
-            .on_hover_text("브러시 모양으로 쓸 부분 · Brush tip mask");
+            .on_hover_text("브러시 모양으로 쓸 부분 · Brush tip mask · F4");
         #[cfg(test)]
         ui.data_mut(|d| {
             d.insert_temp(
@@ -238,6 +238,14 @@ impl Item {
             ui.ctx().request_repaint();
         }
         changed
+    }
+
+    pub(super) fn cycle_mask(&mut self) -> bool {
+        let Some(masks) = &self.masks else { return false };
+        let next = (1..LABELS.len())
+            .map(|n| (masks.active + n) % LABELS.len())
+            .find(|&i| masks.other[i].is_some());
+        next.is_some_and(|index| self.set_mask(Some(index)))
     }
 
     pub(super) fn set_mask(&mut self, choice: Option<usize>) -> bool {

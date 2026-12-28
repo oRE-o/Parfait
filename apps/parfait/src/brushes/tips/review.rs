@@ -126,7 +126,9 @@ impl Item {
         let style = ui.visuals();
         let bg = style.extreme_bg_color;
         let accent = style.selection.stroke.color;
-        let edge = if self.selected || hovered {
+        let edge = if cursor {
+            egui::Stroke::new(2., style.text_color())
+        } else if self.selected || hovered {
             egui::Stroke::new(if self.selected { 2. } else { 1. }, accent)
         } else {
             style.widgets.noninteractive.bg_stroke
@@ -592,8 +594,7 @@ impl Review {
         let filtered = visible.len() != self.items.len();
         let marked =
             visible.iter().filter(|&&i| self.items[i].selected).count();
-        let hint =
-            "표시한 항목만 선택 또는 해제 · Select or clear visible items";
+        let hint = "표시한 항목만 선택 또는 해제 · Select or clear visible items · Shift+F3";
         ui.horizontal_wrapped(|ui| {
             if let Some(format) = &mut self.pack {
                 format.picker(ui);
@@ -644,7 +645,7 @@ impl Review {
                     toggle.rect,
                 )
             });
-            if toggle.clicked() {
+            if toggle.clicked() || (toggle.enabled() && results.toggle_visible) {
                 for &index in visible {
                     let item = &mut self.items[index];
                     if all && item.selected {
@@ -865,6 +866,15 @@ impl Review {
                 || (apply && valid)
             {
                 return Some(true);
+            }
+            let hint = if valid { widgets::dialog_keys::APPLY } else { "Enter" };
+            let font = egui::TextStyle::Small.resolve(ui.style());
+            let width = ui.painter().layout_no_wrap(hint.into(),font.clone(),ui.visuals().text_color()).size().x;
+            if self.items.len() > 1 && ui.available_width() > width + 32. {
+                let help = "↑ ↓ 이동 · Enter 선택 · F3 선택만 · Shift+F3 결과 전체 · F4 마스크";
+                ui.label(egui::RichText::new(hint).font(font).weak()).on_hover_text(help);
+                let (rect, _) = ui.allocate_exact_size(egui::Vec2::splat(21.),egui::Sense::hover());
+                widgets::paint_flat_icon(ui,rect,widgets::Icon::Keyboard,false,17.);
             }
             None
         })
