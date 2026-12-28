@@ -330,7 +330,7 @@ impl Parfait {
         }
         let note = match command {
             Command::DefineBrush => {
-                "선택 영역으로 브러시를 만듭니다. 선택이 없으면 현재 레이어의 빈 여백을 자릅니다. · Define Brush Preset"
+                "선택 영역으로 브러시를 만듭니다. 선택이 없으면 현재 레이어의 빈 여백을 자릅니다."
             }
             Command::ExportBrush => {
                 "현재 설정은 PBRUSH로, 이미지 브러시 끝은 PNG 또는 GBR로 저장합니다. · Export brush"

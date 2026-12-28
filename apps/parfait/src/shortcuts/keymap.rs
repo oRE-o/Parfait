@@ -424,6 +424,7 @@ impl Keymap {
                     Command::EditTransformScaleRotate => tooltip.push_str(" · Scale and rotate"),
                     Command::EditCrop => tooltip.push_str(" · Crop to selection"),
                     Command::EditCut => tooltip.push_str(" · Cut"),
+                    Command::DefineBrush => tooltip.push_str(" · Define Brush Preset"),
                     Command::EditCopy => tooltip.push_str(" · Copy"),
                     Command::EditFill => tooltip.push_str(" · Fill"),
                     Command::Deselect | Command::InvertSelection | Command::ClearEditingTarget

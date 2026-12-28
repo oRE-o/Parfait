@@ -21,7 +21,8 @@ mod editor;
 
 // Persist indices, never discriminants. Keep the first eleven in their v30 order.
 const LEGACY: usize = 11;
-const ITEMS: [Command; 16] = [
+const PREVIOUS: usize = 16;
+const ITEMS: [Command; 17] = [
     Command::Deselect,
     Command::EditCrop,
     Command::InvertSelection,
@@ -38,6 +39,7 @@ const ITEMS: [Command; 16] = [
     Command::LayerMaskOutsideSelection,
     Command::LayerMaskSelection,
     Command::SaveSelectionLayer,
+    Command::DefineBrush,
 ];
 const COUNT: usize = ITEMS.len();
 
@@ -58,6 +60,7 @@ pub struct Options {
 #[serde(untagged)]
 enum StoredOptions {
     Current { visible: bool, enabled: [bool; COUNT], order: [u8; COUNT] },
+    Previous { visible: bool, enabled: [bool; PREVIOUS], order: [u8; PREVIOUS] },
     Legacy { visible: bool, enabled: [bool; LEGACY], order: [u8; LEGACY] },
 }
 
@@ -68,11 +71,11 @@ impl TryFrom<StoredOptions> for Options {
             StoredOptions::Current { visible, enabled, order } => {
                 Self { visible, enabled, order }
             }
+            StoredOptions::Previous { visible, enabled, order } => {
+                Self::upgrade(visible, enabled, order)
+            }
             StoredOptions::Legacy { visible, enabled, order } => {
-                let mut result = Self { visible, ..Default::default() };
-                result.enabled[..LEGACY].copy_from_slice(&enabled);
-                result.order[..LEGACY].copy_from_slice(&order);
-                result
+                Self::upgrade(visible, enabled, order)
             }
         };
         options
@@ -92,6 +95,17 @@ impl Default for Options {
     }
 }
 impl Options {
+    fn upgrade<const N: usize>(
+        visible: bool,
+        enabled: [bool; N],
+        order: [u8; N],
+    ) -> Self {
+        // Preserve the saved permutation and keep new controls opt-in.
+        let mut result = Self { visible, ..Default::default() };
+        result.enabled[..N].copy_from_slice(&enabled);
+        result.order[..N].copy_from_slice(&order);
+        result
+    }
     pub fn validate(self) -> bool {
         let mut seen = [false; COUNT];
         self.order.into_iter().all(|i| {
