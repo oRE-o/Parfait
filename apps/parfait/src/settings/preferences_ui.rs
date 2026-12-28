@@ -497,7 +497,7 @@ impl Parfait {
                                 }
                             });
                             if section == Section::Skin {
-                                dialog.skin_exchange.feedback(ui);
+                                exchange::feedback(ui, dialog);
                             }
                             let remaining =
                                 body_height - (ui.cursor().top() - top) - 20.;

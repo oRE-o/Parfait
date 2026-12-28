@@ -338,6 +338,10 @@ fn run() -> anyhow::Result<()> {
             editor.preview_swap();
         }
     }
+    let preview_skin = args
+        .windows(2)
+        .find(|p| once.is_some() && p[0] == "--preview-pskin")
+        .map(|p| PathBuf::from(&p[1]));
     let preview_profiles =
         once.is_some() && args.iter().any(|s| s == "--preference-presets");
     let preview_tips: Vec<_> = args
@@ -396,6 +400,8 @@ fn run() -> anyhow::Result<()> {
                         });
                     }
                 }
+            } else if let Some(path) = preview_skin {
+                app.preview_skin_drop(&cc.egui_ctx, &path);
             } else if preview_profiles {
                 if let Some(file) =
                     args.windows(2).find(|pair| pair[0] == "--preview-pprefs")

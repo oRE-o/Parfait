@@ -1,7 +1,8 @@
 //! Small, portable UI presets. Never deserialize general preferences here.
 use super::*;
-use crate::settings_file::Format;
+use crate::settings_file::{self, Format};
 use crate::theme::{Accent, Brightness, Skin};
+use crate::widgets::{self, Icon};
 use anyhow::{Result, ensure};
 use std::path::Path;
 
@@ -15,7 +16,7 @@ fn present<'de, D: serde::Deserializer<'de>>(
     Brightness::deserialize(d).map(Some)
 }
 
-#[derive(Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SkinFile {
     version: u32,
@@ -60,59 +61,226 @@ impl SkinFile {
     }
 }
 
+struct Comparison {
+    name: String,
+    before: SkinFile,
+    hex: Option<String>,
+    imported: SkinFile,
+}
+
 #[derive(Default)]
 pub(in crate::settings) struct SkinExchange {
-    previous: Option<(SkinFile, Option<String>)>,
+    comparison: Option<Comparison>,
     message: Option<Result<&'static str>>,
 }
 
-impl SkinExchange {
-    pub(super) fn feedback(&self, ui: &mut egui::Ui) {
-        match &self.message {
-            Some(Err(error)) => {
-                ui.colored_label(egui::Color32::LIGHT_RED, error.to_string());
+impl Parfait {
+    pub(crate) fn skin_drop_reason(
+        &self,
+        ctx: &egui::Context,
+    ) -> Option<&'static str> {
+        if self.file_opens.waiting()
+            || !self.tabs.pending.is_empty()
+            || self.tabs.in_flight.is_some()
+        {
+            return Some("파일 열기가 끝나면 스킨을 놓아 주세요.");
+        }
+        if egui::Popup::is_any_open(ctx) {
+            return Some("열린 메뉴를 먼저 닫아 주세요.");
+        }
+        if self.error.is_none()
+            && let Some(dialog) = &self.settings.dialog
+            && dialog.command == Command::EditPreferences
+            && dialog.profiles.is_none()
+        {
+            if dialog.page_search.input.composing || ctx.text_edit_focused() {
+                return Some("입력을 마친 뒤 스킨을 놓아 주세요.");
             }
-            Some(Ok(text)) => {
-                ui.weak(*text);
+            if !dialog.valid_accent() {
+                return Some("강조색을 여섯 자리 HEX로 입력하세요.");
             }
-            None => {}
+            return None;
+        }
+        if self.dialog_open() {
+            return Some("현재 편집 창을 먼저 닫아 주세요.");
+        }
+        if self.documents.is_empty() {
+            return Some("그림을 연 뒤 스킨을 놓아 주세요.");
+        }
+        self.command_disabled_reason(Command::EditPreferences)
+    }
+
+    pub(crate) fn preview_skin_drop(
+        &mut self,
+        ctx: &egui::Context,
+        path: &Path,
+    ) {
+        if crate::file_dialog::input_blocked(ctx) {
+            return;
+        }
+        if let Some(reason) = self.skin_drop_reason(ctx) {
+            self.notice = Some(reason.into());
+            return;
+        }
+        if self.settings.dialog.is_none() {
+            self.execute_command(Command::EditPreferences, ctx);
+        }
+        if let Some(dialog) = &mut self.settings.dialog {
+            // A drop happens before settings_ui captures the old appearance.
+            // Install only the validated preview and ignore the release frame.
+            crate::file_dialog::clear_input(ctx);
+            if dialog.read_skin(path) {
+                dialog.candidate.appearance().install(ctx);
+            }
+            ctx.request_repaint();
         }
     }
 }
 
+impl SettingsDialog {
+    fn read_skin(&mut self, path: &Path) -> bool {
+        self.page_search.clear();
+        self.page_search.reveal = Some(Section::Skin);
+        self.page = Page::Interface;
+        match SkinFile::read(path) {
+            Ok(imported) => {
+                self.skin_exchange.comparison = Some(Comparison {
+                    name: settings_file::display_filename(path),
+                    before: SkinFile::from_draft(&self.candidate),
+                    hex: self.accent_hex.take(),
+                    imported,
+                });
+                self.show_skin(imported, None);
+                true
+            }
+            Err(e) => {
+                self.skin_exchange.message = Some(Err(e));
+                false
+            }
+        }
+    }
+
+    fn show_skin(&mut self, skin: SkinFile, hex: Option<String>) {
+        self.candidate.skin = skin.skin;
+        self.candidate.accent = skin.accent;
+        self.candidate.brightness = skin.brightness.unwrap_or_default();
+        self.accent_hex = hex;
+        self.skin_exchange.message = None;
+    }
+}
+
+impl SkinFile {
+    fn comparison_button(
+        &self,
+        ui: &mut egui::Ui,
+        title: &str,
+        active: bool,
+    ) -> bool {
+        let brightness = if self.skin == Skin::Classic {
+            "고정"
+        } else {
+            self.brightness.unwrap_or_default().label()
+        };
+        let accent = match self.accent {
+            Accent::Custom(rgb) => crate::color_settings::hex(rgb),
+            other => other.label().to_owned(),
+        };
+        let tip = format!("{} · {brightness} · {accent}", self.skin.name());
+        let (ink, _) = self.accent.colors(self.skin);
+        let id = egui::Id::new(("skin_chip", title));
+        let dot = egui::Atom::custom(id, egui::Vec2::splat(12.));
+        let button =
+            egui::Button::new((dot, title)).selected(active).atom_ui(ui);
+        if let Some(rect) = button.rect(id) {
+            ui.painter().circle_filled(rect.center(), 4.5, ink);
+        }
+        let response = button.response.on_hover_text(tip);
+        #[cfg(test)]
+        ui.data_mut(|d| {
+            d.insert_temp(egui::Id::new(("skin_compare", title)), response.rect)
+        });
+        response.clicked()
+    }
+
+    fn matches(&self, options: &Options) -> bool {
+        self.skin == options.skin
+            && self.accent == options.accent
+            && self.brightness.unwrap_or_default() == options.brightness
+    }
+}
+
+pub(super) fn feedback(ui: &mut egui::Ui, dialog: &mut SettingsDialog) {
+    if let Some(c) = &dialog.skin_exchange.comparison {
+        let (old, new) = ui
+            .horizontal_wrapped(|ui| {
+                let after = c.imported.matches(&dialog.candidate);
+                let before = c.before.matches(&dialog.candidate);
+                let old =
+                    c.before.comparison_button(ui, "이전", before && !after);
+                let new = c.imported.comparison_button(ui, "파일", after);
+                if !before && !after {
+                    ui.weak("직접 수정");
+                }
+                let label = format!("{} · {}", c.imported.skin.name(), c.name);
+                ui.add(egui::Label::new(&label).truncate())
+                    .on_hover_text(label);
+                (old, new)
+            })
+            .inner;
+        if old {
+            dialog.show_skin(c.before, c.hex.clone());
+        } else if new {
+            dialog.show_skin(c.imported, None);
+        }
+    }
+    match &dialog.skin_exchange.message {
+        Some(Err(error)) => {
+            ui.colored_label(ui.visuals().error_fg_color, error.to_string());
+        }
+        Some(Ok(text)) => {
+            ui.label(*text);
+        }
+        None => {}
+    }
+}
+
 fn picker() -> rfd::FileDialog {
-    rfd::FileDialog::new().add_filter("Parfait UI 스킨", &["pskin"])
+    rfd::FileDialog::new().add_filter("Parfait UI 스킨", &[FORMAT.extension])
 }
 
 pub(super) fn buttons(ui: &mut egui::Ui, dialog: &mut SettingsDialog) {
-    let import = ui.button("가져오기…").on_hover_text(
-        "스킨·밝기·강조색만 미리 봅니다 (.pskin). 확인을 눌러 적용하세요.",
+    // Keep the brightness controls in reach on compact displays.
+    let compact = ui.available_size_before_wrap().x
+        < ui.text_style_height(&egui::TextStyle::Button) * 15. + 84.;
+    let action = |ui: &mut egui::Ui, icon, label: &str, tip: &str, enabled| {
+        if compact {
+            ui.add_enabled_ui(enabled, |ui| widgets::icon(ui, icon, false, tip))
+                .inner
+        } else {
+            widgets::labeled_action(ui, icon, label, tip, false, enabled)
+        }
+    };
+    let import = action(
+        ui,
+        Icon::Import,
+        "가져오기…",
+        "스킨 가져오기 · .pskin · Preview skin",
+        true,
     );
     if import.clicked()
         && let Some(path) =
             picker().set_title("UI 스킨 가져오기").guarded(ui.ctx()).pick_file()
     {
-        dialog.skin_exchange.message =
-            Some(SkinFile::read(&path).map(|preset| {
-                dialog.skin_exchange.previous = Some((
-                    SkinFile::from_draft(&dialog.candidate),
-                    dialog.accent_hex.take(),
-                ));
-                dialog.candidate.skin = preset.skin;
-                dialog.candidate.accent = preset.accent;
-                dialog.candidate.brightness =
-                    preset.brightness.unwrap_or_default();
-                dialog.page_search.clear();
-                dialog.page_search.reveal = Some(Section::Skin);
-                "스킨·밝기·강조색을 불러왔습니다. 확인을 눌러 적용하세요."
-            }));
+        dialog.read_skin(&path);
     }
-    let export = ui
-        .add_enabled(dialog.valid_accent(), egui::Button::new("내보내기…"))
-        .on_hover_text(
-            "미리 보는 스킨·밝기·강조색을 새 .pskin 파일로 저장합니다.",
-        )
-        .on_disabled_hover_text("강조색을 여섯 자리 HEX로 입력하세요.");
+    let export = action(
+        ui,
+        Icon::SaveAs,
+        "내보내기…",
+        "스킨·밝기·강조색 내보내기 · .pskin · Export skin",
+        dialog.valid_accent(),
+    )
+    .on_disabled_hover_text("강조색을 여섯 자리 HEX로 입력하세요.");
     if export.clicked()
         && let Some(path) = picker()
             .set_title("UI 스킨 내보내기")
@@ -134,20 +302,22 @@ pub(super) fn buttons(ui: &mut egui::Ui, dialog: &mut SettingsDialog) {
         d.insert_temp(egui::Id::new("skin_import"), import.rect);
         d.insert_temp(egui::Id::new("skin_export"), export.rect);
     });
-    if dialog.skin_exchange.previous.is_some() {
-        let undo = ui.button("가져오기 취소").on_hover_text(
-            "마지막으로 파일을 열기 직전의 스킨·밝기·강조색으로 돌아갑니다.",
-        );
+    if dialog.skin_exchange.comparison.is_some() {
+        let undo_tip =
+            "가져오기 취소 · 파일을 열기 직전으로 복원 · Undo import";
+        let undo = if ui.available_size_before_wrap().x
+            < ui.text_style_height(&egui::TextStyle::Button) * 7. + 32.
+        {
+            widgets::icon(ui, Icon::Undo, false, undo_tip)
+        } else {
+            action(ui, Icon::Undo, "가져오기 취소", undo_tip, true)
+        };
         #[cfg(test)]
         ui.data_mut(|d| d.insert_temp(egui::Id::new("skin_undo"), undo.rect));
         if undo.clicked()
-            && let Some((old, hex)) = dialog.skin_exchange.previous.take()
+            && let Some(previous) = dialog.skin_exchange.comparison.take()
         {
-            dialog.candidate.skin = old.skin;
-            dialog.candidate.accent = old.accent;
-            dialog.candidate.brightness = old.brightness.unwrap_or_default();
-            dialog.accent_hex = hex;
-            dialog.skin_exchange.message = None;
+            dialog.show_skin(previous.before, previous.hex);
         }
     }
 }
