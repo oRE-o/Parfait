@@ -1,5 +1,6 @@
 //! Bounded RGB/8 PSD decoding from the public format; never executes embedded data.
 use super::MAX_FILE_BYTES;
+use crate::packbits::packbits;
 use anyhow::{Context, Result, ensure};
 use parfait_core::{
     BlendMode, Document, Layer, LayerId, LayerKind, LayerMask, MaskCoverage,
@@ -404,40 +405,6 @@ fn record<R: Read + Seek>(
         );
     }
     Ok(record)
-}
-fn packbits(encoded: &[u8], out: &mut [u8]) -> Result<()> {
-    let mut input = 0;
-    let mut output = 0;
-    while input < encoded.len() {
-        let control = encoded[input] as i8;
-        input += 1;
-        match control {
-            0..=127 => {
-                let n = control as usize + 1;
-                ensure!(
-                    input + n <= encoded.len() && output + n <= out.len(),
-                    "Invalid PSD PackBits literal"
-                );
-                out[output..output + n]
-                    .copy_from_slice(&encoded[input..input + n]);
-                input += n;
-                output += n;
-            }
-            -127..=-1 => {
-                let n = (1 - i16::from(control)) as usize;
-                ensure!(
-                    input < encoded.len() && output + n <= out.len(),
-                    "Invalid PSD PackBits repeat"
-                );
-                out[output..output + n].fill(encoded[input]);
-                input += 1;
-                output += n;
-            }
-            -128 => {}
-        }
-    }
-    ensure!(output == out.len(), "Truncated PSD PackBits row");
-    Ok(())
 }
 fn rows<R: Read>(
     source: R,

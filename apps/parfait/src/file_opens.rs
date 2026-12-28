@@ -54,6 +54,9 @@ pub(crate) struct FileOpens {
     paused: bool,
 }
 impl FileOpens {
+    pub(crate) fn waiting(&self) -> bool {
+        !self.pending.is_empty()
+    }
     pub(crate) fn cancel_waiting(&mut self) {
         self.pending.clear();
         self.paused = false;
@@ -181,6 +184,12 @@ impl Parfait {
     pub(crate) fn file_drop_input(&mut self, ctx: &egui::Context) {
         let files = ctx.input_mut(|i| std::mem::take(&mut i.raw.dropped_files));
         if files.is_empty() {
+            return;
+        }
+        if files.iter().any(|f| crate::brushes::is_abr(f.path())) {
+            let paths: Vec<_> =
+                files.iter().map(|f| f.path().to_owned()).collect();
+            self.start_abr_import(&paths, ctx);
             return;
         }
         if files.iter().any(|file| is_layout(file.path())) {

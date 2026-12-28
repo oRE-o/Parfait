@@ -335,6 +335,9 @@ fn run() -> anyhow::Result<()> {
             editor.show_exchange();
         }
     }
+    let preview_abr = once
+        .and_then(|_| args.windows(2).find(|p| p[0] == "--preview-abr"))
+        .map(|p| PathBuf::from(&p[1]));
     let preview_rename =
         once.is_some() && args.iter().any(|s| s == "--brush-rename");
     let preview_finder =
@@ -346,6 +349,9 @@ fn run() -> anyhow::Result<()> {
             theme::apply(&cc.egui_ctx);
             if let Err(error) = app.apply_font_options(&cc.egui_ctx) {
                 app.notice = Some(error.to_string());
+            }
+            if let Some(path) = preview_abr {
+                app.queue_abr(path, &cc.egui_ctx)?;
             }
             if preview_rename {
                 app.begin_brush_name(Some(0), &cc.egui_ctx);
