@@ -109,13 +109,21 @@ pub(super) fn read_files(
             );
             remaining -= meta.len();
             let stem = display(path.file_stem().unwrap_or_default());
-            let (items, skipped) =
-                read_file(source, &target, &stem, &file, &check)?;
+            let mut warnings = Vec::new();
+            let (items, skipped) = read_file(
+                source,
+                &target,
+                &stem,
+                &file,
+                &check,
+                &mut warnings,
+            )?;
             ensure!(
                 items.len() + out.items.len() <= MAX_TIPS,
                 "총 128개를 초과합니다. 이 파일은 따로 가져오세요."
             );
             out.items.extend(items);
+            out.warnings.extend(warnings);
             if skipped > 0 {
                 out.warnings.push(format!(
                     "{file} · 빈 팁 또는 미지원 팁 {skipped}개 제외"
@@ -133,8 +141,7 @@ pub(super) fn read_files(
         let mut message =
             out.warnings.iter().take(3).cloned().collect::<Vec<_>>().join("\n");
         if out.warnings.len() > 3 {
-            message
-                .push_str(&format!("\n외 {}개 파일", out.warnings.len() - 3));
+            message.push_str(&format!("\n외 {}건", out.warnings.len() - 3));
         }
         bail!("{message}");
     }
@@ -146,6 +153,7 @@ fn read_file(
     stem: &str,
     filename: &str,
     check: &impl Fn() -> Result<()>,
+    warnings: &mut Vec<String>,
 ) -> Result<(Vec<Item>, usize)> {
     if source == Source::Preset {
         let file: BrushFile = serde_json::from_slice(&bytes(path)?)
@@ -186,6 +194,7 @@ fn read_file(
     if source == Source::Bundle {
         let mut items = Vec::new();
         let mut decoded = 256 * 1024 * 1024;
+        let mut rejected = 0;
         let skipped = parfait_storage::bundle::read(
             std::fs::File::open(path)?,
             check,
@@ -194,7 +203,9 @@ fn read_file(
                 let inner = Source::of(path)
                     .context("지원하지 않는 묶음의 팁입니다.")?;
                 let stem = display(path.file_stem().unwrap_or_default());
-                let mut tips = from_bytes(
+                // The storage layer already validated the archive member.
+                // A bad brush payload should not hide unrelated tips.
+                let mut tips = match from_bytes(
                     inner,
                     path,
                     data,
@@ -202,10 +213,22 @@ fn read_file(
                     name,
                     check,
                     &mut decoded,
-                )
-                .with_context(|| {
-                    format!("{name} · 브러시를 읽을 수 없습니다.")
-                })?;
+                ) {
+                    Ok(tips) => tips,
+                    Err(error) => {
+                        check()?;
+                        rejected += 1;
+                        if rejected <= 8 {
+                            let why = format!("{error:#}")
+                                .chars()
+                                .take(240)
+                                .collect::<String>();
+                            warnings
+                                .push(format!("{filename} · {name}\n{why}"));
+                        }
+                        return Ok(());
+                    }
+                };
                 ensure!(
                     items.len() + tips.len() <= MAX_TIPS,
                     "묶음의 팁이 128개를 넘습니다."
@@ -217,6 +240,12 @@ fn read_file(
                 Ok(())
             },
         )?;
+        if rejected > 8 {
+            warnings.push(format!(
+                "{filename} · 그 밖에 읽지 못한 팁 파일 {}개",
+                rejected - 8
+            ));
+        }
         return Ok((items, skipped));
     }
     if source == Source::Abr {

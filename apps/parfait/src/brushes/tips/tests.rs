@@ -579,7 +579,9 @@ fn drop_krita_bundle_select_png_and_gih_then_reopen() {
         ("brushes/눈.png", png.into_inner()),
         ("paintoppresets/example.kpp", vec![1]),
         ("patterns/ignored.png", vec![1]),
+        ("brushes/깨진.png", vec![0]),
         ("brushes/circle.gbr", gimp_cell(2, 200)),
+        ("brushes/blank.gbr", vec![]),
         ("brushes/night.gih", cells),
         ("brushes/no.svg", vec![1]),
     ] {
@@ -602,11 +604,23 @@ fn drop_krita_bundle_select_png_and_gih_then_reopen() {
     ready(&mut app);
     let view = app.tip_import.review.as_ref().unwrap();
     assert_eq!(view.items.len(), 4);
-    assert_eq!(view.warnings.len(), 1);
+    assert_eq!(view.warnings.len(), 3);
+    assert!(view.warnings[0].contains("brushes/깨진.png"));
+    assert!(view.warnings[1].contains("brushes/blank.gbr"));
+    assert!(view.warnings[2].contains("미지원 팁 1개"));
     assert!(view.items[0].masks.is_some());
     assert_eq!(view.items[1].preset.brush.spacing, 0.15);
     assert_eq!(view.items[3].bundle.as_deref(), Some("별가루.BUNDLE"));
     click(&mut app, &ctx, ("brush-tip", "눈"));
+    click(&mut app, &ctx, ("tip-filter", "issues"));
+    app.options.clipboard_write = false;
+    click(&mut app, &ctx, ("action_button", "내역 복사"));
+    assert!(!app.tip_import.review.as_ref().unwrap().copied);
+    app.options.clipboard_write = true;
+    click(&mut app, &ctx, ("action_button", "내역 복사"));
+    assert!(app.tip_import.review.as_ref().unwrap().copied);
+    click(&mut app, &ctx, ("action_button", "목록으로"));
+    assert!(app.tip_import.review.as_ref().unwrap().items[0].selected);
     // Narrow windows show only the first row. Use the same search path as a user.
     let find = |pressed| Event::Key {
         key: Key::F,
