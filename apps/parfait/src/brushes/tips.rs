@@ -5,6 +5,7 @@ mod filter;
 mod formats;
 use formats::{Batch, Source, is_image};
 mod masks;
+mod pack;
 mod review;
 use super::{Brush, BrushTip, Parfait, Preset, widgets};
 use crate::{tools::ToolCategory, ui_text};
@@ -27,6 +28,7 @@ pub(crate) fn is_tip_file(path: &Path) -> bool {
             Source::Abr
                 | Source::Gbr
                 | Source::Gih
+                | Source::Zip
                 | Source::Bundle
                 | Source::Preset
         )
@@ -42,14 +44,19 @@ struct Job {
 #[derive(Default)]
 pub(crate) struct TipImport {
     job: Option<Job>,
+    saving: Option<pack::Saving>,
     review: Option<Review>,
 }
 impl TipImport {
     pub(crate) fn is_open(&self) -> bool {
         self.loading() || self.review.is_some()
     }
+    pub(crate) fn preview_pending(&self) -> bool {
+        self.loading()
+            || self.review.as_ref().is_some_and(|r| r.preview_pending)
+    }
     pub(crate) fn loading(&self) -> bool {
-        self.job.is_some()
+        self.job.is_some() || self.saving.is_some()
     }
 }
 impl Drop for TipImport {
@@ -66,6 +73,7 @@ struct Item {
     masks: Option<masks::Masks>,
     source: Source,
     bundle: Option<String>,
+    in_zip: bool,
     filename: String,
     preset: Preset,
     original: [usize; 2],
@@ -74,7 +82,9 @@ struct Item {
     stroke: Option<egui::TextureHandle>,
 }
 struct Review {
+    preview_pending: bool,
     canvas: Option<canvas::Draft>,
+    pack: Option<super::export::Format>,
     keys: widgets::dialog_keys::DialogKeys,
     repeats: usize,
     filter: filter::Filter,
@@ -158,10 +168,11 @@ impl Parfait {
         }
         ensure!(
             self.can_reserve_pixel_headroom(
-                if paths
-                    .iter()
-                    .any(|p| is_image(p)
-                        || Source::of(p) == Some(Source::Bundle))
+                if paths.iter().any(|p| is_image(p)
+                    || matches!(
+                        Source::of(p),
+                        Some(Source::Zip | Source::Bundle)
+                    ))
                 {
                     192 * 1024 * 1024
                 } else {
@@ -245,6 +256,8 @@ impl Parfait {
             .then(|| canvas::Draft::new(&batch.items[0], taken));
         Review {
             canvas,
+            preview_pending: true,
+            pack: None,
             keys: Default::default(),
             repeats: duplicates::annotate(&mut batch.items),
             filter: Default::default(),
@@ -347,6 +360,10 @@ impl Parfait {
     }
 
     pub(crate) fn tip_import_ui(&mut self, ctx: &egui::Context) {
+        if self.tip_import.saving.is_some() {
+            self.pack_progress(ctx);
+            return;
+        }
         self.poll_tips();
         let modal = egui::Modal::new(egui::Id::new("tip-import"));
         if let Some(job) = &self.tip_import.job {
@@ -373,13 +390,23 @@ impl Parfait {
                 }
                 review.ui(
                     ui,
-                    64 - self.presets.len(),
+                    if review.pack.is_some() {
+                        review.items.len()
+                    } else {
+                        64 - self.presets.len()
+                    },
                     self.options.clipboard_write,
                 )
             });
             match result.inner {
                 None if !result.should_close() => {
                     self.tip_import.review = Some(review);
+                    return;
+                }
+                Some(true) if review.pack.is_some() => {
+                    self.pick_pack_path(&review, ctx);
+                    self.tip_import.review = Some(review);
+                    ctx.request_repaint();
                     return;
                 }
                 Some(true) => match self.apply_tips(&review) {

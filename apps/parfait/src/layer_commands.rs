@@ -32,6 +32,9 @@ impl Parfait {
         if command == Command::DefineBrush {
             return self.canvas_brush_reason();
         }
+        if command == Command::ExportBrushSet {
+            return self.pack_reason();
+        }
         if command == Command::ExportBrush {
             return self.brush_export_reason();
         }

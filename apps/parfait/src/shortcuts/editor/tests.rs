@@ -276,6 +276,8 @@ fn shortcut_search_uses_menu_names_aliases_exact_keys_and_blocks_empty_results()
     for (query, command) in [
         ("Define Brush Preset", Command::DefineBrush),
         ("선택 영역으로 브러시", Command::DefineBrush),
+        ("Export Brush ZIP", Command::ExportBrushSet),
+        ("브러시 묶음 가져오기", Command::ImportBrushes),
         ("ABR", Command::ImportBrushes),
         (".GBR", Command::ImportBrushes),
         ("Krita Bundle", Command::ImportBrushes),

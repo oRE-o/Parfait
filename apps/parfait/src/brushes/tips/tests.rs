@@ -1018,3 +1018,173 @@ fn canvas_brush_trims_only_without_selection_caps_size_and_rejects_empty_sources
     assert!(error.to_string().contains("레이어"));
     assert!(app.tip_import.review.is_none());
 }
+
+#[test]
+fn drop_zip_reads_abr_gbr_png_and_preset_without_extracting_or_recursing() {
+    use std::io::Write;
+    use zip::{ZipWriter, write::SimpleFileOptions};
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().join("profile")).unwrap();
+    let path = dir.path().join("Kit.ZIP");
+    let mut zip = ZipWriter::new(std::fs::File::create(&path).unwrap());
+    let mut png = std::io::Cursor::new(Vec::new());
+    image::DynamicImage::ImageLuma8(
+        image::GrayImage::from_raw(2, 2, vec![0, 64, 128, 255]).unwrap(),
+    )
+    .write_to(&mut png, image::ImageFormat::Png)
+    .unwrap();
+    let mut preset = app.presets[0].clone();
+    preset.name = "별".into();
+    for (name, data) in [
+        ("ink/별.abr", std::fs::read(sample(dir.path())).unwrap()),
+        ("ink/별.png", png.into_inner()),
+        ("ink/별.gbr", gimp_cell(2, 145)),
+        (
+            "ink/별.pbrush",
+            serde_json::to_vec(&super::super::BrushFile { version: 9, preset })
+                .unwrap(),
+        ),
+        ("ink/빈.pbrush", vec![]),
+        ("ink/invalid.abr", vec![]),
+        ("__MACOSX/._별.png", vec![]),
+        ("ink/inner.zip", vec![1]),
+        ("ink/unsupported.sut", vec![1]),
+    ] {
+        zip.start_file(name, SimpleFileOptions::default()).unwrap();
+        zip.write_all(&data).unwrap();
+    }
+    zip.finish().unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    let count = app.presets.len();
+    frame(&mut app, &ctx, vec![], vec![path]);
+    ready(&mut app);
+    let review = app.tip_import.review.as_ref().unwrap();
+    assert_eq!(review.items.len(), 5);
+    assert!(review.items.iter().all(|i| i.in_zip && !i.selected));
+    assert_eq!(review.items[0].preset.name, "별 01");
+    assert_eq!(review.items[4].preset.name, "별 (2)");
+    assert!(review.items[2].masks.is_some());
+    assert_eq!(review.items[3].preset.brush.spacing, 0.15);
+    assert_eq!(review.warnings.len(), 3);
+    assert!(review.warnings[0].contains("빈.pbrush"));
+    assert!(review.warnings[1].contains("invalid.abr"));
+    assert!(review.warnings[2].contains("2개"));
+    assert!(!dir.path().join("ink").exists());
+    click(&mut app, &ctx, ("brush-tip", "별 01"));
+    click(&mut app, &ctx, ("action_button", "1개 추가"));
+    assert_eq!(app.presets.len(), count + 1);
+    assert_eq!(app.tip_name, "별 01");
+}
+
+fn finish_pack(app: &mut Parfait, ctx: &egui::Context) {
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    while app.tip_import.saving.is_some() {
+        frame(app, ctx, vec![], vec![]);
+        assert!(std::time::Instant::now() < deadline);
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    assert!(app.error.is_none(), "{:?}", app.error);
+}
+
+#[test]
+fn pack_preserves_saved_settings_and_retries_picker_without_touching_current_edits()
+ {
+    use crate::file_dialog::{
+        Kind,
+        tests::{calls, mock},
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().join("source")).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    app.options.font_size = 24.;
+    app.apply_font_options(&ctx).unwrap();
+    app.presets[0].favorite = true;
+    app.presets[0].brush.pressure_spacing = true;
+    app.presets[0].properties =
+        crate::brush_details::PropertyLayout::blending(true);
+    app.select_preset(0);
+    app.brush.size = 123.;
+    let old = app.presets.clone();
+    let art = app.documents.active_session.document.clone();
+    let path = dir.path().join("Local");
+    mock(&ctx, vec![None, Some(vec![path.clone()])]);
+    app.execute_command(Command::ExportBrushSet, &ctx);
+    click(&mut app, &ctx, ("brush-tip", &old[1].name));
+    click(&mut app, &ctx, ("action_button", "저장 위치…"));
+    assert_eq!(calls(&ctx), [Kind::Save]);
+    assert!(app.tip_import.review.is_some());
+    click(&mut app, &ctx, ("action_button", "저장 위치…"));
+    assert_eq!(calls(&ctx), [Kind::Save, Kind::Save]);
+    finish_pack(&mut app, &ctx);
+    assert!(!app.tip_import.is_open());
+    assert!(app.presets == old && app.brush.size == 123.);
+    assert_eq!(app.documents.active_session.document, art);
+    let path = path.with_extension("zip");
+    assert!(path.is_file());
+    let profile = dir.path().join("destination");
+    let mut reader = Parfait::open_legacy(profile.clone()).unwrap();
+    reader.queue_tips(&[path], &ctx).unwrap();
+    ready(&mut reader);
+    let mut review = reader.tip_import.review.take().unwrap();
+    assert_eq!(review.items.len(), 2);
+    for (i, item) in review.items.iter_mut().enumerate() {
+        assert!(
+            item.preset.brush == old[i].brush
+                && item.preset.properties == old[i].properties
+        );
+        assert!(!item.preset.favorite);
+        assert!(item.preset.name.ends_with(" (2)"));
+        item.selected = true;
+    }
+    reader.apply_tips(&review).unwrap();
+    drop(reader);
+    let restored = Parfait::open_legacy(profile).unwrap();
+    assert!(restored.presets.ends_with(&[
+        review.items[0].preset.clone(),
+        review.items[1].preset.clone()
+    ]));
+}
+
+#[test]
+fn image_pack_blocks_incompatible_presets_then_roundtrips_gbr_and_png() {
+    use crate::brushes::export::Format;
+    use crate::file_dialog::tests::{calls, mock};
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().join("source")).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    for format in [Format::Gbr, Format::Png] {
+        let path = dir.path().join(format!("{}.zip", format.ext()));
+        mock(&ctx, vec![Some(vec![path.clone()])]);
+        app.execute_command(Command::ExportBrushSet, &ctx);
+        let review = app.tip_import.review.as_mut().unwrap();
+        review.pack = Some(format);
+        for i in &mut review.items {
+            i.selected = true;
+        }
+        let expected = review
+            .items
+            .iter()
+            .filter(|i| i.original[0] > 0)
+            .map(|i| i.preset.clone())
+            .collect::<Vec<_>>();
+        assert!(!expected.is_empty());
+        click(&mut app, &ctx, ("action_button", "저장 위치…"));
+        assert!(calls(&ctx).is_empty());
+        click(&mut app, &ctx, ("brush-zip", "incompatible"));
+        click(&mut app, &ctx, ("action_button", "저장 위치…"));
+        finish_pack(&mut app, &ctx);
+        app.queue_tips(&[path], &ctx).unwrap();
+        ready(&mut app);
+        let review = app.tip_import.review.take().unwrap();
+        assert_eq!(review.items.len(), expected.len());
+        for (item, original) in review.items.iter().zip(expected) {
+            assert!(item.preset.brush.tip == original.brush.tip);
+            if format == Format::Gbr {
+                assert_eq!(item.preset.brush.spacing, original.brush.spacing);
+            }
+        }
+    }
+}

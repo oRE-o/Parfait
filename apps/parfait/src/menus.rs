@@ -510,6 +510,7 @@ pub(crate) fn menu_label(command: Command) -> &'static str {
         Command::ShowMaskArea => "마스크 범위 표시",
         Command::ShortcutSettings => "단축키 설정…",
         Command::DefineBrush => "레이어로 브러시 만들기…",
+        Command::ExportBrushSet => "브러시 묶음 내보내기…",
         Command::ExportBrush => "현재 프리셋 내보내기…",
         Command::ImportBrushes => "브러시 끝·프리셋 가져오기…",
         Command::PreferencePresets => "환경 설정 프리셋…",

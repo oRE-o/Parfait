@@ -8,6 +8,7 @@ use std::{
 };
 use zip::{ZipReadOptions, read::ZipFileEntry, unstable::read::ZipIterable};
 
+pub mod brush_zip;
 const MIB: u64 = 1024 * 1024;
 const MANIFEST: &str = "META-INF/manifest.xml";
 const BUNDLE: &str = "application/x-krita-resourcebundle";

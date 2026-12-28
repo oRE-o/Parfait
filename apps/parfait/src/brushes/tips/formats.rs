@@ -16,6 +16,7 @@ const MAX_INPUT: u64 = 128 * 1024 * 1024;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Source {
+    Zip,
     Canvas,
     Abr,
     Bundle,
@@ -38,7 +39,9 @@ pub(super) fn is_image(path: &Path) -> bool {
 impl Source {
     pub fn of(path: &Path) -> Option<Self> {
         let ext = path.extension()?;
-        if ext.eq_ignore_ascii_case("abr") {
+        if ext.eq_ignore_ascii_case("zip") {
+            Some(Self::Zip)
+        } else if ext.eq_ignore_ascii_case("abr") {
             Some(Self::Abr)
         } else if ext.eq_ignore_ascii_case("bundle") {
             Some(Self::Bundle)
@@ -56,6 +59,7 @@ impl Source {
     }
     pub fn label(self) -> &'static str {
         match self {
+            Self::Zip => "ZIP",
             Self::Canvas => "레이어",
             Self::Abr => "ABR",
             Self::Bundle => "Krita",
@@ -157,107 +161,93 @@ fn read_file(
     check: &impl Fn() -> Result<()>,
     warnings: &mut Vec<String>,
 ) -> Result<(Vec<Item>, usize)> {
-    if source == Source::Preset {
-        let file: BrushFile = serde_json::from_slice(&bytes(path)?)
-            .context("프리셋 파일을 읽을 수 없습니다.")?;
-        ensure!((1..=9).contains(&file.version), "지원하지 않는 버전입니다.");
-        let mut preset = file.preset;
-        preset.name = ui_text::display_name(preset.name.trim());
-        ensure!(
-            preset.brush.validate()
-                && !preset.name.is_empty()
-                && preset.name.len() <= 128
-                && !preset.name.chars().any(char::is_control),
-            "브러시 이름이나 설정이 올바르지 않습니다."
-        );
-        let original = match &preset.brush.tip {
-            BrushTip::Image { width, height, .. } => {
-                [*width as usize, *height as usize]
-            }
-            _ => [0, 0],
-        };
-        return Ok((
-            vec![Item {
-                bundle: None,
-                shapes: Default::default(),
-                duplicate: None,
-                masks: None,
-                source,
-                filename: filename.into(),
-                original,
-                preset,
-                texture: None,
-                stroke: None,
-                selected: false,
-            }],
-            0,
-        ));
-    }
-    if source == Source::Bundle {
+    if matches!(source, Source::Bundle | Source::Zip) {
         let mut items = Vec::new();
         let mut decoded = 256 * 1024 * 1024;
         let mut rejected = 0;
-        let skipped = parfait_storage::bundle::read(
-            std::fs::File::open(path)?,
-            check,
-            |name, data| {
-                let path = Path::new(name);
-                let inner = Source::of(path)
-                    .context("지원하지 않는 묶음의 팁입니다.")?;
-                let stem = display(path.file_stem().unwrap_or_default());
-                // The storage layer already validated the archive member.
-                // A bad brush payload should not hide unrelated tips.
-                let mut tips = match from_bytes(
-                    inner,
-                    path,
-                    data,
-                    &stem,
-                    name,
-                    check,
-                    &mut decoded,
-                ) {
-                    Ok(tips) => tips,
-                    Err(error) => {
-                        check()?;
-                        rejected += 1;
-                        if rejected <= 8 {
-                            let why = format!("{error:#}")
-                                .chars()
-                                .take(240)
-                                .collect::<String>();
-                            warnings
-                                .push(format!("{filename} · {name}\n{why}"));
-                        }
-                        return Ok(());
+        let mut abr_pixels = 64 * 1024 * 1024;
+        let mut empty = 0;
+        let visit = |name: &str, data: Vec<u8>| {
+            let path = Path::new(name);
+            let inner =
+                Source::of(path).context("지원하지 않는 묶음의 팁입니다.")?;
+            let stem = display(path.file_stem().unwrap_or_default());
+            // The storage layer already validated the archive member.
+            // A bad brush payload should not hide unrelated tips.
+            let result = if inner == Source::Abr {
+                abr::read_bytes(&data, &mut abr_pixels, check).map(|library| {
+                    empty += library.skipped;
+                    abr_items(library, &stem, name)
+                })
+            } else {
+                from_bytes(inner, path, data, &stem, name, check, &mut decoded)
+            };
+            let mut tips = match result {
+                Ok(tips) => tips,
+                Err(error) => {
+                    check()?;
+                    rejected += 1;
+                    if rejected <= 8 {
+                        let why = format!("{error:#}")
+                            .chars()
+                            .take(240)
+                            .collect::<String>();
+                        warnings.push(format!("{filename} · {name}\n{why}"));
                     }
-                };
-                ensure!(
-                    items.len() + tips.len() <= MAX_TIPS,
-                    "묶음의 팁이 128개를 넘습니다."
-                );
-                for tip in &mut tips {
-                    tip.bundle = Some(filename.to_owned());
+                    return Ok(());
                 }
-                items.append(&mut tips);
-                Ok(())
-            },
-        )?;
+            };
+            ensure!(
+                items.len() + tips.len() <= MAX_TIPS,
+                "묶음의 팁이 128개를 넘습니다."
+            );
+            for tip in &mut tips {
+                tip.bundle = Some(filename.to_owned());
+                tip.in_zip = source == Source::Zip;
+            }
+            items.append(&mut tips);
+            Ok(())
+        };
+        let file = std::fs::File::open(path)?;
+        let skipped = if source == Source::Bundle {
+            parfait_storage::bundle::read(file, check, visit)?
+        } else {
+            let ignored = parfait_storage::bundle::brush_zip::read(
+                file,
+                check,
+                |name| {
+                    matches!(
+                        Source::of(Path::new(name)),
+                        Some(
+                            Source::Abr
+                                | Source::Image
+                                | Source::Gbr
+                                | Source::Gih
+                                | Source::Preset
+                        )
+                    )
+                },
+                visit,
+            )?;
+            if ignored > 0 {
+                warnings.push(format!(
+                    "{filename} · 미지원 파일 {ignored}개 제외 (중첩 압축 포함)"
+                ));
+            }
+            0
+        };
         if rejected > 8 {
             warnings.push(format!(
                 "{filename} · 그 밖에 읽지 못한 팁 파일 {}개",
                 rejected - 8
             ));
         }
-        return Ok((items, skipped));
+        return Ok((items, skipped + empty));
     }
     if source == Source::Abr {
         let library = abr::read(std::fs::File::open(path)?, check)?;
-        let samples =
-            library.samples.into_iter().map(|s| (s, None, None)).collect();
-        return Ok((
-            make_items(source, stem, filename, samples, None),
-            library.skipped,
-        ));
+        let skipped = library.skipped;
+        return Ok((abr_items(library, stem, filename), skipped));
     }
     let mut decoded = 64 * 1024 * 1024;
     Ok((
@@ -274,6 +264,37 @@ fn read_file(
     ))
 }
 
+fn abr_items(library: abr::Library, stem: &str, filename: &str) -> Vec<Item> {
+    let samples =
+        library.samples.into_iter().map(|s| (s, None, None)).collect();
+    make_items(Source::Abr, stem, filename, samples, None)
+}
+
+impl Item {
+    pub(super) fn preset(preset: Preset, filename: &str) -> Self {
+        let original = match &preset.brush.tip {
+            BrushTip::Image { width, height, .. } => {
+                [*width as usize, *height as usize]
+            }
+            _ => [0, 0],
+        };
+        Self {
+            bundle: None,
+            in_zip: false,
+            shapes: Default::default(),
+            duplicate: None,
+            masks: None,
+            source: Source::Preset,
+            filename: filename.into(),
+            original,
+            preset,
+            texture: None,
+            stroke: None,
+            selected: false,
+        }
+    }
+}
+
 fn from_bytes(
     source: Source,
     path: &Path,
@@ -283,6 +304,21 @@ fn from_bytes(
     check: &impl Fn() -> Result<()>,
     decoded: &mut u64,
 ) -> Result<Vec<Item>> {
+    if source == Source::Preset {
+        let file: BrushFile = serde_json::from_slice(&data)
+            .context("프리셋 파일을 읽을 수 없습니다.")?;
+        ensure!((1..=9).contains(&file.version), "지원하지 않는 버전입니다.");
+        let mut preset = file.preset;
+        preset.name = ui_text::display_name(preset.name.trim());
+        ensure!(
+            preset.brush.validate()
+                && !preset.name.is_empty()
+                && preset.name.len() <= 128
+                && !preset.name.chars().any(char::is_control),
+            "브러시 이름이나 설정이 올바르지 않습니다."
+        );
+        return Ok(vec![Item::preset(preset, filename)]);
+    }
     let mut masks = None;
     let samples = match source {
         Source::Gbr => vec![gbr(&data)?],
@@ -335,6 +371,7 @@ pub(super) fn make_items(
             }
             Item {
                 bundle: None,
+                in_zip: false,
                 shapes: Default::default(),
                 duplicate: None,
                 masks: masks.take(),
@@ -506,7 +543,7 @@ pub(super) fn image_sample(
     );
     *decoded = decoded
         .checked_sub(decoder.total_bytes())
-        .context("묶음의 PNG 픽셀 데이터 합계는 최대 256 MiB입니다.")?;
+        .context("묶음의 이미지 픽셀 데이터 합계는 최대 256 MiB입니다.")?;
     let orientation = decoder.orientation()?;
     let mut img = image::DynamicImage::from_decoder(decoder)?;
     drop(data);

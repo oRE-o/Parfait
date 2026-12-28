@@ -7,21 +7,21 @@ use image::ImageEncoder;
 use std::path::{Path, PathBuf};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Format {
+pub(super) enum Format {
     Preset,
     Png,
     Gbr,
 }
 
 impl Format {
-    fn ext(self) -> &'static str {
+    pub(super) fn ext(self) -> &'static str {
         match self {
             Self::Preset => "pbrush",
             Self::Png => "png",
             Self::Gbr => "gbr",
         }
     }
-    fn title(self) -> &'static str {
+    pub(super) fn title(self) -> &'static str {
         match self {
             Self::Preset => "Parfait · PBRUSH",
             Self::Png => "PNG",
@@ -39,6 +39,47 @@ pub(super) struct Draft {
     error: Option<String>,
     reveal_error: bool,
     keys: dialog_keys::DialogKeys,
+}
+
+pub(super) fn destination(
+    app: &Parfait,
+    picked: &Path,
+    ext: &str,
+) -> Result<(PathBuf, bool)> {
+    let exact = picked.extension().is_some();
+    let path = if exact {
+        ensure!(
+            picked.extension().is_some_and(|s| s.eq_ignore_ascii_case(ext)),
+            "확장자를 .{ext}로 지정하세요."
+        );
+        picked.to_owned()
+    } else {
+        picked.with_extension(ext)
+    };
+    ensure!(!path.is_symlink(), "링크 대신 일반 파일 이름을 선택하세요.");
+    ensure!(
+        exact || !path.try_exists()?,
+        "확장자를 붙인 파일이 이미 있습니다. 다른 이름을 선택하세요."
+    );
+    app.project_path_allowed(&path)?;
+    let path = project_paths::resolved(&path)?;
+    ensure!(
+        !app.documents.sessions().any(|s| s
+            .project
+            .as_ref()
+            .is_some_and(|p| project_paths::same_source(p, &path))),
+        "열린 작업 파일 대신 다른 이름을 선택하세요."
+    );
+    Ok((path, exact))
+}
+
+pub(super) fn pack_member(
+    preset: Preset,
+    format: Format,
+) -> Result<(String, Vec<u8>)> {
+    let mut draft = Draft::new(preset, true);
+    draft.format = format;
+    Ok((draft.filename(), draft.encode()?))
 }
 
 impl Draft {
@@ -135,30 +176,7 @@ impl Draft {
 
     fn save(&self, app: &Parfait, picked: &Path) -> Result<PathBuf> {
         let ext = self.format.ext();
-        let exact = picked.extension().is_some();
-        let path = if exact {
-            ensure!(
-                picked.extension().is_some_and(|s| s.eq_ignore_ascii_case(ext)),
-                "확장자를 .{ext}로 지정하세요."
-            );
-            picked.to_owned()
-        } else {
-            picked.with_extension(ext)
-        };
-        ensure!(!path.is_symlink(), "링크 대신 일반 파일 이름을 선택하세요.");
-        ensure!(
-            exact || !path.try_exists()?,
-            "확장자를 붙인 파일이 이미 있습니다. 다른 이름을 선택하세요."
-        );
-        app.project_path_allowed(&path)?;
-        let path = project_paths::resolved(&path)?;
-        ensure!(
-            !app.documents.sessions().any(|s| s
-                .project
-                .as_ref()
-                .is_some_and(|p| project_paths::same_source(p, &path))),
-            "열린 작업 파일 대신 다른 이름을 선택하세요."
-        );
+        let (path, exact) = destination(app, picked, ext)?;
         crate::file_exports::write_small_export(&path, &self.encode()?, exact)
             .context(
                 "브러시를 저장하지 못했습니다. 파일 이름과 위치를 확인하세요.",

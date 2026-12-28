@@ -16,7 +16,10 @@ pub(super) fn paint(
         Rect::from_min_max(point(x, y), point(x + width, y + height))
     };
     match kind {
-        Icon::DefineBrush | Icon::ImportBrushes | Icon::ExportBrush => {
+        Icon::ExportBrushSet
+        | Icon::DefineBrush
+        | Icon::ImportBrushes
+        | Icon::ExportBrush => {
             painter.line_segment(
                 [point(-3., 1.), point(6., -9.)],
                 Stroke::new(3.2 * scale, color),
@@ -32,6 +35,12 @@ pub(super) fn paint(
                 color,
                 Stroke::NONE,
             ));
+            if kind == Icon::ExportBrushSet {
+                for y in [0., 4., 8.] {
+                    painter.line_segment([point(2., y), point(10., y)], stroke);
+                }
+                return true;
+            }
             if kind == Icon::DefineBrush {
                 for x in [2., 10.] {
                     for y in [0., 8.] {
