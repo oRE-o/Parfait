@@ -137,11 +137,14 @@ fn drop_review_and_register_one_tip_at_large_font_persists_keys_color_and_catego
     click(&mut app, &ctx, ("action_button", "1개 추가"));
     assert!(!app.dialog_open(), "{:?}", app.error);
     assert_eq!(app.tip_name, "별빛 02");
+    assert_eq!(app.brush_library.imported, [old.len()]);
+    assert_eq!(app.brush_library.reveal, Some(old.len()));
     assert_eq!(app.brush.color, [24, 33, 166]);
     assert_eq!(app.documents.active_session.document, art);
     drop(app);
     let mut app = Parfait::open_legacy(profile).unwrap();
     assert!(app.presets[..old.len()] == old);
+    assert!(app.brush_library.imported.is_empty());
     assert_eq!(app.presets.len(), old.len() + 1);
     assert_eq!(app.keymap.resolve(key, None), Some(command));
     let preset = app.presets.last().unwrap();
@@ -176,6 +179,7 @@ fn canceled_read_full_library_and_failed_save_preserve_existing_tools() {
     let old = app.presets.clone();
     let tools = app.tools.clone();
     let brush = app.brush.clone();
+    app.brush_library.imported = vec![0, 1];
     app.presets.resize(63, old[0].clone());
     assert!(app.apply_tips(&review).is_err());
     app.presets.truncate(old.len());
@@ -185,6 +189,7 @@ fn canceled_read_full_library_and_failed_save_preserve_existing_tools() {
     std::fs::create_dir(&file).unwrap();
     assert!(app.apply_tips(&review).is_err());
     assert!(app.presets == old && app.tools == tools && app.brush == brush);
+    assert_eq!(app.brush_library.imported, [0, 1]);
     assert!(app.error.take().is_some());
 }
 
@@ -355,6 +360,7 @@ fn mixed_files_keep_good_tips_presets_and_order_with_explicit_review() {
     click(&mut app, &ctx, ("action_button", "2개 추가"));
     assert!(app.error.is_none(), "{:?}", app.error);
     assert_eq!(app.presets.len(), before.len() + 2);
+    assert_eq!(app.brush_library.imported, [before.len(), before.len() + 1]);
     assert_eq!(app.documents.active_session.document, artwork);
     drop(app);
     let app = Parfait::open_legacy(path.into()).unwrap();
