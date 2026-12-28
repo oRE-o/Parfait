@@ -333,7 +333,7 @@ impl Parfait {
                 "선택 영역으로 브러시를 만듭니다. 선택이 없으면 현재 레이어의 빈 여백을 자릅니다."
             }
             Command::ExportBrushSet => {
-                "저장된 브러시를 골라 PBRUSH, PNG 또는 GBR 파일을 ZIP에 담습니다. · Export brush set"
+                "저장된 브러시를 ZIP(PBRUSH·PNG·GBR) 또는 한 장의 PNG 시트로 내보냅니다. · Export brush set"
             }
             Command::ExportBrush => {
                 "현재 설정은 PBRUSH로, 이미지 브러시 끝은 PNG 또는 GBR로 저장합니다. · Export brush"

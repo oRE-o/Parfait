@@ -103,6 +103,15 @@ const ENTRIES: &[Entry] = &[
         ],
     },
     Entry {
+        title: "PNG 시트 내보내기  ·  Export sheet",
+        aliases: "묶음 저장 한장 내보내기 png sheet export",
+        icon: Icon::ExportBrushSet,
+        text: [
+            "브러시 묶음 내보내기에서 PNG 시트를 선택하세요. 이미지 팁을 한 장에 모아 투명 또는 흰 배경으로 저장합니다. 설정은 PBRUSH로 옮기세요.",
+            "Choose PNG sheet in Export brush set. Arrange image tips on a transparent or white background. Use PBRUSH to carry settings.",
+        ],
+    },
+    Entry {
         title: "격자 분할  ·  Brush sheet",
         aliases: "브러시 시트 격자 나누기 행 열 여백 간격 grid split sprite margins gaps",
         icon: Icon::Grid,
@@ -450,6 +459,7 @@ mod tests {
             "rename",
             "batch spacing",
             "brush sheet",
+            "export sheet",
             "margins",
             "Photoshop .PAT",
             "pressure",

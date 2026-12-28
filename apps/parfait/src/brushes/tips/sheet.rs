@@ -92,13 +92,26 @@ impl Split {
 }
 
 impl Sheet {
-    pub(super) fn new(image: DynamicImage) -> Self {
+    pub(super) fn new(image: DynamicImage, filename: &str) -> Self {
         let (w, h) = image.dimensions();
         let divisor =
             |n: u32| (2..=128).find(|d| n.is_multiple_of(*d)).unwrap_or(1);
         let mut grid = [divisor(w), divisor(h)];
         if grid[0] * grid[1] > formats::MAX_TIPS as u32 {
             grid[1] = 1;
+        }
+        // Only suggest the grid encoded in our default export name if both
+        // dimensions still match. This never starts a split automatically.
+        if let Some(stem) =
+            std::path::Path::new(filename).file_stem().and_then(|v| v.to_str())
+            && let Some((x, y)) = stem
+                .strip_prefix("Parfait-sheet-")
+                .and_then(|s| s.split_once('x'))
+            && let (Ok(x), Ok(y)) = (x.parse::<u32>(), y.parse::<u32>())
+            && let Ok(layout) = Insets::default().layout([w, h], [x, y])
+            && layout.cell[0] == layout.cell[1]
+        {
+            grid = [x, y];
         }
         Self {
             image: Arc::new(image),

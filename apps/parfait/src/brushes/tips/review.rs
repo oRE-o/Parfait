@@ -318,7 +318,9 @@ impl Review {
                     }
                 });
             }
-            if packing || (first.in_zip && self.files == 1) {
+            if self.pack == Some(super::pack::Output::Sheet) {
+                ui.weak("PNG");
+            } else if packing || (first.in_zip && self.files == 1) {
                 ui.weak("ZIP");
             } else if bundled && self.files == 1 {
                 ui.weak("Krita · BUNDLE");
@@ -436,7 +438,7 @@ impl Review {
             let [columns, rows] = original.sheet.as_ref().unwrap().grid;
             format!("{columns}열 × {rows}행 · 원본의 칸 번호 순서 · 빈 칸 제외")
         } else if let Some(format) = self.pack {
-            super::pack::hint(format).into()
+            format.hint().into()
         } else if mixed {
             let mut notes = vec![];
             for (source, note) in [
@@ -565,7 +567,7 @@ impl Review {
             "표시한 항목만 선택 또는 해제 · Select or clear visible items";
         ui.horizontal_wrapped(|ui| {
             if let Some(format) = &mut self.pack {
-                super::pack::format_picker(ui, format);
+                format.picker(ui);
             } else {
                 egui::ComboBox::from_id_salt("abr-target")
                     .width(if large { 126. } else { 108. })
@@ -795,7 +797,10 @@ impl Review {
                 && self.pack.is_none_or(|f| {
                     super::pack::unsupported(&self.items, f) == 0
                 });
-            let label = if packing {
+            let sheet = self.pack == Some(super::pack::Output::Sheet);
+            let label = if sheet {
+                "시트 배치…".to_owned()
+            } else if packing {
                 "저장 위치…".to_owned()
             } else if count == 0 {
                 "가져오기".to_owned()
@@ -813,7 +818,9 @@ impl Review {
                 .inner
                 .on_hover_text(format!(
                     "{} · {}",
-                    if packing {
+                    if sheet {
+                        "PNG 한 장으로 내보내기 · Arrange PNG sheet"
+                    } else if packing {
                         "선택한 브러시를 ZIP으로 저장 · Export brush ZIP"
                     } else {
                         "선택한 모양을 새 브러시로 저장 · Import selected tips"

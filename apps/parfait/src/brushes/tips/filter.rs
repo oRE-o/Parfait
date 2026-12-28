@@ -6,6 +6,7 @@ use crate::settings::search;
 pub(super) struct Filter {
     query: String,
     selected_only: bool,
+    image_only: bool,
     input: search::SearchInput,
     cursor: Option<usize>,
     edited: Option<usize>,
@@ -31,7 +32,9 @@ impl Filter {
             .iter()
             .enumerate()
             .filter_map(|(index, item)| {
-                if self.selected_only && !item.selected {
+                if (self.selected_only && !item.selected)
+                    || (self.image_only && item.original == [0, 0])
+                {
                     return None;
                 }
                 let aliases = match item.source {
@@ -103,8 +106,8 @@ impl Filter {
         }
         let id = egui::Id::new("import-brush-filter");
         let before = self.query.clone();
-        let old_mode = self.selected_only;
-        let clear_selection_filter = self.selected_only
+        let old_mode = (self.selected_only, self.image_only);
+        let clear_selection_filter = (self.selected_only || self.image_only)
             && self.query.is_empty()
             && !self.composing(ui)
             && !egui::Popup::is_any_open(ui.ctx())
@@ -113,6 +116,7 @@ impl Filter {
             });
         if clear_selection_filter {
             self.selected_only = false;
+            self.image_only = false;
             ui.ctx().request_repaint();
         }
         let mut nav = self.input.read(ui, id, &mut self.query, true);
@@ -149,8 +153,7 @@ impl Filter {
                 == 2;
         let (indices, masks_changed, edit_spacing) = ui
             .horizontal(|ui| {
-                let reserve = if batch { 116. } else { 72. }
-                    + if packing { 0. } else { 31. };
+                let reserve = if batch { 147. } else { 103. };
                 let field = ui
                     .add_sized(
                         [(ui.available_width() - reserve).max(72.), 26.],
@@ -177,6 +180,7 @@ impl Filter {
                 {
                     self.query.clear();
                     self.selected_only = false;
+                    self.image_only = false;
                     field.request_focus();
                 }
                 let selected = widgets::icon(
@@ -195,6 +199,24 @@ impl Filter {
                 if selected.clicked() {
                     self.selected_only ^= true;
                 }
+                if packing {
+                    let image = widgets::icon(
+                        ui,
+                        widgets::Icon::Material,
+                        self.image_only,
+                        "이미지 팁만 보기 · Image tips only · PNG / GBR",
+                    );
+                    #[cfg(test)]
+                    ui.data_mut(|d| {
+                        d.insert_temp(
+                            egui::Id::new(("tip-filter", "images")),
+                            image.rect,
+                        )
+                    });
+                    if image.clicked() {
+                        self.image_only ^= true;
+                    }
+                }
                 let indices = self.matches(items);
                 let changed =
                     batch && super::masks::batch_menu(ui, items, &indices);
@@ -208,7 +230,8 @@ impl Filter {
                 (indices, changed, spacing)
             })
             .inner;
-        let reset = before != self.query || old_mode != self.selected_only;
+        let reset = before != self.query
+            || old_mode != (self.selected_only, self.image_only);
         let focused = ui.memory(|m| m.has_focus(id));
         if reset || !focused {
             self.cursor = None;

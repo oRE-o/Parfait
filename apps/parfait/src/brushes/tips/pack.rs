@@ -16,37 +16,70 @@ use std::{
     time::Duration,
 };
 
-pub(super) fn hint(format: Format) -> &'static str {
-    match format {
-        Format::Preset => {
-            "PBRUSH · 이름, 필압, 간격, 속성 배치 유지 · 분류와 단축키 제외"
+mod sheet;
+pub(super) use sheet::Grid;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Output {
+    Zip(Format),
+    Sheet,
+}
+
+impl Output {
+    pub(super) fn hint(self) -> &'static str {
+        match self {
+            Self::Zip(Format::Preset) => {
+                "PBRUSH · 이름, 필압, 간격, 속성 배치 유지 · 분류와 단축키 제외"
+            }
+            Self::Zip(Format::Gbr) => {
+                "GBR · 이미지 팁의 이름과 기본 간격만 유지 · 필압 제외"
+            }
+            Self::Zip(Format::Png) => {
+                "PNG · 검은색과 투명도로 끝 모양만 저장 · 필압과 간격 제외"
+            }
+            Self::Sheet => "PNG 한 장에 이미지 팁 배치 · 이름·필압·간격 제외",
         }
-        Format::Gbr => "GBR · 이미지 팁의 이름과 기본 간격만 유지 · 필압 제외",
-        Format::Png => {
-            "PNG · 검은색과 투명도로 끝 모양만 저장 · 필압과 간격 제외"
-        }
+    }
+    pub(super) fn picker(&mut self, ui: &mut egui::Ui) {
+        let title = match self {
+            Self::Zip(f) => f.ext().to_uppercase(),
+            Self::Sheet => "PNG 시트".to_owned(),
+        };
+        let picker = egui::ComboBox::from_id_salt("pack-format")
+            .width(133.)
+            .selected_text(title)
+            .show_ui(ui, |ui| {
+                ui.weak("ZIP");
+                for f in [Format::Preset, Format::Gbr, Format::Png] {
+                    let output = Self::Zip(f);
+                    ui.selectable_value(self, output, f.title())
+                        .on_hover_text(output.hint());
+                }
+                ui.separator();
+                let _sheet = ui
+                    .selectable_value(self, Self::Sheet, "PNG 시트")
+                    .on_hover_text("한 장에 모으기 · PNG sheet");
+                #[cfg(test)]
+                ui.data_mut(|d| {
+                    d.insert_temp(egui::Id::new(("pack", "sheet")), _sheet.rect)
+                });
+            })
+            .response;
+        #[cfg(test)]
+        ui.data_mut(|d| {
+            d.insert_temp(egui::Id::new(("pack", "output")), picker.rect)
+        });
+        picker.on_hover_text("브러시 묶음 형식 · ZIP or PNG sheet");
     }
 }
 
-pub(super) fn format_picker(ui: &mut egui::Ui, format: &mut Format) {
-    egui::ComboBox::from_id_salt("pack-format")
-        .width(133.)
-        .selected_text(format.ext().to_uppercase())
-        .show_ui(ui, |ui| {
-            for f in [Format::Preset, Format::Gbr, Format::Png] {
-                ui.selectable_value(format, f, f.title())
-                    .on_hover_text(hint(f));
-            }
-        })
-        .response
-        .on_hover_text("ZIP 안의 형식 · Format inside ZIP");
-}
-
-pub(super) fn unsupported(items: &[Item], format: Format) -> usize {
+pub(super) fn unsupported(items: &[Item], format: Output) -> usize {
     items
         .iter()
         .filter(|i| {
-            i.selected && format != Format::Preset && i.original == [0, 0]
+            i.selected
+                && format != Output::Zip(Format::Preset)
+                && i.original == [0, 0]
         })
         .count()
 }
@@ -54,7 +87,7 @@ pub(super) fn unsupported(items: &[Item], format: Format) -> usize {
 pub(super) fn remove_incompatible(
     ui: &mut egui::Ui,
     items: &mut [Item],
-    format: Format,
+    format: Output,
 ) -> usize {
     let missing = unsupported(items, format);
     if missing == 0 {
@@ -136,7 +169,8 @@ impl Parfait {
             .collect();
         self.tip_import.review = Some(Review {
             preview_pending: true,
-            pack: Some(Format::Preset),
+            pack: Some(Output::Zip(Format::Preset)),
+            output_grid: None,
             sheet: None,
             original_sheet: None,
             canvas: None,
@@ -163,12 +197,17 @@ impl Parfait {
         if crate::file_dialog::input_blocked(ctx) {
             return;
         }
-        let Some(path) = rfd::FileDialog::new()
-            .add_filter("브러시 묶음 · ZIP", &["zip"])
-            .set_file_name("Parfait-brushes.zip")
-            .guarded(ctx)
-            .save_file()
-        else {
+        let picker = rfd::FileDialog::new();
+        let picker = if let Some(grid) = review.output_grid {
+            picker
+                .add_filter("브러시 시트 · PNG", &["png"])
+                .set_file_name(grid.filename())
+        } else {
+            picker
+                .add_filter("브러시 묶음 · ZIP", &["zip"])
+                .set_file_name("Parfait-brushes.zip")
+        };
+        let Some(path) = picker.guarded(ctx).save_file() else {
             return;
         };
         match self.queue_pack(review, &path) {
@@ -177,9 +216,9 @@ impl Parfait {
         }
     }
     fn queue_pack(&self, review: &Review, picked: &Path) -> Result<Saving> {
-        let format = review.pack.unwrap();
+        let output = review.pack.unwrap();
         ensure!(
-            unsupported(&review.items, format) == 0,
+            unsupported(&review.items, output) == 0,
             "이미지 브러시 끝이 필요합니다."
         );
         let selected: Vec<_> = review
@@ -190,7 +229,13 @@ impl Parfait {
             .collect();
         let count = selected.len();
         ensure!((1..=64).contains(&count), "저장할 브러시를 선택하세요.");
-        let (path, exact) = export::destination(self, picked, "zip")?;
+        let grid = review.output_grid;
+        let ext = if grid.is_some() { "png" } else { "zip" };
+        ensure!(
+            (output == Output::Sheet) == grid.is_some(),
+            "시트 배치를 확인하세요."
+        );
+        let (path, exact) = export::destination(self, picked, ext)?;
         let expected =
             if exact { file_exports::Fingerprint::read(&path)? } else { None };
         let stop = Arc::new(AtomicBool::new(false));
@@ -199,13 +244,18 @@ impl Parfait {
         let done = progress.clone();
         let destination = path.clone();
         let worker = std::thread::Builder::new()
-            .name("brush-zip".into())
+            .name("brush-pack".into())
             .spawn(move || {
                 file_exports::atomic_write(
                     &destination,
                     expected,
                     &cancel,
                     |file| {
+                        let Output::Zip(format) = output else {
+                            return grid
+                                .unwrap()
+                                .write(file, &selected, &cancel, &done);
+                        };
                         parfait_storage::bundle::brush_zip::write(
                             file,
                             count,
@@ -272,5 +322,55 @@ impl Parfait {
         }
         self.tabs.input_barrier = true;
         ctx.request_repaint();
+    }
+}
+
+impl Review {
+    pub(super) fn start_grid(&mut self) {
+        self.output_grid = Some(Grid::new(&self.items));
+        self.preview_pending = true;
+    }
+    pub(super) fn output_grid_ui(
+        &mut self,
+        app: &mut Parfait,
+        ctx: &egui::Context,
+    ) {
+        let apply = self.keys.apply_shortcut(ctx);
+        let result = egui::Modal::new(egui::Id::new("brush-output-grid")).show(
+            ctx,
+            |ui| {
+                self.output_grid.as_mut().unwrap().ui(
+                    ui,
+                    &mut self.items,
+                    &mut self.preview_pending,
+                    apply,
+                )
+            },
+        );
+        if self.preview_pending {
+            ctx.request_repaint();
+        }
+        if result.inner == Some(true) {
+            app.pick_pack_path(self, ctx);
+        } else if result.inner == Some(false) || result.should_close() {
+            self.output_grid = None;
+            ctx.request_repaint();
+        }
+    }
+}
+
+impl Parfait {
+    pub(crate) fn preview_pack_sheet(&mut self) {
+        if let Some(review) = &mut self.tip_import.review
+            && review.pack.is_some()
+        {
+            review.pack = Some(Output::Sheet);
+            for item in &mut review.items {
+                item.selected = item.original != [0, 0];
+            }
+            if review.items.iter().any(|item| item.selected) {
+                review.start_grid();
+            }
+        }
     }
 }

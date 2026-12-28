@@ -451,6 +451,9 @@ fn run() -> anyhow::Result<()> {
             }
             if preview_brush_pack {
                 app.begin_pack(&cc.egui_ctx);
+                if args.iter().any(|s| s == "--png-sheet") {
+                    app.preview_pack_sheet();
+                }
             }
             if preview_brush_export
                 && let Some(slot) = app.presets.iter().position(|p| {
