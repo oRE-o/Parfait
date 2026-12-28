@@ -70,8 +70,9 @@ fn click(app: &mut Parfait, ctx: &egui::Context, id: (&str, &str)) {
     for _ in 0..3 {
         frame(app, ctx, vec![], vec![]);
     }
-    let rect =
-        ctx.data(|d| d.get_temp::<egui::Rect>(egui::Id::new(id))).unwrap();
+    let rect = ctx
+        .data(|d| d.get_temp::<egui::Rect>(egui::Id::new(id)))
+        .unwrap_or_else(|| panic!("missing control {id:?}"));
     assert!(
         rect.left() >= 0.
             && rect.right() <= 410.
@@ -2153,4 +2154,106 @@ fn png_sheet_pack_preserves_masks_centering_and_spare_cells_after_reopen() {
         }
         assert!(app.presets == original);
     }
+}
+
+#[test]
+fn gih_exports_ordered_cells_and_reopens_distinct_names_before_registration() {
+    use crate::file_dialog::tests::{calls, mock};
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().join("source")).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    app.options.font_size = 24.;
+    app.apply_font_options(&ctx).unwrap();
+    for (i, (name, step, alpha)) in
+        [("별빛 07", 0.18, 42), ("잎사귀", 0.43, 201)].into_iter().enumerate()
+    {
+        let p = &mut app.presets[i];
+        p.name = name.into();
+        p.brush.gap_mode = parfait_core::GapMode::Fixed;
+        p.brush.spacing = step;
+        p.brush.tip = BrushTip::Image {
+            width: 2,
+            height: 2,
+            mask: Arc::new(vec![alpha, 255, 0, 1]),
+        };
+    }
+    let original = app.presets.clone();
+    let path = dir.path().join("breeze");
+    mock(&ctx, vec![None, Some(vec![path.clone()])]);
+    app.execute_command(Command::ExportBrushSet, &ctx);
+    for (index, item) in
+        app.tip_import.review.as_mut().unwrap().items.iter_mut().enumerate()
+    {
+        item.selected = index < 2;
+    }
+    click(&mut app, &ctx, ("pack", "output"));
+    click(&mut app, &ctx, ("pack", "pipe"));
+    click(&mut app, &ctx, ("action_button", "GIH 설정…"));
+    click(&mut app, &ctx, ("pipe", "title"));
+    let shortcut = |pressed| Event::Key {
+        key: Key::A,
+        physical_key: None,
+        pressed,
+        repeat: false,
+        modifiers: Modifiers::COMMAND,
+    };
+    frame(
+        &mut app,
+        &ctx,
+        vec![shortcut(true), shortcut(false), Event::Text("  ".into())],
+        vec![],
+    );
+    click(&mut app, &ctx, ("action_button", "GIH 저장…"));
+    assert!(calls(&ctx).is_empty());
+    click(&mut app, &ctx, ("pipe", "title"));
+    frame(
+        &mut app,
+        &ctx,
+        vec![shortcut(true), shortcut(false), Event::Text("잎과 별".into())],
+        vec![],
+    );
+    click(&mut app, &ctx, ("pipe", "필압"));
+    click(&mut app, &ctx, ("pipe-move", "0/1"));
+    click(&mut app, &ctx, ("action_button", "GIH 저장…"));
+    assert_eq!(calls(&ctx).len(), 1);
+    assert!(!path.with_extension("gih").exists());
+    click(&mut app, &ctx, ("action_button", "GIH 저장…"));
+    finish_pack(&mut app, &ctx);
+    assert!(app.presets == original);
+    let path = path.with_extension("gih");
+    let bytes = std::fs::read(&path).unwrap();
+    let mut lines = bytes.splitn(3, |b| *b == b'\n');
+    assert_eq!(lines.next().unwrap(), "잎과 별".as_bytes());
+    assert_eq!(lines.next().unwrap(),b"2 ncells:2 cellwidth:2 cellheight:2 step:43 dim:1 cols:1 rows:1 placement:constant rank0:2 sel0:pressure");
+    let mut body = lines.next().unwrap();
+    for i in [1, 0] {
+        let size = u32::from_be_bytes(body[0..4].try_into().unwrap()) as usize;
+        assert_eq!(&body[20..24], b"GIMP");
+        assert_eq!(&body[28..size - 1], original[i].name.as_bytes());
+        body = &body[size + 4..];
+    }
+    assert!(body.is_empty());
+    let profile = dir.path().join("receiver");
+    let mut reader = Parfait::open_legacy(profile.clone()).unwrap();
+    reader.queue_tips(&[path], &ctx).unwrap();
+    ready(&mut reader);
+    let view = reader.tip_import.review.as_ref().unwrap();
+    assert!(
+        view.items.iter().all(|item| item.pipe_info.as_deref()
+            == Some("잎과 별 · 필압 · Pressure"))
+    );
+    assert_eq!(view.items.len(), 2);
+    for (item, i) in view.items.iter().zip([1, 0]) {
+        assert_eq!(item.preset.name, original[i].name);
+        assert!(item.preset.brush.tip == original[i].brush.tip);
+        assert_eq!(item.preset.brush.spacing, original[i].brush.spacing);
+    }
+    let start = reader.presets.len();
+    click(&mut reader, &ctx, ("tip-filter", "toggle"));
+    click(&mut reader, &ctx, ("action_button", "2개 추가"));
+    drop(reader);
+    let reader = Parfait::open_legacy(profile).unwrap();
+    assert_eq!(reader.presets[start].name, "잎사귀");
+    assert_eq!(reader.presets[start + 1].name, "별빛 07");
 }

@@ -86,6 +86,10 @@ impl Command {
             ExportBrushSet => &[
                 "exportbrushzip",
                 "exportpngsheet",
+                "exportgih",
+                "gih내보내기",
+                "gimpimagepipe",
+                "이미지파이프저장",
                 "brushsheet",
                 "png시트",
                 "브러시시트내보내기",

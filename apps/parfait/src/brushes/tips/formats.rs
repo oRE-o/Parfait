@@ -413,6 +413,7 @@ impl Item {
         };
         Self {
             bundle: None,
+            pipe_info: None,
             in_zip: false,
             shapes: Default::default(),
             duplicate: None,
@@ -456,7 +457,7 @@ fn from_bytes(
     let mut masks = None;
     let samples = match source {
         Source::Gbr => vec![gbr(&data)?],
-        Source::Gih => gih(&data, check)?,
+        Source::Gih => return gih(&data, stem, filename, check),
         Source::Pat => {
             let (sample, choices, title) =
                 super::pattern::read(&data, check, decoded)?;
@@ -480,18 +481,36 @@ pub(super) fn make_items(
     samples: Vec<GimpTip>,
     mut masks: Option<super::masks::Masks>,
 ) -> Vec<Item> {
+    // Distinct named pipe cells can be reused by portable shortcuts.
+    // Keep numbering unnamed cells and repeated labels such as "Brush".
+    let mut counts = std::collections::HashMap::new();
+    if source == Source::Gih {
+        for (_, name, _) in &samples {
+            if let Some(name) = name {
+                *counts.entry(ui_text::search_text(name)).or_insert(0usize) +=
+                    1;
+            }
+        }
+    }
     samples
         .into_iter()
         .map(|(sample, title, spacing)| {
+            let numbered = source == Source::Abr
+                || (source == Source::Gih
+                    && title
+                        .as_ref()
+                        .is_none_or(|s| counts[&ui_text::search_text(s)] != 1));
+            let limit =
+                if source == Source::Gih && !numbered { 32 } else { 25 };
             let base = title
                 .as_deref()
                 .unwrap_or(stem)
                 .trim()
                 .chars()
-                .take(25)
+                .take(limit)
                 .collect::<String>();
             let base = if base.is_empty() { source.label() } else { &base };
-            let name = if matches!(source, Source::Abr | Source::Gih) {
+            let name = if numbered {
                 format!("{base} {:02}", sample.index)
             } else {
                 base.to_owned()
@@ -524,6 +543,7 @@ pub(super) fn make_item(
     }
     Item {
         bundle: None,
+        pipe_info: None,
         in_zip: false,
         shapes: Default::default(),
         duplicate: None,
@@ -545,7 +565,12 @@ pub(super) fn make_item(
 }
 
 // https://developer.gimp.org/core/standards/gih/
-fn gih(data: &[u8], check: &impl Fn() -> Result<()>) -> Result<Vec<GimpTip>> {
+fn gih(
+    data: &[u8],
+    stem: &str,
+    filename: &str,
+    check: &impl Fn() -> Result<()>,
+) -> Result<Vec<Item>> {
     let mut parts = data.splitn(3, |&b| b == b'\n');
     let title = parts.next().unwrap_or_default();
     let params = parts.next().context("GIH 정보가 없습니다.")?;
@@ -553,15 +578,32 @@ fn gih(data: &[u8], check: &impl Fn() -> Result<()>) -> Result<Vec<GimpTip>> {
         title.len() <= 4096 && params.len() <= 4096,
         "GIH 헤더가 너무 깁니다."
     );
-    let count = std::str::from_utf8(params)?
-        .split_ascii_whitespace()
-        .next()
-        .context("GIH 브러시 수가 없습니다.")?
-        .parse::<usize>()?;
+    let mut fields = std::str::from_utf8(params)?.split_ascii_whitespace();
+    let count =
+        fields.next().context("GIH 브러시 수가 없습니다.")?.parse::<usize>()?;
     ensure!(
         (1..=MAX_TIPS).contains(&count),
         "GIH는 1~128개의 팁을 지원합니다."
     );
+    let mut selection = None;
+    let mut dimensions = 1;
+    for field in fields {
+        if let Some(mode) = field
+            .strip_prefix("sel0:")
+            .or_else(|| field.strip_prefix("selection:"))
+        {
+            selection = Some(mode);
+        }
+        if let Some(dim) = field.strip_prefix("dim:") {
+            dimensions = dim.parse::<usize>().unwrap_or(0);
+        }
+        if let Some(declared) = field.strip_prefix("ncells:") {
+            ensure!(
+                declared.parse::<usize>().ok() == Some(count),
+                "GIH 헤더의 칸 수가 일치하지 않습니다."
+            );
+        }
+    }
     let mut rest = parts.next().context("GIH 픽셀이 없습니다.")?;
     let mut cells = Vec::with_capacity(count);
     for i in 1..=count {
@@ -572,7 +614,26 @@ fn gih(data: &[u8], check: &impl Fn() -> Result<()>) -> Result<Vec<GimpTip>> {
         cells.push(tip);
     }
     ensure!(rest.is_empty(), "GIH 브러시 수와 실제 데이터가 다릅니다.");
-    Ok(cells)
+    let title = std::str::from_utf8(title)
+        .ok()
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && !s.chars().any(char::is_control))
+        .unwrap_or(stem);
+    let title =
+        ui_text::display_name(title).chars().take(80).collect::<String>();
+    let mode = match (dimensions, selection) {
+        (1, Some("incremental")) => "순서 · Incremental",
+        (1, Some("random")) => "무작위 · Random",
+        (1, Some("pressure")) => "필압 · Pressure",
+        (2.., _) => "다차원 · Multi-axis",
+        _ => "이미지 파이프 · Image pipe",
+    };
+    let info: Arc<str> = format!("{title} · {mode}").into();
+    let mut items = make_items(Source::Gih, stem, filename, cells, None);
+    for item in &mut items {
+        item.pipe_info = Some(info.clone());
+    }
+    Ok(items)
 }
 fn bytes(path: &Path) -> Result<Vec<u8>> {
     const LIMIT: u64 = 16 * 1024 * 1024;

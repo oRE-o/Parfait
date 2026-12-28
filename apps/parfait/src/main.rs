@@ -451,8 +451,9 @@ fn run() -> anyhow::Result<()> {
             }
             if preview_brush_pack {
                 app.begin_pack(&cc.egui_ctx);
-                if args.iter().any(|s| s == "--png-sheet") {
-                    app.preview_pack_sheet();
+                let pipe = args.iter().any(|s| s == "--gih-pipe");
+                if pipe || args.iter().any(|s| s == "--png-sheet") {
+                    app.preview_pack_layout(pipe);
                 }
             }
             if preview_brush_export

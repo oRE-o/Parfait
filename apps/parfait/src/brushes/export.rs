@@ -82,6 +82,21 @@ pub(super) fn pack_member(
     Ok((draft.filename(), draft.encode()?))
 }
 
+// Read the base interval before the half-pixel drawing floor.
+fn spacing(preset: &Preset) -> u32 {
+    let mut brush = preset.brush.clone();
+    brush.size = 100.;
+    brush.spacing_pixels().round().clamp(1., 1000.) as u32
+}
+
+pub(super) fn gbr_spacing(preset: &Preset) -> u32 {
+    let BrushTip::Image { width, height, .. } = &preset.brush.tip else {
+        return spacing(preset);
+    };
+    (spacing(preset) as f32 * (*width).max(*height) as f32 / *width as f32)
+        .round() as u32
+}
+
 impl Draft {
     fn new(mut preset: Preset, saved: bool) -> Self {
         preset.favorite = false;
@@ -107,13 +122,6 @@ impl Draft {
         format!("{}-brush.{}", stem, self.format.ext())
     }
 
-    fn spacing(&self) -> u32 {
-        // Read the base interval before the half-pixel drawing floor.
-        let mut brush = self.file.preset.brush.clone();
-        brush.size = 100.;
-        brush.spacing_pixels().round().clamp(1., 1000.) as u32
-    }
-
     fn encode(&self) -> Result<Vec<u8>> {
         let Preset { brush, name, .. } = &self.file.preset;
         ensure!(
@@ -133,9 +141,7 @@ impl Draft {
         let mut bytes = Vec::new();
         if self.format == Format::Gbr {
             // GIMP v2, single-channel coverage. https://developer.gimp.org/core/standards/gbr/
-            let spacing = (self.spacing() as f32 * (*width).max(*height) as f32
-                / *width as f32)
-                .round() as u32;
+            let spacing = gbr_spacing(&self.file.preset);
             for value in [
                 29 + name.len() as u32,
                 2,
@@ -247,7 +253,7 @@ impl Draft {
             Format::Gbr => {
                 ui.label(format!(
                     "GIMP 회색조 팁과 이름, 기본 간격 {}%를 저장합니다. 필압과 획 설정은 제외됩니다.",
-                    self.spacing()
+                    spacing(&self.file.preset)
                 ));
             }
         }
