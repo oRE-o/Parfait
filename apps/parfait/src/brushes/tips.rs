@@ -113,6 +113,7 @@ struct Review {
     spacing: Option<spacing::Draft>,
     pack: Option<pack::Output>,
     converted: Option<String>,
+    previous_output: Option<pack::Output>,
     output_layout: Option<pack::Layout>,
     keys: widgets::dialog_keys::DialogKeys,
     repeats: usize,
@@ -349,6 +350,7 @@ impl Parfait {
             pack: full
                 .then_some(pack::Output::Zip(super::export::Format::Preset)),
             converted: None,
+            previous_output: None,
             output_layout: None,
             keys: Default::default(),
             repeats: duplicates::annotate(&mut batch.items),
@@ -457,6 +459,7 @@ impl Parfait {
                     // A split keeps the original review for an explicit return.
                     next.category = original.category;
                     next.pack = original.pack;
+                    next.previous_output = original.previous_output;
                     next.strokes = original.strokes;
                     if let Some(sheet) = &mut original.sheet {
                         sheet.open = false;
@@ -572,8 +575,11 @@ impl Parfait {
                 })
                 .unwrap_or_default()
             {
-                review.pack =
-                    Some(pack::Output::Zip(super::export::Format::Gbr));
+                review.pack = Some(if review.items.len() == 1 {
+                    pack::Output::Single(super::export::Format::Gbr)
+                } else {
+                    pack::Output::Zip(super::export::Format::Gbr)
+                });
                 for item in review.items.iter_mut().take(64) {
                     item.selected = item.original != [0, 0];
                 }

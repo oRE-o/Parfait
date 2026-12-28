@@ -69,7 +69,8 @@ impl Review {
         let Some(mut draft) = self.edit.take() else { return };
         let index = draft.index;
         let modal = egui::Modal::new(egui::Id::new("edit-import-tip"));
-        let result = modal.show(ctx, |ui| draft.show(ui, app, &self.items));
+        let result =
+            modal.show(ctx, |ui| draft.show(ui, app, &self.items, self.pack));
         match result.inner {
             Some(true) => {
                 let item = &mut self.items[index];
@@ -133,6 +134,7 @@ impl Draft {
         ui: &mut Ui,
         app: &Parfait,
         items: &[Item],
+        output: Option<super::pack::Output>,
     ) -> Option<bool> {
         let item = &items[self.index];
         let screen = ui.ctx().content_rect().size();
@@ -207,7 +209,7 @@ impl Draft {
                         ui.label(info.as_ref());
                     });
                 }
-                ui.weak("선택한 브러시를 추가할 때 저장됩니다.");
+                ui.weak(output.map_or("선택한 브러시를 추가할 때 저장됩니다.", |f| f.hint()));
                 (nav.enter, validation.is_ok() && !self.field.composing)
             }).inner;
         ui.separator();
