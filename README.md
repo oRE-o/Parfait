@@ -78,7 +78,7 @@ Use the wrench at the bottom of **Tool property → Sub tool detail → Pressure
 
 Open **Sub tools → … → 브러시 형식 안내…** for the [brush format guide](docs/brush-workflow-2026-12-28.md#브러시-형식-안내). **EN** switches to English. Search by application, extension or setting, then choose files or drop them into the guide. During import, press **F1** or click the book icon for the same guide. Returning keeps your selection.
 
-Drop an ACO (RGB), ACT, GPL, JASC PAL or HEX file on the main window to [preview its swatches](docs/images/palettedusk-2026-12-29.png). Try [Dusk.hex](docs/samples/Dusk.hex). **저장** saves the sets, **색상 사용** also picks the selected ink, and **취소** leaves your saved sets intact. Export writes the active set immediately. [Limits and formats](docs/brush-workflow-2026-12-28.md#색상표-교환과-미리보기)
+Drop an ACO (RGB), ACT, GPL, JASC PAL or HEX file on the main window to [preview its swatches](docs/images/paletteundo-2026-12-29.png). Try [Dusk.hex](docs/samples/Dusk.hex). Use ↶ to remove the last import before editing. **저장** saves the sets, **색상 사용** also picks the selected ink, and **취소** leaves your saved sets intact. Export writes the active set immediately. [Limits and formats](docs/brush-workflow-2026-12-28.md#색상표-교환과-미리보기)
 
 Use **Sub tools → Import** to [review a batch](docs/images/mixed-brush-review-2026-12-28.png). Drop images and brush files together onto the Sub tools palette. Dropping document images onto the canvas opens artwork. Netpbm files open as brush tips. Switch between tip shapes and sample strokes, then pick a group and the brushes to add.
 

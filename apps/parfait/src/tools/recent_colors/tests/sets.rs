@@ -215,13 +215,15 @@ fn large_type_long_set_names_keep_actions_visible() {
             "{format:?}"
         );
         let mut left = screen.right();
+        let top = rect(action("취소")).top();
         for label in ["취소", "저장", "색상 사용"] {
             let rect = rect(action(label));
             assert!(
                 screen.contains_rect(rect)
+                    && (rect.top() - top).abs() <= 1.
                     && rect.right() <= left
                     && !rect.intersects(combo),
-                "{label} {rect:?}"
+                "{label} {rect:?} top {top:?}"
             );
             left = rect.left();
         }

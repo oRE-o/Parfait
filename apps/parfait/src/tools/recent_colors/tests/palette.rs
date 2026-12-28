@@ -134,3 +134,49 @@ fn swatch_drop_preserves_pending_sets_retries_after_error_and_cancel_leaves_ink(
         [[0, 128, 255], [255, 136, 0]]
     );
 }
+
+#[test]
+fn undo_only_last_file_after_bad_retry_restores_first_ink_and_pending_sets() {
+    let (dir, mut app, ctx) = setup();
+    let path = dir.path().join("Jade.hex");
+    fs::write(&path, "0080FF").unwrap();
+    app.preview_swatch_drop(&ctx, &path);
+    fs::write(&path, "FFFF00\nFFFF00").unwrap();
+    app.preview_swatch_drop(&ctx, &path);
+    fs::write(&path, "broken").unwrap();
+    app.preview_swatch_drop(&ctx, &path);
+    for _ in 0..4 {
+        editor_frame(&mut app, &ctx, vec![]);
+    }
+    let undo = egui::Id::new((
+        "set_action",
+        "마지막 색상표 가져오기 취소 · Undo import",
+    ));
+    click_editor(&mut app, &ctx, undo);
+    click_editor(&mut app, &ctx, egui::Id::new(("action_button", "색상 사용")));
+    assert_eq!(app.tools.pinned_colors.len(), 2);
+    assert_eq!(app.tools.pinned_colors.pins().inks(), [[0, 128, 255]]);
+    assert_eq!(app.brush.color, [0, 128, 255]);
+}
+
+#[test]
+fn editing_imported_set_retires_undo_without_losing_changes() {
+    let (dir, mut app, ctx) = setup();
+    let path = dir.path().join("Jade.hex");
+    fs::write(&path, "0080FF\nFF8800").unwrap();
+    app.preview_swatch_drop(&ctx, &path);
+    for _ in 0..4 {
+        editor_frame(&mut app, &ctx, vec![]);
+    }
+    let undo = egui::Id::new((
+        "set_action",
+        "마지막 색상표 가져오기 취소 · Undo import",
+    ));
+    assert!(ctx.data(|d| d.get_temp::<(Rect, bool)>(undo)).is_some());
+    click_editor(&mut app, &ctx, egui::Id::new(("pin_action", "견본 삭제")));
+    ctx.data_mut(|d| d.remove::<(Rect, bool)>(undo));
+    editor_frame(&mut app, &ctx, vec![]);
+    assert!(ctx.data(|d| d.get_temp::<(Rect, bool)>(undo)).is_none());
+    click_editor(&mut app, &ctx, egui::Id::new(("action_button", "저장")));
+    assert_eq!(app.tools.pinned_colors.pins().inks(), [[255, 136, 0]]);
+}

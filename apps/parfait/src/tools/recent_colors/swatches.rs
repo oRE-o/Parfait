@@ -8,6 +8,7 @@ pub(crate) struct SwatchDialog {
     history_first: bool,
     draft: ColorSets,
     manager: manager::Manager,
+    last_import: Option<Box<manager::LastImport>>,
     export_format: super::exchange::Format,
     source: Option<Ink>,
     selected: Option<usize>,
@@ -83,6 +84,7 @@ impl Parfait {
         self.settings.swatches = Some(SwatchDialog {
             history_first,
             manager: Default::default(),
+            last_import: None,
             export_format: Default::default(),
             selected,
             source,
@@ -191,29 +193,41 @@ impl Parfait {
                         ui.weak("사용할 색상을 선택하세요.");
                     }
                 });
-                widgets::action_row(ui, |ui| {
-                    cancel |= widgets::action_button(ui, "취소", 64.).clicked();
-                    save |= ui
-                        .add_enabled_ui(dialog.can_apply(), |ui| {
-                            widgets::action_button(ui, "저장", 64.)
-                        })
-                        .inner
-                        .on_hover_text("견본만 저장 · Ctrl/Cmd + Enter")
-                        .clicked();
-                    if ui
-                        .add_enabled_ui(
-                            target.is_some() && dialog.can_apply(),
-                            |ui| widgets::primary_button(ui, "색상 사용", 108.),
-                        )
-                        .inner
-                        .on_hover_text(
-                            "견본을 저장하고 선택한 색상을 사용합니다",
-                        )
-                        .clicked()
-                    {
-                        apply = target;
-                    }
-                });
+                ui.with_layout(
+                    egui::Layout::right_to_left(egui::Align::Min),
+                    |ui| {
+                        ui.spacing_mut().item_spacing.x = 6.;
+                        ui.spacing_mut().interact_size.y = button_height(ui);
+                        cancel |=
+                            widgets::action_button(ui, "취소", 64.).clicked();
+                        save |= ui
+                            .add_enabled_ui(dialog.can_apply(), |ui| {
+                                widgets::action_button(ui, "저장", 64.)
+                            })
+                            .inner
+                            .on_hover_text("견본만 저장 · Ctrl/Cmd + Enter")
+                            .clicked();
+                        if ui
+                            .add_enabled_ui(
+                                target.is_some() && dialog.can_apply(),
+                                |ui| {
+                                    widgets::primary_button(
+                                        ui,
+                                        "색상 사용",
+                                        108.,
+                                    )
+                                },
+                            )
+                            .inner
+                            .on_hover_text(
+                                "견본을 저장하고 선택한 색상을 사용합니다",
+                            )
+                            .clicked()
+                        {
+                            apply = target;
+                        }
+                    },
+                );
             });
         if crate::file_dialog::input_blocked(ctx) {
             self.settings.swatches = Some(dialog);
@@ -412,4 +426,11 @@ impl SwatchDialog {
             }
         });
     }
+}
+
+fn button_height(ui: &Ui) -> f32 {
+    (ui.text_style_height(&egui::TextStyle::Button)
+        + 2. * ui.spacing().button_padding.y)
+        .ceil()
+        .max(24.)
 }

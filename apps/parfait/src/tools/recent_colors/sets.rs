@@ -57,6 +57,9 @@ impl ColorSets {
     pub(super) fn len(&self) -> usize {
         self.entries.len()
     }
+    pub(super) fn same_contents(&self, other: &Self) -> bool {
+        self.entries == other.entries
+    }
     pub(super) fn index(&self) -> usize {
         self.active
     }
