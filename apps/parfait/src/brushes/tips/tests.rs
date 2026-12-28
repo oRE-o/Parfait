@@ -852,3 +852,67 @@ fn import_command_registers_before_opening_a_drawing() {
     let app = Parfait::open(dir.path().join("profile")).unwrap();
     assert_eq!(app.presets.len(), count + 1);
 }
+
+#[test]
+fn export_brush_formats_reimport_exact_masks_and_keep_spacing_only_where_supported()
+ {
+    use crate::file_dialog::tests::mock;
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().join("profile")).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    let values: Vec<_> = (0..=255).collect();
+    app.brush.tip = BrushTip::Image {
+        width: 16,
+        height: 16,
+        mask: Arc::new(values.clone()),
+    };
+    app.brush.size = 2.;
+    app.brush.spacing = 0.17;
+    app.brush.pressure_spacing = true;
+    app.tip_name = "별빛".into();
+    let mut paths = vec![];
+    for (label, basename, paper) in [
+        ("Parfait · PBRUSH", "ink.pbrush", false),
+        ("PNG", "transparent.png", false),
+        ("PNG", "paper.png", true),
+        ("GIMP · GBR", "ink.gbr", false),
+    ] {
+        let path = dir.path().join(basename);
+        mock(&ctx, vec![Some(vec![path.clone()])]);
+        app.execute_command(Command::ExportBrush, &ctx);
+        use crate::brushes::export::tests::{click as tap, frame as draw};
+        tap(&mut app, &ctx, ("export_brush", label));
+        if paper {
+            tap(&mut app, &ctx, ("export_paper", "흰 배경"));
+        }
+        tap(&mut app, &ctx, ("action_button", "저장 위치…"));
+        assert!(!app.dialog_open() && path.exists(), "{label}");
+        if paper {
+            let image = image::open(&path).unwrap();
+            assert_eq!(image.color(), image::ColorType::L8);
+            assert_eq!(
+                image.into_bytes(),
+                values.iter().map(|&a| 255 - a).collect::<Vec<_>>()
+            );
+        }
+        paths.push(path);
+        for _ in 0..3 {
+            draw(&mut app, &ctx, vec![]);
+        }
+    }
+    let gbr = std::fs::read(&paths[3]).unwrap();
+    assert_eq!(&gbr[20..28], b"GIMP\0\0\0\x11");
+    assert_eq!(&gbr[28..35], "별빛\0".as_bytes());
+    app.queue_tips(&paths, &ctx).unwrap();
+    ready(&mut app);
+    let review = app.tip_import.review.take().unwrap();
+    assert_eq!(review.items.len(), 4);
+    for item in &review.items {
+        assert!(item.preset.brush.tip == app.brush.tip);
+    }
+    assert!(review.items[0].preset.brush == app.brush);
+    assert_eq!(review.items[3].preset.brush.spacing, 0.17);
+    assert!(!review.items[3].preset.brush.pressure_spacing);
+    assert_eq!(review.items[1].preset.brush.spacing, Brush::default().spacing);
+}
