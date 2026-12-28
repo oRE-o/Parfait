@@ -526,6 +526,7 @@ fn image_masks_survive_switching_previews_and_reopening() {
         BrushTip::Image { mask, .. } => Arc::clone(mask),
         _ => unreachable!(),
     };
+    assert_eq!(app.tip_import.review.as_ref().unwrap().repeats, 1);
     click(&mut app, &ctx, ("brush-tip", "ink"));
     for (label, expected) in [
         ("어두운 부분", [128, 0, 155, 0]),
@@ -543,6 +544,7 @@ fn image_masks_survive_switching_previews_and_reopening() {
         );
         assert!(items[0].selected && !items[1].selected);
         assert!(items[0].texture.is_none() && items[0].stroke.is_none());
+        assert_eq!(items[1].duplicate.is_some(), label == "알파");
     }
     click(&mut app, &ctx, ("action_button", "1개 추가"));
     assert!(!app.dialog_open());
@@ -628,4 +630,60 @@ fn drop_krita_bundle_select_png_and_gih_then_reopen() {
             matches!(&app.presets[count+i].brush.tip,BrushTip::Image {mask,..} if mask.as_slice()==expected)
         );
     }
+}
+
+#[test]
+fn new_shapes_respect_saved_pixels_hidden_choices_and_slots() {
+    let dir = tempfile::tempdir().unwrap();
+    let first = dir.path().join("A.gbr");
+    let other = dir.path().join("B.gbr");
+    std::fs::write(&first, gimp_cell(2, 210)).unwrap();
+    std::fs::write(&other, gimp_cell(1, 210)).unwrap();
+    let profile = dir.path().join("profile");
+    let mut app = Parfait::open_legacy(profile.clone()).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    app.options.font_size = 24.;
+    app.apply_font_options(&ctx).unwrap();
+    let abr = sample(dir.path());
+    app.queue_tips(&[first.clone(), other.clone(), abr.clone()], &ctx).unwrap();
+    ready(&mut app);
+    let view = app.tip_import.review.as_mut().unwrap();
+    assert_eq!(view.repeats, 1);
+    assert_eq!(view.items[1].duplicate.as_deref(), Some("목록 · Moon"));
+    assert_ne!(
+        view.items[0].preset.brush.spacing,
+        view.items[1].preset.brush.spacing
+    );
+    view.items[1].selected = true;
+    let flags =
+        |items: &[Item]| items.iter().map(|i| i.selected).collect::<Vec<_>>();
+    assert_eq!(duplicates::select_new(&mut view.items, &[0, 2, 3], 2), 2);
+    assert_eq!(flags(&view.items), [false, true, true, false]);
+    click(&mut app, &ctx, ("tip-filter", "new"));
+    assert_eq!(
+        flags(&app.tip_import.review.as_ref().unwrap().items),
+        [false, true, true, true]
+    );
+    click(&mut app, &ctx, ("action_button", "3개 추가"));
+    drop(app);
+    let mut app = Parfait::open_legacy(profile).unwrap();
+    let before = app.presets.clone();
+    app.queue_tips(&[first.clone()], &ctx).unwrap();
+    ready(&mut app);
+    let item = &app.tip_import.review.as_ref().unwrap().items[0];
+    assert!(item.already_saved() && !item.selected);
+    assert_eq!(item.duplicate.as_deref(), Some("저장됨 · Moon (2)"));
+    click(&mut app, &ctx, ("action_button", "취소"));
+    std::fs::write(&other, gimp_cell(2, 209)).unwrap();
+    app.queue_tips(&[first, other, abr], &ctx).unwrap();
+    ready(&mut app);
+    assert_eq!(app.tip_import.review.as_ref().unwrap().repeats, 3);
+    click(&mut app, &ctx, ("tip-filter", "new"));
+    assert_eq!(
+        flags(&app.tip_import.review.as_ref().unwrap().items),
+        [false, true, false, false]
+    );
+    click(&mut app, &ctx, ("action_button", "취소"));
+    assert!(app.presets == before);
 }

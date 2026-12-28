@@ -44,6 +44,12 @@ impl Filter {
                         } else {
                             ""
                         },
+                        if item.duplicate.is_some() {
+                            "같은 모양 중복 duplicate"
+                        } else {
+                            ""
+                        },
+                        item.duplicate.as_deref().unwrap_or_default(),
                         item.source.label(),
                         aliases,
                     ]

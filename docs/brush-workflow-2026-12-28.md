@@ -16,7 +16,8 @@
 - [x] [이미지별 브러시 마스크](#이미지별-브러시-마스크)에서 알파·어두운 부분·밝은 부분을 바꿔 보고 선택한 모양만 저장한다.
 - [ ] 좁은 팔레트와 큰 글꼴, 현대 스킨과 클래식의 대비, 한영 검색, 아이콘과 키보드 탐색을 실행 화면에서 점검한다. 이후는 실제 불편과 미구현 기능을 우선한다.
 - [x] [Krita 자원 묶음](#krita-자원-묶음) 안의 PNG·GBR·GIH 팁을 선택하고 저장한다. 직접 구성한 묶음의 중복 목록, 크기 제한, 깨진 데이터와 다시 연 마스크를 확인했다.
-- [ ] 외부 재료 지원 후속으로 한 묶음의 일부 팁만 손상됐을 때 정상 항목을 분리해 검토할 방법과 기존 라이브러리의 중복 팁 안내를 검토한다. 다른 앱에서 직접 만든 파일 대조는 별도다.
+- [x] [같은 모양 찾기](#같은-모양-찾기)에서 라이브러리와 이번 목록의 중복을 구별하고 검색 결과에서 새 모양만 고른다.
+- [ ] 외부 재료 지원 후속으로 한 묶음의 일부 팁만 손상됐을 때 정상 항목을 분리해 검토하고 잘못된 내부 파일 이름을 안내한다. 다른 앱에서 직접 만든 파일 대조는 별도다.
 - [ ] 마감 시 검증한 범위와 외부 앱·실기에서 남은 확인을 나눠 인계하고 원격 상태를 대조한다.
 
 ## ABR 샘플 읽기
@@ -167,5 +168,17 @@ cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline 
 
 ```sh
 cargo test --locked --offline -j 1 -p parfait-storage --lib -- bundle:: --test-threads=1
+cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline -j 1 -p parfait --bin parfait -- brushes::tips:: image_import::formats::tests manage_menu_keeps dropped_files_validate --test-threads=1
+```
+
+## 같은 모양 찾기
+
+[복사 아이콘이 붙은 항목](images/tip-duplicates-2026-12-28.png)에 포인터를 올리면 같은 모양의 저장된 브러시 또는 목록에서 먼저 나온 브러시 이름을 확인할 수 있다. ‘중복’, ‘duplicate’나 원래 이름으로도 검색한다. 기존에 저장된 모양 하나를 다시 열면 선택을 비운 상태로 시작한다. 간격이나 필압 설정이 다를 수 있으므로 직접 체크해서 추가할 수 있다. 원본은 그대로 둔다.
+
+‘새 모양만’은 화면에 표시한 결과에서 저장한 모양을 제외하고 모양마다 하나씩 고른다. 직접 선택한 변형을 우선하고 검색으로 숨겨진 선택과 남은 자리도 반영한다. [비교 코드](../apps/parfait/src/brushes/tips/duplicates.rs)는 이미지 팁의 최종 폭·높이와 마스크 픽셀 전체를 가져오기 작업 스레드에서 비교한다. 이미지의 알파·어두운 부분·밝은 부분을 바꾸면 중복 표시도 즉시 바뀐다. 기본 도형과 유사한 모양, 브러시 설정의 일치 여부는 판정하지 않는다.
+
+[검사](../apps/parfait/src/brushes/tips/tests.rs) 13건 통과. 410×520pt, 글꼴 24에서 간격이 다른 같은 마스크 두 개와 ABR을 검토하고, 선택 우선순위·숨긴 선택·자리 제한·다시 열기·한 픽셀 차이·취소를 확인했다. 별도 macOS 캐시 프로필에서 직접 만든 Krita 묶음의 PNG와 독립 PNG의 같은 모양 표시를 확인했다. 정상 종료 표시 1.
+
+```sh
 cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline -j 1 -p parfait --bin parfait -- brushes::tips:: image_import::formats::tests manage_menu_keeps dropped_files_validate --test-threads=1
 ```

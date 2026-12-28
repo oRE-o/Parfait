@@ -21,7 +21,7 @@ impl Item {
         } else {
             format!("{w} × {h} px")
         };
-        let label = format!(
+        let mut label = format!(
             "{name} · {size}\n{} · {} · 간격 {:.1}%",
             if let Some(bundle) = &self.bundle {
                 format!("{bundle} · {}", self.filename)
@@ -31,6 +31,9 @@ impl Item {
             self.source.label(),
             self.preset.brush.spacing * 100.
         );
+        if let Some(other) = &self.duplicate {
+            label.push_str(&format!("\n같은 모양 · {other}\n설정은 다를 수 있습니다. · Same tip, settings may differ."));
+        }
         let active = self.selected || available;
         if active && response.clicked() {
             self.selected = !self.selected;
@@ -162,6 +165,14 @@ impl Item {
                 egui::Stroke::new(1.8, bg),
             ));
         }
+        if self.duplicate.is_some() {
+            let slot = egui::Rect::from_min_size(
+                mark.left_bottom() + egui::vec2(-2., 3.),
+                egui::Vec2::splat(18.),
+            );
+            ui.painter().rect_filled(slot, 3., bg);
+            widgets::paint_flat_icon(ui, slot, widgets::Icon::Copy, false, 18.);
+        }
         let footer = rect.with_min_y(area.bottom()).shrink(2.);
         if self.selected {
             ui.painter().rect_filled(footer, 3., style.selection.bg_fill);
@@ -225,6 +236,24 @@ impl Review {
                 {
                     self.details = !self.details;
                 }
+            }
+            if self.repeats > 0 {
+                let (rect, _) = ui.allocate_exact_size(
+                    egui::Vec2::splat(18.),
+                    egui::Sense::hover(),
+                );
+                widgets::paint_flat_icon(
+                    ui,
+                    rect,
+                    widgets::Icon::Copy,
+                    false,
+                    18.,
+                );
+                ui.label(format!("같은 모양 {}개", self.repeats))
+                    .on_hover_text(concat!(
+                        "저장된 팁 또는 앞선 항목과 픽셀이 같습니다.\n",
+                        "설정은 다를 수 있습니다. · Matching tip pixels",
+                    ));
             }
             ui.add(egui::Label::new(&summary).truncate())
                 .on_hover_text(&summary);
@@ -369,6 +398,30 @@ impl Review {
                 }
                 ui.ctx().request_repaint();
             }
+            if self.repeats > 0 && self.items.len() > 1 {
+                let fresh = ui
+                    .add_enabled(
+                        !visible.is_empty(), egui::Button::new("새 모양만"),
+                    )
+                    .on_hover_text(concat!(
+                        "표시 중인 항목에서 저장된 모양을 빼고 한 모양씩 선택합니다.\n",
+                        "기존 선택을 우선하며 숨긴 선택은 유지합니다.\n",
+                        "기본 도형 프리셋은 비교하지 않습니다.\n",
+                        "Select unique new tips in results · Keep hidden selections",
+                    ));
+                #[cfg(test)]
+                ui.data_mut(|d| {
+                    d.insert_temp(
+                        egui::Id::new(("tip-filter", "new")), fresh.rect,
+                    )
+                });
+                if fresh.clicked() {
+                    count = super::duplicates::select_new(
+                        &mut self.items, visible, slots,
+                    );
+                    ui.ctx().request_repaint();
+                }
+            }
             ui.label(format!("선택 {count} / {slots}"))
                 .on_hover_text("선택한 수 / 남은 자리 · Selected / Available");
         });
@@ -402,6 +455,7 @@ impl Review {
         };
         let row_height = tile.y + picker_height;
         let mut stroke_budget = 2;
+        let mut changed = false;
         let rows = visible.len().div_ceil(columns);
         let room = screen.y
             - (ui.cursor().top() - ui.min_rect().top())
@@ -460,7 +514,7 @@ impl Review {
                                             results.scroll_to_cursor
                                                 && results.cursor == Some(pos),
                                         );
-                                        item.mask_picker(ui, tile.x);
+                                        changed |= item.mask_picker(ui, tile.x);
                                     },
                                 );
                             });
@@ -476,6 +530,9 @@ impl Review {
                     });
                 }
             });
+        }
+        if changed {
+            self.repeats = super::duplicates::annotate(&mut self.items);
         }
         ui.separator();
         widgets::action_row(ui, |ui| {

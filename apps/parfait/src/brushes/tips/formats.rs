@@ -169,6 +169,8 @@ fn read_file(
         return Ok((
             vec![Item {
                 bundle: None,
+                shapes: Default::default(),
+                duplicate: None,
                 masks: None,
                 source,
                 filename: filename.into(),
@@ -302,6 +304,8 @@ fn make_items(
             }
             Item {
                 bundle: None,
+                shapes: Default::default(),
+                duplicate: None,
                 masks: masks.take(),
                 source,
                 filename: filename.into(),

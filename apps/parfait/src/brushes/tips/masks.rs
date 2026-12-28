@@ -13,9 +13,9 @@ const LABELS: [(&str, &str); 3] = [
 ];
 
 pub(super) struct Masks {
-    active: usize,
+    pub(super) active: usize,
     // The current mask lives in BrushTip. Empty alternatives are disabled.
-    other: [Option<Arc<Vec<u8>>>; 3],
+    pub(super) other: [Option<Arc<Vec<u8>>>; 3],
 }
 
 pub(super) fn prepare(
@@ -88,8 +88,12 @@ pub(super) fn prepare(
 }
 
 impl Item {
-    pub(super) fn mask_picker(&mut self, ui: &mut egui::Ui, width: f32) {
-        let Some(masks) = &mut self.masks else { return };
+    pub(super) fn mask_picker(
+        &mut self,
+        ui: &mut egui::Ui,
+        width: f32,
+    ) -> bool {
+        let Some(masks) = &mut self.masks else { return false };
         let mut next = masks.active;
         let _button = egui::ComboBox::from_id_salt("tip-mask")
             .width(width)
@@ -139,7 +143,9 @@ impl Item {
             self.texture = None;
             self.stroke = None;
             ui.ctx().request_repaint();
+            return true;
         }
+        false
     }
 }
 
