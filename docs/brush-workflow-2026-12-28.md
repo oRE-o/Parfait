@@ -27,7 +27,8 @@
 - [x] [보조 도구에 끌어놓기](#보조-도구에-끌어놓기)에서 이미지와 브러시를 함께 검토한다. 캔버스의 그림 열기와 구분하고 숨김·분리 팔레트를 확인했다.
 - [x] [도구 속성과 필압 설정](#도구-속성과-필압-설정)에서 글꼴과 폭에 맞춰 숫자·트랙과 필압 버튼을 배치하고 최소 창에서 저장과 닫기를 확인했다.
 - [x] [보조 도구 견본](#보조-도구-견본)에서 획·끝 모양·이름 표시 전환, 설정 저장, 큰 글꼴과 여러 열의 이름 끝 번호·선택 상태를 확인했다.
-- [ ] 외부 브러시의 다음 입력으로 RGB 8비트 PSD의 저장된 합성 이미지를 검토한다. 보조 도구에 놓을 때만 팁으로 받아 기존 문서 열기와 구분한다. 합성 이미지가 없는 경우, 용량 상한, 취소와 재시작을 확인한다.
+- [x] [PSD 통합 이미지와 마스크 일괄 변경](#psd-통합-이미지와-마스크-일괄-변경). 저장된 합성만 읽고 가져오기·드롭 위치·ZIP·검색·마스크 복원·재시작을 확인했다.
+- [ ] OpenRaster와 Krita 작업 파일의 공개 규격에서 저장된 합성 PNG를 확인한다. 지원할 수 있는 형식은 원본 앱이나 외부 파일 참조 없이 팁으로 읽고 누락·손상과 크기 제한을 검사한다.
 - [ ] 마감 시 검증한 범위와 외부 앱·실기에서 남은 확인을 나눠 인계하고 원격 상태를 대조한다.
 
 ## ABR 샘플 읽기
@@ -298,7 +299,7 @@ cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline 
 
 ## 보조 도구에 끌어놓기
 
-이미지 파일을 캔버스에 놓으면 기존처럼 별도 그림으로 연다. [보조 도구에 놓으면](images/brush-drop-2026-12-28.png) 브러시 가져오기에서 끝 모양·획·분류를 확인하고 선택한 것만 추가한다. 이미지와 ABR·GBR·GIH·BUNDLE·PBRUSH·ZIP을 한 번에 최대 64파일까지 함께 놓을 수 있다. 브러시 파일만 놓으면 메인 창 어디서나 검토 창으로 연결한다. SUT 직접 읽기는 지원하지 않는다. PSD·프로젝트·배치 파일은 메인 창에 따로 놓는다.
+이미지 파일을 캔버스에 놓으면 기존처럼 별도 그림으로 연다. [보조 도구에 놓으면](images/brush-drop-2026-12-28.png) 브러시 가져오기에서 끝 모양·획·분류를 확인하고 선택한 것만 추가한다. 이미지와 ABR·GBR·GIH·BUNDLE·PBRUSH·ZIP을 한 번에 최대 64파일까지 함께 놓을 수 있다. 브러시 파일만 놓으면 메인 창 어디서나 검토 창으로 연결한다. SUT 직접 읽기는 지원하지 않는다. 프로젝트와 배치 파일은 메인 창에 따로 놓는다. PSD는 아래의 [통합 이미지 가져오기](#psd-통합-이미지와-마스크-일괄-변경)를 참고한다.
 
 - [위치와 파일 종류 판정](../apps/parfait/src/file_opens/drops.rs)을 안내와 실제 드롭이 공유한다. [도킹과 떠 있는 팔레트](../apps/parfait/src/workspace.rs)의 보이는 영역을 사용하며 접힘·숨김 상태를 제외한다. 독립된 보조 도구 창에서는 좌표 없이도 팁을 받는다. 현재 편집이나 이동 도중에는 가져오기를 막는다.
 - [모의 입력 검사](../apps/parfait/src/brushes/tips/tests.rs)에서 직접 만든 ABR 2팁과 PNG를 같은 검토 목록에 띄우고 작업 중 그림과 프리셋이 그대로인지 확인했다. 떠 있는 팔레트, 숨김 후 이미지 열기, 독립 창의 BMP와 편집 중 차단, 문서·SUT 안내도 확인했다. 파일 열기와 좁은 팔레트 회귀 포함 31건 통과. macOS Graphite 15 pt 별도 프로필로 위 화면을 확인했다. 캡처용 `--screenshot-once`와 `--brush-drop`은 포인터가 팔레트 위에 있다는 조건을 모의한다.
@@ -328,4 +329,18 @@ cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline 
 
 ```sh
 cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline -j 1 -p parfait --bin parfait -- brushes::tests:: brushes::tips::tests:: preference_profile list_density preference_changes_group palette_contents_fit_narrow_widths solid_dock_scrollbars --test-threads=1
+```
+
+## PSD 통합 이미지와 마스크 일괄 변경
+
+**보조 도구 → 가져오기** 또는 보조 도구 팔레트 위에 PSD를 놓아 [통합 이미지를 검토](images/psd-tips-2026-12-28.png)한다. 캔버스 위에 놓으면 계속 그림으로 연다. 독립 팔레트와 일반 브러시 ZIP에서도 PSD를 받을 수 있다. 통합 이미지가 없는 PSD는 호환성을 켜서 저장하거나 PNG를 고르도록 안내한다. 단축키 설정에서 `PSD tip`, `PSD 통합 이미지`를 검색할 수 있다.
+
+- [PSD 읽기](../crates/parfait-storage/src/psd/reader.rs)는 레이어 화소를 건너뛰고 원본 캔버스 크기의 저장된 RGB 8비트 합성만 사용한다. 레이어, 저장 선택, ICC 변환과 원본 브러시 설정은 가져오지 않는다. 투명도와 별도 저장 선택 채널을 구분한다. 최대 한 변 4096 px, 전체 입력 128 MiB, ZIP 안의 개별 파일 16 MiB, PSD 픽셀 처리량은 파일당 64 MiB·한 번에 256 MiB로 제한한다. [상세 범위](psd-interoperability.md#using-a-psd-as-a-brush-tip)
+- 이미지가 둘 이상이면 검색 오른쪽의 [겹친 사각형 메뉴](images/psd-tips-large-2026-12-28.png)에서 검색 결과에 일괄 적용한다. 체크 아이콘으로 선택한 항목만 보이게 하면 그 안에서만 바뀐다. 각 방식의 변경 개수를 먼저 보고 **알파**, **어두운 부분**, **밝은 부분**을 고른다. **자동**은 각 이미지의 최초 값으로 되돌린다. 빈 마스크·숨긴 항목·비이미지 프리셋은 유지한다. [마스크 전환](../apps/parfait/src/brushes/tips/masks.rs)은 이미 계산한 값으로 견본과 중복 표시를 갱신한다.
+- 저장소 14건, 앱 34건 통과. [저장소 검사](../crates/parfait-storage/src/psd/reader/tests.rs)는 네 압축 방식, 잘린 데이터, 저장된 합성 누락·무효 표시, 처리 한도와 취소를 확인했다. 기존 PSD 회귀 검사에서 저장 선택이 항상 사라진다고 가정한 부분을 수정해 기본 보존과 명시적 제외를 모두 확인한다. 두 경우 모두 합성 픽셀과 클리핑 결과가 같다. [앱 검사](../apps/parfait/src/brushes/tips/tests.rs)는 모의 파일 선택·드롭, 여러 형식과 손상 파일이 섞인 경우, ZIP, 원본·작업 중 그림 보존, 취소, 원본이 없어도 재시작 후 저장된 마스크를 재사용하는 경우를 포함한다.
+- 직접 작성한 128 × 128 PSD 여섯 개를 macOS 별도 프로필에서 Graphite 16 pt와 Plum 24 pt로 확인했다. 실제 Photoshop·CSP 저장 파일과 실물 드래그, Windows·Linux 동작은 미검증이다.
+
+```sh
+cargo test --locked --offline -j 1 -p parfait-storage --lib -- psd --test-threads=1
+cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline -j 1 -p parfait --bin parfait -- brushes::tips:: file_opens:: psd_import:: shortcut_search_uses_menu_names --test-threads=1
 ```
