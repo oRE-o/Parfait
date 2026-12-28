@@ -397,10 +397,19 @@ fn run() -> anyhow::Result<()> {
                     }
                 }
             } else if preview_profiles {
-                app.execute_command(
-                    shortcuts::Command::PreferencePresets,
-                    &cc.egui_ctx,
-                );
+                if let Some(file) =
+                    args.windows(2).find(|pair| pair[0] == "--preview-pprefs")
+                {
+                    app.preview_preference_file(
+                        &cc.egui_ctx,
+                        std::path::Path::new(&file[1]),
+                    );
+                } else {
+                    app.execute_command(
+                        shortcuts::Command::PreferencePresets,
+                        &cc.egui_ctx,
+                    );
+                }
             }
             if !preview_tips.is_empty() {
                 app.queue_tips(&preview_tips, &cc.egui_ctx)?;

@@ -1258,3 +1258,119 @@ fn preference_profile_invalid_file_does_not_change_draft_or_artwork() {
     assert_eq!(std::fs::read(&path).unwrap(), invalid);
     assert_eq!(app.documents.active_session.document, document);
 }
+
+#[test]
+fn preference_profile_file_review_export_scope_cancel_and_restore() {
+    use crate::file_dialog::tests::mock;
+    use crate::theme::Skin;
+    let (dir, mut app, ctx) = setup();
+    let before = app.options.clone();
+    let body = app.documents.active_session.document.clone();
+    let file = dir.path().join("내 설정.pprefs");
+    let bad = dir.path().join("bad.pprefs");
+    std::fs::write(&bad, b"{}").unwrap();
+    mock(
+        &ctx,
+        vec![
+            Some(vec![file.with_extension("")]),
+            Some(vec![file.clone()]),
+            Some(vec![file.clone()]),
+            None,
+            Some(vec![bad]),
+            Some(vec![file.clone()]),
+        ],
+    );
+    let settle = |app: &mut Parfait| {
+        for _ in 0..4 {
+            narrow(app, &ctx, vec![]);
+        }
+    };
+    let button = |app: &mut Parfait, s: &str| {
+        tap(app, &ctx, Id::new(("action_button", s)))
+    };
+    let open = |app: &mut Parfait| {
+        settle(app);
+        tap(app, &ctx, Id::new("preference_profiles"));
+        settle(app);
+    };
+    let d = app.settings.dialog.as_mut().unwrap();
+    d.candidate.skin = Skin::Lagoon;
+    d.candidate.font_size = 18.;
+    d.candidate.spring_delay_ms = 477;
+    d.candidate.mask_color = [11, 52, 71];
+    d.display.rulers = !d.display.rulers;
+    d.candidate.font_path = Some("private/font.ttf".into());
+    d.candidate.autosave_delay_ms = 1700;
+    d.candidate.clipboard_read = false;
+    open(&mut app);
+    tap(&mut app, &ctx, Id::new("pprefs_export"));
+    let contents = std::fs::read_to_string(&file).unwrap();
+    for key in [
+        "private",
+        "font_path",
+        "clipboard",
+        "autosave",
+        "calibration",
+        "recent",
+        "recovery",
+        "toolbar",
+        "controller",
+        "keymap",
+        "workspace",
+    ] {
+        assert!(!contents.contains(key), "{key}");
+    }
+    button(&mut app, "돌아가기");
+    settle(&mut app);
+    tap(&mut app, &ctx, Id::new("settings_cancel"));
+    app.execute_command(Command::EditPreferences, &ctx);
+    open(&mut app);
+    tap(&mut app, &ctx, Id::new("pprefs_export"));
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), contents);
+    tap(&mut app, &ctx, Id::new("pprefs_import"));
+    settle(&mut app);
+    let out = narrow(&mut app, &ctx, vec![]);
+    for label in ["내 설정.pprefs", "초안 반영", "돌아가기", "복원"]
+    {
+        assert!(visible(&out, label), "{label}");
+    }
+    assert_eq!(app.settings.dialog.as_ref().unwrap().candidate, before);
+    tap(&mut app, &ctx, Id::new("pprefs_import"));
+    assert!(visible(&narrow(&mut app, &ctx, vec![]), "내 설정.pprefs"));
+    tap(&mut app, &ctx, Id::new("pprefs_clear"));
+    settle(&mut app);
+    assert!(visible(&narrow(&mut app, &ctx, vec![]), "현재 초안"));
+    tap(&mut app, &ctx, Id::new("pprefs_import"));
+    button(&mut app, "초안 반영");
+    assert!(app.settings.dialog.as_ref().unwrap().profiles.is_some());
+    let mut open_key = apply();
+    if let Event::Key { key, .. } = &mut open_key {
+        *key = Key::O;
+    }
+    narrow(&mut app, &ctx, vec![open_key]);
+    settle(&mut app);
+    let a = target(&ctx, Id::new(("action_button", "초안 반영")));
+    let b = target(&ctx, Id::new(("action_button", "돌아가기")));
+    assert!((a.center().y - b.center().y).abs() < 1.);
+    tap(&mut app, &ctx, Id::new("pprefs_all"));
+    narrow(&mut app, &ctx, vec![apply(), release()]);
+    assert!(app.settings.dialog.as_ref().unwrap().profiles.is_some());
+    tap(&mut app, &ctx, Id::new("pprefs_all"));
+    tap(&mut app, &ctx, Id::new(("preset_scope", 1usize)));
+    narrow(&mut app, &ctx, vec![apply(), release()]);
+    let draft = app.settings.dialog.as_ref().unwrap();
+    assert!(draft.profiles.is_none());
+    assert_eq!(draft.candidate.skin, Skin::Lagoon);
+    assert_eq!(draft.candidate.spring_delay_ms, before.spring_delay_ms);
+    assert_eq!(draft.candidate.font_path, before.font_path);
+    assert_eq!(draft.candidate.mask_color, [11, 52, 71]);
+    assert_eq!(app.options, before);
+    open(&mut app);
+    button(&mut app, "복원");
+    assert_eq!(app.settings.dialog.as_ref().unwrap().candidate, before);
+    settle(&mut app);
+    tap(&mut app, &ctx, Id::new("settings_cancel"));
+    assert_eq!(app.options, before);
+    assert!(!dir.path().join("preference-presets.json").exists());
+    assert_eq!(app.documents.active_session.document, body);
+}

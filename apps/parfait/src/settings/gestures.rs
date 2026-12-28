@@ -345,7 +345,7 @@ impl Parfait {
                 "단축키 배치를 저장하거나 .pkeys 파일을 비교합니다. 적용 전까지 현재 키를 유지합니다."
             }
             Command::PreferencePresets => {
-                "화면·도구·캔버스·레이어 중 불러올 설정을 선택합니다. 확인 전까지 취소할 수 있습니다."
+                "프리셋이나 .pprefs 파일의 화면·도구·캔버스·레이어 설정을 비교합니다. 확인 전까지 취소할 수 있습니다."
             }
             _ => {
                 return self.options.tool_hint(

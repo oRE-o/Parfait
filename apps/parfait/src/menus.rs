@@ -513,7 +513,7 @@ pub(crate) fn menu_label(command: Command) -> &'static str {
         Command::ExportBrushSet => "브러시 묶음 내보내기…",
         Command::ExportBrush => "현재 프리셋 내보내기…",
         Command::ImportBrushes => "브러시 끝·프리셋 가져오기…",
-        Command::PreferencePresets => "환경 설정 프리셋…",
+        Command::PreferencePresets => "환경 설정 프리셋·파일…",
         Command::ShortcutPresets => "단축키 프리셋·파일…",
         Command::ToolKeyPresets => "도구 키 배치 비교…",
         Command::ZoomIn => "확대",
