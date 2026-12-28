@@ -714,7 +714,7 @@ fn start_guide_routes_open_drafts_without_changing_preferences_or_art() {
     use Command::*;
     for command in [
         WorkspacePresets,
-        ShortcutSettings,
+        ToolKeyPresets,
         EditPreferences,
         EditPressure,
         ShortcutGuide,
@@ -739,7 +739,7 @@ fn start_guide_routes_open_drafts_without_changing_preferences_or_art() {
         );
         match command {
             WorkspacePresets => assert!(app.layouts.dialog.is_some()),
-            ShortcutSettings => {
+            ToolKeyPresets => {
                 assert!(app.shortcut_editor.is_some());
                 let mut out = ctx.run_ui(Default::default(), |ui| {
                     app.shortcut_settings_ui(ui.ctx())

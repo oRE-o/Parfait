@@ -274,6 +274,18 @@ fn shortcut_search_uses_menu_names_aliases_exact_keys_and_blocks_empty_results()
     let artwork = app.documents.active_session.document.clone();
     app.open_shortcut_settings();
     for (query, command) in [
+        ("ABR", Command::ImportBrushes),
+        (".GBR", Command::ImportBrushes),
+        ("Krita Bundle", Command::ImportBrushes),
+        ("브러쉬 불러오기", Command::ImportBrushes),
+        ("보조 도구 가져오기", Command::ImportBrushes),
+        ("Import Brushes", Command::ImportBrushes),
+        ("환경 설정 프리셋", Command::PreferencePresets),
+        ("Settings Profiles", Command::PreferencePresets),
+        (".pkeys", Command::ShortcutPresets),
+        ("단축키 가져오기", Command::ShortcutPresets),
+        ("CSP shortcuts", Command::ToolKeyPresets),
+        ("포토샵 단축키", Command::ToolKeyPresets),
         ("Image Size", Command::EditResolution),
         ("Canvas Size", Command::EditCanvasSize),
         ("클리핑 마스크", Command::LayerClipping),
@@ -709,4 +721,25 @@ fn brush_editor_search_conflicts_cancel_and_persistent_assignment() {
     assert!(!app.keymap.valid_presets(index));
     assert!(app.keymap.tooltip(command).contains("작은 잉크 펜"));
     assert!(app.keymap.tooltip(command).contains("F8"));
+}
+
+#[test]
+fn direct_preset_commands_open_distinct_shortcut_drafts() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    let saved = app.keymap.clone();
+    for cmd in [Command::ShortcutPresets, Command::ToolKeyPresets] {
+        app.execute_command(cmd, &ctx);
+        app_frame(&mut app, &ctx, vec![]);
+        let draft = app.shortcut_editor.as_ref().unwrap();
+        assert_eq!(draft.exchange.is_some(), cmd == Command::ShortcutPresets);
+        assert_eq!(draft.presets.is_some(), cmd == Command::ToolKeyPresets);
+        assert!(draft.draft == saved && app.keymap == saved);
+        assert!(
+            app.command_disabled_reason(Command::PreferencePresets).is_some()
+        );
+        app.shortcut_editor = None;
+    }
 }

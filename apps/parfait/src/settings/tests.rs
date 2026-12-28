@@ -429,3 +429,19 @@ fn command_bar_settings_stays_reachable_with_an_empty_list_and_background_menu()
     assert_eq!(app.options, options);
     assert!(app.documents.active_session.document.same_edit_state(&document));
 }
+
+#[test]
+fn direct_preset_commands_open_the_requested_draft_without_replacing_an_edit() {
+    let (_dir, mut app, ctx) = setup();
+    let before = app.options.clone();
+    let map = app.keymap.clone();
+    app.execute_command(Command::PreferencePresets, &ctx);
+    let dialog = app.settings.dialog.as_ref().unwrap();
+    assert_eq!(dialog.command, Command::EditPreferences);
+    assert!(dialog.profiles.is_some());
+    assert!(app.command_disabled_reason(Command::ImportBrushes).is_some());
+    app.execute_command(Command::ShortcutPresets, &ctx);
+    assert!(app.shortcut_editor.is_none());
+    assert!(app.settings.dialog.take().unwrap().profiles.is_some());
+    assert!(app.options == before && app.keymap == map);
+}
