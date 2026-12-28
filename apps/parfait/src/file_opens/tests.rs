@@ -463,29 +463,57 @@ fn preference_file_drop_is_preview_only_and_rejects_mixed_routes() {
         include_str!("../../../../docs/samples/illustration.pprefs"),
     )
     .unwrap();
-    let drop_files = |app: &mut Parfait, paths: Vec<PathBuf>| {
-        let mut out = ctx.run_ui(
-            egui::RawInput {
-                dropped_files: paths
-                    .into_iter()
-                    .map(|p| {
-                        std::sync::Arc::new(TestDrop(p))
-                            as egui::DroppedFileHandle
-                    })
-                    .collect(),
-                ..Default::default()
-            },
-            |ui| app.file_drop_input(ui.ctx()),
-        );
-        out.textures_delta.clear();
-    };
-    drop_files(&mut app, vec![path.clone(), path.with_extension("abr")]);
+    drop_files(&ctx, &mut app, vec![path.clone(), path.with_extension("abr")]);
     assert!(!app.dialog_open() && !app.file_opens.waiting());
     assert!(app.notice.as_deref().unwrap().contains("하나만"));
-    drop_files(&mut app, vec![path]);
+    drop_files(&ctx, &mut app, vec![path]);
     assert!(app.settings.dialog.is_some());
     assert_eq!(app.preview_options(), &original);
     assert_eq!(app.options, original);
     assert!(!app.file_opens.waiting());
+    assert_eq!(app.documents.active_session.document, art);
+}
+
+fn drop_files(ctx: &egui::Context, app: &mut Parfait, paths: Vec<PathBuf>) {
+    let mut out = ctx.run_ui(
+        egui::RawInput {
+            dropped_files: paths
+                .into_iter()
+                .map(|p| {
+                    std::sync::Arc::new(TestDrop(p)) as egui::DroppedFileHandle
+                })
+                .collect(),
+            ..Default::default()
+        },
+        |ui| app.file_drop_input(ui.ctx()),
+    );
+    out.textures_delta.clear();
+}
+
+#[test]
+fn shortcut_drop_routes_one_file_and_protects_other_dialogs() {
+    let (dir, mut app) = app();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    let art = app.documents.active_session.document.clone();
+    let before = app.keymap.clone();
+    let path = dir.path().join("단축키.PKEYS");
+    std::fs::write(&path, r#"{"version":1,"bindings":[]}"#).unwrap();
+    for ext in ["png", "pkeys", "pprefs", "abr", "playout"] {
+        drop_files(
+            &ctx,
+            &mut app,
+            vec![path.clone(), path.with_extension(ext)],
+        );
+        assert!(!app.dialog_open() && !app.file_opens.waiting());
+        assert!(app.notice.as_deref().unwrap().contains("하나만"));
+    }
+    app.execute_command(Command::EditPreferences, &ctx);
+    drop_files(&ctx, &mut app, vec![path.clone()]);
+    assert!(app.settings.dialog.is_some() && app.shortcut_editor.is_none());
+    app.settings.dialog = None;
+    drop_files(&ctx, &mut app, vec![path]);
+    assert!(app.shortcut_editor.as_ref().unwrap().draft == before);
+    assert!(app.keymap == before && !app.file_opens.waiting());
     assert_eq!(app.documents.active_session.document, art);
 }

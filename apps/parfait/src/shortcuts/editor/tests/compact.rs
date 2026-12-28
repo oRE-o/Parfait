@@ -436,7 +436,7 @@ fn portable_file_preview_cancel_undo_export_and_reload() {
         &frame,
         &["가져오기…", "초안 내보내기…", "돌아가기", "초안 교체"],
     );
-    button(&mut app, &ctx, "가져오기…");
+    press(&mut app, &ctx, Key::O, Modifiers::COMMAND);
     button(&mut app, &ctx, "가져오기…");
     let frame = narrow(&mut app, &ctx, vec![]);
     visible(&ctx, &frame, &["변경 1개", "전체 보기", "초안 교체"]);
@@ -446,7 +446,7 @@ fn portable_file_preview_cancel_undo_export_and_reload() {
     assert!(app.shortcut_editor.as_ref().unwrap().draft == before);
     open(&mut app);
     button(&mut app, &ctx, "가져오기…");
-    button(&mut app, &ctx, "초안 교체");
+    press(&mut app, &ctx, Key::Enter, Modifiers::COMMAND);
     assert!(app.shortcut_editor.as_ref().unwrap().draft == source);
     assert!(app.keymap == before);
     open(&mut app);
@@ -641,6 +641,8 @@ fn missing_file_brush_relinks_all_its_keys_without_overwriting_source() {
         tap(&mut app, &ctx, Id::new(("link", 0usize, 1u8)));
         let frame = narrow(&mut app, &ctx, vec![]);
         visible(&ctx, &frame, &["변경 1개"]);
+        assert!(app.keymap_drop_reason(&ctx).is_some());
+        app.preview_keymap_drop(&ctx, &path.with_extension("bad"));
         assert!(app.shortcut_editor.as_ref().unwrap().draft == before);
         if cancel {
             tap(&mut app, &ctx, Id::new(("link_to", 0usize)));
@@ -743,5 +745,55 @@ fn brush_link_search_filters_aliases_and_keeps_ime_and_escape_local() {
         Some(Command::BrushPreset(slot))
     );
     button(&mut app, &ctx, "취소");
+    assert!(app.keymap == before);
+}
+
+#[test]
+fn shortcut_drop_preserves_unsaved_keys_rejects_capture_and_invalidates_failed_review()
+ {
+    let (dir, mut app, ctx) = setup();
+    let path = dir.path().join("연필.PKEYS");
+    let bad = dir.path().join("broken.pkeys");
+    std::fs::write(&bad, b"bad").unwrap();
+    let before = app.keymap.clone();
+    before.export_file(path.clone(), &app.presets).unwrap();
+    let editor = app.shortcut_editor.as_mut().unwrap();
+    editor
+        .draft
+        .assign(
+            Command::BrushPreset(0),
+            None,
+            Chord::new(Key::F8, false, false, false),
+            false,
+        )
+        .unwrap();
+    let draft = editor.draft.clone();
+    editor.begin_capture(None);
+    app.preview_keymap_drop(&ctx, &path);
+    assert!(app.shortcut_editor.as_ref().unwrap().exchange.is_none());
+    app.shortcut_editor.as_mut().unwrap().capture = None;
+    app.preview_keymap_drop(&ctx, &path);
+    for _ in 0..4 {
+        narrow(&mut app, &ctx, vec![]);
+    }
+    let out = narrow(&mut app, &ctx, vec![]);
+    visible(&ctx, &out, &["연필.PKEYS", "변경 1개", "초안 교체"]);
+    app.preview_keymap_drop(&ctx, &bad);
+    for _ in 0..3 {
+        narrow(&mut app, &ctx, vec![]);
+    }
+    press(&mut app, &ctx, Key::Enter, Modifiers::COMMAND);
+    assert!(app.shortcut_editor.as_ref().unwrap().exchange.is_some());
+    assert!(app.shortcut_editor.as_ref().unwrap().draft == draft);
+    tap(&mut app, &ctx, Id::new("pkeys_clear"));
+    visible(&ctx, &narrow(&mut app, &ctx, vec![]), &["현재 초안"]);
+    app.preview_keymap_drop(&ctx, &path);
+    press(&mut app, &ctx, Key::Enter, Modifiers::COMMAND);
+    assert!(app.shortcut_editor.as_ref().unwrap().draft == before);
+    for _ in 0..4 {
+        narrow(&mut app, &ctx, vec![]);
+    }
+    button(&mut app, &ctx, "되돌리기");
+    assert!(app.shortcut_editor.as_ref().unwrap().draft == draft);
     assert!(app.keymap == before);
 }
