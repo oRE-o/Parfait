@@ -1136,3 +1136,75 @@ fn placement_composite_follows_import_target_and_toggles_without_edits() {
     );
     assert_eq!(app.image_import.reserved_bytes(), 0);
 }
+
+pub(crate) fn painting_fixture(path: &Path, merged: bool) -> Vec<u8> {
+    use std::io::Write;
+    use zip::{ZipWriter, write::SimpleFileOptions};
+    let (mime, xml) = match Painting::from_path(path).unwrap() {
+        Painting::OpenRaster => ("image/openraster", "stack.xml"),
+        Painting::Krita => ("application/x-krita", "maindoc.xml"),
+    };
+    let pixels =
+        vec![0, 0, 0, 128, 255, 255, 255, 180, 100, 100, 100, 255, 0, 0, 0, 0];
+    let mut png = Cursor::new(Vec::new());
+    image::RgbaImage::from_raw(2, 2, pixels.clone())
+        .unwrap()
+        .write_to(&mut png, ImageFormat::Png)
+        .unwrap();
+    let mut zip = ZipWriter::new(std::fs::File::create(path).unwrap());
+    let options = SimpleFileOptions::default()
+        .compression_method(zip::CompressionMethod::Stored);
+    for (name, data) in [
+        ("mimetype", mime.as_bytes()),
+        (xml, b"<image/>"),
+        ("preview.png", png.get_ref().as_slice()),
+    ] {
+        zip.start_file(name, options).unwrap();
+        zip.write_all(data).unwrap();
+    }
+    if merged {
+        zip.start_file("mergedimage.png", options).unwrap();
+        zip.write_all(png.get_ref()).unwrap();
+    }
+    zip.finish().unwrap();
+    pixels
+}
+
+#[test]
+fn painting_new_tabs_and_layers_keep_rgba_and_never_bind_to_the_original_archive()
+ {
+    for filename in ["도장.OrA", "꽃.KRA"] {
+        let (dir, mut app) = app();
+        let path = dir.path().join(filename);
+        let pixels = painting_fixture(&path, true);
+        let original = std::fs::read(&path).unwrap();
+        let old = app.documents.active_id().unwrap();
+        app.queue_artwork_files(vec![path.clone()]).unwrap();
+        app.poll_artwork_opens(&egui::Context::default());
+        drain(&mut app);
+        assert!(app.error.is_none(), "{:?}", app.error);
+        let session = &app.documents.active_session;
+        assert_ne!(app.documents.active_id().unwrap(), old);
+        assert!(session.project.is_none() && session.modified());
+        assert!(session.document.name.contains("통합 이미지"));
+        assert_eq!(&*session.document.layers[1].pixels, &pixels);
+        let before = session.document.clone();
+        app.queue_image_import(path.clone(), true).unwrap();
+        drain(&mut app);
+        assert!(app.error.is_none(), "{:?}", app.error);
+        let doc = &app.documents.active_session.document;
+        assert_eq!(doc.layers.len(), before.layers.len() + 1);
+        assert_eq!(&*doc.layers[doc.active].pixels, &pixels);
+        app.undo();
+        assert!(app.documents.active_session.document.same_edit_state(&before));
+        assert_eq!(std::fs::read(&path).unwrap(), original);
+        app.queue_reference(path.clone()).unwrap();
+        drain(&mut app);
+        assert!(app.image_import.reference.is_some());
+        assert!(app.documents.active_session.document.same_edit_state(&before));
+        painting_fixture(&path, false);
+        assert!(
+            decode(&path).err().unwrap().to_string().contains("통합 이미지")
+        );
+    }
+}

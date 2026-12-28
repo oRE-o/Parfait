@@ -1300,10 +1300,15 @@ fn drop_on_visible_brush_palette_reviews_mixed_tips_while_canvas_keeps_opening_p
         "{labels}"
     );
     assert!(!app.tip_import.is_open());
-    drop_at(&mut app, rect.center(), vec![&abr, &stamp, &psd], false);
+    let ora = dir.path().join("flower.ORA");
+    crate::image_import::painting_fixture(&ora, true);
+    let labels = drop_at(&mut app, rect.center(), vec![&ora], true);
+    assert!(labels.contains("통합 이미지") && !labels.contains("새 탭"));
+    drop_at(&mut app, rect.center(), vec![&abr, &stamp, &psd, &ora], false);
     ready(&mut app);
     let review = app.tip_import.review.take().unwrap();
-    assert_eq!(review.items.len(), 4);
+    assert_eq!(review.items.len(), 5);
+    assert_eq!(review.items[4].source.label(), "ORA");
     assert!(review.items[3].source == Source::Psd);
     assert!(review.items[2].source == Source::Image);
     assert!(
@@ -1520,4 +1525,36 @@ fn filtered_mask_changes_preserve_hidden_and_empty_channels_and_restore_defaults
     assert!(app.tip_import.review.as_ref().unwrap().items[1].selected);
     click(&mut app, &ctx, ("action_button", "취소"));
     assert!(app.presets == before && !app.dialog_open());
+}
+
+#[test]
+fn painting_brush_import_skips_preview_only_files_and_keeps_the_chosen_mask() {
+    let dir = tempfile::tempdir().unwrap();
+    let profile = dir.path().join("profile");
+    let mut app = Parfait::open_legacy(profile.clone()).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    let path = dir.path().join("petal.KRA");
+    let bad = dir.path().join("preview.ora");
+    crate::image_import::painting_fixture(&path, true);
+    crate::image_import::painting_fixture(&bad, false);
+    app.queue_tips(&[bad, path.clone()], &ctx).unwrap();
+    ready(&mut app);
+    let review = app.tip_import.review.as_ref().unwrap();
+    assert_eq!(review.items.len(), 1);
+    assert_eq!(review.items[0].source.label(), "KRA");
+    assert!(
+        review.warnings[0].contains("preview.ora")
+            && review.warnings[0].contains("통합 이미지")
+    );
+    click(&mut app, &ctx, ("tip-mask", "petal"));
+    click(&mut app, &ctx, ("tip-channel", "어두운 부분"));
+    click(&mut app, &ctx, ("action_button", "1개 추가"));
+    drop(app);
+    std::fs::remove_file(path).unwrap();
+    let app = Parfait::open_legacy(profile).unwrap();
+    let saved = app.presets.last().unwrap();
+    assert_eq!(saved.name, "petal");
+    let BrushTip::Image { mask, .. } = &saved.brush.tip else { panic!() };
+    assert_eq!(mask.as_slice(), [128, 0, 155, 0]);
 }

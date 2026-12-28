@@ -5,7 +5,7 @@ mod tips;
 pub(crate) const IMPORT_TIPS: &str = concat!(
     "브러시 끝·프리셋 가져오기 · Import brush tips and presets\n",
     "ABR · GBR · GIH · Krita BUNDLE · PBRUSH · ZIP\n",
-    "PSD 통합 이미지 · PNG · JPEG · BMP · TIFF · TGA · WebP\n",
+    "PSD · ORA · KRA 통합 이미지\nPNG · JPEG · BMP · TIFF · TGA · WebP\n",
     "보조 도구에 이미지와 브러시를 함께 놓아도 됩니다. · Drop files here",
 );
 pub(crate) use tips::{TipImport, is_image as is_tip_image, is_tip_file};
@@ -1142,10 +1142,13 @@ impl Parfait {
         let Some(paths) = rfd::FileDialog::new()
             .add_filter("Brush presets / image tips", &formats)
             .add_filter("브러시 묶음 · Brush ZIP", &["zip"])
-            .add_filter("PSD 통합 이미지 · RGB/8 composite", &["psd"])
+            .add_filter(
+                "통합 이미지 · PSD RGB/8 · ORA · KRA",
+                &["psd", "ora", "kra"],
+            )
             .add_filter(
                 "Photoshop · GIMP · Krita",
-                &["abr", "psd", "gbr", "gih", "bundle"],
+                &["abr", "psd", "gbr", "gih", "bundle", "kra"],
             )
             .add_filter(
                 crate::image_import::FILTER,

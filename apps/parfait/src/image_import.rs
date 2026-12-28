@@ -6,6 +6,7 @@ use anyhow::{Context, ensure};
 use eframe::egui;
 use image::{ImageDecoder, ImageFormat, ImageReader};
 use parfait_core::{Document, EditStateId, LayerId};
+pub(crate) use parfait_storage::bundle::painting::Painting;
 use std::{
     io::{Cursor, Read},
     path::{Path, PathBuf},
@@ -17,8 +18,9 @@ mod placement;
 mod reference;
 
 pub(crate) const EXTENSIONS: &[&str] =
-    &["png", "jpg", "jpeg", "bmp", "tif", "tiff", "tga", "webp"];
-pub(crate) const FILTER: &str = "PNG · JPEG · BMP · TIFF · Targa · WebP";
+    &["png", "jpg", "jpeg", "bmp", "tif", "tiff", "tga", "webp", "ora", "kra"];
+pub(crate) const FILTER: &str =
+    "PNG · JPEG · BMP · TIFF · Targa · WebP · ORA/KRA 통합 이미지";
 const MAX_FILE_BYTES: u64 = 32 * 1024 * 1024;
 const IMPORT_RESERVATION: u64 = 320 * 1024 * 1024;
 
@@ -98,16 +100,22 @@ fn decode(path: &Path) -> anyhow::Result<DecodedImage> {
         std::fs::File::open(path).context("이미지 파일을 열 수 없습니다.")?;
     let metadata = file.metadata()?;
     ensure!(metadata.is_file(), "일반 이미지 파일만 가져올 수 있습니다.");
-    ensure!(
-        metadata.len() <= MAX_FILE_BYTES,
-        "이미지 파일은 32 MiB 이하여야 합니다."
-    );
-    let mut encoded = Vec::new();
-    file.take(MAX_FILE_BYTES + 1).read_to_end(&mut encoded)?;
-    ensure!(
-        encoded.len() as u64 <= MAX_FILE_BYTES,
-        "이미지 파일은 32 MiB 이하여야 합니다."
-    );
+    let painting = Painting::from_path(path);
+    let encoded = if let Some(kind) = painting {
+        kind.composite(file, &|| Ok(()))?
+    } else {
+        ensure!(
+            metadata.len() <= MAX_FILE_BYTES,
+            "이미지 파일은 32 MiB 이하여야 합니다."
+        );
+        let mut encoded = Vec::new();
+        file.take(MAX_FILE_BYTES + 1).read_to_end(&mut encoded)?;
+        ensure!(
+            encoded.len() as u64 <= MAX_FILE_BYTES,
+            "이미지 파일은 32 MiB 이하여야 합니다."
+        );
+        encoded
+    };
     let (format, associated_alpha) = formats::inspect(&encoded, path)?;
     let mut reader = ImageReader::with_format(Cursor::new(&encoded), format);
     let mut limits = image::Limits::default();
@@ -137,8 +145,12 @@ fn decode(path: &Path) -> anyhow::Result<DecodedImage> {
         .unwrap_or_default()
         .to_string_lossy()
         .chars()
-        .take(128)
-        .collect();
+        .take(if painting.is_some() { 108 } else { 128 })
+        .collect::<String>();
+    let name = match painting {
+        Some(kind) => format!("{name} · {} 통합 이미지", kind.label()),
+        None => name,
+    };
     Ok(DecodedImage {
         reference_preview: None,
         name,
@@ -436,12 +448,22 @@ impl Parfait {
             .and_then(|image| self.apply_import(target, image));
         self.image_import.applying = false;
         match result {
-            Ok(()) if matches!(target, Target::New) => {
+            Ok(()) => {
                 if let Some(path) = path {
-                    self.remember_file(&path, crate::file_opens::Kind::Image);
+                    if matches!(target, Target::New) {
+                        self.remember_file(
+                            &path,
+                            crate::file_opens::Kind::Image,
+                        );
+                    }
+                    if let Some(kind) = Painting::from_path(&path) {
+                        self.notice = Some(format!(
+                            "{}에 저장된 통합 이미지 한 장을 가져왔습니다. 원본 레이어와 애니메이션은 제외됩니다.",
+                            kind.label()
+                        ));
+                    }
                 }
             }
-            Ok(()) => {}
             Err(error) => {
                 if matches!(target, Target::New)
                     && let Some(path) = &path
@@ -597,3 +619,5 @@ impl Parfait {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+pub(crate) use tests::painting_fixture;

@@ -28,7 +28,8 @@
 - [x] [도구 속성과 필압 설정](#도구-속성과-필압-설정)에서 글꼴과 폭에 맞춰 숫자·트랙과 필압 버튼을 배치하고 최소 창에서 저장과 닫기를 확인했다.
 - [x] [보조 도구 견본](#보조-도구-견본)에서 획·끝 모양·이름 표시 전환, 설정 저장, 큰 글꼴과 여러 열의 이름 끝 번호·선택 상태를 확인했다.
 - [x] [PSD 통합 이미지와 마스크 일괄 변경](#psd-통합-이미지와-마스크-일괄-변경). 저장된 합성만 읽고 가져오기·드롭 위치·ZIP·검색·마스크 복원·재시작을 확인했다.
-- [ ] OpenRaster와 Krita 작업 파일의 공개 규격에서 저장된 합성 PNG를 확인한다. 지원할 수 있는 형식은 원본 앱이나 외부 파일 참조 없이 팁으로 읽고 누락·손상과 크기 제한을 검사한다.
+- [x] [OpenRaster와 Krita 통합 이미지](#openraster와-krita-통합-이미지). 저장된 합성을 팁·새 그림·레이어·참조로 사용하고 누락, 손상, 크기 제한과 원본 보존을 확인했다.
+- [ ] GIMP PAT v1의 타일 하나를 브러시 끝으로 읽고 Photoshop PAT와 구별한다. 색상·알파별 마스크 선택과 손상 파일을 확인한다.
 - [ ] 마감 시 검증한 범위와 외부 앱·실기에서 남은 확인을 나눠 인계하고 원격 상태를 대조한다.
 
 ## ABR 샘플 읽기
@@ -343,4 +344,18 @@ cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline 
 ```sh
 cargo test --locked --offline -j 1 -p parfait-storage --lib -- psd --test-threads=1
 cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline -j 1 -p parfait --bin parfait -- brushes::tips:: file_opens:: psd_import:: shortcut_search_uses_menu_names --test-threads=1
+```
+
+## OpenRaster와 Krita 통합 이미지
+
+보조 도구에 ORA와 KRA를 섞어 놓으면 [모양과 획을 검토](images/paintingtips-2026-12-28.png)하고 각 이미지의 알파나 명암을 선택할 수 있다. 캔버스에 놓으면 새 탭으로 열고, 파일 메뉴에서 [레이어로 배치](images/paintinglayer-2026-12-28.png)하거나 참조 그림으로도 읽는다. 단축키에서 `ORA tip`, `KRA 통합 이미지`, `Open KRA`, `Import ORA`를 찾을 수 있다.
+
+[OpenRaster 파일 구성](https://www.openraster.org/baseline/file-layout-spec.html), [Krita 문서](https://docs.krita.org/en/general_concepts/file_formats/file_kra.html), [PRONOM](https://pronom.nationalarchives.gov.uk/fmt/999)을 참고했다. [읽기 코드](../crates/parfait-storage/src/bundle/painting.rs)는 mimetype과 필수 XML 항목 유무를 확인하고 루트의 `mergedimage.png`만 읽는다. XML 내용, 외부 참조, 원본 레이어, 애니메이션, ICC 변환은 처리하지 않는다. 통합 이미지가 없으면 미리보기로 대체하지 않고 안내한다. 브러시 ZIP 내부의 ORA·KRA도 열지 않는다.
+
+- 파일 128 MiB, 내부 항목 4096개, 통합 PNG 32 MiB가 상한이다. 그림과 참조는 한 변 4096 px까지다. 브러시용 입력은 한 번에 128 MiB까지, 한 변 8192 px, 디코딩한 픽셀 64 MiB까지다. PSD와 ORA·KRA 팁의 합산 디코딩 예산은 256 MiB다.
+- 직접 만든 시험 자료로 저장소 8건, [브러시](../apps/parfait/src/brushes/tips/tests.rs)·[이미지](../apps/parfait/src/image_import/tests.rs) 등 앱 35건 통과. 누락·잘못된 형식·취소·경로·크기, 드롭 위치, RGBA, 레이어 실행 취소, 원본 보존, 팁을 저장하고 원본 없이 다시 열기를 확인했다. macOS 별도 프로필로 Graphite 18 pt와 Plum 16 pt 화면을 확인했다. 실제 Krita·GIMP에서 저장한 작업 파일, Windows·Linux는 미검증이다.
+
+```sh
+cargo test --locked --offline -j 1 -p parfait-storage --lib -- bundle:: --test-threads=1
+cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline -j 1 -p parfait --bin parfait -- brushes::tips:: file_opens:: image_import::tests::painting image_import::tests::malformed image_import::tests::encoded shortcut_search_uses_menu_names --test-threads=1
 ```

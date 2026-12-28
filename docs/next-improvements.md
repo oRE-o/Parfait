@@ -28,7 +28,8 @@
 - [도구 속성과 필압 설정](brush-workflow-2026-12-28.md#도구-속성과-필압-설정)은 글꼴과 폭에 따라 트랙과 입력란을 재배치한다. [Graphite·Verdana](images/pressure-graphite-2026-12-28.png)와 [Classic](images/stroke-classic-2026-12-28.png) 24 pt, 기본 12 pt 화면과 관련 검사 32건을 확인했다.
 - [보조 도구 견본](brush-workflow-2026-12-28.md#보조-도구-견본)은 [획](images/sampleink-2026-12-28.png)·[끝 모양](images/sampletips-2026-12-28.png)·[이름](images/samplefinder-2026-12-28.png)을 전환하고 프리셋으로 저장한다. 여러 열과 검색 결과의 끝 번호, 같은 항목 재선택 시 편집 보존 등 49건 통과.
 - [PSD 통합 이미지와 마스크 일괄 변경](brush-workflow-2026-12-28.md#psd-통합-이미지와-마스크-일괄-변경)으로 PSD를 보조 도구에 놓아 팁을 만들고 검색 결과의 마스크를 한꺼번에 바꾼다. [Graphite 16 pt](images/psd-tips-2026-12-28.png)와 [Plum 24 pt](images/psd-tips-large-2026-12-28.png), 저장소 14건·앱 34건 통과. 실물 Photoshop·CSP 왕복은 미검증이다.
-- 다음은 OpenRaster·Krita 작업 파일에서 저장된 합성 PNG를 로컬로 읽어 팁으로 쓰는 경로를 검토한다. 공개 규격, 외부 참조 차단, 압축 해제 한도, 합성 누락과 잘못된 파일의 안내를 확인한다.
+- [OpenRaster와 Krita 통합 이미지](brush-workflow-2026-12-28.md#openraster와-krita-통합-이미지)를 [보조 도구](images/paintingtips-2026-12-28.png), 새 탭, [레이어 배치](images/paintinglayer-2026-12-28.png), 참조로 읽는다. 저장소 8건과 앱 35건 통과. 원본 레이어 복원과 실물 앱 대조는 남았다.
+- 다음은 [GIMP PAT v1](https://developer.gimp.org/core/standards/pat/)의 타일 한 장을 팁으로 읽는다. Photoshop PAT 구별, 알파·명암 선택, 손상 거부와 다시 열기를 확인한다.
 
 ## 12월 27~28일 스킨과 기능 개발
 
