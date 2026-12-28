@@ -1103,3 +1103,152 @@ fn about_report_copy_excludes_local_path_and_honors_privacy() {
         assert_eq!(app.documents.active_session.document, art);
     }
 }
+
+#[test]
+fn preference_profiles_save_compare_scope_restore_cancel_and_apply() {
+    use crate::theme::{Accent, Skin};
+    let (dir, mut app, ctx) = setup();
+    let before = app.options.clone();
+    let view = app.display;
+    let art = app.documents.active_session.document.clone();
+    let open = |app: &mut Parfait| {
+        for _ in 0..4 {
+            narrow(app, &ctx, vec![]);
+        }
+        tap(app, &ctx, Id::new("preference_profiles"));
+        for _ in 0..4 {
+            narrow(app, &ctx, vec![]);
+        }
+        assert!(app.settings.dialog.as_ref().unwrap().profiles.is_some());
+    };
+    let button = |app: &mut Parfait, name: &str| {
+        tap(app, &ctx, Id::new(("action_button", name)))
+    };
+    let choose = |app: &mut Parfait| {
+        tap(app, &ctx, Id::new("named_sets"));
+        narrow(app, &ctx, vec![]);
+        tap(app, &ctx, Id::new(("named_set", 0usize)));
+        narrow(app, &ctx, vec![]);
+    };
+    let d = app.settings.dialog.as_mut().unwrap();
+    d.candidate.skin = Skin::Lagoon;
+    d.candidate.accent = Accent::Custom([3, 65, 127]);
+    d.candidate.font_size = 16.;
+    d.candidate.subtool_density = Density::Compact;
+    d.candidate.copy_naming = parfait_core::CopyNaming::Korean;
+    d.candidate.space_pan = !before.space_pan;
+    d.candidate.spring_delay_ms = 402;
+    d.candidate.mask_color = [255, 180, 8];
+    d.candidate.remember_recent_files = false;
+    d.candidate.clipboard_read = false;
+    d.candidate.autosave_delay_ms = 810;
+    d.candidate.font_path = Some("private/path.ttf".into());
+    d.display.rulers = !view.rulers;
+    open(&mut app);
+    tap(&mut app, &ctx, Id::new("new_set_name"));
+    narrow(&mut app, &ctx, vec![Event::Text("펜 작업".into())]);
+    button(&mut app, "초안 저장");
+    let file =
+        std::fs::read_to_string(dir.path().join("preference-presets.json"))
+            .unwrap();
+    assert!(file.contains("펜 작업"));
+    for secret in [
+        "private",
+        "font_path",
+        "autosave",
+        "clipboard",
+        "recent",
+        "calibration",
+        "toolbar",
+        "controller",
+        "recovery",
+    ] {
+        assert!(!file.contains(secret), "{secret}");
+    }
+    button(&mut app, "돌아가기");
+    for _ in 0..3 {
+        narrow(&mut app, &ctx, vec![]);
+    }
+    tap(&mut app, &ctx, Id::new("settings_cancel"));
+    assert!(app.settings.dialog.is_none());
+    assert_eq!(app.options, before);
+    app.execute_command(Command::EditPreferences, &ctx);
+    open(&mut app);
+    choose(&mut app);
+    let out = narrow(&mut app, &ctx, vec![]);
+    assert!(visible(&out, "초안 반영"));
+    assert_eq!(app.settings.dialog.as_ref().unwrap().candidate, before);
+    tap(&mut app, &ctx, Id::new(("preset_scope", 1usize)));
+    button(&mut app, "초안 반영");
+    let d = app.settings.dialog.as_ref().unwrap();
+    assert_eq!(d.candidate.skin, Skin::Lagoon);
+    assert_eq!(d.candidate.space_pan, before.space_pan);
+    assert_eq!(d.display.rulers, !view.rulers);
+    assert_eq!(d.candidate.font_path, before.font_path);
+    assert_eq!(app.options, before);
+    open(&mut app);
+    button(&mut app, "복원");
+    assert_eq!(app.settings.dialog.as_ref().unwrap().candidate, before);
+    assert_eq!(app.settings.dialog.as_ref().unwrap().display, view);
+    open(&mut app);
+    choose(&mut app);
+    button(&mut app, "초안 반영");
+    for _ in 0..4 {
+        narrow(&mut app, &ctx, vec![]);
+    }
+    narrow(&mut app, &ctx, vec![apply(), release()]);
+    assert!(app.settings.dialog.is_none(), "{:?}", app.error);
+    assert_eq!(app.options.skin, Skin::Lagoon);
+    assert_eq!(app.options.space_pan, !before.space_pan);
+    assert_eq!(app.options.clipboard_read, before.clipboard_read);
+    assert_eq!(app.options.autosave_delay_ms, before.autosave_delay_ms);
+    assert_eq!(app.documents.active_session.document, art);
+    drop(app);
+    let app = Parfait::open_legacy(dir.path().into()).unwrap();
+    assert_eq!(app.options.skin, Skin::Lagoon);
+    assert_eq!(app.options.font_size, 16.);
+    assert_eq!(app.options.mask_color, [255, 180, 8]);
+    assert_eq!(app.display.rulers, !view.rulers);
+}
+
+#[test]
+fn preference_profile_invalid_file_does_not_change_draft_or_artwork() {
+    let (dir, mut app, ctx) = setup();
+    let before = app.options.clone();
+    let document = app.documents.active_session.document.clone();
+    let button = |app: &mut Parfait, name: &str| {
+        tap(app, &ctx, Id::new(("action_button", name)))
+    };
+    tap(&mut app, &ctx, Id::new("preference_profiles"));
+    for _ in 0..4 {
+        narrow(&mut app, &ctx, vec![]);
+    }
+    tap(&mut app, &ctx, Id::new("new_set_name"));
+    narrow(&mut app, &ctx, vec![Event::Text("Test".into())]);
+    button(&mut app, "초안 저장");
+    button(&mut app, "돌아가기");
+    let path = dir.path().join("preference-presets.json");
+    let mut file: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    file["items"][0]["value"]["font_size"] = serde_json::json!(3000.);
+    let invalid = serde_json::to_vec(&file).unwrap();
+    std::fs::write(&path, &invalid).unwrap();
+    for _ in 0..4 {
+        narrow(&mut app, &ctx, vec![]);
+    }
+    tap(&mut app, &ctx, Id::new("preference_profiles"));
+    for _ in 0..4 {
+        narrow(&mut app, &ctx, vec![]);
+    }
+    tap(&mut app, &ctx, Id::new("named_sets"));
+    narrow(&mut app, &ctx, vec![]);
+    tap(&mut app, &ctx, Id::new(("named_set", 0usize)));
+    button(&mut app, "초안 반영");
+    assert!(app.settings.dialog.as_ref().unwrap().profiles.is_some());
+    narrow(&mut app, &ctx, vec![key(Key::Escape)]);
+    let dialog = app.settings.dialog.as_ref().unwrap();
+    assert!(dialog.profiles.is_none());
+    assert_eq!(dialog.candidate, before);
+    assert_eq!(std::fs::read(&path).unwrap(), invalid);
+    assert_eq!(app.documents.active_session.document, document);
+}

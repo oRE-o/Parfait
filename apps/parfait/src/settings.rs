@@ -228,6 +228,8 @@ pub(crate) struct SettingsDialog {
     page_search: preferences_ui::PageSearch,
     accent_hex: Option<String>,
     skin_exchange: preferences_ui::SkinExchange,
+    profiles: Option<Box<preferences_ui::profiles::Profiles>>,
+    restore_profile: Option<preferences_ui::profiles::Restore>,
     keys: dialog_keys::DialogKeys,
     pub(crate) modifier_scope: Option<crate::tools::ToolCategory>,
     pub(crate) reveal_gesture: Option<Gesture>,
@@ -341,6 +343,8 @@ impl Parfait {
             page_search: Default::default(),
             accent_hex: None,
             skin_exchange: Default::default(),
+            profiles: None,
+            restore_profile: None,
             keys: Default::default(),
             modifier_scope: None,
             reveal_gesture: None,
@@ -385,6 +389,16 @@ impl Parfait {
         let Some(mut dialog) = self.settings.dialog.take() else {
             return;
         };
+        if let Some(mut profiles) = dialog.profiles.take() {
+            if !profiles.show(ctx, &mut dialog) {
+                dialog.profiles = Some(profiles);
+            } else {
+                ctx.memory_mut(|m| m.stop_text_input());
+                ctx.request_repaint();
+            }
+            self.settings.dialog = Some(dialog);
+            return;
+        }
         let popup_open = egui::Popup::is_any_open(ctx);
         let apply_shortcut = dialog.keys.apply_shortcut(ctx);
         let mut accept = false;
@@ -452,6 +466,7 @@ impl Parfait {
                 let ok = crate::widgets::primary_button(ui, "확인", 80.).on_hover_text(format!("설정 적용 · {}", dialog_keys::APPLY));
                 if dialog.command == Command::EditPreferences {
                     self.preference_changes(ui, &mut dialog);
+                    dialog.profiles_button(ui,&self.recovery_path);
                 }
                 if ui.available_width() > ui.text_style_height(&egui::TextStyle::Button) * 5.8 {
                     ui.weak(dialog_keys::APPLY);

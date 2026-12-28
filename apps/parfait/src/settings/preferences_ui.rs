@@ -78,6 +78,7 @@ mod folder_blend;
 mod layer_names;
 mod mask;
 mod opacity;
+pub(super) mod profiles;
 mod sections;
 mod skin;
 #[cfg(test)]
