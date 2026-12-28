@@ -133,7 +133,7 @@ impl Item {
             let tag = self.source.label();
             let label = ui.painter().layout_no_wrap(
                 tag.to_owned(),
-                egui::FontId::proportional(11.),
+                egui::FontId::proportional((font.size * 0.7).clamp(11., 16.)),
                 style.text_color(),
             );
             let pos = rect.right_top() + egui::vec2(-label.size().x - 7., 4.);
@@ -209,7 +209,11 @@ impl Review {
         let bundled = self.items.iter().any(|i| i.bundle.is_some());
         let mixed = self.items.iter().any(|item| item.source != first.source);
         ui.horizontal_wrapped(|ui| {
-            ui.heading("브러시 가져오기");
+            let heading =
+                egui::TextStyle::Body.resolve(ui.style()).size.max(17.);
+            ui.label(
+                egui::RichText::new("브러시 가져오기").strong().size(heading),
+            );
             if bundled && self.files == 1 {
                 ui.weak("Krita · BUNDLE");
             } else if !mixed {
@@ -266,6 +270,14 @@ impl Review {
                 .on_hover_text(&summary);
         });
         if self.details {
+            let back = !egui::Popup::is_any_open(ui.ctx())
+                && ui.input_mut(|i| {
+                    i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)
+                });
+            if back {
+                self.details = false;
+                ui.ctx().request_repaint();
+            }
             ui.separator();
             egui::ScrollArea::vertical()
                 .id_salt("tip-errors")
@@ -342,7 +354,10 @@ impl Review {
             }
         };
         if bundled {
-            info.insert_str(0, "Krita 팁만 가져옵니다. KPP 설정·패턴 제외 · ");
+            info.insert_str(
+                0,
+                "Krita 묶음은 팁만 지원 · KPP 설정·패턴 제외 · ",
+            );
         }
         if self
             .items
@@ -357,8 +372,36 @@ impl Review {
             ui.add(egui::Label::new(&info).wrap());
         }
         ui.separator();
+        let width =
+            ui.available_width() - ui.spacing().scroll.allocated_width() - 4.;
+        let columns = ((width + 6.) / if large { 148. } else { 126. })
+            .floor()
+            .max(1.) as usize;
+        let apply = self.keys.apply_shortcut(ui.ctx());
+        let preview = !egui::Popup::is_any_open(ui.ctx())
+            && !self.filter.composing(ui)
+            && ui.input_mut(|input| {
+                let mut toggle = false;
+                input.events.retain(|event| {
+                    if let egui::Event::Key {
+                        key: egui::Key::P,
+                        pressed: true,
+                        modifiers,
+                        repeat,
+                        ..
+                    } = event
+                        && modifiers.command_only()
+                    {
+                        toggle |= !repeat;
+                        return false;
+                    }
+                    true
+                });
+                toggle
+            });
         let mut count = self.items.iter().filter(|i| i.selected).count();
-        let results = self.filter.show(ui, &mut self.items, slots, &mut count);
+        let results =
+            self.filter.show(ui, &mut self.items, slots, &mut count, columns);
         let visible = &results.indices;
         let filtered = visible.len() != self.items.len();
         let hidden =
@@ -382,8 +425,9 @@ impl Review {
                 .on_hover_text("보조 도구 분류 · Sub tool group");
             if ui
                 .selectable_label(self.strokes, "획 보기")
-                .on_hover_text("획 미리보기 · Preview strokes")
+                .on_hover_text("획 미리보기 · Preview strokes · Ctrl/Cmd+P")
                 .clicked()
+                || preview
             {
                 self.strokes = !self.strokes;
             }
@@ -462,11 +506,6 @@ impl Review {
             ))
             .on_hover_text(hint);
         }
-        let width =
-            ui.available_width() - ui.spacing().scroll.allocated_width() - 4.;
-        let columns = ((width + 6.) / if large { 148. } else { 126. })
-            .floor()
-            .max(1.) as usize;
         let tile = egui::vec2(
             (width + 6.) / columns as f32 - 6.,
             if compact { 99. } else { 130. },
@@ -561,7 +600,9 @@ impl Review {
             self.repeats = super::duplicates::annotate(&mut self.items);
         }
         ui.separator();
-        widgets::action_row(ui, |ui| {
+        // Anchor both buttons to the top so a large font cannot shift the
+        // second button when the first one expands the row.
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
             if widgets::action_button(ui, "취소", 76.)
                 .on_hover_text("취소 · Cancel · Esc")
                 .clicked()
@@ -582,10 +623,12 @@ impl Review {
                     )
                 })
                 .inner
-                .on_hover_text(
-                    "선택한 모양을 새 브러시로 저장 · Import selected tips",
-                )
+                .on_hover_text(format!(
+                    "선택한 모양을 새 브러시로 저장 · Import selected tips · {}",
+                    widgets::dialog_keys::APPLY
+                ))
                 .clicked()
+                || (apply && count > 0)
             {
                 return Some(true);
             }
