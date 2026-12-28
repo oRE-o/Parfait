@@ -67,6 +67,15 @@ const ENTRIES: &[Entry] = &[
         ],
     },
     Entry {
+        title: "VBR  ·  GIMP",
+        aliases: "김프 매개변수 생성 브러시 generated parametric circle square diamond",
+        icon: Icon::Brush,
+        text: [
+            "1.0·1.5의 원·사각형·마름모를 고정 이미지로 근사합니다. 크기와 간격을 환산하며 경도·회전·꼭짓점은 다시 편집할 수 없습니다. 필압은 기본값입니다.",
+            "Approximate v1.0 and v1.5 shapes as fixed masks. Size and spacing are converted. Hardness, rotation and spikes are baked in. Pressure uses Parfait defaults.",
+        ],
+    },
+    Entry {
         title: "PAT  ·  GIMP",
         aliases: "김프 Photoshop 포토샵 타일 패턴",
         icon: Icon::Grid,
@@ -94,12 +103,12 @@ const ENTRIES: &[Entry] = &[
         ],
     },
     Entry {
-        title: "F2  ·  이름과 간격  ·  Name and spacing",
+        title: "F2  ·  이름·크기·간격  ·  Name, size and spacing",
         aliases: "편집 이름 변경 도장 연속 넓게 복원 rename edit stamp reset",
         icon: Icon::Rename,
         text: [
-            "검토 중 연필을 누르거나 검색 결과에서 F2를 누르세요. 끝 모양과 획을 보며 간격을 바꿉니다. 적용 후 체크한 브러시만 추가됩니다.",
-            "Click the pencil or press F2 on a search result. Preview the tip and stroke while adjusting spacing. Apply, then add the checked brushes.",
+            "검토 중 연필을 누르거나 검색 결과에서 F2를 누르세요. 끝 모양과 획을 보며 크기와 간격을 바꿉니다. 적용 후 체크한 브러시만 추가됩니다.",
+            "Click the pencil or press F2 on a search result. Preview the tip and stroke while adjusting size and spacing. Apply, then add the checked brushes.",
         ],
     },
     Entry {
@@ -470,6 +479,8 @@ mod tests {
             "Netpbm",
             "회색조",
             "abr",
+            "vbr",
+            "parametric",
             "gbr",
             "gih",
             "pat",

@@ -4,7 +4,7 @@ mod preview;
 mod tips;
 pub(crate) const IMPORT_TIPS: &str = concat!(
     "브러시 끝·프리셋 가져오기 · Import brush tips and presets\n",
-    "ABR · GBR · GIH · GIMP PAT · Krita BUNDLE · PBRUSH · ZIP\n",
+    "ABR · GBR · GIH · VBR · GIMP PAT · Krita BUNDLE · PBRUSH · ZIP\n",
     "PSD · ORA · KRA 통합 이미지\nPNG · JPEG · BMP · TIFF · TGA · WebP · Netpbm\n",
     "보조 도구에 이미지와 브러시를 함께 놓아도 됩니다. · Drop files here",
 );
@@ -516,6 +516,8 @@ pub(crate) fn library_tip_image(brush: &Brush) -> egui::ColorImage {
     )
 }
 
+const PREVIEW_SIZE: f32 = 38.;
+
 fn stroke_preview(
     brush: &Brush,
     background: [u8; 4],
@@ -529,7 +531,7 @@ fn stroke_preview(
         pixel.copy_from_slice(&background);
     }
     let mut preview = brush.clone();
-    preview.size = preview.size.min(38.);
+    preview.size = preview.size.min(PREVIEW_SIZE);
     preview.color = ink;
     preview.erase = false;
     if matches!(
@@ -1153,7 +1155,7 @@ impl Parfait {
         }
         let mut formats = crate::image_import::EXTENSIONS.to_vec();
         formats.extend([
-            "abr", "psd", "gbr", "gih", "pat", "bundle", "pbrush", "zip",
+            "abr", "psd", "gbr", "gih", "vbr", "pat", "bundle", "pbrush", "zip",
         ]);
         formats.extend_from_slice(tips::NETPBM);
         let Some(paths) = rfd::FileDialog::new()
@@ -1167,7 +1169,7 @@ impl Parfait {
             )
             .add_filter(
                 "Photoshop · GIMP · Krita",
-                &["abr", "psd", "gbr", "gih", "pat", "bundle", "kra"],
+                &["abr", "psd", "gbr", "gih", "vbr", "pat", "bundle", "kra"],
             )
             .add_filter(
                 crate::image_import::FILTER,

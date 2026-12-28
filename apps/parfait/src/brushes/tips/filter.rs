@@ -39,6 +39,7 @@ impl Filter {
                 }
                 let aliases = match item.source {
                     Source::Netpbm(_) => "Netpbm PNM Image 그림 마스크 mask",
+                    Source::Vbr => "GIMP 김프 생성 브러시 parametric generated",
                     Source::Pat => "GIMP 김프 패턴 무늬 pattern tile",
                     Source::Gbr | Source::Gih => "GIMP 김프",
                     Source::Abr => "Photoshop 포토샵",
@@ -58,7 +59,7 @@ impl Filter {
                         item.initial.as_ref().map_or("", |v| v.name.as_str()),
                         &item.filename,
                         item.bundle.as_deref().unwrap_or_default(),
-                        item.pipe_info.as_deref().unwrap_or_default(),
+                        item.source_info.as_deref().unwrap_or_default(),
                         if item.in_zip {
                             "ZIP 압축 묶음"
                         } else if item.bundle.is_some() {
@@ -147,7 +148,9 @@ impl Filter {
             scope
         );
         if !packing {
-            hint.push_str("\nF2 이름과 간격 편집 · Edit name and spacing");
+            hint.push_str(
+                "\nF2 이름·크기·간격 편집 · Edit name, size and spacing",
+            );
         }
         let edited = self.edited.take();
         let batch =

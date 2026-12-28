@@ -293,6 +293,8 @@ fn shortcut_search_uses_menu_names_aliases_exact_keys_and_blocks_empty_results()
         ("Open KRA", Command::OpenProject),
         ("Import ORA", Command::ImportImage),
         ("ORA 열기", Command::OpenProject),
+        (".VBR", Command::ImportBrushes),
+        ("김프 생성 브러시", Command::ImportBrushes),
         (".GBR", Command::ImportBrushes),
         ("GIMP Pattern", Command::ImportBrushes),
         (".PAT", Command::ImportBrushes),

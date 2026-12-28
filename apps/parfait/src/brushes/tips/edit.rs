@@ -1,11 +1,15 @@
 //! Per-tip edits stay in the import review until the batch is registered.
 use super::{Item, Parfait, Review, duplicates, egui, ui_text, widgets};
-use crate::{brushes::preview::Preview, settings::search};
+use crate::{
+    brushes::{PREVIEW_SIZE, preview::Preview},
+    settings::search,
+};
 use egui::{Key, Modifiers, Ui, vec2};
 
 #[derive(Clone)]
 pub(super) struct Values {
     pub(super) name: String,
+    pub(super) size: f32,
     spacing: f32,
 }
 
@@ -31,6 +35,7 @@ impl Item {
     fn values(&self) -> Values {
         Values {
             name: self.preset.name.clone(),
+            size: self.preset.brush.size,
             spacing: self.preset.brush.spacing,
         }
     }
@@ -72,6 +77,10 @@ impl Review {
                 item.preset.name =
                     ui_text::display_name(draft.values.name.trim());
                 item.set_spacing(draft.values.spacing);
+                if item.preset.brush.size != draft.values.size {
+                    item.preset.brush.size = draft.values.size;
+                    item.stroke = None;
+                }
                 self.repeats = duplicates::annotate(&mut self.items);
             }
             None if !result.should_close() => {
@@ -97,7 +106,7 @@ impl Draft {
             return Err("브러시 이름을 입력하세요.");
         }
         // Older PBRUSH files allow names up to 128 bytes. Keep them intact
-        // when only spacing changes, and permit restoring their initial value.
+        // when only size or spacing changes, and permit restoring their initial value.
         let current = &items[self.index];
         let original =
             current.initial.as_ref().map_or(&current.preset.name, |v| &v.name);
@@ -140,7 +149,7 @@ impl Draft {
                 true,
                 22.,
             );
-            ui.strong("브러시 이름과 간격");
+            ui.strong("브러시 이름·크기·간격");
             ui.weak(format!("{} / {}", self.index + 1, items.len()));
         });
         let source = format!("{}  ·  {}", item.source.label(), item.filename);
@@ -177,13 +186,28 @@ impl Draft {
                         ui.colored_label(ui.visuals().warn_fg_color, message);
                     }
                 });
-                if spacing_controls(ui, &mut self.values.spacing) {
+                let initial = item.initial.as_ref().map_or(item.preset.brush.size, |v| v.size);
+                let before = self.values.size.min(PREVIEW_SIZE);
+                size_controls(ui, &mut self.values.size, initial);
+                if spacing_controls(ui, &mut self.values.spacing)
+                    || before != self.values.size.min(PREVIEW_SIZE)
+                {
                     self.preview = Default::default();
                 }
                 let mut brush = item.preset.brush.clone();
                 brush.spacing = self.values.spacing;
+                brush.size = self.values.size;
                 self.preview.show(ui, &brush, false);
-                ui.weak("검토 목록에만 반영됩니다. 선택한 브러시는 추가할 때 저장됩니다.");
+                if brush.size > PREVIEW_SIZE {
+                    ui.weak(format!("획 미리보기는 최대 {} px", PREVIEW_SIZE))
+                        .on_hover_text("Scaled stroke preview · 저장 크기는 바뀌지 않습니다.");
+                }
+                if let Some(info) = &item.source_info {
+                    ui.collapsing("원본 정보 · Source", |ui| {
+                        ui.label(info.as_ref());
+                    });
+                }
+                ui.weak("선택한 브러시를 추가할 때 저장됩니다.");
                 (nav.enter, validation.is_ok() && !self.field.composing)
             }).inner;
         ui.separator();
@@ -205,7 +229,7 @@ impl Draft {
                 ui,
                 widgets::Icon::Undo,
                 false,
-                "가져올 때의 이름과 간격으로 복원 · Reset name and spacing",
+                "가져올 때의 이름·크기·간격 복원 · Reset name, size and spacing",
             );
             #[cfg(test)]
             ui.data_mut(|d| {
@@ -228,6 +252,46 @@ impl Draft {
         }
         action
     }
+}
+
+fn size_controls(ui: &mut Ui, size: &mut f32, initial: f32) {
+    ui.horizontal_wrapped(|ui| {
+        let label = ui.label("크기");
+        let mut px = *size;
+        if ui
+            .add(
+                egui::DragValue::new(&mut px)
+                    .range(1.0..=512.)
+                    .speed(0.25)
+                    .max_decimals(2)
+                    .suffix(" px"),
+            )
+            .labelled_by(label.id)
+            .on_hover_text("등록할 브러시 크기 · Brush size in pixels")
+            .changed()
+            && px.is_finite()
+        {
+            *size = px.clamp(1., 512.);
+        }
+        for (name, target, hint) in [
+            ("÷2", (*size * 0.5).max(1.), "절반 · Half size"),
+            ("×2", (*size * 2.).min(512.), "두 배 · Double size"),
+            ("처음", initial, "크기만 복원 · Original size"),
+        ] {
+            let tip = format!("{hint} · {target:.2} px");
+            let button = ui
+                .add_enabled(*size != target, egui::Button::new(name))
+                .on_disabled_hover_text(&tip)
+                .on_hover_text(tip);
+            #[cfg(test)]
+            ui.data_mut(|d| {
+                d.insert_temp(egui::Id::new(("tip-size", name)), button.rect)
+            });
+            if button.clicked() {
+                *size = target;
+            }
+        }
+    });
 }
 
 pub(super) fn spacing_controls(ui: &mut Ui, spacing: &mut f32) -> bool {

@@ -37,13 +37,24 @@ impl Item {
             self.source.label(),
             self.preset.brush.spacing * 100.
         );
+        if w > 0 {
+            label.push_str(&format!(
+                "\n브러시 크기 · {:.2} px",
+                self.preset.brush.size
+            ));
+        }
         if matches!(self.source, Source::Psd | Source::Painting(_)) {
             label.push_str("\n저장된 통합 이미지 · 레이어와 저장 선택 제외\nStored composite only · No layers or saved selections");
         }
-        if let Some(info) = &self.pipe_info {
-            label.push_str(&format!(
-                "\n{info}\n개별 팁으로 가져오기 · Switching not imported"
-            ));
+        if let Some(info) = &self.source_info {
+            label.push_str(&format!("\n{info}"));
+            if self.source == Source::Gih {
+                label.push_str(
+                    "\n개별 팁으로 가져오기 · Switching not imported",
+                );
+            } else if self.source == Source::Vbr {
+                label.push_str("\nApproximate mask · Parfait dynamics");
+            }
         }
         if matches!(self.source, Source::Netpbm(_)) {
             label
@@ -57,8 +68,9 @@ impl Item {
         }
         if let Some(values) = &self.initial {
             label.push_str(&format!(
-                "\n처음 이름 · {} · 간격 {:.1}%",
+                "\n처음 이름 · {} · 크기 {:.1} px · 간격 {:.1}%",
                 values.name,
+                values.size,
                 self.original_spacing() * 100.
             ));
         }
@@ -94,7 +106,7 @@ impl Item {
             let button =
                 ui.interact(pen, id.with("edit"), egui::Sense::click());
             let hint = format!(
-                "{name} · 이름과 간격 편집 · Edit name and spacing · F2"
+                "{name} · 이름·크기·간격 편집 · Edit name, size and spacing · F2"
             );
             button.widget_info(|| {
                 egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &hint)
@@ -453,6 +465,7 @@ impl Review {
                     Source::Painting(crate::image_import::Painting::Krita),
                     "KRA 통합 이미지만",
                 ),
+                (Source::Vbr, "VBR 고정 마스크 근사"),
                 (Source::Gih, "GIH 낱개로 분리"),
                 (Source::Pat, "GIMP PAT 한 칸만"),
                 (Source::Gbr, "GBR 모양과 간격"),
@@ -479,6 +492,11 @@ impl Review {
                     "기본값을 쓰며 질감은 제외됩니다."
                 )
                 .into(),
+                Source::Vbr if self.items.len() == 1 => format!(
+                    "고정 마스크로 근사 · 크기 {:.1} px · 간격 {:.1}%",
+                    first.preset.brush.size, first.preset.brush.spacing * 100.
+                ),
+                Source::Vbr => "모양·경도·회전을 고정 마스크로 근사합니다. 필압은 기본값을 씁니다.".into(),
                 Source::Gbr if self.items.len() == 1 => format!(
                     "적용 간격 {:.1}% · 현재 그리기 색을 씁니다.",
                     first.preset.brush.spacing * 100.
@@ -487,8 +505,8 @@ impl Review {
                     "모양과 간격을 가져옵니다. 현재 색을 씁니다.".into()
                 }
                 Source::Pat => "GIMP 패턴 한 칸에서 알파나 명암을 선택합니다. 현재 색으로 그리며 패턴은 반복되지 않습니다.".into(),
-                Source::Gih if self.items.iter().all(|item|item.pipe_info==first.pipe_info) => format!(
-                    "개별 팁으로 가져옵니다. 전환 제외 · {}",first.pipe_info.as_deref().unwrap_or_default()),
+                Source::Gih if self.items.iter().all(|item|item.source_info==first.source_info) => format!(
+                    "개별 팁으로 가져옵니다. 전환 제외 · {}",first.source_info.as_deref().unwrap_or_default()),
                 Source::Gih => concat!(
                     "각 모양을 개별 브러시로 가져옵니다. ",
                     "팁 전환 규칙은 제외됩니다."

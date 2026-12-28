@@ -24,6 +24,7 @@ pub(super) enum Source {
     Painting(Painting),
     Bundle,
     Gbr,
+    Vbr,
     Pat,
     Gih,
     Netpbm(&'static str),
@@ -57,6 +58,8 @@ impl Source {
             Some(Self::Bundle)
         } else if ext.eq_ignore_ascii_case("pat") {
             Some(Self::Pat)
+        } else if ext.eq_ignore_ascii_case("vbr") {
+            Some(Self::Vbr)
         } else if ext.eq_ignore_ascii_case("gbr") {
             Some(Self::Gbr)
         } else if ext.eq_ignore_ascii_case("gih") {
@@ -83,6 +86,7 @@ impl Source {
             Self::Psd => "PSD",
             Self::Painting(kind) => kind.label(),
             Self::Bundle => "Krita",
+            Self::Vbr => "VBR",
             Self::Gbr => "GBR",
             Self::Pat => "PAT",
             Self::Gih => "GIH",
@@ -118,6 +122,8 @@ pub(super) fn read_files(
         files: paths.len(),
     };
     let mut remaining = MAX_INPUT;
+    // Bound generated brush work even across multiple archives that fail late.
+    let mut vbr_remaining = MAX_TIPS;
     // Bound the aggregate expansion of PSD/ORA/KRA and Netpbm, including ZIP members.
     let mut composite_remaining = 256 * 1024 * 1024;
     for (index, path) in paths.iter().enumerate() {
@@ -185,6 +191,7 @@ pub(super) fn read_files(
                     &check,
                     &mut warnings,
                     &mut composite_remaining,
+                    &mut vbr_remaining,
                 )?
             };
             ensure!(
@@ -224,7 +231,18 @@ fn read_file(
     check: &impl Fn() -> Result<()>,
     warnings: &mut Vec<String>,
     composite_remaining: &mut u64,
+    vbr_remaining: &mut usize,
 ) -> Result<(Vec<Item>, usize)> {
+    if source == Source::Vbr {
+        let mut bytes = Vec::new();
+        std::fs::File::open(path)?
+            .take(super::vbr::LIMIT + 1)
+            .read_to_end(&mut bytes)?;
+        return Ok((
+            super::vbr::read(&bytes, filename, check, vbr_remaining)?,
+            0,
+        ));
+    }
     if matches!(source, Source::Bundle | Source::Zip) {
         let mut items = Vec::new();
         let mut decoded = 256 * 1024 * 1024;
@@ -243,6 +261,8 @@ fn read_file(
                     empty += library.skipped;
                     abr_items(library, &stem, name)
                 })
+            } else if inner == Source::Vbr {
+                super::vbr::read(&data, name, check, vbr_remaining)
             } else if matches!(inner, Source::Psd | Source::Netpbm(_)) {
                 // Count work against both the archive and the whole job.
                 let limit = decoded.min(*composite_remaining);
@@ -299,6 +319,7 @@ fn read_file(
                                 | Source::Netpbm(_)
                                 | Source::Image
                                 | Source::Psd
+                                | Source::Vbr
                                 | Source::Gbr
                                 | Source::Gih
                                 | Source::Pat
@@ -425,7 +446,7 @@ impl Item {
         };
         Self {
             bundle: None,
-            pipe_info: None,
+            source_info: None,
             in_zip: false,
             shapes: Default::default(),
             duplicate: None,
@@ -560,7 +581,7 @@ pub(super) fn make_item(
     }
     Item {
         bundle: None,
-        pipe_info: None,
+        source_info: None,
         in_zip: false,
         shapes: Default::default(),
         duplicate: None,
@@ -648,7 +669,7 @@ fn gih(
     let info: Arc<str> = format!("{title} · {mode}").into();
     let mut items = make_items(Source::Gih, stem, filename, cells, None);
     for item in &mut items {
-        item.pipe_info = Some(info.clone());
+        item.source_info = Some(info.clone());
     }
     Ok(items)
 }
