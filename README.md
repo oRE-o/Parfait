@@ -6,6 +6,8 @@ A lightweight, open-source drawing app in Rust. A quiet canvas, familiar pen-fir
 
 개발 계획은 [개발 문서](docs/README.md)에서 읽을 수 있습니다. [로드맵](docs/roadmap.md)과 [구현 현황](docs/status.md)에 개발 순서와 현재 범위를 정리했습니다.
 
+[파일 형식·가져오기 도구 사용법과 예제](docs/continuous-improvement-handoff-2026-12-29.md)에서 외부 브러시, 색상표와 설정을 시험해 볼 수 있습니다.
+
 ![Parfait drawing workspace](docs/images/workspace.png)
 
 ## Product direction

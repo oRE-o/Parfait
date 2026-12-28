@@ -1,6 +1,8 @@
 # 구현 현황
 
-2026년 12월 28일 기준으로 [최신 인계와 검증](continuous-improvement-handoff-2026-12-28.md)과 [다음 개선 과제](next-improvements.md)를 먼저 읽는다. 12월 27~28일에는 [스킨과 공통 아이콘, 작업 공간, 저장·복구와 PSD 교환](ui-development-2026-12-27.md)을 개선했다. [최종 작업 화면](images/final-workspace-2026-12-28.png)
+2026년 12월 29일 기준으로 [최신 인계와 검증](continuous-improvement-handoff-2026-12-29.md)과 [다음 개선 과제](next-improvements.md)를 먼저 읽는다. [파일 형식·가져오기 도구](brush-workflow-2026-12-28.md#파일-형식과-가져오기-도구)에서 브러시·색상표·키·환경 설정·스킨·배치를 검색한다. [실행 화면](images/filetools-2026-12-29.png)
+
+[12월 27~28일](continuous-improvement-handoff-2026-12-28.md)에는 [스킨과 공통 아이콘, 작업 공간, 저장·복구와 PSD 교환](ui-development-2026-12-27.md)을 개선했다. [최종 작업 화면](images/final-workspace-2026-12-28.png)
 
 [12월 26~27일](continuous-improvement-handoff-2026-12-27.md)에 도구 키 묶음과 브러시별 단축키, 한영 검색, 작은 설정 창, 워크스페이스, 혼색·스포이드, 레이어 검색, 프로젝트 사본과 정지 이미지 교환을 개선했다.
 
@@ -40,7 +42,7 @@
 크기와 불투명도의 필압 곡선·최소값은 별도로 편집한다. 구형 설정의 공유 반응을 보존하는 이전 규칙과 실제 검증은 [독립 필압 기록](validation/independent-pressure-2026-12-16.md)을 따른다.
 혼색은 기존 색을 섞거나 옮기는 방식이다. 새 물감을 더하는 혼색은 아니다.
 질감과 산포, 기울기와 속도 입력, 선 시작과 끝의 효과는 남아 있다.
-보조 도구 팔레트에 이미지 또는 PSD를 놓으면 [브러시 끝으로 가져오기](brush-workflow-2026-12-28.md#psd-통합-이미지와-마스크-일괄-변경)를 연다. 캔버스에 놓으면 그림으로 연다. ABR 샘플, GIMP GBR·GIH, Krita 묶음의 지원 팁, 브러시 ZIP과 PBRUSH도 같은 검토 창을 쓴다.
+보조 도구 팔레트에 이미지 또는 PSD를 놓으면 [브러시 끝으로 가져오기](brush-workflow-2026-12-28.md#psd-통합-이미지와-마스크-일괄-변경)를 연다. 문서용 이미지는 캔버스에 놓으면 그림으로 연다. .apng와 Netpbm은 팁으로 연다. ABR 샘플, GIMP GBR·GIH·VBR·PAT, Krita 묶음의 지원 팁, 브러시 ZIP과 PBRUSH도 같은 검토 창을 쓴다.
 
 ## 레이어와 마스크
 
