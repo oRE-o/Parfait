@@ -107,6 +107,9 @@ impl Review {
     fn undo_append(&mut self) {
         let Some(previous) = self.additions.undo.take() else { return };
         self.items.truncate(previous.tips);
+        if let Some(selection) = &mut self.previous_selection {
+            selection.truncate(previous.tips);
+        }
         self.warnings.truncate(previous.warnings);
         self.files = previous.files;
         self.additions.budget = previous.budget;
