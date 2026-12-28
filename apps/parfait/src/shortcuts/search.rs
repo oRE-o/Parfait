@@ -85,6 +85,10 @@ impl Command {
             ],
             ExportBrushSet => &[
                 "exportbrushzip",
+                "exportpngsheet",
+                "brushsheet",
+                "png시트",
+                "브러시시트내보내기",
                 "savebrushset",
                 "brushpack",
                 "브러시세트저장",

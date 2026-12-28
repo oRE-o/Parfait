@@ -1172,7 +1172,7 @@ fn image_pack_blocks_incompatible_presets_then_roundtrips_gbr_and_png() {
         mock(&ctx, vec![Some(vec![path.clone()])]);
         app.execute_command(Command::ExportBrushSet, &ctx);
         let review = app.tip_import.review.as_mut().unwrap();
-        review.pack = Some(format);
+        review.pack = Some(pack::Output::Zip(format));
         for i in &mut review.items {
             i.selected = true;
         }
@@ -2066,4 +2066,91 @@ fn sheet_margins_reset_and_exclude_separator_pixels_on_a_small_screen() {
         assert!(!mask.contains(&255));
     }
     assert_eq!(std::fs::read(path).unwrap(), bytes);
+}
+
+#[test]
+fn png_sheet_pack_preserves_masks_centering_and_spare_cells_after_reopen() {
+    use crate::file_dialog::tests::{calls, mock};
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().join("source")).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    app.options.font_size = 24.;
+    app.apply_font_options(&ctx).unwrap();
+    let samples = [
+        (3, 3, vec![3, 7, 13, 27, 55, 82, 111, 201, 255]),
+        (1, 1, vec![135]),
+        (2, 1, vec![13, 243]),
+        (1, 2, vec![15, 101]),
+        (1, 1, vec![255]),
+    ];
+    app.presets.truncate(8);
+    for (preset, (w, h, mask)) in app.presets.iter_mut().zip(samples) {
+        preset.brush.tip =
+            BrushTip::Image { width: w, height: h, mask: Arc::new(mask) };
+    }
+    let expected = [
+        vec![3, 7, 13, 27, 55, 82, 111, 201, 255],
+        vec![0, 0, 0, 0, 135, 0, 0, 0, 0],
+        vec![0, 0, 0, 13, 243, 0, 0, 0, 0],
+        vec![0, 15, 0, 0, 101, 0, 0, 0, 0],
+        vec![0, 0, 0, 0, 255, 0, 0, 0, 0],
+    ];
+    let original = app.presets.clone();
+    for white in [false, true] {
+        let path = dir.path().join("Parfait-sheet-3x2.png");
+        if white {
+            std::fs::remove_file(&path).unwrap();
+        }
+        mock(&ctx, vec![None, Some(vec![path.clone()])]);
+        app.execute_command(Command::ExportBrushSet, &ctx);
+        click(&mut app, &ctx, ("pack", "output"));
+        click(&mut app, &ctx, ("pack", "sheet"));
+        click(&mut app, &ctx, ("tip-filter", "images"));
+        click(&mut app, &ctx, ("tip-filter", "toggle"));
+        let review = app.tip_import.review.as_ref().unwrap();
+        assert_eq!(review.items.iter().filter(|i| i.selected).count(), 5);
+        click(&mut app, &ctx, ("action_button", "시트 배치…"));
+        click(&mut app, &ctx, ("action_button", "뒤로"));
+        click(&mut app, &ctx, ("action_button", "시트 배치…"));
+        if white {
+            click(&mut app, &ctx, ("sheet-paper", "흰 배경"));
+        }
+        click(&mut app, &ctx, ("action_button", "PNG 저장…"));
+        assert_eq!(calls(&ctx).len(), 1);
+        assert!(!path.exists());
+        click(&mut app, &ctx, ("action_button", "PNG 저장…"));
+        finish_pack(&mut app, &ctx);
+        let img = image::open(&path).unwrap().to_rgba8();
+        assert_eq!(img.dimensions(), (9, 6));
+        assert_eq!(
+            img.get_pixel(8, 5).0,
+            if white { [255; 4] } else { [0; 4] }
+        );
+        app.queue_tips(&[path], &ctx).unwrap();
+        ready(&mut app);
+        assert_eq!(
+            app.tip_import
+                .review
+                .as_ref()
+                .unwrap()
+                .sheet
+                .as_ref()
+                .unwrap()
+                .grid,
+            [3, 2]
+        );
+        click(&mut app, &ctx, ("action_button", "격자 분할…"));
+        click(&mut app, &ctx, ("action_button", "분할 검토"));
+        ready(&mut app);
+        let review = app.tip_import.review.take().unwrap();
+        assert_eq!(review.items.len(), 5);
+        for (item, expected) in review.items.iter().zip(&expected) {
+            let BrushTip::Image { mask, .. } = &item.preset.brush.tip else {
+                panic!()
+            };
+            assert_eq!(mask.as_slice(), expected);
+        }
+        assert!(app.presets == original);
+    }
 }

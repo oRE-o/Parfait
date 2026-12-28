@@ -102,7 +102,8 @@ struct Review {
     canvas: Option<canvas::Draft>,
     edit: Option<edit::Draft>,
     spacing: Option<spacing::Draft>,
-    pack: Option<super::export::Format>,
+    pack: Option<pack::Output>,
+    output_grid: Option<pack::Grid>,
     keys: widgets::dialog_keys::DialogKeys,
     repeats: usize,
     filter: filter::Filter,
@@ -284,13 +285,16 @@ impl Parfait {
         let canvas = (batch.items[0].source == Source::Canvas)
             .then(|| canvas::Draft::new(&batch.items[0], taken));
         Review {
-            sheet: batch.raster.map(sheet::Sheet::new),
+            sheet: batch.raster.map(|image| {
+                sheet::Sheet::new(image, &batch.items[0].filename)
+            }),
             original_sheet: None,
             canvas,
             edit: None,
             spacing: None,
             preview_pending: true,
             pack: None,
+            output_grid: None,
             keys: Default::default(),
             repeats: duplicates::annotate(&mut batch.items),
             filter: Default::default(),
@@ -476,6 +480,11 @@ impl Parfait {
                 sheet.open = true;
                 review.preview_pending = false;
             }
+            if review.output_grid.is_some() {
+                review.output_grid_ui(self, ctx);
+                self.tip_import.review = Some(review);
+                return;
+            }
             if review.sheet.as_ref().is_some_and(|sheet| sheet.open) {
                 review.sheet_ui(self, ctx);
                 self.tip_import.review = Some(review);
@@ -512,7 +521,11 @@ impl Parfait {
                     return;
                 }
                 Some(true) if review.pack.is_some() => {
-                    self.pick_pack_path(&review, ctx);
+                    if review.pack == Some(pack::Output::Sheet) {
+                        review.start_grid();
+                    } else {
+                        self.pick_pack_path(&review, ctx);
+                    }
                     self.tip_import.review = Some(review);
                     ctx.request_repaint();
                     return;
