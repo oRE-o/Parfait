@@ -404,6 +404,19 @@ fn run() -> anyhow::Result<()> {
             }
             if !preview_tips.is_empty() {
                 app.queue_tips(&preview_tips, &cc.egui_ctx)?;
+                let more: Vec<_> = args
+                    .windows(2)
+                    .filter(|p| p[0] == "--append-tip")
+                    .map(|p| PathBuf::from(&p[1]))
+                    .collect();
+                if !more.is_empty() {
+                    cc.egui_ctx.data_mut(|d| {
+                        d.insert_temp(
+                            eframe::egui::Id::new("preview-tip-append"),
+                            more,
+                        )
+                    });
+                }
                 if let Some(pair) =
                     args.windows(2).find(|p| p[0] == "--sheet-grid")
                     && let Some((x, y)) = pair[1].split_once('x')

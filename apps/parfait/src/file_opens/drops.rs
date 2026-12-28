@@ -164,7 +164,8 @@ impl Parfait {
             return;
         }
         let content = Contents::inspect(files.iter().map(|f| Some(f.path())));
-        let palette = self.tip_import.browsing_formats()
+        let palette = self.tip_import.reviewing_files()
+            || self.tip_import.browsing_formats()
             || detached
             || pointer(ctx).is_some_and(|p| self.over_brush_palette(ctx, p));
         let route = content.route(palette);
@@ -221,7 +222,8 @@ impl Parfait {
         if count == 0 {
             return;
         }
-        let browsing = self.tip_import.browsing_formats();
+        let adding = self.tip_import.reviewing_files();
+        let browsing = adding || self.tip_import.browsing_formats();
         let bounds = if detached || browsing {
             Some(ctx.content_rect())
         } else {
@@ -240,13 +242,19 @@ impl Parfait {
         let route = content.route(target.is_some());
         let (title, hint): (String, &str) = match route {
             Route::Tips => {
-                let reason = if browsing {
+                let reason = if adding {
+                    self.tip_capacity_reason().or_else(|| {
+                        self.tip_import.additional_file_reason(count)
+                    })
+                } else if browsing {
                     self.tip_capacity_reason()
                 } else {
                     self.tip_import_reason()
                 };
                 let title = if let Some(reason) = reason {
                     reason.into()
+                } else if adding {
+                    format!("검토 목록에 파일 {count}개 추가")
                 } else {
                     format!("{count}개를 브러시로 가져오기")
                 };

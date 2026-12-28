@@ -87,11 +87,21 @@ impl Split {
                 empty.join(", ")
             ));
         }
-        Ok(Batch { raster: None, items, files: 1, warnings })
+        Ok(Batch {
+            budget: Default::default(),
+            raster: None,
+            items,
+            files: 1,
+            warnings,
+        })
     }
 }
 
 impl Sheet {
+    pub(super) fn bytes(&self) -> u64 {
+        self.image.as_bytes().len() as u64
+    }
+
     pub(super) fn new(image: DynamicImage, filename: &str) -> Self {
         let (w, h) = image.dimensions();
         let divisor =

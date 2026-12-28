@@ -135,7 +135,13 @@ impl Parfait {
             brush.spacing = 1.0;
             brush.pressure = false;
             finished.store(1, Ordering::Relaxed);
-            Ok(Batch { raster: None, items, warnings: vec![], files: 0 })
+            Ok(Batch {
+                budget: Default::default(),
+                raster: None,
+                items,
+                warnings: vec![],
+                files: 0,
+            })
         })
     }
 }

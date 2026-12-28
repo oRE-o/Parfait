@@ -103,6 +103,15 @@ const ENTRIES: &[Entry] = &[
         ],
     },
     Entry {
+        title: "파일 추가  ·  Add files",
+        aliases: "추가 검토 실행 취소 append undo batch Ctrl+O Cmd+O",
+        icon: Icon::FolderPlus,
+        text: [
+            "검토 목록에 파일을 놓거나 Ctrl/Cmd+O를 누릅니다. 기존 선택과 편집은 유지하고 새 팁은 체크하지 않습니다. 되돌리기는 마지막 묶음만 뺍니다. 격자 분할은 이미지 한 장을 따로 열어 사용하세요.",
+            "Drop more files in the review or press Ctrl/Cmd+O. Existing checks and edits stay. New tips start unchecked. Undo removes only the last batch. Open a single image separately to split a sheet.",
+        ],
+    },
+    Entry {
         title: "키보드  ·  Keyboard",
         aliases: "단축키 선택 취소 keyboard shortcuts keys F3 F4 search",
         icon: Icon::Keyboard,
@@ -362,8 +371,8 @@ impl Guide {
                 if self.query.trim().is_empty() {
                     let placement = if review {
                         text(
-                            "검토로 돌아가면 선택이 유지됩니다. 보조 도구에 이미지를 놓으면 팁으로, 캔버스에 놓으면 그림으로 엽니다.",
-                            "Go back to keep your selection. Drop images on Sub tools for tips or on the canvas for artwork.",
+                            "검토로 돌아가면 선택이 유지됩니다. 목록에 파일을 더 놓아 새 팁을 추가할 수 있습니다.",
+                            "Go back to your selection. Drop more files into the review to add tips.",
                         )
                     } else {
                         text(
@@ -508,6 +517,7 @@ mod tests {
             "클튜",
             "한도",
             "Keyboard",
+            "append",
             "F4",
             "F2",
             "rename",

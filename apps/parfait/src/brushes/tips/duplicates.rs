@@ -8,11 +8,35 @@ pub(super) struct Shape {
     saved: Option<Arc<str>>,
 }
 
+// Preserve identities for every channel of pending tips, including channels
+// that are not active. Clone shared handles only. Hash on the worker.
+pub(super) type Pending = Vec<((u32, u32, Arc<Vec<u8>>), Shape)>;
+pub(super) fn pending(items: &[Item]) -> Pending {
+    let mut keys = Vec::new();
+    for item in items {
+        let BrushTip::Image { width, height, mask } = &item.preset.brush.tip
+        else {
+            continue;
+        };
+        for (i, shape) in item.shapes.iter().enumerate() {
+            let Some(shape) = shape else { continue };
+            let pixels = if i == item.channel() {
+                mask
+            } else {
+                item.masks.as_ref().unwrap().other[i].as_ref().unwrap()
+            };
+            keys.push(((*width, *height, pixels.clone()), shape.clone()));
+        }
+    }
+    keys
+}
+
 // Compare even the alternate image masks here. Switching modes on the UI
 // thread then needs only the integer identity, not a repeated pixel scan.
 pub(super) fn index(
     items: &mut [Item],
     library: Vec<(String, BrushTip)>,
+    pending: Pending,
     stop: &AtomicBool,
 ) -> Result<()> {
     let mut groups = HashMap::new();
@@ -23,6 +47,10 @@ pub(super) fn index(
                 .entry((width, height, mask))
                 .or_insert(Shape { id, saved: Some(Arc::from(name)) });
         }
+    }
+    for (key, shape) in pending {
+        ensure!(!stop.load(Ordering::Relaxed), "가져오기 취소");
+        groups.insert(key, shape);
     }
     for item in items {
         ensure!(!stop.load(Ordering::Relaxed), "가져오기 취소");

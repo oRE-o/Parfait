@@ -270,11 +270,12 @@ impl Review {
         let compact = screen.y < 520. || (large && screen.y < 640.);
         let packing = self.pack.is_some();
         let mut restore_sheet = false;
-        let first = &self.items[0];
+        let mut pause = false;
         let has_images = self.items.iter().any(|i| i.masks.is_some());
         let bundled =
             self.items.iter().any(|i| i.bundle.is_some() && !i.in_zip);
-        let mixed = self.items.iter().any(|item| item.source != first.source);
+        let mixed =
+            self.items.iter().any(|item| item.source != self.items[0].source);
         ui.horizontal_wrapped(|ui| {
             let heading =
                 egui::TextStyle::Body.resolve(ui.style()).size.max(17.);
@@ -291,6 +292,11 @@ impl Review {
                 *guide = Some(Default::default());
                 ui.ctx().request_repaint();
             }
+            if guide.is_none() && self.append_controls(ui) {
+                pause = true;
+                return;
+            }
+            let first = &self.items[0];
             if let Some(sheet) = &mut self.sheet {
                 if widgets::labeled_action(
                     ui,
@@ -343,6 +349,10 @@ impl Review {
                 ui.weak(first.source.label());
             }
         });
+        if pause {
+            return None;
+        }
+        let first = &self.items[0];
         if restore_sheet && let Some(original) = self.original_sheet.take() {
             *self = *original;
             ui.ctx().request_repaint();

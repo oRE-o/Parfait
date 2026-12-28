@@ -193,6 +193,7 @@ impl Parfait {
             })
             .collect();
         self.tip_import.review = Some(Review {
+            additions: Default::default(),
             preview_pending: true,
             pack: Some(Output::Zip(Format::Preset)),
             output_layout: None,

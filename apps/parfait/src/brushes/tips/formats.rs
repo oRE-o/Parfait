@@ -31,7 +31,27 @@ pub(super) enum Source {
     Image,
     Preset,
 }
+// Carry the remaining budgets across successful additions to the same review.
+// A cancelled or wholly invalid read never consumes the pending review's quota.
+#[derive(Clone, Copy)]
+pub(super) struct Budget {
+    remaining: u64,
+    vbr_remaining: usize,
+    composite_remaining: u64,
+    tips: usize,
+}
+impl Default for Budget {
+    fn default() -> Self {
+        Self {
+            remaining: MAX_INPUT,
+            vbr_remaining: MAX_TIPS,
+            composite_remaining: 256 * 1024 * 1024,
+            tips: MAX_TIPS,
+        }
+    }
+}
 pub(super) struct Batch {
+    pub budget: Budget,
     pub raster: Option<image::DynamicImage>,
     pub items: Vec<Item>,
     pub warnings: Vec<String>,
@@ -110,22 +130,25 @@ pub(super) fn read_files(
     data: &Path,
     stop: &AtomicBool,
     finished: &AtomicUsize,
+    budget: Budget,
 ) -> Result<Batch> {
     let check = || {
         ensure!(!stop.load(Ordering::Relaxed), "가져오기 취소");
         Ok(())
     };
     let mut out = Batch {
+        budget,
         raster: None,
         items: vec![],
         warnings: vec![],
         files: paths.len(),
     };
-    let mut remaining = MAX_INPUT;
-    // Bound generated brush work even across multiple archives that fail late.
-    let mut vbr_remaining = MAX_TIPS;
-    // Bound the aggregate expansion of PSD/ORA/KRA and Netpbm, including ZIP members.
-    let mut composite_remaining = 256 * 1024 * 1024;
+    let Budget {
+        mut remaining,
+        mut vbr_remaining,
+        mut composite_remaining,
+        tips,
+    } = budget;
     for (index, path) in paths.iter().enumerate() {
         check()?;
         let file = display(path.file_name().unwrap_or_default());
@@ -169,7 +192,10 @@ pub(super) fn read_files(
                     &mut composite_remaining,
                 )?;
                 let (sample, masks) = super::masks::prepare(&img, &check)?;
-                if paths.len() == 1 && (img.width() > 1 || img.height() > 1) {
+                if tips == MAX_TIPS
+                    && paths.len() == 1
+                    && (img.width() > 1 || img.height() > 1)
+                {
                     out.raster = Some(img);
                 }
                 (
@@ -195,7 +221,7 @@ pub(super) fn read_files(
                 )?
             };
             ensure!(
-                items.len() + out.items.len() <= MAX_TIPS,
+                items.len() + out.items.len() <= tips,
                 "총 128개를 초과합니다. 이 파일은 따로 가져오세요."
             );
             out.items.extend(items);
@@ -221,6 +247,12 @@ pub(super) fn read_files(
         }
         bail!("{message}");
     }
+    out.budget = Budget {
+        remaining,
+        vbr_remaining,
+        composite_remaining,
+        tips: tips - out.items.len(),
+    };
     Ok(out)
 }
 fn read_file(
