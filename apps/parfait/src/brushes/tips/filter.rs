@@ -17,6 +17,7 @@ pub(super) struct Matches {
     pub cursor: Option<usize>,
     pub scroll_to_cursor: bool,
     pub masks_changed: bool,
+    pub edit_spacing: bool,
 }
 
 impl Filter {
@@ -97,6 +98,7 @@ impl Filter {
                 cursor: None,
                 scroll_to_cursor: false,
                 masks_changed: false,
+                edit_spacing: false,
             };
         }
         let id = egui::Id::new("import-brush-filter");
@@ -145,9 +147,10 @@ impl Filter {
         let batch =
             items.iter().filter(|item| item.masks.is_some()).take(2).count()
                 == 2;
-        let (indices, masks_changed) = ui
+        let (indices, masks_changed, edit_spacing) = ui
             .horizontal(|ui| {
-                let reserve = if batch { 116. } else { 72. };
+                let reserve = if batch { 116. } else { 72. }
+                    + if packing { 0. } else { 31. };
                 let field = ui
                     .add_sized(
                         [(ui.available_width() - reserve).max(72.), 26.],
@@ -195,7 +198,14 @@ impl Filter {
                 let indices = self.matches(items);
                 let changed =
                     batch && super::masks::batch_menu(ui, items, &indices);
-                (indices, changed)
+                let spacing = !packing
+                    && super::spacing::button(
+                        ui,
+                        &indices,
+                        items,
+                        self.composing(ui),
+                    );
+                (indices, changed, spacing)
             })
             .inner;
         let reset = before != self.query || old_mode != self.selected_only;
@@ -235,6 +245,7 @@ impl Filter {
                 || nav.enter
                 || edited.is_some(),
             masks_changed,
+            edit_spacing,
         }
     }
 }

@@ -47,7 +47,11 @@ impl Item {
             label.push_str(&format!("\n같은 모양 · {other}\n설정은 다를 수 있습니다. · Same tip, settings may differ."));
         }
         if let Some(values) = &self.initial {
-            label.push_str(&format!("\n처음 이름 · {}", values.name));
+            label.push_str(&format!(
+                "\n처음 이름 · {} · 간격 {:.1}%",
+                values.name,
+                self.original_spacing() * 100.
+            ));
         }
         let active = self.selected || available;
         if active
@@ -496,6 +500,11 @@ impl Review {
             packing,
         );
         let visible = &results.indices;
+        if results.edit_spacing {
+            self.edit_spacing(visible);
+            ui.ctx().request_repaint();
+            return None;
+        }
         let mut edit_index = None;
         if !packing && !self.filter.composing(ui) && super::edit::f2(ui) {
             edit_index = visible.get(results.cursor.unwrap_or(0)).copied();

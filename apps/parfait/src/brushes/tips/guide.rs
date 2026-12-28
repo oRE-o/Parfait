@@ -94,6 +94,15 @@ const ENTRIES: &[Entry] = &[
         ],
     },
     Entry {
+        title: "Shift+F2  ·  선택 간격  ·  Batch spacing",
+        aliases: "일괄 변경 복원 자 ruler reset",
+        icon: Icon::Ruler,
+        text: [
+            "검토 목록에서 팁을 체크하고 검색 옆 자 아이콘을 누르세요. 숨긴 선택은 유지됩니다. PBRUSH는 따로 포함할 수 있고 처음 간격으로 각각 복원할 수 있습니다.",
+            "Check tips and click the ruler beside search. Hidden selections keep their spacing. Opt in to include PBRUSH files or restore each tip’s initial spacing.",
+        ],
+    },
+    Entry {
         title: "64 files  ·  128 MiB",
         aliases: "제한 용량 최대 한도 limit size slots",
         icon: Icon::Information,
@@ -430,6 +439,7 @@ mod tests {
             "한도",
             "F2",
             "rename",
+            "batch spacing",
             "Photoshop .PAT",
             "pressure",
             "KPP",
