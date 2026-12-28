@@ -44,7 +44,8 @@
 - [x] [브러시 가져오기 키보드](#브러시-가져오기-키보드)에서 파일 선택기 진입과 취소, 검색·선택·마스크·분류 변경과 등록을 확인했다.
 - [x] [검토 중 파일 추가](#검토-중-파일-추가)에서 다른 형식 끌어놓기와 파일 선택, 되돌리기, 마스크 중복·선택·분류·편집 보존, 저장 실패 후 재시도와 합산 한도를 확인했다.
 - [x] [환경 설정 파일 교환](#환경-설정-파일-교환)에서 분류별 변경을 비교했다. 예전 파일·알 수 없는 값, 개인정보 제외와 취소를 확인했다.
-- [ ] 단축키 파일도 메인 창에 놓아 변경을 비교하고 잘못된 파일·혼합 드롭·다른 편집 창에서 기존 상태를 유지한다.
+- [x] [단축키 파일 놓기](#단축키-파일-놓기)에서 변경 비교, 혼합 드롭·잘못된 파일 거절, 브러시 재연결과 기존 초안 보존을 확인했다.
+- [ ] 스킨 파일도 메인 창에서 바로 비교하고 다른 설정·작품을 유지한다. .pskin v1·v2 미리보기, 저장과 취소를 점검한다.
 - [ ] 마감 시 검증한 범위와 외부 앱·실기에서 남은 확인을 나눠 인계하고 원격 상태를 대조한다.
 
 ## ABR 샘플 읽기
@@ -579,4 +580,18 @@ macOS에서 단일 작업으로 관련 검사 9건 통과. [410×520 조작](../
 
 ```sh
 cargo test --locked --offline -j 1 -p parfait --bin parfait -- settings::preferences_ui::tests::compact::preference_profile settings::preferences_ui::profiles:: settings::tests::direct_preset settings::command_picker::tests::search::preset_command_search shortcuts::editor::tests::shortcut_search named_presets:: file_opens::tests::preference_file --test-threads=1
+```
+
+## 단축키 파일 놓기
+
+그림이 열린 메인 창이나 단축키 설정 창에 .pkeys 한 개를 놓으면 [파일 이름과 변경 내용](images/shortcutdrop-2026-12-29.png)이 나타난다. **가져오기…** 또는 Ctrl/Cmd+O로 다른 파일을 고를 수 있다. 파일 이름 왼쪽 ×로 [로컬 프리셋](images/shortcutdroplarge-2026-12-29.png)에 돌아간다. **초안 내보내기…**는 현재 편집 중인 단축키를 저장한다.
+
+누락된 브러시는 **브러시 선택…**에서 연결한다. **초안 교체** 또는 Ctrl/Cmd+Enter는 파일에서 빠진 단축키까지 해제하므로 변경 목록을 먼저 확인한다. **되돌리기**로 교체 직전 초안을 복원할 수 있다. **적용 후 닫기**를 눌러야 실제 단축키가 바뀐다. 파일을 읽지 못하면 직전 파일의 초안 교체도 비활성화한다.
+
+[드롭 경로](../apps/parfait/src/file_opens/drops.rs)에서 혼합 드롭, 분리 팔레트, 키 입력·삭제 확인·브러시 수동 연결 중인 상태를 보호한다. [단축키](../apps/parfait/src/shortcuts/editor/exchange.rs)와 [환경 설정](../apps/parfait/src/settings/preferences_ui/profiles/portable.rs)의 파일 열기 키, 파일 이름과 닫기 UI를 [공유](../apps/parfait/src/settings_file.rs)한다.
+
+macOS에서 관련 검사 27건 통과. [410×520, 24pt](../apps/parfait/src/shortcuts/editor/tests/compact.rs)에서 편집 중 드롭과 되돌리기, 파일 오류, 직접 연결한 브러시 보존, 키보드 열기·교체, 취소·재시작을 확인했다. [드롭 입력](../apps/parfait/src/file_opens/tests.rs)은 모의 OS 이벤트다. 별도 캐시에서 18pt Graphite와 24pt Plum의 실행 화면을 확인했다. 다른 운영체제와 실제 Finder 드롭은 미확인이다.
+
+```sh
+cargo test --locked --offline -j 1 -p parfait --bin parfait -- settings::preferences_ui::tests::compact::preference_profile settings::preferences_ui::profiles:: settings::tests::direct_preset settings::command_picker::tests::search::preset_command_search shortcuts::editor::tests::shortcut_search named_presets:: file_opens::tests::preference_file shortcuts::editor::tests::compact:: shortcuts::keymap::exchange:: file_opens::tests::shortcut_drop --test-threads=1
 ```

@@ -10,6 +10,7 @@ enum Route {
     Art,
     Layout,
     Preferences,
+    Shortcuts,
     Reject(&'static str),
 }
 
@@ -22,6 +23,7 @@ struct Contents {
     tips: usize,
     layout: bool,
     preferences: bool,
+    shortcuts: bool,
     sut: usize,
     kpp: usize,
 }
@@ -50,6 +52,11 @@ impl Contents {
                 .is_some_and(|e| e.eq_ignore_ascii_case("pprefs"))
             {
                 c.preferences = true;
+            } else if path
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("pkeys"))
+            {
+                c.shortcuts = true;
             } else if is_layout(path) {
                 c.layout = true;
             } else if crate::brushes::is_tip_image(path) {
@@ -70,6 +77,13 @@ impl Contents {
                 Route::Preferences
             } else {
                 Route::Reject("환경 설정 파일 하나만 따로 놓아 주세요.")
+            };
+        }
+        if self.shortcuts {
+            return if self.count == 1 {
+                Route::Shortcuts
+            } else {
+                Route::Reject("단축키 파일 하나만 따로 놓아 주세요.")
             };
         }
         if palette && self.images + self.tips == self.count
@@ -185,8 +199,13 @@ impl Parfait {
         let route = content.route(palette);
         if detached {
             ctx.request_repaint_of(egui::ViewportId::ROOT);
-            if matches!(route, Route::Layout | Route::Art | Route::Preferences)
-            {
+            if matches!(
+                route,
+                Route::Layout
+                    | Route::Art
+                    | Route::Preferences
+                    | Route::Shortcuts
+            ) {
                 self.notice = Some(
                     "그림과 배치·설정 파일은 메인 창에 놓아 주세요.".into(),
                 );
@@ -203,6 +222,7 @@ impl Parfait {
             Route::Preferences => {
                 self.preview_preference_file(ctx, files[0].path())
             }
+            Route::Shortcuts => self.preview_keymap_drop(ctx, files[0].path()),
             Route::Layout => {
                 if let Some(reason) = self.layout_drop_reason(files.len()) {
                     self.notice = Some(reason.into());
@@ -292,6 +312,9 @@ impl Parfait {
                 };
                 (title, hint)
             }
+            Route::Reject(reason) if content.shortcuts => {
+                (reason.into(), ".pkeys · Keyboard shortcuts")
+            }
             Route::Reject(reason) if content.preferences => {
                 (reason.into(), ".pprefs · Preferences")
             }
@@ -301,6 +324,12 @@ impl Parfait {
             _ if detached => (
                 "그림과 배치·설정 파일은 메인 창에 놓아 주세요.".into(),
                 "보조 도구 · Brush tips",
+            ),
+            Route::Shortcuts => (
+                self.keymap_drop_reason(ctx)
+                    .unwrap_or("단축키 변경 내용 미리보기")
+                    .into(),
+                ".pkeys · Preview shortcuts",
             ),
             Route::Preferences => (
                 self.profile_drop_reason()
