@@ -59,12 +59,19 @@ impl Filter {
             })
             .collect()
     }
+    pub(super) fn composing(&self, ui: &egui::Ui) -> bool {
+        self.input.composing
+            || ui.input(|i| {
+                i.events.iter().any(|e| matches!(e, egui::Event::Ime(_)))
+            })
+    }
     pub fn show(
         &mut self,
         ui: &mut egui::Ui,
         items: &mut [Item],
         slots: usize,
         count: &mut usize,
+        columns: usize,
     ) -> Matches {
         if items.len() == 1 {
             return Matches {
@@ -77,10 +84,36 @@ impl Filter {
         let id = egui::Id::new("import-brush-filter");
         let before = self.query.clone();
         let old_mode = self.selected_only;
-        let nav = self.input.read(ui, id, &mut self.query, true);
+        let clear_selection_filter = self.selected_only
+            && self.query.is_empty()
+            && !self.composing(ui)
+            && !egui::Popup::is_any_open(ui.ctx())
+            && ui.input_mut(|i| {
+                i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)
+            });
+        if clear_selection_filter {
+            self.selected_only = false;
+            ui.ctx().request_repaint();
+        }
+        let mut nav = self.input.read(ui, id, &mut self.query, true);
+        if !self.composing(ui)
+            && !egui::Popup::is_any_open(ui.ctx())
+            && ui.memory(|m| m.has_focus(id))
+        {
+            ui.input_mut(|input| {
+                for (key, direction) in
+                    [(egui::Key::PageDown, 1), (egui::Key::PageUp, -1)]
+                {
+                    if input.consume_key(egui::Modifiers::NONE, key) {
+                        nav.direction += direction * columns as isize;
+                    }
+                }
+            });
+        }
         let hint = concat!(
             "이름·파일·형식 · Find · Ctrl/Cmd+F\n",
-            "↑ ↓ 이동 · Enter 선택 · Esc 검색어 지우기"
+            "↑ ↓ 한 항목 · PgUp PgDn 한 줄 · Enter 선택\n",
+            "Esc 검색어 지우기 · Ctrl/Cmd+P 획 보기"
         );
         ui.horizontal(|ui| {
             let field = ui

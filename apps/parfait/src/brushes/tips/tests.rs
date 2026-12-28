@@ -619,7 +619,8 @@ fn drop_krita_bundle_select_png_and_gih_then_reopen() {
     app.options.clipboard_write = true;
     click(&mut app, &ctx, ("action_button", "내역 복사"));
     assert!(app.tip_import.review.as_ref().unwrap().copied);
-    click(&mut app, &ctx, ("action_button", "목록으로"));
+    frame(&mut app, &ctx, keys(Key::Escape, Modifiers::NONE), vec![]);
+    assert!(!app.tip_import.review.as_ref().unwrap().details);
     assert!(app.tip_import.review.as_ref().unwrap().items[0].selected);
     // Narrow windows show only the first row. Use the same search path as a user.
     let find = |pressed| Event::Key {
@@ -700,4 +701,96 @@ fn new_shapes_respect_saved_pixels_hidden_choices_and_slots() {
     );
     click(&mut app, &ctx, ("action_button", "취소"));
     assert!(app.presets == before);
+}
+
+fn keys(key: Key, modifiers: Modifiers) -> Vec<Event> {
+    [true, false]
+        .map(|pressed| Event::Key {
+            key,
+            physical_key: None,
+            pressed,
+            repeat: false,
+            modifiers,
+        })
+        .to_vec()
+}
+
+#[test]
+fn import_keys_follow_grid_avoid_ime_and_commit_only_selected_tips() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = sample(dir.path());
+    let mut app = Parfait::open_legacy(dir.path().to_owned()).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    app.options.font_size = 24.;
+    app.apply_font_options(&ctx).unwrap();
+    let before = app.presets.len();
+    app.queue_tips(&vec![file; 6], &ctx).unwrap();
+    ready(&mut app);
+    let press = |app: &mut Parfait, key, modifiers| {
+        frame(app, &ctx, keys(key, modifiers), vec![])
+    };
+    for _ in 0..3 {
+        frame(&mut app, &ctx, vec![], vec![]);
+    }
+    let button = |label: &str| {
+        ctx.data(|d| {
+            d.get_temp::<egui::Rect>(egui::Id::new(("action_button", label)))
+        })
+        .unwrap()
+    };
+    let (cancel, import) = (button("취소"), button("가져오기"));
+    assert!(
+        (cancel.center().y - import.center().y).abs() < 1.,
+        "{cancel:?} {import:?}"
+    );
+    assert!(cancel.bottom() <= 520. && import.left() >= 0.);
+    press(&mut app, Key::Enter, Modifiers::COMMAND);
+    assert!(app.tip_import.review.is_some());
+    press(&mut app, Key::F, Modifiers::COMMAND);
+    press(&mut app, Key::ArrowDown, Modifiers::NONE);
+    for _ in 0..5 {
+        press(&mut app, Key::PageDown, Modifiers::NONE);
+    }
+    press(&mut app, Key::Enter, Modifiers::NONE);
+    assert!(app.tip_import.review.as_ref().unwrap().items[10].selected);
+    press(&mut app, Key::PageUp, Modifiers::NONE);
+    press(&mut app, Key::Enter, Modifiers::NONE);
+    assert!(app.tip_import.review.as_ref().unwrap().items[8].selected);
+    let mut events = keys(Key::P, Modifiers::COMMAND);
+    events.insert(
+        1,
+        Event::Key {
+            key: Key::P,
+            physical_key: None,
+            pressed: true,
+            repeat: true,
+            modifiers: Modifiers::COMMAND,
+        },
+    );
+    frame(&mut app, &ctx, events, vec![]);
+    assert!(app.tip_import.review.as_ref().unwrap().strokes);
+    for ime in [
+        egui::ImeEvent::Preedit {
+            text: "벼".into(), active_range_chars: None
+        },
+        egui::ImeEvent::Commit("별".into()),
+    ] {
+        let mut events = vec![Event::Ime(ime)];
+        events.extend(keys(Key::P, Modifiers::COMMAND));
+        events.extend(keys(Key::Enter, Modifiers::COMMAND));
+        frame(&mut app, &ctx, events, vec![]);
+        assert!(app.tip_import.review.as_ref().unwrap().strokes);
+        assert_eq!(app.presets.len(), before);
+    }
+    press(&mut app, Key::Escape, Modifiers::NONE);
+    assert!(app.tip_import.review.is_some());
+    click(&mut app, &ctx, ("tip-filter", "selected"));
+    press(&mut app, Key::Escape, Modifiers::NONE);
+    assert!(app.tip_import.review.is_some());
+    press(&mut app, Key::Enter, Modifiers::COMMAND);
+    assert!(!app.dialog_open());
+    assert_eq!(app.presets.len(), before + 2);
+    assert_eq!(app.presets[before].name, "별빛 01 (5)");
+    assert_eq!(app.presets[before + 1].name, "별빛 01 (6)");
 }

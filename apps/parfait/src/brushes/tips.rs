@@ -73,6 +73,7 @@ struct Item {
     stroke: Option<egui::TextureHandle>,
 }
 struct Review {
+    keys: widgets::dialog_keys::DialogKeys,
     repeats: usize,
     filter: filter::Filter,
     items: Vec<Item>,
@@ -220,6 +221,7 @@ impl Parfait {
             item.selected = single && !item.already_saved();
         }
         Review {
+            keys: Default::default(),
             repeats: duplicates::annotate(&mut batch.items),
             filter: Default::default(),
             items: batch.items,
