@@ -3,7 +3,7 @@
 mod reader;
 use anyhow::{Result, ensure};
 use parfait_core::{BlendMode, Document, Layer, LayerKind};
-pub use reader::{Imported, MAX_DECODED_BYTES, read};
+pub use reader::{Imported, MAX_DECODED_BYTES, read, read_composite};
 use std::io::Write;
 
 pub const MAX_FILE_BYTES: u64 = 512 * 1024 * 1024;

@@ -520,10 +520,16 @@ fn read_layers<R: Read + Seek>(
     height: u32,
     check: &dyn Fn() -> Result<()>,
     inflated: &mut u64,
+    composite_only: bool,
 ) -> Result<(Option<Document>, [u32; 2], bool, bool)> {
     let count = r.i16()?;
     let alpha = count < 0;
     let count = usize::from(count.unsigned_abs());
+    if composite_only {
+        // Only the sign and presence of records affect the stored composite.
+        // Input::section will seek past layer records, masks and pixel data.
+        return Ok((None, [0, 0], alpha, count > 0));
+    }
     if count > 128 {
         state.unsupported(
             "현재 레이어 한도를 넘었습니다. 통합 이미지로 열 수 있습니다.",
@@ -711,6 +717,29 @@ pub fn read(
     source: &mut (impl Read + Seek),
     cancelled: impl Fn() -> bool,
 ) -> Result<Imported> {
+    decode(source, cancelled, None)
+}
+
+/// Decode only the stored compatibility image into a single RGBA layer.
+/// No layer reconstruction, saved selections or fallback rendering. Charge the
+/// larger of RGBA bytes and all inflated channel bytes before allocation, even
+/// if the pixel stream later fails. Each image is limited to 64 MiB.
+pub fn read_composite(
+    source: &mut (impl Read + Seek),
+    remaining: &mut u64,
+    cancelled: impl Fn() -> bool,
+) -> Result<Document> {
+    decode(source, cancelled, Some(remaining))?
+        .merged
+        .context("PSD에 저장된 통합 이미지가 없습니다.")
+}
+
+fn decode(
+    source: &mut (impl Read + Seek),
+    cancelled: impl Fn() -> bool,
+    budget: Option<&mut u64>,
+) -> Result<Imported> {
+    let composite_only = budget.is_some();
     let length = source.seek(SeekFrom::End(0))?;
     ensure!(length <= MAX_FILE_BYTES, "PSD exceeds the 512 MiB input limit");
     source.seek(SeekFrom::Start(0))?;
@@ -788,6 +817,7 @@ pub fn read(
                     height,
                     &check,
                     &mut inflated,
+                    composite_only,
                 )?;
             }
             Ok(())
@@ -816,7 +846,11 @@ pub fn read(
                 if key == *b"Mtrn" {
                     merged_transparency = true;
                 }
-                if key == *b"Layr" && layered.is_none() && state.editable {
+                if key == *b"Layr"
+                    && layered.is_none()
+                    && state.editable
+                    && !(composite_only && has_layer_records)
+                {
                     (layered, origin, alpha, has_layer_records) = read_layers(
                         r,
                         &mut state,
@@ -824,6 +858,7 @@ pub fn read(
                         height,
                         &check,
                         &mut inflated,
+                        composite_only,
                     )?;
                 }
                 Ok(())
@@ -849,15 +884,26 @@ pub fn read(
             alpha || merged_transparency,
             has_layer_records,
         )?;
-        saved = channels::prepare(
-            &channel_meta,
-            channels,
-            transparent,
-            count,
-            retained,
-            &mut state,
-        );
-        retained += count as u64 * saved.len() as u64;
+        if let Some(remaining) = budget {
+            let charge = count as u64 * channels.max(4) as u64;
+            ensure!(
+                charge <= 64 * 1024 * 1024,
+                "PSD 통합 이미지와 채널은 압축 해제 후 최대 64 MiB입니다."
+            );
+            *remaining = remaining
+                .checked_sub(charge)
+                .context("PSD 통합 이미지의 전체 픽셀 한도를 넘었습니다.")?;
+        } else {
+            saved = channels::prepare(
+                &channel_meta,
+                channels,
+                transparent,
+                count,
+                retained,
+                &mut state,
+            );
+            retained += count as u64 * saved.len() as u64;
+        }
         let mut pixels = vec![0; count * 4];
         for p in pixels.as_chunks_mut::<4>().0 {
             p[3] = 255;
@@ -887,7 +933,10 @@ pub fn read(
             "Invalid PSD merged data length"
         );
         if transparent.is_some() {
-            for p in pixels.as_chunks_mut::<4>().0 {
+            for (i, p) in pixels.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+                if i % 65536 == 0 {
+                    check()?;
+                }
                 let a = i32::from(p[3]);
                 for c in &mut p[..3] {
                     *c = if a == 0 {
@@ -906,6 +955,12 @@ pub fn read(
     } else {
         None
     };
+    if composite_only {
+        ensure!(
+            merged.is_some(),
+            "PSD에 저장된 통합 이미지가 없습니다. 호환성을 켜고 다시 저장하거나 PNG를 선택하세요."
+        );
+    }
     let mut appearance_matches = None;
     if let (Some(doc), Some(merged)) = (&layered, &merged) {
         check()?;
