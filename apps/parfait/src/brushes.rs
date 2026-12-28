@@ -1,6 +1,6 @@
 //! Portable brush presets and pressure controls; no platform-specific assets.
-mod abr;
-pub(crate) use abr::{AbrImport, is_abr};
+mod tips;
+pub(crate) use tips::{TipImport, is_tip_file};
 mod finder;
 mod naming;
 use crate::brush_details::PropertyLayout;
@@ -820,7 +820,7 @@ impl Parfait {
                             );
                         }
                         if ui.button("브러시 끝·프리셋 가져오기…")
-                            .on_hover_text("ABR · PBRUSH · PNG · JPEG   /   Import brush tips and presets")
+                            .on_hover_text("ABR · GBR · PBRUSH · PNG · JPEG · BMP · TIFF · TGA · WebP   /   Import brush tips and presets")
                             .clicked()
                         {
                             self.import_brushes(ui.ctx());
@@ -931,19 +931,24 @@ impl Parfait {
         }
     }
     fn import_brushes(&mut self, ctx: &egui::Context) {
+        let mut formats = crate::image_import::EXTENSIONS.to_vec();
+        formats.extend(["abr", "gbr", "pbrush"]);
         let Some(paths) = rfd::FileDialog::new()
+            .add_filter("Brush presets / image tips", &formats)
+            .add_filter("Photoshop · GIMP", &["abr", "gbr"])
             .add_filter(
-                "Brush presets / image tips",
-                &["abr", "pbrush", "png", "jpg", "jpeg"],
+                crate::image_import::FILTER,
+                crate::image_import::EXTENSIONS,
             )
-            .add_filter("Photoshop brush tips", &["abr"])
             .guarded(ctx)
             .pick_files()
         else {
             return;
         };
-        if paths.iter().any(|p| is_abr(p)) {
-            self.start_abr_import(&paths, ctx);
+        if paths.iter().any(|p| is_tip_file(p))
+            || (paths.len() == 1 && tips::is_image(&paths[0]))
+        {
+            self.start_tip_import(&paths, ctx);
             return;
         }
         let mut errors = Vec::new();
@@ -967,29 +972,8 @@ impl Parfait {
                     );
                     file.preset
                 } else {
-                    let mut reader = image::ImageReader::open(&path)?;
-                    let mut limits = image::Limits::default();
-                    limits.max_image_width = Some(8192);
-                    limits.max_image_height = Some(8192);
-                    limits.max_alloc = Some(64 * 1024 * 1024);
-                    reader.limits(limits);
-                    let img = reader.decode()?.thumbnail(256, 256).to_rgba8();
-                    let (width, height) = img.dimensions();
-                    let alpha = img.pixels().any(|p| p[3] < 255);
-                    let mask = img
-                        .pixels()
-                        .map(|p| {
-                            if alpha {
-                                p[3]
-                            } else {
-                                255 - ((p[0] as u32
-                                    + p[1] as u32
-                                    + p[2] as u32)
-                                    / 3)
-                                    as u8
-                            }
-                        })
-                        .collect();
+                    let sample = tips::image_sample(&path)?;
+                    let side = sample.side as u32;
                     Preset {
                         favorite: false,
                         properties: Default::default(),
@@ -1002,9 +986,9 @@ impl Parfait {
                             .collect(),
                         brush: Brush {
                             tip: BrushTip::Image {
-                                width,
-                                height,
-                                mask: std::sync::Arc::new(mask),
+                                width: side,
+                                height: side,
+                                mask: Arc::new(sample.mask),
                             },
                             ..Default::default()
                         },

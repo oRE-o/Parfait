@@ -3,7 +3,7 @@ use super::*;
 use image::DynamicImage;
 use tiff::tags::Tag;
 
-pub(super) fn inspect(
+pub(crate) fn inspect(
     bytes: &[u8],
     path: &Path,
 ) -> anyhow::Result<(ImageFormat, bool)> {
@@ -108,7 +108,7 @@ fn tiff_alpha(bytes: &[u8]) -> anyhow::Result<bool> {
 
 // TIFF ExtraSamples=1 stores premultiplied RGB. Convert before reducing
 // 16-bit channels so translucent edges keep their original brightness.
-pub(super) fn straighten(image: &mut DynamicImage) -> anyhow::Result<()> {
+pub(crate) fn straighten(image: &mut DynamicImage) -> anyhow::Result<()> {
     fn convert<T: Copy + Into<u64> + TryFrom<u64>>(data: &mut [T], max: u64) {
         for [r, g, b, a] in data.as_chunks_mut::<4>().0 {
             let alpha = (*a).into();

@@ -12,7 +12,7 @@ use std::{
     sync::mpsc,
 };
 
-mod formats;
+pub(crate) mod formats;
 mod placement;
 mod reference;
 
