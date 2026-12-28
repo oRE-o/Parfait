@@ -302,6 +302,7 @@ fn shortcut_search_uses_menu_names_aliases_exact_keys_and_blocks_empty_results()
         ("브러쉬 불러오기", Command::ImportBrushes),
         ("보조 도구 가져오기", Command::ImportBrushes),
         ("Import Brushes", Command::ImportBrushes),
+        ("Brush formats", Command::FormatHub),
         ("환경 설정 프리셋", Command::PreferencePresets),
         ("Settings Profiles", Command::PreferencePresets),
         (".PPREFS", Command::PreferencePresets),

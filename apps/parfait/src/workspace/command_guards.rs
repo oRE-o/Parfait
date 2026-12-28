@@ -120,6 +120,7 @@ fn native_palette_drag_blocks_commands_file_opens_and_both_shortcut_routes() {
         Command::ConvertToDrawingColor,
         Command::LayerMaskRevealAll,
         Command::ImportBrushes,
+        Command::FormatHub,
         Command::ToolKeyPresets,
         Command::ShortcutPresets,
         Command::PreferencePresets,
