@@ -31,7 +31,8 @@
 - [x] [OpenRaster와 Krita 통합 이미지](#openraster와-krita-통합-이미지). 저장된 합성을 팁·새 그림·레이어·참조로 사용하고 누락, 손상, 크기 제한과 원본 보존을 확인했다.
 - [x] [GIMP PAT 패턴](#gimp-pat-패턴). 네 가지 채널 구성, ZIP·Krita 묶음, 드롭·오류·재등록과 픽셀 확인.
 - [x] [브러시 형식 안내](#브러시-형식-안내). 보조 도구 관리와 검토 화면에서 한영 검색, 파일 선택·드롭, 돌아가기와 선택 유지를 확인했다.
-- [ ] 여러 브러시를 등록하기 전에 개별 이름을 편집한다. 기존 프리셋·보조 도구·검토 중 이름과의 충돌, 이름 취소와 복원, 검색 결과와 저장 후 재실행을 확인한다.
+- [x] [가져오기 전 이름과 간격](#가져오기-전-이름과-간격). 개별 획 미리보기, 이름 충돌, 검색·선택 유지, 한글 조합과 취소·복원, 저장 후 재시작을 확인했다.
+- [ ] 검색 결과 중 선택한 브러시의 간격을 함께 조정하고 원래 간격으로 복원한다. 숨긴 항목과 개별 이름, 직접 설정한 프리셋을 보호하고 적용 범위를 표시한다.
 - [ ] 마감 시 검증한 범위와 외부 앱·실기에서 남은 확인을 나눠 인계하고 원격 상태를 대조한다.
 
 ## ABR 샘플 읽기
@@ -385,4 +386,16 @@ cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline 
 
 ```sh
 cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline -j 1 -p parfait --bin parfait -- brushes::tips:: file_opens:: manage_menu_keeps --test-threads=1
+```
+
+## 가져오기 전 이름과 간격
+
+[검토 목록](images/edittipgrid-2026-12-28.png)의 연필 버튼이나 검색 결과에서 F2를 누르면 [개별 편집 창](images/tipspacing-2026-12-28.png)이 열린다. 새 이름은 32자까지 입력한다. 기존 도구의 한영 이름과 검토 중인 다른 이름은 검색으로 숨겨도 충돌을 검사한다. 원래 이름이 긴 PBRUSH는 이름을 유지하면서 간격만 조정할 수 있다.
+
+간격은 팁 지름의 1~1000% 범위에서 입력하거나 끌어서 바꾼다. 연속 10%, 도장 100%, 넓게 150%로 바꿔 가며 획을 비교할 수 있다. 되돌리기 화살표는 처음 목록에 나타난 이름과 간격을 불러온다. 이름 칸에서 Enter 또는 **적용**으로 목록에 반영하고 Esc로 이번 편집을 취소한다. 처음 이름과 새 이름으로 검색할 수 있다. 선택 상태는 유지되며 **추가**를 눌러야 선택한 항목이 저장된다.
+
+[편집 창](../apps/parfait/src/brushes/tips/edit.rs)과 [검토 흐름](../apps/parfait/src/brushes/tips/tests.rs) 등 관련 검사 34건 통과. 자체 제작 ABR를 중복으로 읽어 410×520 pt, 글꼴 24 pt에서 한글 조합 확정, 중복·길이 오류, F2와 화살표 이동, 간격 복원, 취소, 원본 파일 없이 재시작한 뒤 이름과 간격 유지를 확인했다. macOS 별도 프로필에서 자체 제작 ORA·KRA 견본을 사용해 Graphite 18 pt 목록과 Plum 24 pt 편집 창을 확인했다. 화면 재현 시 `--screenshot-once`와 `--preview-tip`에 `--edit-tip`을 더하면 첫 항목이 열린다. 실제 Photoshop·CSP 파일과 태블릿 입력 대조는 남았다.
+
+```sh
+cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline -j 1 -p parfait --bin parfait -- brushes::tips:: brushes::naming:: --test-threads=1
 ```
