@@ -663,6 +663,7 @@ impl Parfait {
         // Native window controls remain usable while an editor dialog is open.
         self.menu_bar(ui);
         self.process_pending_window_focus(&ctx);
+        self.brush_library.sample_pending = false;
         ui.add_enabled_ui(
             !self.dialog_open() && !crate::file_dialog::input_blocked(&ctx),
             |ui| {
@@ -810,6 +811,7 @@ impl Parfait {
             && !self.image_import.preview_pending()
             && !self.psd_import.preview_pending()
             && !self.tip_import.preview_pending()
+            && !self.brush_library.sample_pending
             && let Some(mut capture) = self.capture.take()
         {
             match capture.update(&ctx) {
