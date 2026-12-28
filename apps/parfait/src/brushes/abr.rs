@@ -1,0 +1,332 @@
+//! ABR imports are staged outside the saved library until the user confirms.
+mod review;
+use super::{Brush, BrushTip, Parfait, Preset, widgets};
+use crate::{tools::ToolCategory, ui_text};
+use anyhow::{Result, ensure};
+use eframe::egui;
+use parfait_storage::abr;
+use std::{
+    path::{Path, PathBuf},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    thread::JoinHandle,
+    time::Duration,
+};
+
+pub(crate) fn is_abr(path: &Path) -> bool {
+    path.extension().is_some_and(|e| e.eq_ignore_ascii_case("abr"))
+}
+
+struct Job {
+    cancel: Arc<AtomicBool>,
+    thread: JoinHandle<Result<abr::Library>>,
+    name: String,
+}
+#[derive(Default)]
+pub(crate) struct AbrImport {
+    job: Option<Job>,
+    review: Option<Review>,
+}
+impl AbrImport {
+    pub(crate) fn is_open(&self) -> bool {
+        self.loading() || self.review.is_some()
+    }
+    pub(crate) fn loading(&self) -> bool {
+        self.job.is_some()
+    }
+}
+impl Drop for AbrImport {
+    fn drop(&mut self) {
+        if let Some(job) = self.job.take() {
+            job.cancel.store(true, Ordering::Relaxed);
+            let _ = job.thread.join();
+        }
+    }
+}
+struct Item {
+    preset: Preset,
+    original: [usize; 2],
+    selected: bool,
+    texture: Option<egui::TextureHandle>,
+}
+struct Review {
+    name: String,
+    items: Vec<Item>,
+    skipped: usize,
+    category: ToolCategory,
+}
+
+impl Parfait {
+    pub(crate) fn start_abr_import(
+        &mut self,
+        paths: &[PathBuf],
+        ctx: &egui::Context,
+    ) {
+        if let [path] = paths {
+            if let Err(error) = self.queue_abr(path.clone(), ctx) {
+                self.notice = Some(format!("ABR 가져오기 · {error:#}"));
+            }
+        } else {
+            self.notice =
+                Some("ABR 묶음 하나만 따로 선택하거나 놓아 주세요.".into());
+        }
+    }
+
+    pub(crate) fn queue_abr(
+        &mut self,
+        path: PathBuf,
+        ctx: &egui::Context,
+    ) -> Result<()> {
+        ensure!(!self.dialog_open(), "현재 편집 창을 마쳐 주세요.");
+        ensure!(
+            !self.preferences_read_failed,
+            "설정을 읽지 못해 브러시를 추가할 수 없습니다."
+        );
+        ensure!(
+            self.presets.len() < 64,
+            "브러시 64개가 등록되어 있습니다. 빈자리를 만들어 주세요."
+        );
+        ensure!(
+            !self.file_opens.waiting()
+                && self.tabs.pending.is_empty()
+                && self.tabs.in_flight.is_none()
+                && self.image_import.reserved_bytes() == 0
+                && self.psd_import.reserved_bytes() == 0,
+            "파일 열기를 마친 뒤 다시 시도하세요."
+        );
+        ensure!(
+            !self.workspace.has_drag()
+                && !self.workspace.resizing
+                && self.tools.drag.is_none()
+                && self.spring_tool.is_none()
+                && !self.settings.reordering_bar()
+                && (self.documents.is_empty()
+                    || (self
+                        .documents
+                        .active_session
+                        .editing
+                        .stroke
+                        .is_none()
+                        && self
+                            .documents
+                            .active_session
+                            .editing
+                            .layer_edit
+                            .is_none()
+                        && !self
+                            .documents
+                            .active_session
+                            .layer_ui
+                            .list
+                            .owns_pointer())),
+            "그리기와 이동을 먼저 마쳐 주세요."
+        );
+        ensure!(
+            self.can_reserve_pixel_headroom(96 * 1024 * 1024),
+            "브러시를 읽을 메모리 여유가 없습니다."
+        );
+        let data = self.recovery_path.parent().unwrap().to_owned();
+        let cancel = Arc::new(AtomicBool::new(false));
+        let stop = cancel.clone();
+        let name = ui_text::display_name(
+            &path.file_stem().unwrap_or_default().to_string_lossy(),
+        )
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(96)
+        .collect::<String>();
+        let thread = std::thread::Builder::new()
+            .name("abr-import".into())
+            .spawn(move || {
+                let target = crate::project_paths::allowed(&path, &data)?;
+                let meta = target.metadata()?;
+                ensure!(
+                    meta.is_file() && meta.len() <= abr::MAX_BYTES as u64,
+                    "64 MiB 이하의 ABR 파일을 선택하세요."
+                );
+                abr::read(std::fs::File::open(target)?, || {
+                    ensure!(!stop.load(Ordering::Relaxed), "가져오기 취소");
+                    Ok(())
+                })
+            })?;
+        self.abr_import.job = Some(Job { cancel, thread, name });
+        ctx.request_repaint_of(egui::ViewportId::ROOT);
+        Ok(())
+    }
+
+    fn review_abr(&self, name: String, library: abr::Library) -> Review {
+        let base = name.trim().chars().take(22).collect::<String>();
+        let base = if base.is_empty() { "ABR" } else { &base };
+        let single = library.samples.len() == 1;
+        let items = library
+            .samples
+            .into_iter()
+            .map(|sample| {
+                let mut label = format!("{base} {:02}", sample.index);
+                let mut suffix = 1;
+                while self.brush_name_taken(&label, None)
+                    || self.tip_name == label
+                {
+                    suffix += 1;
+                    label = format!("{base} {:02} ({suffix})", sample.index);
+                }
+                let side = sample.side as u32;
+                Item {
+                    original: [sample.width, sample.height],
+                    selected: single,
+                    texture: None,
+                    preset: Preset {
+                        name: label,
+                        favorite: false,
+                        properties: Default::default(),
+                        brush: Brush {
+                            tip: BrushTip::Image {
+                                width: side,
+                                height: side,
+                                mask: Arc::new(sample.mask),
+                            },
+                            size: (side as f32).clamp(1., 128.),
+                            ..Default::default()
+                        },
+                    },
+                }
+            })
+            .collect();
+        Review {
+            name,
+            items,
+            skipped: library.skipped,
+            category: self.tools.category,
+        }
+    }
+
+    fn apply_abr(&mut self, review: &Review) -> Result<usize> {
+        let start = self.presets.len();
+        let count = review.items.iter().filter(|i| i.selected).count();
+        ensure!(
+            count > 0
+                && start + count <= 64
+                && !self.preferences_read_failed
+                && self.spring_tool.is_none(),
+            "선택 개수와 저장 가능 여부를 확인하세요."
+        );
+        for item in review.items.iter().filter(|i| i.selected) {
+            ensure!(
+                item.preset.brush.validate()
+                    && !self.brush_name_taken(&item.preset.name, None),
+                "브러시가 변경되었습니다. 파일을 다시 열어 주세요."
+            );
+        }
+        let old_tools = self.tools.clone();
+        let old_library = self.brush_library.preferences();
+        let old = (
+            self.brush.clone(),
+            self.tip_name.clone(),
+            self.navigation_tool,
+            self.brush_details.properties,
+        );
+        let remembered = self.brush_library.remembered.clone();
+        for item in review.items.iter().filter(|i| i.selected) {
+            self.tools.assign(item.preset.name.clone(), review.category);
+            self.presets.push(item.preset.clone());
+        }
+        self.keymap.set_presets(&self.presets);
+        self.tools.category = review.category;
+        self.select_preset(start);
+        self.brush_library.group = None;
+        self.brush_library.favorites_only = false;
+        self.persist_preferences(true);
+        if !self.preferences_saved.as_ref().is_some_and(|p| p.matches(self)) {
+            self.presets.truncate(start);
+            self.tools = old_tools;
+            self.brush_library.group = old_library.group;
+            self.brush_library.favorites_only = old_library.favorites_only;
+            self.brush_library.remembered = remembered;
+            (
+                self.brush,
+                self.tip_name,
+                self.navigation_tool,
+                self.brush_details.properties,
+            ) = old;
+            self.keymap.set_presets(&self.presets);
+            anyhow::bail!("브러시를 저장하지 못해 가져오기를 되돌렸습니다.");
+        }
+        self.brush_library.query.clear();
+        Ok(count)
+    }
+
+    fn poll_abr(&mut self) {
+        if !self
+            .abr_import
+            .job
+            .as_ref()
+            .is_some_and(|job| job.thread.is_finished())
+        {
+            return;
+        }
+        let job = self.abr_import.job.take().unwrap();
+        let result = job.thread.join();
+        if job.cancel.load(Ordering::Relaxed) {
+            return;
+        }
+        match result {
+            Ok(Ok(library)) => {
+                self.abr_import.review =
+                    Some(self.review_abr(job.name, library))
+            }
+            Ok(Err(error)) => {
+                self.error = Some(format!("ABR · {}\n{error:#}", job.name))
+            }
+            Err(_) => {
+                self.error = Some("ABR 파일 읽기가 중단되었습니다.".into())
+            }
+        }
+    }
+
+    pub(crate) fn abr_import_ui(&mut self, ctx: &egui::Context) {
+        self.poll_abr();
+        let modal = egui::Modal::new(egui::Id::new("abr-import"));
+        if let Some(job) = &self.abr_import.job {
+            modal.show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    ui.label("브러시 끝 읽는 중…");
+                    if ui.button("취소").clicked()
+                        || ui.input(|i| i.key_pressed(egui::Key::Escape))
+                    {
+                        job.cancel.store(true, Ordering::Relaxed);
+                    }
+                });
+            });
+            ctx.request_repaint_after(Duration::from_millis(32));
+        } else if let Some(mut review) = self.abr_import.review.take() {
+            let result =
+                modal.show(ctx, |ui| review.ui(ui, 64 - self.presets.len()));
+            match result.inner {
+                None if !result.should_close() => {
+                    self.abr_import.review = Some(review);
+                    return;
+                }
+                Some(true) => match self.apply_abr(&review) {
+                    Ok(count) => {
+                        self.notice = Some(format!(
+                            "{}에 브러시 끝 {count}개를 추가했습니다.",
+                            review.category.label()
+                        ))
+                    }
+                    Err(e) => {
+                        self.error.get_or_insert_with(|| e.to_string());
+                    }
+                },
+                _ => {}
+            }
+            self.tabs.input_barrier = true;
+            ctx.request_repaint();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

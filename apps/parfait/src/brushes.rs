@@ -1,4 +1,6 @@
 //! Portable brush presets and pressure controls; no platform-specific assets.
+mod abr;
+pub(crate) use abr::{AbrImport, is_abr};
 mod finder;
 mod naming;
 use crate::brush_details::PropertyLayout;
@@ -817,7 +819,9 @@ impl Parfait {
                                 "현재 브러시 즐겨찾기",
                             );
                         }
-                        if ui.button("브러시 끝·프리셋 가져오기…").clicked()
+                        if ui.button("브러시 끝·프리셋 가져오기…")
+                            .on_hover_text("ABR · PBRUSH · PNG · JPEG   /   Import brush tips and presets")
+                            .clicked()
                         {
                             self.import_brushes(ui.ctx());
                             ui.close();
@@ -930,13 +934,18 @@ impl Parfait {
         let Some(paths) = rfd::FileDialog::new()
             .add_filter(
                 "Brush presets / image tips",
-                &["pbrush", "png", "jpg", "jpeg"],
+                &["abr", "pbrush", "png", "jpg", "jpeg"],
             )
+            .add_filter("Photoshop brush tips", &["abr"])
             .guarded(ctx)
             .pick_files()
         else {
             return;
         };
+        if paths.iter().any(|p| is_abr(p)) {
+            self.start_abr_import(&paths, ctx);
+            return;
+        }
         let mut errors = Vec::new();
         let mut count = 0;
         for path in paths {

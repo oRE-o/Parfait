@@ -19,7 +19,11 @@ impl Parfait {
         self.brush_library.naming.is_some()
     }
 
-    fn brush_name_taken(&self, name: &str, except: Option<usize>) -> bool {
+    pub(super) fn brush_name_taken(
+        &self,
+        name: &str,
+        except: Option<usize>,
+    ) -> bool {
         let key = ui_text::search_text(name);
         self.presets.iter().enumerate().any(|(i, p)| {
             let (ko, en) = finder::names(&p.name);
