@@ -22,7 +22,8 @@
 - [x] [큰 글꼴의 내비게이터와 레이어](#큰-글꼴의-내비게이터와-레이어)에서 확대·회전 두 줄과 불투명도 증감 버튼이 보이는지 확인했다.
 - [x] [브러시와 설정 바로가기](#브러시와-설정-바로가기)에서 한영 검색, 불러오기와 프리셋 편집 진입, 커맨드 바 등록·재시작을 확인했다.
 - [x] [브러시 내보내기](#브러시-내보내기). PNG 두 방식과 GBR, PBRUSH를 저장하고 다시 읽어 마스크와 경로 보호 확인.
-- [ ] 선택한 그림에서 바로 이미지 팁을 등록할 수 있도록 기존 소재 기능, 처리량 상한과 선택 경계의 반투명도를 점검한다. 외부 앱이 직접 만든 파일 대조는 별도다.
+- [x] [선택 영역으로 브러시 만들기](#선택-영역으로-브러시-만들기). 활성 레이어의 선택 농도와 마스크, 등록 후 재시작, 선택 범위 런처 설정 이관을 확인했다.
+- [ ] 여러 브러시를 한 파일로 옮기는 로컬 교환 흐름을 검토한다. 여러 팁의 이름·간격과 설정 보존 범위를 구분하고 일부가 잘못된 경우와 저장 취소를 확인한다. 실제 외부 앱의 파일 대조는 별도다.
 - [ ] 마감 시 검증한 범위와 외부 앱·실기에서 남은 확인을 나눠 인계하고 원격 상태를 대조한다.
 
 ## ABR 샘플 읽기
@@ -260,4 +261,20 @@ macOS에서 [내보내기 검사](../apps/parfait/src/brushes/export/tests.rs)�
 
 ```sh
 cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline -j 1 -p parfait --bin parfait -- brushes::export:: brushes::tips:: manage_menu_keeps static_menu_catalog every_catalog_group palette_shortcuts_share_header defaults_cache_and_serialization_stay failed_cancelled_and_changed_targets shortcut_search_uses --test-threads=1
+```
+
+## 선택 영역으로 브러시 만들기
+
+편집 → 소재 등록 → **레이어로 브러시 만들기** 또는 보조 도구 관리에서 연다. [만들기 창](images/canvas-brush-2026-12-28.png)에서 알파·어두운 부분·밝은 부분을 바꾸며 브러시 끝과 예시 획을 동시에 비교한다. 이름과 분류, 간격을 정한 뒤 **브러시 추가** 또는 Cmd/Ctrl+Enter로 저장한다. Esc로 취소한다. 도장처럼 일정한 크기로 반복하기 위해 초기값은 데코레이션, 간격 100%, 크기 필압 끄기다. 연속 10%와 넓게 150%도 고를 수 있다.
+
+- 선택이 있으면 그 경계 안의 여백을 남긴다. 선택이 없으면 레이어에서 마스크를 반영한 뒤 투명한 바깥 여백을 잘라낸다. 선택이 비었거나 칠한 부분이 없으면 등록하지 않는다. 퀵 마스크와 마스크 편집 중에는 그림 썸네일로 돌아가야 한다.
+- [기존 이미지 소재](../apps/parfait/src/local_materials.rs)는 합성 그림을 저장한다. [브러시 만들기](../apps/parfait/src/brushes/tips/canvas.rs)는 활성 레이어의 래스터 픽셀, 켜진 레이어 마스크와 선택 농도를 사용한다. 다른 레이어, 표시 불투명도, 클리핑, 합성 모드와 원본 색상은 제외한다. 그릴 때는 현재 색을 쓴다.
+- [코어에서 공유한 읽기 전용 픽셀](../crates/parfait-core/src/image_edit/sample.rs)을 별도 작업 스레드에서 읽고 [기존 이미지 마스크 처리](../apps/parfait/src/brushes/tips/masks.rs)로 최대 256×256의 정사각형에 비율을 유지해 맞춘다. 전체 그림 합성, 원본 크기의 RGBA 사본, 클립보드와 임시 파일이 필요 없다. 처리 중 취소할 수 있다. 실제 최대 메모리와 처리 시간은 측정하지 않았다.
+- 단축키와 커맨드 바에서 ‘선택 영역으로 브러시’, ‘Define Brush Preset’으로 검색한다. 표시 → 선택 범위 런처 설정에서 새 아이콘을 켜면 선택 직후 캔버스에서 열 수 있다. 설정 v84는 기존 11개와 16개 구성의 숨김 및 순서를 보존하고 새 버튼은 기본으로 숨긴다.
+
+macOS에서 코어 2건과 앱 34건 통과. [410×520pt·24pt 글꼴 입력 검사](../apps/parfait/src/brushes/tips/tests.rs)에서 128 단계 알파·마스크·선택을 곱해 32가 되는 픽셀, 빈 선택, 여백, 이름 충돌, 취소와 저장 후 재실행을 확인했다. [런처 검사](../apps/parfait/src/selection_launcher/tests.rs)는 아이콘 클릭 시 그리기가 시작되지 않는지, 좁은 화면에서 줄바꿈과 저장된 설정 복원을 확인한다. 별도 프로필에서 직접 만든 96px 꽃 모양으로 Graphite 15pt 화면을 캡처하고 정상 종료를 확인했다. 실제 태블릿과 Windows·Linux는 미검증이다.
+
+```sh
+cargo test --locked --offline -j 1 -p parfait-core --lib -- image_edit::sample:: clipboard_respects_selection_mask --test-threads=1
+cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline -j 1 -p parfait --bin parfait -- brushes::export:: brushes::tips:: manage_menu_keeps static_menu_catalog every_catalog_group palette_shortcuts_share_header defaults_cache_and_serialization_stay preset_command_search_adds shortcut_search_uses selection_launcher::tests display_settings_roundtrip legacy_cache_upgrades --test-threads=1
 ```
