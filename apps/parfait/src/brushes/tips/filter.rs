@@ -148,7 +148,9 @@ impl Filter {
             scope
         );
         if !packing {
-            hint.push_str("\nF2 이름과 간격 편집 · Edit name and spacing");
+            hint.push_str(
+                "\nF2 이름·크기·간격 편집 · Edit name, size and spacing",
+            );
         }
         let edited = self.edited.take();
         let batch =

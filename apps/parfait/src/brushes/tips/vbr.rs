@@ -164,7 +164,7 @@ impl Parameters<'_> {
             Shape::Diamond => "마름모 · Diamond",
         };
         item.source_info = Some(format!(
-            "{shape} · 꼭짓점 {} · {}° · {}:1\n원본 반지름 {} px · 경도 {} · 간격 {}%\n적용 크기 {size:.1} px · 고정 마스크 근사",
+            "{shape} · 꼭짓점 {} · {}° · {}:1\n원본 반지름 {} px · 경도 {} · 간격 {}%\n초기 크기 {size:.1} px · 고정 마스크 근사",
             self.spikes, self.angle, self.ratio, self.radius, self.hardness, self.spacing,
         ).into());
         Ok(item)

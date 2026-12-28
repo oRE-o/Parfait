@@ -37,6 +37,12 @@ impl Item {
             self.source.label(),
             self.preset.brush.spacing * 100.
         );
+        if w > 0 {
+            label.push_str(&format!(
+                "\n브러시 크기 · {:.2} px",
+                self.preset.brush.size
+            ));
+        }
         if matches!(self.source, Source::Psd | Source::Painting(_)) {
             label.push_str("\n저장된 통합 이미지 · 레이어와 저장 선택 제외\nStored composite only · No layers or saved selections");
         }
@@ -62,8 +68,9 @@ impl Item {
         }
         if let Some(values) = &self.initial {
             label.push_str(&format!(
-                "\n처음 이름 · {} · 간격 {:.1}%",
+                "\n처음 이름 · {} · 크기 {:.1} px · 간격 {:.1}%",
                 values.name,
+                values.size,
                 self.original_spacing() * 100.
             ));
         }
@@ -99,7 +106,7 @@ impl Item {
             let button =
                 ui.interact(pen, id.with("edit"), egui::Sense::click());
             let hint = format!(
-                "{name} · 이름과 간격 편집 · Edit name and spacing · F2"
+                "{name} · 이름·크기·간격 편집 · Edit name, size and spacing · F2"
             );
             button.widget_info(|| {
                 egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &hint)

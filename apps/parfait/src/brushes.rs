@@ -516,6 +516,8 @@ pub(crate) fn library_tip_image(brush: &Brush) -> egui::ColorImage {
     )
 }
 
+const PREVIEW_SIZE: f32 = 38.;
+
 fn stroke_preview(
     brush: &Brush,
     background: [u8; 4],
@@ -529,7 +531,7 @@ fn stroke_preview(
         pixel.copy_from_slice(&background);
     }
     let mut preview = brush.clone();
-    preview.size = preview.size.min(38.);
+    preview.size = preview.size.min(PREVIEW_SIZE);
     preview.color = ink;
     preview.erase = false;
     if matches!(

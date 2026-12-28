@@ -103,12 +103,12 @@ const ENTRIES: &[Entry] = &[
         ],
     },
     Entry {
-        title: "F2  ·  이름과 간격  ·  Name and spacing",
+        title: "F2  ·  이름·크기·간격  ·  Name, size and spacing",
         aliases: "편집 이름 변경 도장 연속 넓게 복원 rename edit stamp reset",
         icon: Icon::Rename,
         text: [
-            "검토 중 연필을 누르거나 검색 결과에서 F2를 누르세요. 끝 모양과 획을 보며 간격을 바꿉니다. 적용 후 체크한 브러시만 추가됩니다.",
-            "Click the pencil or press F2 on a search result. Preview the tip and stroke while adjusting spacing. Apply, then add the checked brushes.",
+            "검토 중 연필을 누르거나 검색 결과에서 F2를 누르세요. 끝 모양과 획을 보며 크기와 간격을 바꿉니다. 적용 후 체크한 브러시만 추가됩니다.",
+            "Click the pencil or press F2 on a search result. Preview the tip and stroke while adjusting size and spacing. Apply, then add the checked brushes.",
         ],
     },
     Entry {

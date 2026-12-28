@@ -1747,13 +1747,17 @@ fn edit_import_name_spacing_and_reset_without_selecting_or_losing_filter() {
         frame(&mut app, &ctx, keys(Key::Enter, Modifiers::NONE), vec![]);
         assert!(editing(&app), "{invalid}");
     }
+    let initial_size =
+        app.tip_import.review.as_ref().unwrap().items[0].preset.brush.size;
     type_name(&mut app, "한글 도장");
+    click(&mut app, &ctx, ("tip-size", "×2"));
     click(&mut app, &ctx, ("tip-spacing", "도장"));
     click(&mut app, &ctx, ("action_button", "적용"));
     assert!(!editing(&app));
     let review = app.tip_import.review.as_ref().unwrap();
     assert!(!review.items.iter().any(|i| i.selected));
     assert_eq!(review.items[0].preset.name, "한글 도장");
+    assert_eq!(review.items[0].preset.brush.size, initial_size * 2.);
     assert_eq!(review.items[0].preset.brush.spacing, 1.);
     assert!(
         review.items[2].duplicate.as_deref().unwrap().contains("한글 도장")
@@ -1763,19 +1767,28 @@ fn edit_import_name_spacing_and_reset_without_selecting_or_losing_filter() {
     click(&mut app, &ctx, ("action_button", "적용"));
     let review = app.tip_import.review.as_ref().unwrap();
     assert_eq!(review.items[0].preset.brush.spacing, spacing);
+    assert_eq!(review.items[0].preset.brush.size, initial_size);
     click(&mut app, &ctx, ("brush-tip", "별빛 01"));
     frame(&mut app, &ctx, keys(Key::F, Modifiers::COMMAND), vec![]);
     frame(&mut app, &ctx, vec![Event::Text("별빛 01".into())], vec![]);
     frame(&mut app, &ctx, keys(Key::F2, Modifiers::NONE), vec![]);
     assert!(editing(&app));
     type_name(&mut app, "다시 그리기");
+    click(&mut app, &ctx, ("tip-size", "×2"));
     frame(&mut app, &ctx, keys(Key::Escape, Modifiers::NONE), vec![]);
     assert_eq!(
         app.tip_import.review.as_ref().unwrap().items[0].preset.name,
         "별빛 01"
     );
     click(&mut app, &ctx, ("tip-edit", "별빛 01"));
+    assert_eq!(
+        app.tip_import.review.as_ref().unwrap().items[0].preset.brush.size,
+        initial_size
+    );
     type_name(&mut app, "겨울별");
+    click(&mut app, &ctx, ("tip-size", "×2"));
+    click(&mut app, &ctx, ("tip-size", "처음"));
+    click(&mut app, &ctx, ("tip-size", "÷2"));
     click(&mut app, &ctx, ("tip-spacing", "넓게"));
     click(&mut app, &ctx, ("action_button", "적용"));
     let review = app.tip_import.review.as_ref().unwrap();
@@ -1797,6 +1810,7 @@ fn edit_import_name_spacing_and_reset_without_selecting_or_losing_filter() {
     let app = Parfait::open_legacy(profile).unwrap();
     let saved = app.presets.last().unwrap();
     assert_eq!(saved.name, "겨울별");
+    assert_eq!(saved.brush.size, initial_size * 0.5);
     assert_eq!(saved.brush.spacing, 1.5);
 }
 
