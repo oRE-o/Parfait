@@ -1,6 +1,6 @@
 //! Portable brush presets and pressure controls; no platform-specific assets.
 mod tips;
-const IMPORT_TIPS: &str = concat!(
+pub(crate) const IMPORT_TIPS: &str = concat!(
     "브러시 끝·프리셋 가져오기 · Import brush tips and presets\n",
     "ABR · GBR · GIH · Krita BUNDLE · PBRUSH\n",
     "PNG · JPEG · BMP · TIFF · TGA · WebP",
@@ -855,14 +855,20 @@ impl Parfait {
                 ""
             };
             let _menu = self.subtool_add_menu(ui, add);
+            let reason = self.tip_import_reason();
             let import = widgets::labeled_action(
                 ui,
                 widgets::Icon::Import,
                 if labeled { "가져오기" } else { "" },
-                IMPORT_TIPS,
+                &self.command_tooltip(crate::shortcuts::Command::ImportBrushes),
                 false,
-                true,
+                reason.is_none(),
             );
+            let import = if let Some(reason) = reason {
+                import.on_disabled_hover_text(reason)
+            } else {
+                import
+            };
             #[cfg(test)]
             {
                 self.brush_library
@@ -943,14 +949,10 @@ impl Parfait {
                                 "현재 브러시 즐겨찾기",
                             );
                         }
-                        if ui
-                            .button("브러시 끝·프리셋 가져오기…")
-                            .on_hover_text(IMPORT_TIPS)
-                            .clicked()
-                        {
-                            self.import_brushes(ui.ctx());
-                            ui.close();
-                        }
+                        self.command_menu_item(
+                            ui,
+                            crate::shortcuts::Command::ImportBrushes,
+                        );
                         if ui.button("현재 프리셋 내보내기…").clicked()
                         {
                             self.export_brush(ui.ctx());
@@ -1055,7 +1057,11 @@ impl Parfait {
                 Some("브러시는 최대 64개까지 저장할 수 있습니다.".into());
         }
     }
-    fn import_brushes(&mut self, ctx: &egui::Context) {
+    pub(crate) fn import_brushes(&mut self, ctx: &egui::Context) {
+        if let Some(reason) = self.tip_import_reason() {
+            self.notice = Some(reason.into());
+            return;
+        }
         let mut formats = crate::image_import::EXTENSIONS.to_vec();
         formats.extend(["abr", "gbr", "gih", "bundle", "pbrush"]);
         let Some(paths) = rfd::FileDialog::new()

@@ -143,7 +143,7 @@ impl ShortcutEditor {
         ime_owned: bool,
     ) -> bool {
         let search = ui.add(egui::TextEdit::singleline(&mut self.query)
-            .id(search_id()).hint_text("명령·단축키 검색 · 곡선, Image Size")
+            .id(search_id()).hint_text("명령·키 검색 · ABR, 프리셋, Image Size")
             .char_limit(128).desired_width(width))
             .on_hover_text(if cfg!(target_os = "macos") { "메뉴 이름·기존 영문 이름 또는 Cmd+S / Ctrl+Tab로 검색합니다. Control과 Cmd는 구분합니다. Cmd+F로 검색창에 이동합니다." } else { "메뉴 이름·기존 영문 이름 또는 Ctrl+S로 검색합니다. Ctrl+F로 검색창에 이동합니다." });
         if self.focus_search && !ime_owned && ui.is_enabled() {

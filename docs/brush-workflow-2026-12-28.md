@@ -20,7 +20,8 @@
 - [x] [묶음에서 읽지 못한 팁](#묶음에서-읽지-못한-팁)을 확인하고 정상 항목만 저장한다. 클립보드 설정과 복사 동작을 확인했다.
 - [x] [보조 도구에서 바로 가져오기](#보조-도구에서-바로-가져오기). 좁은 팔레트의 버튼과 큰 글꼴에서 검토 목록의 키보드 이동·획 보기·취소를 점검했다.
 - [x] [큰 글꼴의 내비게이터와 레이어](#큰-글꼴의-내비게이터와-레이어)에서 확대·회전 두 줄과 불투명도 증감 버튼이 보이는지 확인했다.
-- [ ] 단축키와 환경 설정 프리셋에서 다른 앱 사용자가 자주 찾는 명령의 한영 검색과 변경 안내를 점검한다. 외부 앱이 직접 만든 파일 대조는 별도다.
+- [x] [브러시와 설정 바로가기](#브러시와-설정-바로가기)에서 한영 검색, 불러오기와 프리셋 편집 진입, 커맨드 바 등록·재시작을 확인했다.
+- [ ] 여러 도구 간 로컬 교환을 위해 가져온 이미지 팁의 PNG 마스크 내보내기와 재가져오기, 덮어쓰기 보호를 검토한다. 외부 앱이 직접 만든 파일 대조는 별도다.
 - [ ] 마감 시 검증한 범위와 외부 앱·실기에서 남은 확인을 나눠 인계하고 원격 상태를 대조한다.
 
 ## ABR 샘플 읽기
@@ -219,4 +220,23 @@ cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline 
 
 ```sh
 cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline -j 1 -p parfait --bin parfait -- navigator::tests:: navigator_pending_and_ready palette_contents_fit_narrow layer_controls::tests:: opacity_drag_from_existing opacity_arrows --test-threads=1
+```
+
+## 브러시와 설정 바로가기
+
+**파일 → 가져오기 → 브러시 끝·프리셋 가져오기**는 그림을 열기 전에도 쓸 수 있다. 보조 도구 버튼과 같은 창을 연다. 저장 공간이 가득 찼거나 기존 설정을 읽지 못했을 때는 파일을 고르기 전에 이유를 보여 준다. **로고 → 프리셋**과 **편집 → 설정**에서 환경 설정, 단축키 파일, 도구 키 배치 비교로 바로 들어간다. 각 창을 열기만 해서는 현재 설정이 바뀌지 않는다.
+
+[Graphite 14 실행 화면](images/brush-command-bar-2026-12-28.png)에서 저장 오른쪽의 붓과 화살표가 가져오기다. 화면 맞춤 오른쪽의 세 버튼은 각각 환경 설정 프리셋, 단축키 프리셋·파일, 도구 키 배치 비교다. 모두 선택 등록이며 기본 도구 모음과 기존 단축키는 유지한다.
+
+| 커맨드 바·단축키 설정에서 찾을 명령 | 검색 예시 |
+| --- | --- |
+| 브러시 끝·프리셋 가져오기 | ABR, .gbr, Krita Bundle, 보조 도구 가져오기, Import Brushes |
+| 환경 설정 프리셋 | 설정 프로필, Settings Profiles |
+| 단축키 프리셋·파일 | 키맵, .pkeys, Import Shortcuts |
+| 도구 키 배치 비교 | 클튜 단축키, CSP shortcuts, 포토샵 단축키 |
+
+[가져오기 검사](../apps/parfait/src/brushes/tips/tests.rs)에서 빈 작업 공간 등록과 재실행, 직접 만든 ABR 두 팁과 PNG 한 팁의 동시 검토를 확인했다. [파일 선택기 검사](../apps/parfait/src/file_dialog/tests.rs)는 지정한 키가 한 번만 파일 창을 요청하고 취소해도 그림이 유지되는지 확인한다. OS 창의 응답은 테스트 대역을 썼다. [커맨드 바 검사](../apps/parfait/src/settings/command_picker/tests/search.rs)는 한영 검색으로 네 명령을 추가하고 설정을 저장한 뒤 재시작까지 확인했다. 관련 검사 32건 통과. macOS 별도 프로필의 정상 종료 표시 1을 확인했다. 실제 OS 파일 선택, Windows와 Linux, 타사 앱 원본 파일은 미검증이다.
+
+```sh
+cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline -j 1 -p parfait --bin parfait -- brushes::tips:: shortcut_search_uses direct_preset_commands import_command preset_command_search static_menu_catalog every_catalog_group palette_shortcuts_share_header defaults_cache_and_serialization_stay native_palette_drag_blocks local_shortcut_presets preference_profiles_save start_guide_routes import_footer_and_add application_mark_opens command_rows_keep_icons preset_registration_search --test-threads=1
 ```

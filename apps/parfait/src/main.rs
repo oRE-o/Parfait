@@ -330,12 +330,8 @@ fn run() -> anyhow::Result<()> {
         once.is_some() && args.iter().any(|s| s == "--transform-selection");
     let preview_layouts =
         once.is_some() && args.iter().any(|s| s == "--workspace-files");
-    if once.is_some() && args.iter().any(|s| s == "--shortcut-files") {
-        app.open_shortcut_settings();
-        if let Some(editor) = app.shortcut_editor.as_mut() {
-            editor.show_exchange();
-        }
-    }
+    let preview_shortcut_files =
+        once.is_some() && args.iter().any(|s| s == "--shortcut-files");
     if once.is_some() && args.iter().any(|s| s == "--shortcut-swap") {
         app.open_shortcut_settings();
         if let Some(editor) = app.shortcut_editor.as_mut() {
@@ -366,14 +362,16 @@ fn run() -> anyhow::Result<()> {
             if let Err(error) = app.apply_font_options(&cc.egui_ctx) {
                 app.notice = Some(error.to_string());
             }
-            if preview_profiles {
-                app.execute_settings(
-                    shortcuts::Command::EditPreferences,
+            if preview_shortcut_files {
+                app.execute_command(
+                    shortcuts::Command::ShortcutPresets,
                     &cc.egui_ctx,
                 );
-                if let Some(dialog) = app.settings.dialog.as_mut() {
-                    dialog.open_preference_profiles(&app.recovery_path);
-                }
+            } else if preview_profiles {
+                app.execute_command(
+                    shortcuts::Command::PreferencePresets,
+                    &cc.egui_ctx,
+                );
             }
             if !preview_tips.is_empty() {
                 app.queue_tips(&preview_tips, &cc.egui_ctx)?;

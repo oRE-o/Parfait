@@ -126,6 +126,15 @@ impl Parfait {
                     self.top_menu_command(ui, command);
                 }
                 ui.separator();
+                ui.menu_button("프리셋", |ui| {
+                    for command in [
+                        Command::PreferencePresets,
+                        Command::ShortcutPresets,
+                        Command::ToolKeyPresets,
+                    ] {
+                        self.top_menu_command(ui, command);
+                    }
+                });
                 self.top_menu_command(ui, Command::EditFontSettings);
                 ui.separator();
                 ui.menu_button("외부 컨트롤러", |ui| {
@@ -500,6 +509,10 @@ pub(crate) fn menu_label(command: Command) -> &'static str {
         Command::ClearEditingTarget => "편집 대상 비우기",
         Command::ShowMaskArea => "마스크 범위 표시",
         Command::ShortcutSettings => "단축키 설정…",
+        Command::ImportBrushes => "브러시 끝·프리셋 가져오기…",
+        Command::PreferencePresets => "환경 설정 프리셋…",
+        Command::ShortcutPresets => "단축키 프리셋·파일…",
+        Command::ToolKeyPresets => "도구 키 배치 비교…",
         Command::ZoomIn => "확대",
         Command::ZoomOut => "축소",
         Command::ActualSize => "100% 표시",

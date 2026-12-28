@@ -269,3 +269,38 @@ fn preset_registration_search_draft_cancel_and_remap_survive_restart() {
     app.options.cycle.push(BrushPreset(0));
     assert!(!app.options.validate_with_presets(app.presets.len()));
 }
+
+#[test]
+fn preset_command_search_adds_brush_and_settings_buttons_and_restores_after_restart()
+ {
+    use Command::*;
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    let mut expected = app.options.toolbar.clone();
+    app.execute_command(EditCommandBarSettings, &ctx);
+    settle(&mut app, &ctx);
+    for (term, command) in [
+        ("ABR", ImportBrushes),
+        ("키맵", ShortcutPresets),
+        ("settings profiles", PreferencePresets),
+        ("클튜 단축키", ToolKeyPresets),
+    ] {
+        frame(&mut app, &ctx, vec![press(Key::F), release(Key::F)]);
+        frame(&mut app, &ctx, vec![Event::Text(term.into())]);
+        assert_eq!(results(&ctx), (vec![command], Some(0)), "{term}");
+        key(&mut app, &ctx, Key::Enter, false);
+        expected.push(command);
+        assert_eq!(
+            app.settings.dialog.as_ref().unwrap().candidate.toolbar,
+            expected
+        );
+    }
+    assert_ne!(app.options.toolbar, expected);
+    click(&mut app, &ctx, rect(&ctx, "settings_accept"));
+    assert!(app.settings.dialog.is_none());
+    drop(app);
+    let app = Parfait::open_legacy(dir.path().into()).unwrap();
+    assert_eq!(app.options.toolbar, expected);
+}

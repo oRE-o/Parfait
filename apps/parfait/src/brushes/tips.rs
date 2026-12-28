@@ -96,6 +96,46 @@ impl Parfait {
         }
     }
 
+    // Use the same checks before opening the native picker and again
+    // after it returns, including for drops that bypass the picker.
+    pub(crate) fn tip_import_reason(&self) -> Option<&'static str> {
+        if self.dialog_open() {
+            return Some("현재 편집 창을 마쳐 주세요.");
+        }
+        if self.preferences_read_failed {
+            return Some("설정을 읽지 못해 브러시를 추가할 수 없습니다.");
+        }
+        if self.presets.len() >= 64 {
+            return Some(
+                "브러시 64개가 등록되어 있습니다. 빈자리를 만들어 주세요.",
+            );
+        }
+        if self.file_opens.waiting()
+            || !self.tabs.pending.is_empty()
+            || self.tabs.in_flight.is_some()
+            || self.image_import.reserved_bytes() != 0
+            || self.psd_import.reserved_bytes() != 0
+        {
+            return Some("파일 열기를 마친 뒤 다시 시도하세요.");
+        }
+        if self.workspace.has_drag()
+            || self.workspace.resizing
+            || self.tools.drag.is_some()
+            || self.spring_tool.is_some()
+            || self.settings.reordering_bar()
+            || (!self.documents.is_empty() && {
+                let session = &self.documents.active_session;
+                session.editing.stroke.is_some()
+                    || session.editing.layer_edit.is_some()
+                    || session.layer_ui.list.owns_pointer()
+                    || session.view.canvas_gesture_active()
+            })
+        {
+            return Some("그리기와 이동을 먼저 마쳐 주세요.");
+        }
+        None
+    }
+
     pub(crate) fn queue_tips(
         &mut self,
         paths: &[PathBuf],
@@ -105,50 +145,9 @@ impl Parfait {
             (1..=64).contains(&paths.len()),
             "브러시 파일은 한 번에 1~64개를 선택하세요."
         );
-        ensure!(!self.dialog_open(), "현재 편집 창을 마쳐 주세요.");
-        ensure!(
-            !self.preferences_read_failed,
-            "설정을 읽지 못해 브러시를 추가할 수 없습니다."
-        );
-        ensure!(
-            self.presets.len() < 64,
-            "브러시 64개가 등록되어 있습니다. 빈자리를 만들어 주세요."
-        );
-        ensure!(
-            !self.file_opens.waiting()
-                && self.tabs.pending.is_empty()
-                && self.tabs.in_flight.is_none()
-                && self.image_import.reserved_bytes() == 0
-                && self.psd_import.reserved_bytes() == 0,
-            "파일 열기를 마친 뒤 다시 시도하세요."
-        );
-        ensure!(
-            !self.workspace.has_drag()
-                && !self.workspace.resizing
-                && self.tools.drag.is_none()
-                && self.spring_tool.is_none()
-                && !self.settings.reordering_bar()
-                && (self.documents.is_empty()
-                    || (self
-                        .documents
-                        .active_session
-                        .editing
-                        .stroke
-                        .is_none()
-                        && self
-                            .documents
-                            .active_session
-                            .editing
-                            .layer_edit
-                            .is_none()
-                        && !self
-                            .documents
-                            .active_session
-                            .layer_ui
-                            .list
-                            .owns_pointer())),
-            "그리기와 이동을 먼저 마쳐 주세요."
-        );
+        if let Some(reason) = self.tip_import_reason() {
+            anyhow::bail!(reason);
+        }
         ensure!(
             self.can_reserve_pixel_headroom(
                 if paths

@@ -794,3 +794,61 @@ fn import_keys_follow_grid_avoid_ime_and_commit_only_selected_tips() {
     assert_eq!(app.presets[before].name, "별빛 01 (5)");
     assert_eq!(app.presets[before + 1].name, "별빛 01 (6)");
 }
+
+#[test]
+fn import_command_checks_capacity_and_reuses_multifile_review() {
+    use crate::file_dialog::{
+        Kind,
+        tests::{calls, mock},
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+    let ctx = egui::Context::default();
+    let before = app.presets.clone();
+    let abr = sample(dir.path());
+    let png = dir.path().join("blue.png");
+    image::RgbaImage::from_pixel(2, 2, image::Rgba([0, 0, 200, 255]))
+        .save(&png)
+        .unwrap();
+    mock(&ctx, vec![Some(vec![abr.clone(), png])]);
+    let command = Command::ImportBrushes;
+    app.presets.resize(64, before[0].clone());
+    assert!(app.command_disabled_reason(command).unwrap().contains("64"));
+    app.execute_command(command, &ctx);
+    assert!(app.queue_tips(std::slice::from_ref(&abr), &ctx).is_err());
+    app.presets.truncate(before.len());
+    app.preferences_read_failed = true;
+    app.execute_command(command, &ctx);
+    assert!(calls(&ctx).is_empty());
+    app.preferences_read_failed = false;
+    assert!(app.command_disabled_reason(command).is_none());
+    app.execute_command(command, &ctx);
+    ready(&mut app);
+    assert!(app.command_disabled_reason(command).is_some());
+    assert_eq!(calls(&ctx), [Kind::Files]);
+    assert_eq!(app.tip_import.review.as_ref().unwrap().items.len(), 3);
+    assert!(app.presets == before);
+}
+
+#[test]
+fn import_command_registers_before_opening_a_drawing() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open(dir.path().join("profile")).unwrap();
+    let id = app.documents.active_id().unwrap();
+    assert!(app.close_document_tab(id));
+    let count = app.presets.len();
+    let ctx = egui::Context::default();
+    crate::file_dialog::tests::mock(&ctx, vec![Some(vec![sample(dir.path())])]);
+    app.execute_command(Command::ImportBrushes, &ctx);
+    ready(&mut app);
+    let mut review = app.tip_import.review.take().unwrap();
+    for (i, item) in review.items.iter_mut().enumerate() {
+        item.selected = i == 0;
+    }
+    assert_eq!(app.apply_tips(&review).unwrap(), 1);
+    assert!(app.documents.is_empty());
+    assert_eq!(app.presets.len(), count + 1);
+    drop(app);
+    let app = Parfait::open(dir.path().join("profile")).unwrap();
+    assert_eq!(app.presets.len(), count + 1);
+}
