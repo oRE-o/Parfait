@@ -30,6 +30,7 @@ impl Filter {
                 let aliases = match item.source {
                     Source::Gbr | Source::Gih => "GIMP 김프",
                     Source::Abr => "Photoshop 포토샵",
+                    Source::Bundle => "Krita 크리타",
                     Source::Image => "Image 그림",
                     Source::Preset => "Parfait 파페 프리셋",
                 };
@@ -37,6 +38,12 @@ impl Filter {
                     || [
                         &item.preset.name[..],
                         &item.filename,
+                        item.bundle.as_deref().unwrap_or_default(),
+                        if item.bundle.is_some() {
+                            "Krita 크리타 bundle 묶음"
+                        } else {
+                            ""
+                        },
                         item.source.label(),
                         aliases,
                     ]

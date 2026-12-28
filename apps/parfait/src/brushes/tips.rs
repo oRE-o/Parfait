@@ -21,7 +21,13 @@ use std::{
 pub(crate) fn is_tip_file(path: &Path) -> bool {
     matches!(
         Source::of(path),
-        Some(Source::Abr | Source::Gbr | Source::Gih | Source::Preset)
+        Some(
+            Source::Abr
+                | Source::Gbr
+                | Source::Gih
+                | Source::Bundle
+                | Source::Preset
+        )
     ) || path.extension().is_some_and(|e| e.eq_ignore_ascii_case("sut"))
 }
 
@@ -55,6 +61,7 @@ impl Drop for TipImport {
 struct Item {
     masks: Option<masks::Masks>,
     source: Source,
+    bundle: Option<String>,
     filename: String,
     preset: Preset,
     original: [usize; 2],
@@ -138,7 +145,11 @@ impl Parfait {
         );
         ensure!(
             self.can_reserve_pixel_headroom(
-                if paths.iter().any(|p| is_image(p)) {
+                if paths
+                    .iter()
+                    .any(|p| is_image(p)
+                        || Source::of(p) == Some(Source::Bundle))
+                {
                     192 * 1024 * 1024
                 } else {
                     96 * 1024 * 1024

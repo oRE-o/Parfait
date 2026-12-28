@@ -900,7 +900,7 @@ impl Parfait {
                             );
                         }
                         if ui.button("브러시 끝·프리셋 가져오기…")
-                            .on_hover_text("ABR · GBR · GIH · PBRUSH · PNG · JPEG · BMP · TIFF · TGA · WebP   /   Import brush tips and presets")
+                            .on_hover_text("ABR · GBR · GIH · Krita BUNDLE · PBRUSH · PNG · JPEG · BMP · TIFF · TGA · WebP   /   Import brush tips and presets")
                             .clicked()
                         {
                             self.import_brushes(ui.ctx());
@@ -1012,10 +1012,13 @@ impl Parfait {
     }
     fn import_brushes(&mut self, ctx: &egui::Context) {
         let mut formats = crate::image_import::EXTENSIONS.to_vec();
-        formats.extend(["abr", "gbr", "gih", "pbrush"]);
+        formats.extend(["abr", "gbr", "gih", "bundle", "pbrush"]);
         let Some(paths) = rfd::FileDialog::new()
             .add_filter("Brush presets / image tips", &formats)
-            .add_filter("Photoshop · GIMP", &["abr", "gbr", "gih"])
+            .add_filter(
+                "Photoshop · GIMP · Krita",
+                &["abr", "gbr", "gih", "bundle"],
+            )
             .add_filter(
                 crate::image_import::FILTER,
                 crate::image_import::EXTENSIONS,

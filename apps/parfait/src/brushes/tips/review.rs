@@ -23,7 +23,11 @@ impl Item {
         };
         let label = format!(
             "{name} · {size}\n{} · {} · 간격 {:.1}%",
-            self.filename,
+            if let Some(bundle) = &self.bundle {
+                format!("{bundle} · {}", self.filename)
+            } else {
+                self.filename.clone()
+            },
             self.source.label(),
             self.preset.brush.spacing * 100.
         );
@@ -190,15 +194,18 @@ impl Review {
         let compact = screen.y < 520. || (large && screen.y < 640.);
         let first = &self.items[0];
         let has_images = self.items.iter().any(|i| i.masks.is_some());
+        let bundled = self.items.iter().any(|i| i.bundle.is_some());
         let mixed = self.items.iter().any(|item| item.source != first.source);
         ui.horizontal_wrapped(|ui| {
             ui.heading("브러시 가져오기");
-            if !mixed {
+            if bundled && self.files == 1 {
+                ui.weak("Krita · BUNDLE");
+            } else if !mixed {
                 ui.weak(first.source.label());
             }
         });
         let summary = if self.files == 1 {
-            first.filename.clone()
+            first.bundle.clone().unwrap_or_else(|| first.filename.clone())
         } else {
             format!("파일 {}개", self.files)
         };
@@ -254,6 +261,7 @@ impl Review {
             notes.join(" · ")
         } else {
             match first.source {
+                Source::Bundle => unreachable!(),
                 Source::Abr => concat!(
                     "모양만 가져옵니다. 필압·간격은 ",
                     "기본값을 쓰며 질감은 제외됩니다."
@@ -278,6 +286,9 @@ impl Review {
                 }
             }
         };
+        if bundled {
+            info.insert_str(0, "Krita 팁만 가져옵니다. KPP 설정·패턴 제외 · ");
+        }
         if self
             .items
             .iter()
