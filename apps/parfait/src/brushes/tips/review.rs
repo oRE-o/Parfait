@@ -484,6 +484,7 @@ impl Review {
         } else if mixed {
             let mut notes = vec![];
             for (source, note) in [
+                (Source::Apng, "APNG 프레임별 분리"),
                 (Source::Abr, "ABR 모양만"),
                 (Source::Psd, "PSD 통합 이미지만"),
                 (
@@ -516,6 +517,7 @@ impl Review {
         } else {
             match first.source {
                 Source::Zip | Source::Canvas | Source::Bundle => unreachable!(),
+                Source::Apng => "합성한 프레임을 개별 팁으로 가져옵니다. 재생 시간과 반복은 제외됩니다.".into(),
                 Source::Abr => concat!(
                     "모양만 가져옵니다. 필압·간격은 ",
                     "기본값을 쓰며 질감은 제외됩니다."

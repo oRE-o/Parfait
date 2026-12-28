@@ -1,4 +1,5 @@
 //! Tip imports are staged outside the saved library until the user confirms.
+mod apng;
 mod append;
 mod canvas;
 mod duplicates;
@@ -36,6 +37,7 @@ pub(crate) fn is_tip_file(path: &Path) -> bool {
         Source::of(path),
         Some(
             Source::Abr
+                | Source::Apng
                 | Source::Netpbm(_)
                 | Source::Vbr
                 | Source::Gbr

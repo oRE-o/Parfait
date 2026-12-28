@@ -40,6 +40,15 @@ const ENTRIES: &[Entry] = &[
         ],
     },
     Entry {
+        title: "APNG  ·  Animated PNG",
+        aliases: "애니메이션 움직이는 그림 프레임 frames animation",
+        icon: Icon::Raster,
+        text: [
+            ".apng나 움직이는 .png를 보조 도구에 놓으세요. 합성한 프레임마다 알파·명암을 고릅니다. 투명한 빈 프레임과 재생 정보는 제외됩니다. 최대 128장, 각 변 2048px, 채널당 8비트까지.",
+            "Drop .apng or animated .png on Sub tools. Pick a mask per composited frame. Empty frames, timing and loops are skipped. Up to 128 frames, 2048 px per side and 8 bits per channel.",
+        ],
+    },
+    Entry {
         title: "PBM · PGM · PPM · PAM · PNM",
         aliases: "Netpbm P1 P2 P3 P4 P5 P6 P7 회색조 흑백 마스크 grayscale mask",
         icon: Icon::Raster,
@@ -513,6 +522,8 @@ mod tests {
             "Netpbm",
             "회색조",
             "abr",
+            "apng",
+            "프레임",
             "vbr",
             "parametric",
             "gbr",

@@ -20,6 +20,7 @@ pub(super) enum Source {
     Zip,
     Canvas,
     Abr,
+    Apng,
     Psd,
     Painting(Painting),
     Bundle,
@@ -74,6 +75,8 @@ impl Source {
             Some(Self::Zip)
         } else if ext.eq_ignore_ascii_case("abr") {
             Some(Self::Abr)
+        } else if ext.eq_ignore_ascii_case("apng") {
+            Some(Self::Apng)
         } else if ext.eq_ignore_ascii_case("bundle") {
             Some(Self::Bundle)
         } else if ext.eq_ignore_ascii_case("pat") {
@@ -103,6 +106,7 @@ impl Source {
             Self::Zip => "ZIP",
             Self::Canvas => "레이어",
             Self::Abr => "ABR",
+            Self::Apng => "APNG",
             Self::Psd => "PSD",
             Self::Painting(kind) => kind.label(),
             Self::Bundle => "Krita",
@@ -182,15 +186,35 @@ pub(super) fn read_files(
             remaining -= meta.len();
             let stem = display(path.file_stem().unwrap_or_default());
             let mut warnings = Vec::new();
-            let (items, skipped) = if is_image(path) {
-                // A single sheet can be split after preview. Retain only this
-                // bounded decode, never reopen a potentially changed file.
-                let img = read_raster(
-                    source,
-                    &target,
+            let data = if matches!(source, Source::Apng | Source::Image) {
+                Some(bytes(&target)?)
+            } else {
+                None
+            };
+            let (items, skipped) = if let Some(raw) = &data
+                && (source == Source::Apng || super::apng::animated(raw))
+            {
+                super::apng::read(
+                    raw,
+                    &stem,
+                    &file,
                     &check,
                     &mut composite_remaining,
-                )?;
+                )
+                .context("APNG 프레임 읽기")?
+            } else if is_image(path) {
+                // A single sheet can be split after preview. Retain only this
+                // bounded decode, never reopen a potentially changed file.
+                let img = if let Some(data) = data {
+                    decode_image(path, data, &mut (64 * 1024 * 1024u64))?
+                } else {
+                    read_raster(
+                        source,
+                        &target,
+                        &check,
+                        &mut composite_remaining,
+                    )?
+                };
                 let (sample, masks) = super::masks::prepare(&img, &check)?;
                 if tips == MAX_TIPS
                     && paths.len() == 1
@@ -288,6 +312,8 @@ fn read_file(
             let stem = display(path.file_stem().unwrap_or_default());
             // The storage layer already validated the archive member.
             // A bad brush payload should not hide unrelated tips.
+            let frames = inner == Source::Apng
+                || (inner == Source::Image && super::apng::animated(&data));
             let result = if inner == Source::Abr {
                 abr::read_bytes(&data, &mut abr_pixels, check).map(|library| {
                     empty += library.skipped;
@@ -295,11 +321,19 @@ fn read_file(
                 })
             } else if inner == Source::Vbr {
                 super::vbr::read(&data, name, check, vbr_remaining)
-            } else if matches!(inner, Source::Psd | Source::Netpbm(_)) {
+            } else if frames || matches!(inner, Source::Psd | Source::Netpbm(_))
+            {
                 // Count work against both the archive and the whole job.
                 let limit = decoded.min(*composite_remaining);
                 let mut left = limit;
-                let result = if inner == Source::Psd {
+                let result = if frames {
+                    super::apng::read(&data, &stem, name, check, &mut left)
+                        .context("APNG 프레임 읽기")
+                        .map(|(items, skipped)| {
+                            empty += skipped;
+                            items
+                        })
+                } else if inner == Source::Psd {
                     psd_tip(Cursor::new(data), &stem, name, check, &mut left)
                 } else {
                     from_bytes(inner, path, data, &stem, name, check, &mut left)
@@ -348,6 +382,7 @@ fn read_file(
                         Source::of(Path::new(name)),
                         Some(
                             Source::Abr
+                                | Source::Apng
                                 | Source::Netpbm(_)
                                 | Source::Image
                                 | Source::Psd
@@ -418,9 +453,6 @@ fn read_raster(
         }
         Source::Netpbm(label) => {
             super::netpbm::decode(label, &bytes(path)?, check, remaining)
-        }
-        Source::Image => {
-            decode_image(path, bytes(path)?, &mut (64 * 1024 * 1024u64))
         }
         _ => bail!("지원하지 않는 이미지입니다."),
     }
@@ -711,7 +743,7 @@ fn bytes(path: &Path) -> Result<Vec<u8>> {
     std::fs::File::open(path)?.take(LIMIT + 1).read_to_end(&mut data)?;
     ensure!(
         data.len() as u64 <= LIMIT,
-        "이미지·GBR·GIH·PAT·PBRUSH 파일은 최대 16 MiB입니다."
+        "이미지·APNG·GBR·GIH·PAT·PBRUSH 파일은 최대 16 MiB입니다."
     );
     Ok(data)
 }

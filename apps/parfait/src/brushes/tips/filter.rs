@@ -56,6 +56,7 @@ impl Filter {
                     Source::Vbr => "GIMP 김프 생성 브러시 parametric generated",
                     Source::Pat => "GIMP 김프 패턴 무늬 pattern tile",
                     Source::Gbr | Source::Gih => "GIMP 김프",
+                    Source::Apng => "Animated PNG 애니메이션 프레임 frame 그림",
                     Source::Abr => "Photoshop 포토샵",
                     Source::Psd => {
                         "Photoshop 포토샵 통합 이미지 합성 그림 composite image"
