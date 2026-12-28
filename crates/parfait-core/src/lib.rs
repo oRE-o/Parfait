@@ -15,7 +15,7 @@ pub use content::{
 mod history;
 mod image_edit;
 mod image_import;
-pub use image_edit::{PixelClipboard, PixelEdit};
+pub use image_edit::{LayerSample, PixelClipboard, PixelEdit};
 pub use image_import::RasterPlacementPreview;
 mod tools;
 pub use tools::{RegionOptions, SampleSource};

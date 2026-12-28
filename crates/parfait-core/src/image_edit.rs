@@ -4,6 +4,8 @@ use std::sync::Arc;
 
 #[cfg(test)]
 mod tests;
+mod sample;
+pub use sample::LayerSample;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum PixelEdit {
