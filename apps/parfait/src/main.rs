@@ -342,6 +342,8 @@ fn run() -> anyhow::Result<()> {
             editor.preview_swap();
         }
     }
+    let preview_profiles =
+        once.is_some() && args.iter().any(|s| s == "--preference-presets");
     let preview_tips: Vec<_> = args
         .windows(2)
         .filter(|p| {
@@ -363,6 +365,15 @@ fn run() -> anyhow::Result<()> {
             theme::apply(&cc.egui_ctx);
             if let Err(error) = app.apply_font_options(&cc.egui_ctx) {
                 app.notice = Some(error.to_string());
+            }
+            if preview_profiles {
+                app.execute_settings(
+                    shortcuts::Command::EditPreferences,
+                    &cc.egui_ctx,
+                );
+                if let Some(dialog) = app.settings.dialog.as_mut() {
+                    dialog.open_preference_profiles(&app.recovery_path);
+                }
             }
             if !preview_tips.is_empty() {
                 app.queue_tips(&preview_tips, &cc.egui_ctx)?;

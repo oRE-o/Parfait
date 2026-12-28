@@ -64,7 +64,7 @@ impl Gesture {
         }
     }
 
-    fn value(self, options: &mut Options) -> &mut bool {
+    pub(super) fn value(self, options: &mut Options) -> &mut bool {
         match self {
             Self::Pan => &mut options.space_pan,
             Self::Rotate => &mut options.space_rotate,
@@ -93,7 +93,11 @@ impl Overrides {
             *c == category && values.iter().any(Option::is_some)
         })
     }
-    fn get(&self, category: ToolCategory, gesture: Gesture) -> Option<bool> {
+    pub(super) fn get(
+        &self,
+        category: ToolCategory,
+        gesture: Gesture,
+    ) -> Option<bool> {
         self.0.iter().find(|(c, _)| *c == category)?.1[gesture as usize]
     }
     fn set(
