@@ -14,6 +14,7 @@ mod netpbm;
 pub(super) use netpbm::EXTENSIONS as NETPBM;
 mod pack;
 mod pattern;
+mod ranges;
 mod review;
 mod sheet;
 mod spacing;

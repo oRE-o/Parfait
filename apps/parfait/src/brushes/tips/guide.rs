@@ -148,6 +148,15 @@ const ENTRIES: &[Entry] = &[
         ],
     },
     Entry {
+        title: "F5  ·  범위 선택  ·  Select in batches",
+        aliases: "keyboard 단축키 대량 다음 이전 선택 한도 batch range pages",
+        icon: Icon::Grid,
+        text: [
+            "한도를 넘는 목록은 F5로 다음 범위, Shift+F5로 이전 범위를 선택합니다. 숨긴 체크는 유지하고 남은 자리만큼 바꿉니다. Shift+F8로 원래 선택을 복원합니다. F3 선택만 보기에서는 범위 선택을 끕니다.",
+            "Use F5 or Shift+F5 to select the next or previous batch. Hidden checks keep their slots. Shift+F8 restores your checks. Turn off Show selected (F3) to see batches.",
+        ],
+    },
+    Entry {
         title: "F8  ·  한 항목만 선택  ·  Select only",
         aliases: "keyboard 단축키 우클릭 선택 복원 solo restore right click",
         icon: Icon::Check,
@@ -556,6 +565,8 @@ mod tests {
             "single file",
             "F7",
             "F8",
+            "F5",
+            "select in batches",
             "select only",
             "등록 없이",
             "export sheet",
