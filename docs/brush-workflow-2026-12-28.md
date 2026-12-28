@@ -37,7 +37,8 @@
 - [x] [브러시 시트 분할](#브러시-시트-분할). 원본 해상도에서 분리한 뒤 마스크별 빈 칸·순서·크기·개수 제한과 취소, 저장 후 재시작을 확인했다.
 - [x] [시트 여백과 칸 간격](#시트-여백과-칸-간격)에서 가장자리 네 곳과 가로·세로 간격, 초기화, 잘못된 치수와 원본 보존을 확인했다.
 - [x] [단축키 연결 대상 찾기](#단축키-연결-대상-찾기)에서 한영 이름 검색과 모양 미리보기, 작은 창과 큰 글꼴에서 키보드 선택과 취소를 확인했다.
-- [ ] 묶음에서 여러 이미지 팁을 한 장의 PNG 시트로 내보내 다른 앱에서도 꺼내 쓰게 한다. 원래 설정을 보존하는 ZIP과 차이를 설명하고 픽셀 왕복과 빈 칸을 검증한다.
+- [x] [PNG 시트 내보내기](#png-시트-내보내기)에서 이미지 팁 필터와 투명·흰 배경, 크기가 다른 팁의 원본 픽셀, 빈 칸과 재분할을 확인했다.
+- [ ] GIMP GIH 브러시 묶음 내보내기를 공개 사양과 대조한다. 같은 크기의 이미지 팁을 순서대로 묶고 가져올 때 개별 팁과 이름·간격을 대조한다. 재현하지 않는 동작은 표시한다.
 - [ ] 마감 시 검증한 범위와 외부 앱·실기에서 남은 확인을 나눠 인계하고 원격 상태를 대조한다.
 
 ## ABR 샘플 읽기
@@ -461,4 +462,18 @@ cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline 
 
 ```sh
 cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline -j 1 -p parfait --bin parfait -- shortcuts::editor::tests shortcuts::keymap:: named_presets:: --test-threads=1
+```
+
+## PNG 시트 내보내기
+
+**브러시 묶음 내보내기…**에서 형식을 **PNG 시트**로 바꾼다. 검색 옆 소재 아이콘으로 이미지 팁만 표시하고 **결과 선택**을 누른다. 검색 밖의 선택도 유지하므로 이미지 팁이 없는 브러시를 이미 골랐다면 경고 옆 **해당 선택 해제**로 뺀다. **시트 배치…**에서 열 수와 투명·흰 배경을 고른다. [크기가 다른 팁 다섯 개](images/sheetsave-2026-12-28.png)와 [큰 글꼴의 기본 장식 팁](images/sheetsavelarge-2026-12-28.png)을 별도 macOS 프로필에서 확인했다. 두 실행 모두 정상 종료했다.
+
+[시트 작성](../apps/parfait/src/brushes/tips/pack/sheet.rs)은 저장된 이미지 팁 1~64개를 목록 순으로 배치한다. 가장 큰 팁의 긴 변에 맞춰 정사각형 칸을 만들고 작은 팁은 확대하지 않는다. 양쪽 여백이 홀수 픽셀이면 오른쪽·아래가 한 픽셀 더 넓다. 한 변은 8192px 이내이며, 안내선과 체크무늬는 파일에 들어가지 않는다. 투명 배경은 검은색과 알파, 흰 배경은 명암으로 저장한다. 이름·간격·필압과 원래 팁별 크기를 유지하려면 ZIP에서 PBRUSH를 선택한다. PNG 시트를 다시 나누면 작은 팁에도 칸 크기만큼 여백이 남는다.
+
+기본 파일명 `Parfait-sheet-3x2.png`에서 열과 행을 읽되 [크기 검증](../apps/parfait/src/brushes/tips/sheet.rs)을 통과한 정사각형 격자만 제안한다. 이름을 바꾸면 직접 지정할 수 있다. 축소 중 유일한 흐린 자국이 반올림으로 사라지더라도 [미리보기](../apps/parfait/src/brushes/tips/masks.rs)에 최소 농도를 남겨 분할을 열 수 있다. 분할에는 원본을 사용한다.
+
+[앱 검사](../apps/parfait/src/brushes/tips/tests.rs) 포함 42건 통과. 410 × 520, 24pt에서 필터 선택과 배치, 뒤로 가기, 저장 취소·재시도, 5개 팁을 3열 2행으로 내보내고 두 배경 모두 재분할해 45개 마스크 픽셀과 빈 칸을 대조했다. 크기 제한과 빈 팁, 취소, 희미한 단일 픽셀과 완전 투명 입력도 확인했다. 외부 편집기에서 다시 저장한 이미지 및 Windows·Linux 실기는 미검증이다.
+
+```sh
+cargo test --config profile.test.package.parfait.opt-level=0 --locked --offline -j 1 -p parfait --bin parfait -- brushes::tips:: brushes::export:: shortcuts::editor::tests::shortcut_search --test-threads=1
 ```
