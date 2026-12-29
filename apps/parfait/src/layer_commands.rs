@@ -698,6 +698,12 @@ impl Parfait {
                 response.rect,
             )
         });
+        if command == Command::NewLayer {
+            response.context_menu(|ui| self.layer_creation_menu(ui));
+            response.clone().on_hover_text(
+                "우클릭으로 레이어 종류 선택 · Right-click for layer types",
+            );
+        }
         if response.clicked() {
             self.execute_command(command, ui.ctx());
         }

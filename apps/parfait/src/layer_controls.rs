@@ -1,4 +1,5 @@
 mod palette_color;
+mod toolbar;
 use eframe::egui::{self, Color32, Rect, Response, Sense, Stroke};
 pub(crate) use palette_color::COLORS as LAYER_COLORS;
 use parfait_core::BlendMode;
@@ -31,46 +32,106 @@ pub(crate) fn blend_select(
     clipped: bool,
     width: f32,
 ) -> Response {
-    egui::ComboBox::from_id_salt("blend_mode")
+    use BlendMode::*;
+    let english = |value| match value {
+        Normal => "Normal",
+        Darken => "Darken",
+        Multiply => "Multiply",
+        ColorBurn => "Color Burn",
+        Subtract => "Subtract",
+        Lighten => "Lighten",
+        Screen => "Screen",
+        ColorDodge => "Color Dodge",
+        Add => "Add",
+        Overlay => "Overlay",
+        SoftLight => "Soft Light",
+        HardLight => "Hard Light",
+        Difference => "Difference",
+        Exclusion => "Exclusion",
+        Through => "Pass Through",
+    };
+    let height = (ui.ctx().content_rect().height() - 54.).clamp(75., 466.);
+    if ui
+        .data_mut(|d| {
+            d.remove_temp::<bool>(egui::Id::new("capture_layer_blend"))
+        })
+        .unwrap_or(false)
+    {
+        egui::Popup::open_id(
+            ui.ctx(),
+            ui.make_persistent_id(egui::IdSalt::new("blend_mode"))
+                .with("popup"),
+        );
+    }
+    let response = egui::ComboBox::from_id_salt("blend_mode")
         .width(width)
-        .height(320.)
+        .height(height)
         .truncate()
         .selected_text(blend_text(*mode, clipped))
         .show_ui(ui, |ui| {
-            if folder {
-                let response = ui.selectable_value(mode, BlendMode::Through, "통과");
-                #[cfg(test)]
-                ui.data_mut(|data| {
-                    data.insert_temp(egui::Id::new("blend_choice_through"), response.rect)
-                });
-                #[cfg(not(test))]
-                let _ = response;
-            }
-            for candidate in [
-                BlendMode::Normal,
-                BlendMode::Darken,
-                BlendMode::Multiply,
-                BlendMode::ColorBurn,
-                BlendMode::Subtract,
-                BlendMode::Lighten,
-                BlendMode::Screen,
-                BlendMode::ColorDodge,
-                BlendMode::Add,
-                BlendMode::Overlay,
-                BlendMode::SoftLight,
-                BlendMode::HardLight,
-                BlendMode::Difference,
-                BlendMode::Exclusion,
-            ] {
-                ui.selectable_value(mode, candidate, blend_label(candidate));
+            let screen = ui.ctx().content_rect().width();
+            let bilingual = screen >= 310.;
+            let size = egui::TextStyle::Button.resolve(ui.style()).size;
+            let width = (size * 16.5).max(216.).min((screen - 32.).max(68.));
+            ui.set_width(width);
+            ui.spacing_mut().item_spacing.y = 1.;
+            ui.spacing_mut().interact_size.y = (size + 8.).max(22.);
+            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
+            for (i, group) in [
+                &[Through, Normal][..],
+                &[Darken, Multiply, ColorBurn, Subtract],
+                &[Lighten, Screen, ColorDodge, Add],
+                &[Overlay, SoftLight, HardLight],
+                &[Difference, Exclusion],
+            ]
+            .iter()
+            .enumerate()
+            {
+                if i > 0 {
+                    ui.separator();
+                }
+                for &candidate in *group {
+                    if candidate == Through && !folder {
+                        continue;
+                    }
+                    let label = blend_label(candidate);
+                    let selected = *mode == candidate;
+                    let mut button = egui::Button::selectable(selected, label);
+                    if bilingual {
+                        button = button.shortcut_text(english(candidate));
+                    }
+                    let choice = ui.add(button);
+                    #[cfg(test)]
+                    if candidate == Through {
+                        ui.data_mut(|data| {
+                            data.insert_temp(
+                                egui::Id::new("blend_choice_through"),
+                                choice.rect,
+                            )
+                        });
+                    }
+                    if choice.clicked() {
+                        *mode = candidate;
+                        ui.close();
+                    }
+                    choice.on_hover_text(format!(
+                        "{label} · {}",
+                        english(candidate)
+                    ));
+                }
             }
         })
-        .response
-        .on_hover_text(if *mode == BlendMode::Through && clipped {
-            "클리핑 중에는 통과 효과가 억제됩니다. 클리핑을 해제하면 다시 적용됩니다."
-        } else {
-            "합성 모드"
-        })
+        .response;
+    let warning = if *mode == Through && clipped {
+        "\n클리핑 중에는 통과 효과가 억제됩니다. 클리핑을 해제하면 다시 적용됩니다."
+    } else {
+        ""
+    };
+    response.on_hover_text(format!(
+        "합성 모드 · {} / {}{warning}",
+        blend_label(*mode),
+        english(*mode)
+    ))
 }
 
 pub(crate) fn blend_text(mode: BlendMode, clipped: bool) -> egui::RichText {
@@ -89,9 +150,11 @@ pub(crate) fn opacity(ui: &mut egui::Ui, value: &mut f32) -> Response {
         .horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 3.;
             // Leave room for both step arrows, two gaps and a usable rail.
+            let show_unit = ui.available_width() >= 110.
+                && egui::TextStyle::Body.resolve(ui.style()).size <= 16.;
             let field = crate::widgets::NumericField::fit(
                 ui,
-                "100",
+                if show_unit { "100%" } else { "100" },
                 33.,
                 egui::vec2(ui.available_width() - 38., 36.),
             );
@@ -179,13 +242,15 @@ pub(crate) fn opacity(ui: &mut egui::Ui, value: &mut f32) -> Response {
             );
             let number = ui
                 .scope(|ui| {
-                    ui.visuals_mut().button_frame = false;
+                    ui.visuals_mut().button_frame =
+                        !crate::theme::classic_defaults(ui);
                     field.add(
                         ui,
                         egui::DragValue::new(&mut percent)
                             .speed(1.)
                             .range(0.0..=100.)
                             .fixed_decimals(0)
+                            .suffix(if show_unit { "%" } else { "" })
                             .custom_parser(|text| {
                                 text.trim()
                                     .trim_end_matches('%')
@@ -225,6 +290,17 @@ pub(crate) fn opacity(ui: &mut egui::Ui, value: &mut f32) -> Response {
                     )
                 });
                 let visuals = ui.style().interact(&button);
+                if button.has_focus() || button.hovered() {
+                    ui.painter().rect_filled(rect, 2., visuals.bg_fill);
+                    if button.has_focus() {
+                        ui.painter().rect_stroke(
+                            rect,
+                            2.,
+                            ui.visuals().selection.stroke,
+                            egui::StrokeKind::Inside,
+                        );
+                    }
+                }
                 let direction = if up { -1. } else { 1. };
                 ui.painter().add(egui::Shape::line(
                     vec![
