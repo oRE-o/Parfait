@@ -29,6 +29,16 @@ impl Filter {
         self.selected_only
     }
 
+    pub(super) fn keep_position(&mut self, items: &[Item]) {
+        let matches = self.matches(items);
+        let anchor =
+            self.cursor.and_then(|pos| matches.get(pos).copied()).or_else(
+                || matches.into_iter().find(|&index| items[index].selected),
+            );
+        self.edited = anchor;
+        self.refocus();
+    }
+
     pub(super) fn refocus(&mut self) {
         self.started = false;
     }
@@ -192,7 +202,7 @@ impl Filter {
             concat!(
                 "{} · Find · Ctrl/Cmd+F\n",
                 "↑ ↓ 한 항목 · PgUp PgDn 한 줄 · Enter 선택\n",
-                "F3 선택만 · Shift+F3 결과 전체\nF8 한 항목만 선택 · Shift+F8 이전 선택 복원\nEsc 검색어 지우기 · Ctrl/Cmd+P 획 보기"
+                "F3 선택만 · Shift+F3 결과 전체\nF8 한 항목만 선택 · Shift+F8 이전 선택 복원\nEsc 검색어 지우기 · Ctrl/Cmd+P 획 보기 · F9 격자/목록"
             ),
             scope
         );

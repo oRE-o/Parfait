@@ -128,6 +128,7 @@ struct Review {
     details: bool,
     copied: bool,
     strokes: bool,
+    list_view: bool,
     category: ToolCategory,
 }
 
@@ -365,6 +366,7 @@ impl Parfait {
             details: false,
             copied: false,
             strokes: false,
+            list_view: false,
             category: if batch.items[0].source == Source::Canvas {
                 ToolCategory::Decoration
             } else {
@@ -466,6 +468,7 @@ impl Parfait {
                     next.pack = original.pack;
                     next.previous_output = original.previous_output;
                     next.strokes = original.strokes;
+                    next.list_view = original.list_view;
                     if let Some(sheet) = &mut original.sheet {
                         sheet.open = false;
                     }
@@ -538,6 +541,15 @@ impl Parfait {
             });
             ctx.request_repaint_after(Duration::from_millis(32));
         } else if let Some(mut review) = self.tip_import.review.take() {
+            if ctx
+                .data_mut(|d| {
+                    d.remove_temp::<bool>(egui::Id::new("preview-tip-list"))
+                })
+                .unwrap_or(false)
+            {
+                review.list_view = true;
+                review.strokes = true;
+            }
             if ctx
                 .data_mut(|d| {
                     d.remove_temp::<bool>(egui::Id::new("preview-tip-edit"))

@@ -272,6 +272,7 @@ impl Parfait {
             details: false,
             copied: false,
             strokes: true,
+            list_view: false,
             repeats: 0,
             warnings: vec![],
             category: self.tools.category,
