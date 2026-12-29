@@ -1,4 +1,5 @@
 //! A small, pen-friendly creation form. No pixels are allocated until confirmation.
+mod presets;
 use crate::{
     app::Parfait,
     widgets::{
@@ -122,7 +123,7 @@ impl Parfait {
             return;
         };
         let screen = ctx.content_rect();
-        let width = (screen.width() - 48.).clamp(254., 600.);
+        let width = (screen.width() - 48.).clamp(254., 656.);
         let current = self.documents.active_key().map(|_| {
             let doc = &self.documents.active_session.document;
             [doc.width, doc.height]
@@ -148,6 +149,11 @@ impl Parfait {
             }
         });
         let mut accept = draft.keys.apply_shortcut(ctx);
+        // The name editor can consume Enter before the window sees it. Never
+        // accept a repeat or the same press that committed an IME candidate.
+        let enter = !popup && !ime && ctx.input(|input|input.events.iter().any(|event|matches!(event,
+            egui::Event::Key { key:egui::Key::Enter, pressed:true, repeat:false, modifiers, .. } if modifiers.is_none()
+        )));
         let mut cancel = false;
         egui::Window::new("새 그림")
             .id(egui::Id::new("new_drawing"))
@@ -155,7 +161,8 @@ impl Parfait {
             .collapsible(false)
             .resizable(false)
             .default_width(width)
-            .default_pos(screen.center() - egui::vec2(width + 16., 348.) * 0.5)
+            .pivot(egui::Align2::CENTER_CENTER)
+            .default_pos(screen.center())
             .constrain_to(screen.shrink(6.))
             .show(ctx, |ui| {
                 ui.set_width(width);
@@ -168,23 +175,21 @@ impl Parfait {
                     .auto_shrink([false, true])
                     .show(ui, |ui| {
                         let before = draft.candidate;
+                        let gallery = width >= 566. && max_height >= 436.;
                         if ui.available_width() >= 530. {
                             ui.horizontal_top(|ui| {
-                                let w = (ui.available_width() * 0.35).min(206.);
+                                let w = (ui.available_width() * 0.35).min(220.);
                                 draft.preview(
                                     ui,
                                     egui::vec2(
                                         w,
-                                        if tall { 320. } else { 245. },
+                                        if tall { 324. } else { 238. },
                                     ),
                                 );
                                 ui.add_space(9.);
                                 ui.vertical(|ui| {
-                                    accept |= draft.fields(
-                                        ui,
-                                        current,
-                                        !popup && !ime,
-                                    )
+                                    accept |= draft
+                                        .fields(ui, current, enter, gallery)
                                 });
                             });
                         } else {
@@ -192,10 +197,15 @@ impl Parfait {
                                 ui,
                                 egui::vec2(ui.available_width(), 98.),
                             );
-                            accept |= draft.fields(ui, current, !popup && !ime);
+                            accept |= draft.fields(ui, current, enter, false);
+                        }
+                        if gallery {
+                            ui.separator();
+                            draft.size_gallery(ui);
                         }
                         if draft.candidate != before {
                             draft.error = None;
+                            ui.ctx().request_repaint();
                         }
                         if let Some(error) = &draft.error {
                             ui.colored_label(
@@ -229,13 +239,22 @@ impl Parfait {
                         draft.paper_color = [255; 3];
                         draft.error = None;
                     }
+                    if ui.available_width() > 165. {
+                        ui.label(
+                            egui::RichText::new(format!(
+                                "{APPLY} 만들기   ·   Esc 취소"
+                            ))
+                            .weak()
+                            .size(12.),
+                        );
+                    }
                 });
             });
         if !popup && !ime && !egui::Popup::is_any_open(ctx) {
             cancel |= ctx.input_mut(|i| {
                 i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)
             });
-            if !ctx.egui_wants_keyboard_input() {
+            if enter && !ctx.egui_wants_keyboard_input() {
                 accept |= ctx.input_mut(|i| {
                     i.consume_key(egui::Modifiers::NONE, egui::Key::Enter)
                 });
@@ -285,6 +304,7 @@ impl NewDrawing {
         ui: &mut egui::Ui,
         current: Option<[u32; 2]>,
         accept_enter: bool,
+        gallery: bool,
     ) -> bool {
         ui.spacing_mut().item_spacing.y = 7.;
         let large = ui.text_style_height(&egui::TextStyle::Body) > 22.;
@@ -295,37 +315,49 @@ impl NewDrawing {
                 .desired_width(f32::INFINITY),
         );
         if self.focus_name {
-            name.request_focus();
+            crate::settings::search::select_all(&name, &self.name);
             self.focus_name = false;
         }
-        let accept = accept_enter
-            && name.lost_focus()
-            && ui.input(|i| i.key_pressed(egui::Key::Enter));
+        let accept = accept_enter && name.lost_focus();
         let size = self.size();
         let preset = PRESETS
             .iter()
             .find(|&&(_, w, h)| [w, h] == size)
             .map_or("사용자 지정", |p| p.0);
         ui.horizontal(|ui| {
-            ui.label("프리셋");
-            egui::ComboBox::from_id_salt("canvas_preset")
-                .width((ui.available_width() - 34.).max(85.))
-                .truncate()
-                .selected_text(preset)
-                .show_ui(ui, |ui| {
-                    for (name, w, h) in PRESETS {
-                        if ui
-                            .selectable_label(
-                                [w, h] == size,
-                                format!("{name}   {w} × {h}"),
-                            )
-                            .clicked()
-                        {
-                            self.set_size([w, h]);
-                            ui.close();
+            if gallery {
+                ui.label("크기");
+                let caption = format!("{preset}  ·  {}", presets::aspect(size));
+                let w = (ui.available_width() - 34.).max(85.);
+                ui.add_sized(
+                    [w, 25.],
+                    egui::Label::new(
+                        egui::RichText::new(caption)
+                            .color(ui.visuals().selection.stroke.color),
+                    )
+                    .truncate(),
+                );
+            } else {
+                ui.label("프리셋");
+                egui::ComboBox::from_id_salt("canvas_preset")
+                    .width((ui.available_width() - 34.).max(85.))
+                    .truncate()
+                    .selected_text(preset)
+                    .show_ui(ui, |ui| {
+                        for (name, w, h) in PRESETS {
+                            if ui
+                                .selectable_label(
+                                    [w, h] == size,
+                                    format!("{name}   {w} × {h}"),
+                                )
+                                .clicked()
+                            {
+                                self.set_size([w, h]);
+                                ui.close();
+                            }
                         }
-                    }
-                });
+                    });
+            }
             let match_canvas = ui
                 .add_enabled_ui(current.is_some(), |ui| {
                     widgets::flat_icon(
@@ -352,7 +384,7 @@ impl NewDrawing {
                 );
                 let mut value = self.size()[axis];
                 let field = ui.add_sized(
-                    [(ui.available_width() - 40.).clamp(90., 172.), 24.],
+                    [(ui.available_width() - 40.).clamp(90., 320.), 24.],
                     egui::DragValue::new(&mut value)
                         .range(1..=4096)
                         .suffix(" px"),
@@ -400,6 +432,70 @@ impl NewDrawing {
             if ui.selectable_label(!paper, "투명").clicked() {
                 paper = false;
             }
+            if gallery {
+                for (label, rgb) in [
+                    ("흰색", [255; 3]),
+                    ("미색", [249, 245, 232]),
+                    ("회색", [128; 3]),
+                    ("검정", [0; 3]),
+                ] {
+                    let [r, g, b] = rgb;
+                    let color = Color32::from_rgb(r, g, b);
+                    let selected = paper && self.paper_color == rgb;
+                    let stroke = if selected {
+                        ui.visuals().selection.stroke
+                    } else {
+                        ui.visuals().widgets.inactive.bg_stroke
+                    };
+                    let button = ui.add(
+                        egui::Button::new("")
+                            .fill(color)
+                            .stroke(stroke)
+                            .min_size(egui::Vec2::splat(22.)),
+                    );
+                    if selected {
+                        let ink = if r >= 180 {
+                            Color32::BLACK
+                        } else {
+                            Color32::WHITE
+                        };
+                        ui.painter_at(button.rect).text(
+                            button.rect.center(),
+                            egui::Align2::CENTER_CENTER,
+                            Icon::Check.glyph(),
+                            egui::FontId::new(
+                                11.,
+                                egui::FontFamily::Name("icons".into()),
+                            ),
+                            ink,
+                        );
+                    }
+                    button.widget_info(|| {
+                        egui::WidgetInfo::selected(
+                            egui::WidgetType::Button,
+                            button.enabled(),
+                            selected,
+                            label,
+                        )
+                    });
+                    #[cfg(test)]
+                    ui.data_mut(|d| {
+                        d.insert_temp(
+                            egui::Id::new(("canvas_paper", label)),
+                            button.rect,
+                        )
+                    });
+                    if button.on_hover_text(format!("{label} 용지")).clicked()
+                    {
+                        paper = true;
+                        self.paper_color = rgb;
+                    }
+                }
+            }
+            if gallery {
+                ui.add_space(6.);
+                ui.weak("직접 지정");
+            }
             ui.add_enabled_ui(paper, |ui| {
                 ui.color_edit_button_srgb(&mut self.paper_color)
                     .on_hover_text("용지 색 · Paper color")
@@ -422,10 +518,12 @@ impl NewDrawing {
         );
         let [w, h] = self.size();
         let dims = egui::vec2(w as f32, h as f32);
-        let zoom =
-            ((rect.width() - 32.) / dims.x).min((rect.height() - 50.) / dims.y);
+        let full = rect.height() >= 160.;
+        let margin = if full { 92. } else { 50. };
+        let zoom = ((rect.width() - 32.) / dims.x)
+            .min((rect.height() - margin) / dims.y);
         let canvas = Rect::from_center_size(
-            rect.center() - egui::vec2(0., 9.),
+            rect.center() - egui::vec2(0., if full { 17. } else { 9. }),
             (dims * zoom).max(egui::Vec2::splat(1.)),
         );
         if let Some([r, g, b]) = self.candidate.paper {
@@ -456,11 +554,38 @@ impl NewDrawing {
             egui::Stroke::new(1., ui.visuals().weak_text_color()),
             egui::StrokeKind::Outside,
         );
+        if full {
+            let orientation = match w.cmp(&h) {
+                std::cmp::Ordering::Greater => "가로",
+                std::cmp::Ordering::Less => "세로",
+                std::cmp::Ordering::Equal => "정사각",
+            };
+            let background = if self.candidate.paper.is_some() {
+                "용지"
+            } else {
+                "투명"
+            };
+            painter.text(
+                rect.center_bottom() - egui::vec2(0., 10.),
+                egui::Align2::CENTER_BOTTOM,
+                format!(
+                    "{orientation}  ·  {}  ·  {background}",
+                    presets::aspect([w, h])
+                ),
+                egui::FontId::proportional(
+                    egui::TextStyle::Body
+                        .resolve(ui.style())
+                        .size
+                        .clamp(11., 14.),
+                ),
+                ui.visuals().weak_text_color(),
+            );
+        }
         painter.text(
-            rect.center_bottom() - egui::vec2(0., 10.),
+            rect.center_bottom() - egui::vec2(0., if full { 30. } else { 10. }),
             egui::Align2::CENTER_BOTTOM,
             format!("{w} × {h} px"),
-            egui::FontId::proportional(13.),
+            egui::FontId::proportional(if full { 15. } else { 12. }),
             ui.visuals().text_color(),
         );
     }
@@ -469,6 +594,84 @@ impl NewDrawing {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn visual_presets_change_only_the_draft_and_follow_the_ratio_lock() {
+        use egui::{Event, Id, Key};
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = Parfait::open_document_tabs(dir.path().into()).unwrap();
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx);
+        let screen =
+            Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(960., 720.));
+        let frame = |app: &mut Parfait, events| {
+            let mut out = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(screen),
+                    events,
+                    ..Default::default()
+                },
+                |ui| app.new_drawing_ui(ui.ctx()),
+            );
+            out.textures_delta.clear();
+        };
+        let original = app.options.new_canvas;
+        let count = app.documents.tab_order.len();
+        app.request_new_drawing();
+        for _ in 0..5 {
+            frame(&mut app, vec![]);
+        }
+        frame(&mut app, vec![Event::Text("여름".into())]);
+        assert_eq!(app.new_drawing.as_ref().unwrap().name, "여름");
+        let click = |app: &mut Parfait, id: Id| {
+            let r = ctx.data(|d| d.get_temp::<Rect>(id)).unwrap();
+            assert!(screen.contains_rect(r), "{r:?}");
+            let pos = r.center();
+            frame(app, vec![Event::PointerMoved(pos)]);
+            for pressed in [true, false] {
+                frame(
+                    app,
+                    vec![Event::PointerButton {
+                        pos,
+                        button: egui::PointerButton::Primary,
+                        pressed,
+                        modifiers: Default::default(),
+                    }],
+                );
+            }
+            frame(app, vec![]);
+        };
+        click(
+            &mut app,
+            Id::new(("flat_icon", "가로세로 비율 유지 · Lock aspect ratio")),
+        );
+        click(&mut app, Id::new(("canvas_paper", "미색")));
+        for (_, w, h) in PRESETS {
+            click(&mut app, Id::new(("canvas_size", [w, h])));
+            let draft = app.new_drawing.as_ref().unwrap();
+            assert_eq!(draft.size(), [w, h]);
+            assert_eq!(draft.ratio, Some([w, h]));
+            assert_eq!(draft.candidate.paper, Some([249, 245, 232]));
+            assert_eq!(draft.name, "여름");
+        }
+        let draft = app.new_drawing.as_mut().unwrap();
+        draft.change_dimension(0, 1600);
+        assert_eq!(draft.size(), [1600, 900]);
+        assert_eq!(presets::aspect(draft.size()), "16:9");
+        frame(
+            &mut app,
+            vec![Event::Key {
+                key: Key::Escape,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: Default::default(),
+            }],
+        );
+        assert!(app.new_drawing.is_none());
+        assert_eq!(app.options.new_canvas, original);
+        assert_eq!(app.documents.tab_order.len(), count);
+    }
+
     #[test]
     fn compact_canvas_form_handles_ratio_swaps_and_composition_without_creating()
      {
@@ -530,6 +733,9 @@ mod tests {
                 key(Key::Enter),
             ],
         );
+        assert!(app.new_drawing.is_some());
+        // Repeating the Enter held across IME commit must not create a tab.
+        frame(&mut app, vec![key(Key::Enter)]);
         assert!(app.new_drawing.is_some());
         let click = |app: &mut Parfait, label: &str| {
             let r = ctx
