@@ -980,6 +980,43 @@ pub fn flat_icon(
     response.on_hover_text(label)
 }
 
+// A fixed right-hand column keeps adjacent strokes aligned. Long names and
+// narrow cells use the full available width on a second line.
+fn brush_sample_layout(
+    r: Rect,
+    mark: Rect,
+    text: Vec2,
+    stroke: bool,
+    classic: bool,
+) -> (Pos2, Rect) {
+    let left = mark.right() + 3.;
+    let right = r.right() - 5.;
+    let inline = egui::pos2(left, r.center().y - text.y * 0.5);
+    if !stroke {
+        return (inline, mark);
+    }
+    let sample_width = (r.width() * 0.47).min(118.);
+    let start = right - sample_width;
+    if !classic && sample_width >= 76. && left + text.x + 6. <= start {
+        return (
+            inline,
+            Rect::from_min_max(
+                egui::pos2(start, r.top() + 3.),
+                egui::pos2(right, r.bottom() - 3.),
+            ),
+        );
+    }
+    let label = egui::pos2(
+        if classic { right - text.x } else { left },
+        r.bottom() - 2. - text.y,
+    );
+    let sample = Rect::from_min_max(
+        egui::pos2(left, r.top() + 2.),
+        egui::pos2(right, label.y - 1.),
+    );
+    (label, sample)
+}
+
 pub fn brush_row(
     ui: &mut egui::Ui,
     r: Rect,
@@ -1003,17 +1040,21 @@ pub fn brush_row(
         return response;
     }
     let painter = ui.painter().with_clip_rect(ui.clip_rect().intersect(r));
-    painter.rect_filled(
-        r,
-        0.,
-        if selected {
-            ui.visuals().selection.bg_fill
-        } else if response.hovered() || response.has_focus() {
-            crate::theme::tone(ui, 76, ui.visuals().widgets.hovered.bg_fill)
-        } else {
-            crate::theme::tone(ui, 61, ui.visuals().panel_fill)
-        },
-    );
+    let classic = crate::theme::classic_defaults(ui);
+    let v = ui.visuals();
+    let radius = if classic { 0. } else { 5. };
+    let tile = if classic { r } else { r.shrink2(egui::vec2(0., 0.5)) };
+    let hot = response.hovered() || response.has_focus();
+    let fill = if selected {
+        v.selection.bg_fill
+    } else if hot {
+        if classic { Color32::from_gray(76) } else { v.widgets.hovered.bg_fill }
+    } else if classic {
+        Color32::from_gray(61)
+    } else {
+        v.faint_bg_color
+    };
+    painter.rect_filled(tile, radius, fill);
     let stroke = mode == BrushSamples::Stroke;
     let side = if mode == BrushSamples::Tip {
         (r.height() - 8.).min(40.).min(r.width() * 0.25)
@@ -1036,23 +1077,12 @@ pub fn brush_row(
         egui::TextStyle::Body.resolve(ui.style()),
         color,
     );
-    let label = if stroke {
-        r.right_bottom() - egui::vec2(5., 2.) - text.size()
-    } else {
-        egui::pos2(mark.right() + 3., r.center().y - text.size().y * 0.5)
-    };
+    let (label, frame) =
+        brush_sample_layout(r, mark, text.size(), stroke, classic);
     if mode != BrushSamples::Tip {
         paint_flat_icon(ui, mark, kind, selected, side);
     }
     if let Some(texture) = preview {
-        let frame = if stroke {
-            Rect::from_min_max(
-                egui::pos2(mark.right() + 3., r.top() + 2.),
-                egui::pos2(r.right() - 5., label.y - 1.),
-            )
-        } else {
-            mark
-        };
         if frame.is_positive() {
             let size = texture.size_vec2();
             let fitted = size * (frame.size() / size).min_elem();
@@ -1066,27 +1096,30 @@ pub fn brush_row(
     }
     painter.galley(label, text, color);
     if selected {
+        let pad = if classic { 0. } else { 6. };
         painter.rect_filled(
-            Rect::from_min_size(r.min, egui::vec2(3., r.height())),
-            0.,
-            ui.visuals().selection.stroke.color,
+            Rect::from_min_size(
+                r.min + egui::vec2(0., pad),
+                egui::vec2(3., r.height() - 2. * pad),
+            ),
+            if classic { 0. } else { 1.5 },
+            v.selection.stroke.color,
         );
     }
-    painter.line_segment(
-        [r.left_bottom(), r.right_bottom()],
-        Stroke::new(
-            1.,
-            crate::theme::tone(ui, 46, ui.visuals().extreme_bg_color),
-        ),
-    );
-    if selected || response.has_focus() {
+    if classic {
+        painter.line_segment(
+            [r.left_bottom(), r.right_bottom()],
+            Stroke::new(1., Color32::from_gray(46)),
+        );
+    }
+    if response.has_focus() || selected && classic {
         painter.rect_stroke(
-            r,
-            0.,
+            tile,
+            radius,
             if response.has_focus() {
                 Stroke::new(2., Color32::WHITE)
             } else {
-                ui.visuals().selection.stroke
+                v.selection.stroke
             },
             egui::StrokeKind::Inside,
         );
@@ -1218,6 +1251,34 @@ pub fn color_wheel_sized(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn brush_sample_layout_keeps_strokes_clear_of_labels_and_tool_icons() {
+        for width in [120., 156., 180., 233., 240.] {
+            for (height, font) in [(32., 15.), (40., 15.), (60., 29.)] {
+                let row =
+                    Rect::from_min_size(Pos2::ZERO, egui::vec2(width, height));
+                let icon = Rect::from_center_size(
+                    row.left_center() + egui::vec2(16., 0.),
+                    Vec2::splat(22.),
+                );
+                for length in [42., width - 35.] {
+                    let size = egui::vec2(length, font);
+                    let (pos, frame) =
+                        brush_sample_layout(row, icon, size, true, false);
+                    let text = Rect::from_min_size(pos, size);
+                    assert!(
+                        row.contains_rect(frame) && row.contains_rect(text)
+                    );
+                    assert!(frame.is_positive() && !frame.intersects(text));
+                    assert!(!icon.intersects(frame) && !icon.intersects(text));
+                    if width >= 230. && length == 42. {
+                        assert_eq!(text.center().y, frame.center().y);
+                    }
+                }
+            }
+        }
+    }
+
     #[test]
     fn numeric_tracks_use_remaining_width_and_preserve_unedited_precision() {
         for width in [160., 280., 480., 900.] {
