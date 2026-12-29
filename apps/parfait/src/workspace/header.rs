@@ -35,6 +35,7 @@ pub(super) fn paint(
     fixed: bool,
 ) {
     let v = ui.visuals();
+    let classic = crate::theme::classic_defaults(ui);
     let active =
         drag.has_focus() || drag.dragged() || drag.is_pointer_button_down_on();
     let hot = active || drag.hovered();
@@ -45,7 +46,7 @@ pub(super) fn paint(
     } else {
         crate::theme::tone(ui, 48, v.extreme_bg_color)
     };
-    ui.painter().rect_filled(rect, 0., fill);
+    ui.painter().rect_filled(rect, if classic { 0. } else { 4. }, fill);
     let p = ui.painter().with_clip_rect(ui.clip_rect().intersect(drag.rect));
     let icon = if compact {
         rect.center()
@@ -61,33 +62,61 @@ pub(super) fn paint(
         } else {
             palette.icon().glyph()
         },
-        egui::FontId::new(11., egui::FontFamily::Name("icons".into())),
+        egui::FontId::new(
+            if classic { 11. } else { 12. },
+            egui::FontFamily::Name("icons".into()),
+        ),
         if collapsed && !hot { v.weak_text_color() } else { accent },
     );
     if !compact {
-        let text = p.text(
-            rect.left_center() + egui::vec2(24., 0.),
-            egui::Align2::LEFT_CENTER,
-            palette.title(),
-            egui::FontId::proportional(12.),
-            if collapsed && !hot {
-                v.weak_text_color()
-            } else {
-                v.text_color()
-            },
+        // The 23 pt title bar must never grow into the row below it.
+        let ink = if collapsed && !hot {
+            v.weak_text_color()
+        } else {
+            v.text_color()
+        };
+        let size = if classic {
+            12.
+        } else {
+            egui::TextStyle::Body.resolve(ui.style()).size.clamp(13., 15.)
+        };
+        let left = rect.left() + 26.;
+        let right = drag.rect.right() - if fixed { 21. } else { 3. };
+        let mut job = egui::text::LayoutJob::simple_singleline(
+            palette.title().into(),
+            egui::FontId::proportional(size),
+            ink,
         );
-        if drag.rect.right() - text.right() > 26. {
+        job.wrap.max_width = (right - left).max(1.);
+        job.wrap.max_rows = 1;
+        job.wrap.break_anywhere = true;
+        let text = p.layout_job(job);
+        let end = left + text.size().x;
+        p.galley(
+            egui::pos2(left, rect.center().y - text.size().y / 2.),
+            text,
+            ink,
+        );
+        let mid = drag.rect.right_center() - egui::vec2(10., 0.);
+        if fixed {
             p.text(
-                drag.rect.right_center() - egui::vec2(10., 0.),
+                mid,
                 egui::Align2::CENTER_CENTER,
-                if fixed { Icon::Lock.glyph() } else { Icon::Grip.glyph() },
-                egui::FontId::new(9., egui::FontFamily::Name("icons".into())),
-                if hot {
-                    accent
-                } else {
-                    v.weak_text_color().gamma_multiply(0.55)
-                },
+                Icon::Lock.glyph(),
+                egui::FontId::new(10., egui::FontFamily::Name("icons".into())),
+                accent,
             );
+        } else if drag.rect.right() - end > 25. {
+            let color = if hot {
+                accent
+            } else {
+                v.weak_text_color().gamma_multiply(0.55)
+            };
+            for x in [-2., 2.] {
+                for y in [-4., 0., 4.] {
+                    p.circle_filled(mid + egui::vec2(x, y), 1., color);
+                }
+            }
         }
     }
     if drag.has_focus() {
@@ -98,6 +127,78 @@ pub(super) fn paint(
             egui::StrokeKind::Inside,
         );
     }
+}
+
+pub(super) enum Action {
+    Fold,
+    Expand,
+    Hide,
+}
+
+pub(super) fn action(
+    ui: &egui::Ui,
+    slot: Rect,
+    palette: Palette,
+    action: Action,
+) -> bool {
+    use egui::vec2;
+    let (id, label) = match action {
+        Action::Fold => ("fold", "접기 · Collapse"),
+        Action::Expand => ("fold", "펼치기 · Expand"),
+        Action::Hide => ("hide", "숨기기 · Hide"),
+    };
+    let label = format!("{} {label}", palette.title());
+    let r = ui.interact(
+        slot,
+        ui.id().with(("palette-action", palette, id)),
+        egui::Sense::click(),
+    );
+    r.widget_info(|| {
+        egui::WidgetInfo::labeled(egui::WidgetType::Button, r.enabled(), &label)
+    });
+    let p = ui.painter_at(slot);
+    let hot = r.hovered() || r.is_pointer_button_down_on() || r.has_focus();
+    let v = ui.visuals();
+    if hot {
+        let bounds = slot.shrink2(vec2(1., 2.));
+        p.rect_filled(bounds, 4., ui.style().interact(&r).bg_fill);
+        if r.has_focus() {
+            p.rect_stroke(
+                bounds,
+                4.,
+                v.selection.stroke,
+                egui::StrokeKind::Inside,
+            );
+        }
+    }
+    let c = slot.center();
+    let stroke = egui::Stroke::new(
+        1.4,
+        if hot { v.text_color() } else { v.weak_text_color() },
+    );
+    match action {
+        Action::Hide => {
+            for y in [-3.5, 3.5] {
+                p.line_segment([c - vec2(3.5, y), c + vec2(3.5, y)], stroke);
+            }
+        }
+        Action::Fold | Action::Expand => {
+            let offsets = if matches!(action, Action::Fold) {
+                [vec2(-4., -2.), vec2(0., 2.), vec2(4., -2.)]
+            } else {
+                [vec2(-2., -4.), vec2(2., 0.), vec2(-2., 4.)]
+            };
+            p.add(egui::Shape::line(offsets.map(|o| c + o).to_vec(), stroke));
+        }
+    }
+    let help = if matches!(action, Action::Hide) {
+        format!("{label}\n창 메뉴에서 다시 열기 · Reopen from Window")
+    } else {
+        label
+    };
+    r.on_hover_cursor(egui::CursorIcon::PointingHand)
+        .on_hover_text(help)
+        .clicked()
 }
 
 #[test]
