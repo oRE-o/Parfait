@@ -73,6 +73,10 @@ fn pressure_preview_presets_comparison_measured_input_and_save() {
     assert!(app.calibration_dialog.as_ref().unwrap().samples.is_empty());
     click(&mut app, Id::new("pressure_compare"));
     assert!(app.calibration_dialog.as_ref().unwrap().compare);
+    click(&mut app, Id::new(("pressure_view", "보정 후")));
+    assert!(!app.calibration_dialog.as_ref().unwrap().compare);
+    click(&mut app, Id::new(("pressure_view", "변경 전")));
+    assert!(app.calibration_dialog.as_ref().unwrap().compare);
     let touch = |id, phase, force| Event::Touch {
         device_id: egui::TouchDeviceId(1),
         id: egui::TouchId(id),
@@ -86,11 +90,14 @@ fn pressure_preview_presets_comparison_measured_input_and_save() {
         touch(1, TouchPhase::End, 1.),
     ];
     events.extend((1..=30).map(|n| touch(0, TouchPhase::Move, n as f32 / 50.)));
+    events.push(touch(0, TouchPhase::Move, 0.6047));
     events.push(touch(0, TouchPhase::End, 0.));
     render(&mut app, events);
     let dialog = app.calibration_dialog.as_ref().unwrap();
-    assert_eq!(dialog.samples.len(), 30);
-    assert_eq!(dialog.marks.len(), 32);
+    assert_eq!(dialog.samples.len(), 31);
+    assert_eq!(dialog.marks.len(), 33);
+    assert_eq!(dialog.input_value(), 0.6047);
+    assert!(dialog.measured && dialog.probe.is_none());
     click(&mut app, Id::new("pressure_suggest"));
     let dialog = app.calibration_dialog.as_ref().unwrap();
     assert!(!dialog.compare);
@@ -159,4 +166,70 @@ fn pressure_preview_save_failure_retains_original_and_retryable_draft() {
         Parfait::open_legacy(dir.path().into()).unwrap().calibration,
         draft
     );
+}
+
+#[test]
+fn pressure_probe_and_stroke_undo_keep_device_samples_separate() {
+    let mut dialog = CalibrationDialog::new(Default::default());
+    let r = Rect::from_min_size(Pos2::ZERO, vec2(200., 100.));
+    assert_eq!(dialog.input_value(), 0.5);
+    dialog.record(r.center(), 0.27, r, true);
+    dialog.record(r.right_center() + vec2(5., 0.), 0.7, r, true);
+    dialog.record(r.center(), 0.31, r, true);
+    assert!(!dialog.marks[1].2);
+    dialog.end_stroke();
+    dialog.record(r.center(), 1., r, false);
+    dialog.end_stroke();
+    dialog.record(r.center(), 0.9, r, true);
+    dialog.end_stroke();
+    assert_eq!(dialog.samples, [0.27, 0.31, 0.9]);
+    dialog.undo_stroke();
+    assert_eq!(dialog.samples, [0.27, 0.31]);
+    assert!(!dialog.measured);
+    dialog.undo_stroke();
+    assert!(dialog.measured);
+    assert_eq!(dialog.input_value(), 0.31);
+    dialog.undo_stroke();
+    assert_eq!(dialog.input_value(), 0.5);
+    assert!(dialog.samples.is_empty() && dialog.marks.is_empty());
+}
+
+#[test]
+fn narrow_test_page_and_mock_slider_leave_the_draft_and_samples_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+    let ctx = Context::default();
+    crate::theme::apply(&ctx);
+    app.options.font_size = 24.;
+    app.apply_font_options(&ctx).unwrap();
+    app.calibration_dialog = Some(CalibrationDialog::new(Default::default()));
+    let render =
+        |app: &mut Parfait, events| frame(app, &ctx, vec2(410., 520.), events);
+    for _ in 0..6 {
+        render(&mut app, vec![]);
+    }
+    let pos = rect(&ctx, Id::new(("pressure_tab", true))).center();
+    render(&mut app, vec![Event::PointerMoved(pos), press(pos, true)]);
+    render(&mut app, vec![press(pos, false)]);
+    for _ in 0..5 {
+        render(&mut app, vec![]);
+    }
+    assert!(app.calibration_dialog.as_ref().unwrap().test_tab);
+    let pad = rect(&ctx, Id::new("pressure_pad"));
+    let slider = rect(&ctx, Id::new("pressure_probe"));
+    let close = rect(&ctx, Id::new(("action_button", "취소")));
+    assert!(
+        pad.bottom() < slider.top() && slider.bottom() < close.top(),
+        "{pad:?} {slider:?} {close:?}"
+    );
+    let pos = slider.center() + vec2(slider.width() * 0.25, 0.);
+    render(
+        &mut app,
+        vec![Event::PointerMoved(pos), press(pos, true), press(pos, false)],
+    );
+    render(&mut app, vec![]);
+    let d = app.calibration_dialog.as_ref().unwrap();
+    assert!((d.input_value() - 0.75).abs() < 0.02, "{:?}", d.probe);
+    assert!(d.samples.is_empty() && d.marks.is_empty());
+    assert_eq!(app.calibration, d.draft);
 }
