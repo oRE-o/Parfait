@@ -702,6 +702,10 @@ fn fit_layer_preview_uses_snapshot_undo_and_alpha_weighted_sampling() {
         .data(|d| d.get_temp::<egui::Rect>(egui::Id::new("fit_modal")))
         .unwrap();
     assert!(ctx.content_rect().contains_rect(modal), "{modal:?}");
+    let (content, width) = ctx
+        .data(|d| d.get_temp::<(f32, f32)>(egui::Id::new("placement_width")))
+        .unwrap();
+    assert!(content <= width + 1., "{content} > {width}");
     for label in ["취소", "축소 배치"] {
         let button = ctx
             .data(|d| {
@@ -1207,4 +1211,96 @@ fn painting_new_tabs_and_layers_keep_rgba_and_never_bind_to_the_original_archive
             decode(&path).err().unwrap().to_string().contains("통합 이미지")
         );
     }
+}
+
+#[test]
+fn wide_placement_keeps_the_selected_anchor_and_uses_the_pen_release() {
+    use egui::{Event, Id, Modifiers, PointerButton, Rect, pos2, vec2};
+    let (dir, mut app) = app();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    app.options.font_size = 24.;
+    app.apply_font_options(&ctx).unwrap();
+    let before = app.documents.active_session.document.clone();
+    let path = dir.path().join("Long sample 그림 배치 테스트.png");
+    png(&path, 8, 4);
+    app.queue_import_command(path, Command::PlaceImageLayer).unwrap();
+    drain(&mut app);
+    let screen = Rect::from_min_size(egui::Pos2::ZERO, vec2(960., 720.));
+    let frame = |app: &mut Parfait, events| {
+        ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(screen),
+                events,
+                ..Default::default()
+            },
+            |ui| app.image_import_ui(ui.ctx()),
+        )
+        .textures_delta
+        .clear();
+    };
+    let rect = |id| ctx.data(|d| d.get_temp::<Rect>(id)).unwrap();
+    let pen = |pos, pressed| Event::PointerButton {
+        pos,
+        pressed,
+        button: PointerButton::Primary,
+        modifiers: Modifiers::NONE,
+    };
+    let click = |app: &mut Parfait, id| {
+        for _ in 0..4 {
+            frame(app, vec![]);
+        }
+        let pos = rect(id).center();
+        assert!(screen.contains(pos));
+        for pressed in [true, false] {
+            frame(app, vec![Event::PointerMoved(pos), pen(pos, pressed)]);
+        }
+    };
+    click(&mut app, Id::new(("placement_align", [2u32, 2])));
+    click(&mut app, Id::new(("placement_size", 1usize)));
+    frame(
+        &mut app,
+        vec![
+            Event::Text("2".into()),
+            placement_key(egui::Key::Enter, Modifiers::NONE),
+        ],
+    );
+    frame(&mut app, vec![]);
+    let area = rect(Id::new("fit_modal"));
+    assert!(area.height() < screen.height() - 80., "{area:?}");
+    frame(&mut app, vec![]);
+    let (content, width) = ctx
+        .data(|d| d.get_temp::<(f32, f32)>(Id::new("placement_width")))
+        .unwrap();
+    assert!(content <= width + 1., "{content} > {width}");
+    assert!(screen.contains_rect(rect(Id::new("fit_modal"))));
+    let canvas = rect(Id::new("placement_canvas"));
+    let unit = canvas.width() / 8.;
+    let down = canvas.right_bottom() - vec2(0.5, 1.) * unit;
+    let up = down - vec2(2. * unit, 0.);
+    frame(
+        &mut app,
+        vec![
+            Event::PointerMoved(down),
+            pen(down, true),
+            Event::PointerMoved(up),
+            pen(up, false),
+            Event::PointerMoved(pos2(0., 0.)),
+        ],
+    );
+    // Moving left releases only the X anchor. Y stays aligned to the bottom.
+    click(&mut app, Id::new(("placement_scale", 25u32)));
+    assert!(app.documents.active_session.document.same_edit_state(&before));
+    click(&mut app, Id::new(("action_button", "축소 배치")));
+    drain(&mut app);
+    let doc = &app.documents.active_session.document;
+    let bytes = &doc.layers[doc.active].pixels;
+    let opaque: Vec<_> = bytes
+        .chunks_exact(4)
+        .enumerate()
+        .filter_map(|(i, p)| (p[3] != 0).then_some(i))
+        .collect();
+    assert_eq!(opaque, [7 * 8 + 2, 7 * 8 + 3]);
+    app.undo();
+    assert!(app.documents.active_session.document.same_edit_state(&before));
 }

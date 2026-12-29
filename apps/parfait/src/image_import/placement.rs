@@ -1,7 +1,7 @@
 //! Keep the decoded source and its reservation until the user decides how to place it.
 use super::*;
 use crate::widgets::{
-    action_button, action_row,
+    self, Icon, action_button, action_row,
     dialog_keys::{APPLY, DialogKeys},
     primary_button,
 };
@@ -9,8 +9,15 @@ use egui::{Color32, Rect, TextureHandle, vec2};
 use parfait_core::PixelClipboard;
 use std::sync::Arc;
 
+mod controls;
 mod preview;
 use preview::{PreviewJob, PreviewKey, Scene};
+
+struct PlacementDrag {
+    press: egui::Pos2,
+    origin: [u32; 2],
+    moved: bool,
+}
 
 pub(super) struct Placement {
     pub(super) capture_only: bool,
@@ -20,7 +27,8 @@ pub(super) struct Placement {
     source: Arc<PixelClipboard>,
     origin: [u32; 2],
     percent: f64,
-    drag_start: Option<[u32; 2]>,
+    anchor: [Option<u32>; 2],
+    drag_start: Option<PlacementDrag>,
     scene: Arc<Scene>,
     composite: bool,
     preview_job: Option<PreviewJob>,
@@ -75,6 +83,7 @@ impl Placement {
                 * (canvas[0] as f64 / image.width as f64)
                     .min(canvas[1] as f64 / image.height as f64)
                     .min(1.),
+            anchor: [Some(1); 2],
             drag_start: None,
             scene: Arc::new(Scene::new(doc.clone(), target)),
             composite: true,
@@ -94,15 +103,26 @@ impl Placement {
     }
 
     fn align(&mut self, anchor: [u32; 2]) {
+        self.anchor = anchor.map(Some);
         self.origin = std::array::from_fn(|i| {
             (self.canvas[i] - self.fitted[i]) * anchor[i] / 2
         });
+    }
+
+    fn move_to(&mut self, point: [u32; 2]) {
+        for (i, value) in point.iter().enumerate() {
+            if *value != self.origin[i] {
+                self.anchor[i] = None;
+            }
+        }
+        self.origin = point;
     }
 
     fn nudge(&mut self, ctx: &egui::Context) {
         if ctx.text_edit_focused() || egui::Popup::is_any_open(ctx) {
             return;
         }
+        let mut next = self.origin;
         ctx.input_mut(|i| {
             i.events.retain(|event| {
                 let egui::Event::Key { key, pressed: true, modifiers, .. } =
@@ -121,12 +141,13 @@ impl Placement {
                     _ => return true,
                 };
                 let step = if modifiers.shift { 10 } else { 1 };
-                self.origin[axis] = self.origin[axis]
+                next[axis] = next[axis]
                     .saturating_add_signed(delta * step)
                     .min(self.canvas[axis] - self.fitted[axis]);
                 false
             });
         });
+        self.move_to(next);
     }
 
     fn max_scale(&self) -> f64 {
@@ -136,7 +157,6 @@ impl Placement {
     }
 
     pub(super) fn resize(&mut self, percent: f64) {
-        let previous = self.fitted;
         self.percent = percent.clamp(0.001, self.max_scale());
         let dimensions = [self.source.width, self.source.height];
         self.fitted = if self.percent == self.max_scale() {
@@ -149,22 +169,120 @@ impl Placement {
             })
         };
         for i in 0..2 {
-            let old_space = self.canvas[i] - previous[i];
             let space = self.canvas[i] - self.fitted[i];
-            // Preserve a centered axis, otherwise keep the user's top-left coordinate.
-            self.origin[i] = if self.origin[i] == old_space / 2 {
-                space / 2
-            } else {
-                self.origin[i].min(space)
+            // An explicit anchor survives even when an axis temporarily fills
+            // the canvas. A manual move releases just the changed axis.
+            self.origin[i] = match self.anchor[i] {
+                Some(side) => space * side / 2,
+                None => self.origin[i].min(space),
             };
         }
     }
 
-    fn preview(&mut self, ui: &mut egui::Ui) {
+    fn position_input(
+        &mut self,
+        ui: &egui::Ui,
+        hit_rect: Rect,
+        canvas: Rect,
+        layer_size: egui::Vec2,
+        scale: f32,
+        limits: [u32; 2],
+    ) {
+        // Keep the offset under the pen and the actual release point, even
+        // when the whole gesture arrives between two frames.
+        let transform = ui.ctx().layer_transform_from_global(ui.layer_id());
+        let local = |p| transform.map_or(p, |t| t * p);
+        if !ui.is_enabled()
+            || crate::file_dialog::input_blocked(ui.ctx())
+            || egui::Popup::is_any_open(ui.ctx())
+            || !ui.ctx().memory(|m| m.top_modal_layer() == Some(ui.layer_id()))
+            || !ui.input(|i| i.focused)
+        {
+            self.drag_start = None;
+            return;
+        }
+        let press = ui.input(|i| {
+            i.events.iter().rev().find_map(|event| match event {
+                egui::Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed: true,
+                    ..
+                } => Some(*pos),
+                _ => None,
+            })
+        });
+        let on_layer = press
+            .and_then(|pos| ui.ctx().layer_id_at(pos))
+            .is_none_or(|layer| layer == ui.layer_id());
+        ui.input(|i| {
+            for event in &i.events {
+                let (pos, released) = match *event {
+                    egui::Event::PointerButton {
+                        pos,
+                        button: egui::PointerButton::Primary,
+                        pressed: true,
+                        ..
+                    } => {
+                        let point = local(pos);
+                        self.drag_start = (hit_rect.contains(point)
+                            && on_layer)
+                            .then_some(PlacementDrag {
+                                press: point,
+                                origin: self.origin,
+                                moved: false,
+                            });
+                        continue;
+                    }
+                    egui::Event::PointerMoved(pos) => (local(pos), false),
+                    egui::Event::PointerButton {
+                        pos,
+                        button: egui::PointerButton::Primary,
+                        pressed: false,
+                        ..
+                    } => (local(pos), true),
+                    egui::Event::PointerGone
+                    | egui::Event::WindowFocused(false) => {
+                        self.drag_start = None;
+                        continue;
+                    }
+                    _ => continue,
+                };
+                let Some(drag) = self.drag_start.as_mut() else {
+                    continue;
+                };
+                let delta = pos - drag.press;
+                drag.moved |= delta.length_sq() >= 9.;
+                let offset = if drag.moved {
+                    let [x, y] = drag.origin;
+                    vec2(x as f32, y as f32) + delta / scale
+                } else if released && canvas.contains(pos) {
+                    (pos - canvas.min - layer_size * 0.5) / scale
+                } else {
+                    if released {
+                        self.drag_start = None;
+                    }
+                    continue;
+                };
+                self.move_to(std::array::from_fn(|i| {
+                    offset[i].round().clamp(0., limits[i] as f32) as u32
+                }));
+                if released {
+                    self.drag_start = None;
+                }
+            }
+        });
+    }
+
+    fn preview(&mut self, ui: &mut egui::Ui, wide: bool) {
         let [cw, ch] = self.canvas;
         let [w, h] = self.fitted;
-        let height =
-            (ui.ctx().content_rect().height() * 0.24).clamp(104., 212.);
+        let screen = ui.ctx().content_rect();
+        let height = if wide {
+            (screen.height() * 0.43).clamp(186., 320.)
+        } else {
+            (screen.height() * 0.24).clamp(104., 212.)
+        };
         let (rect, response) = ui.allocate_exact_size(
             vec2(ui.available_width(), height),
             egui::Sense::click_and_drag(),
@@ -183,48 +301,36 @@ impl Placement {
             )
         };
         let limits = [cw - w, ch - h];
-        if response.drag_started() {
-            self.drag_start = Some(self.origin);
-        }
-        if response.dragged()
-            && let Some(start) = self.drag_start
-            && let Some(pos) = response.interact_pointer_pos()
-            && let Some(press) = ui.input(|i| i.pointer.press_origin())
-        {
-            let delta = (pos - press) / scale;
-            self.origin = std::array::from_fn(|i| {
-                (start[i] as f32 + delta[i]).round().clamp(0., limits[i] as f32)
-                    as u32
-            });
-        }
-        if response.drag_stopped() {
-            self.drag_start = None;
-        }
-        if response.clicked()
-            && let Some(pos) =
-                response.interact_pointer_pos().filter(|p| canvas.contains(*p))
-        {
-            let offset = (pos - canvas.min - layer_size * 0.5) / scale;
-            self.origin = std::array::from_fn(|i| {
-                offset[i].round().clamp(0., limits[i] as f32) as u32
-            });
-        }
+        self.position_input(
+            ui,
+            response.interact_rect.intersect(canvas),
+            canvas,
+            layer_size,
+            scale,
+            limits,
+        );
         let layer = bounds(self.origin);
         #[cfg(test)]
         ui.data_mut(|d| {
             d.insert_temp(egui::Id::new("placement_canvas"), canvas)
         });
-        let cursor = if response.dragged() {
+        let cursor = if self.drag_start.is_some() {
             egui::CursorIcon::Grabbing
-        } else {
+        } else if response.hover_pos().is_some_and(|pos| canvas.contains(pos)) {
             egui::CursorIcon::Grab
+        } else {
+            egui::CursorIcon::Default
         };
         response
             .on_hover_and_drag_cursor(cursor)
             .on_hover_text("드래그하여 이동 · 클릭한 곳에 중심 배치");
         self.request_preview(ui.ctx());
         let p = ui.painter_at(rect);
-        p.rect_filled(rect, 0., ui.visuals().extreme_bg_color);
+        p.rect_filled(
+            rect,
+            ui.visuals().window_corner_radius,
+            ui.visuals().extreme_bg_color,
+        );
         p.rect_filled(canvas, 0., Color32::from_gray(94));
         let grid = p.with_clip_rect(canvas.intersect(p.clip_rect()));
         for y in 0..(canvas.height() / 9.).ceil() as u32 {
@@ -283,174 +389,37 @@ impl Placement {
         );
     }
 
-    fn details(&mut self, ui: &mut egui::Ui, can_open: bool) -> bool {
+    fn source_row(&self, ui: &mut egui::Ui, can_open: bool) -> bool {
         let name = crate::ui_text::display_name(&self.name);
+        let size = egui::TextStyle::Body.resolve(ui.style()).size.min(16.);
         ui.horizontal(|ui| {
+            let label = egui::RichText::new("원본을 새 탭으로").size(size);
             let open = ui
-                .add_enabled(
-                    can_open,
-                    egui::Button::new("원본 크기로 새 탭 열기"),
+                .add_enabled(can_open, egui::Button::new(label))
+                .on_hover_text(
+                    "배치를 중단하고 원본 크기로 열기 · Open in new tab",
                 )
                 .on_disabled_hover_text("다른 그림을 닫아 탭을 확보해 주세요.");
             #[cfg(test)]
             ui.data_mut(|d| {
                 d.insert_temp(egui::Id::new("fit_open"), open.rect)
             });
-            ui.add(egui::Label::new(name.as_str()).truncate())
-                .on_hover_text(name);
+            let source =
+                format!("{} × {} px", self.source.width, self.source.height);
+            ui.add(
+                egui::Label::new(
+                    egui::RichText::new(format!("{source}   ·   {name}"))
+                        .size(size),
+                )
+                .truncate(),
+            )
+            .on_hover_text(format!("{name}\n원본 {source}"));
             open.clicked()
         })
         .inner
     }
 
-    fn alignment_menu(&mut self, ui: &mut egui::Ui) {
-        let space =
-            [self.canvas[0] - self.fitted[0], self.canvas[1] - self.fitted[1]];
-        for y in 0..3 {
-            ui.horizontal(|ui| {
-                for x in 0..3 {
-                    let anchor = [x, y];
-                    let active = (0..2).all(|i| {
-                        let at = self.origin[i];
-                        let side = if space[i] == 0 {
-                            Some(1)
-                        } else if at == 0 {
-                            Some(0)
-                        } else if at == space[i] {
-                            Some(2)
-                        } else if at == space[i] / 2 {
-                            Some(1)
-                        } else {
-                            None
-                        };
-                        side == Some(anchor[i])
-                    });
-                    let label = format!(
-                        "{} {}",
-                        ["위", "가운데", "아래"][y as usize],
-                        ["왼쪽", "중앙", "오른쪽"][x as usize]
-                    );
-                    let r = ui.add_sized(
-                        [29., 29.],
-                        egui::Button::new("").selected(active),
-                    );
-                    let center = r.rect.center();
-                    let color = ui
-                        .style()
-                        .interact_selectable(&r, active)
-                        .fg_stroke
-                        .color;
-                    ui.painter().rect_stroke(
-                        Rect::from_center_size(center, vec2(18., 16.)),
-                        2.,
-                        (1., color.gamma_multiply(0.6)),
-                        egui::StrokeKind::Inside,
-                    );
-                    ui.painter().rect_filled(
-                        Rect::from_center_size(
-                            center
-                                + vec2(
-                                    (x as f32 - 1.) * 5.,
-                                    (y as f32 - 1.) * 4.,
-                                ),
-                            vec2(6., 6.),
-                        ),
-                        1.,
-                        color,
-                    );
-                    r.widget_info(|| {
-                        egui::WidgetInfo::selected(
-                            egui::WidgetType::Button,
-                            r.enabled(),
-                            active,
-                            &label,
-                        )
-                    });
-                    #[cfg(test)]
-                    ui.data_mut(|d| {
-                        d.insert_temp(
-                            egui::Id::new(("placement_align", anchor)),
-                            r.rect,
-                        )
-                    });
-                    if r.clicked() {
-                        self.align(anchor);
-                        ui.close();
-                    }
-                    r.on_hover_text(label);
-                }
-            });
-        }
-    }
-
-    fn controls(&mut self, ui: &mut egui::Ui) {
-        let max = self.max_scale();
-        let mut percent = self.percent;
-        ui.horizontal_wrapped(|ui| {
-            ui.label("배율");
-            let slider = egui::Slider::new(&mut percent, 0.001..=max)
-                .max_decimals(3)
-                .suffix(" %")
-                .clamping(egui::SliderClamping::Always);
-            if ui.add(slider).changed() {
-                self.resize(percent);
-            }
-            if ui
-                .button(if max < 100. {
-                    "캔버스에 맞춤"
-                } else {
-                    "원본 크기"
-                })
-                .clicked()
-            {
-                self.resize(max);
-                self.center();
-            }
-        });
-        ui.horizontal_wrapped(|ui| {
-            for (i, axis) in ["X", "Y"].into_iter().enumerate() {
-                ui.label(axis);
-                let limit = self.canvas[i] - self.fitted[i];
-                ui.add(
-                    egui::DragValue::new(&mut self.origin[i])
-                        .range(0..=limit)
-                        .suffix(" px"),
-                )
-                .on_hover_text("캔버스 왼쪽 위를 기준으로 지정합니다.");
-            }
-            let align = ui
-                .menu_button("정렬", |ui| {
-                    self.alignment_menu(ui);
-                })
-                .response
-                .on_hover_text("캔버스 안의 아홉 위치에 맞춥니다.");
-            #[cfg(test)]
-            ui.data_mut(|d| {
-                d.insert_temp(egui::Id::new("align_menu"), align.rect)
-            });
-            let _ = align;
-            if ui.button("가운데").clicked() {
-                self.center();
-            }
-        });
-        ui.horizontal_wrapped(|ui| {
-            ui.label("축소 방식");
-            ui.selectable_value(&mut self.nearest, false, "부드럽게")
-                .on_hover_text("투명도를 고려해 영역 평균을 냅니다.");
-            let pixel = ui
-                .selectable_value(&mut self.nearest, true, "픽셀 아트")
-                .on_hover_text("가장 가까운 픽셀의 색을 유지합니다.");
-            #[cfg(test)]
-            ui.data_mut(|d| {
-                d.insert_temp(egui::Id::new("placement_pixel"), pixel.rect)
-            });
-            let _ = pixel;
-        });
-        ui.weak("방향키로 1 px 이동 · Shift와 함께 10 px 이동");
-    }
-
-    fn body(&mut self, ui: &mut egui::Ui, can_open: bool) -> bool {
-        let open = self.details(ui, can_open);
+    fn scene_view(&mut self, ui: &mut egui::Ui, wide: bool) {
         ui.horizontal(|ui| {
             let before = self.composite;
             for (value, label, hint) in [
@@ -465,8 +434,13 @@ impl Placement {
                     "가져올 그림을 투명 배경 위에서 확인합니다.",
                 ),
             ] {
-                let response =
-                    ui.selectable_value(&mut self.composite, value, label);
+                let response = ui.selectable_value(
+                    &mut self.composite,
+                    value,
+                    egui::RichText::new(label).size(
+                        egui::TextStyle::Body.resolve(ui.style()).size.min(17.),
+                    ),
+                );
                 #[cfg(test)]
                 ui.data_mut(|d| {
                     d.insert_temp(
@@ -481,23 +455,72 @@ impl Placement {
             }
             let destination = self.scene.destination();
             ui.add(
-                egui::Label::new(egui::RichText::new(&destination).weak())
-                    .truncate(),
+                egui::Label::new(
+                    egui::RichText::new(&destination)
+                        .size(
+                            egui::TextStyle::Body
+                                .resolve(ui.style())
+                                .size
+                                .min(17.),
+                        )
+                        .weak(),
+                )
+                .truncate(),
             )
             .on_hover_text(destination);
         });
-        self.preview(ui);
-        let [cw, ch] = self.canvas;
-        let [w, h] = self.fitted;
-        ui.horizontal_wrapped(|ui| {
-            ui.strong(format!(
-                "{} × {} → {w} × {h} px",
-                self.source.width, self.source.height
-            ));
-            ui.weak(format!("캔버스 {cw} × {ch}"));
-        });
+        self.preview(ui, wide);
+        if wide {
+            let [cw, ch] = self.canvas;
+            ui.horizontal_wrapped(|ui| {
+                let size =
+                    egui::TextStyle::Body.resolve(ui.style()).size.min(15.);
+                ui.label(
+                    egui::RichText::new(format!("캔버스 {cw} × {ch} px"))
+                        .size(size),
+                );
+                ui.label(
+                    egui::RichText::new("클릭으로 중심 지정 · 드래그로 이동")
+                        .size(size)
+                        .weak(),
+                );
+            });
+        }
+    }
+
+    fn body(&mut self, ui: &mut egui::Ui, can_open: bool) -> bool {
         let before = (self.fitted, self.origin, self.nearest);
-        self.controls(ui);
+        let open = self.source_row(ui, can_open);
+        let font = egui::TextStyle::Button.resolve(ui.style()).size;
+        let controls = (font * 18.).clamp(288., 432.);
+        let wide = ui.available_width() >= controls + 340.;
+        if wide {
+            ui.add_space(4.);
+            ui.horizontal_top(|ui| {
+                let left = ui.available_width() - controls - 18.;
+                ui.vertical(|ui| {
+                    ui.set_width(left);
+                    self.scene_view(ui, true);
+                });
+                // A vertical egui separator fills the whole scroll budget.
+                // Draw it only between the visible preview and the controls.
+                let x = ui.cursor().left() + 5.;
+                ui.add_space(10.);
+                ui.vertical(|ui| {
+                    ui.set_width(ui.available_width());
+                    ui.spacing_mut().item_spacing.y = 7.;
+                    self.controls(ui, true);
+                });
+                ui.painter().vline(
+                    x,
+                    ui.min_rect().y_range(),
+                    ui.visuals().widgets.noninteractive.bg_stroke,
+                );
+            });
+        } else {
+            self.scene_view(ui, false);
+            self.controls(ui, false);
+        }
         if before != (self.fitted, self.origin, self.nearest) {
             ui.ctx().request_repaint();
         }
@@ -521,16 +544,29 @@ impl Placement {
                 accept = self.keys.apply_shortcut(ctx);
             }
             let screen = ctx.content_rect();
-            ui.set_width((screen.width() - 52.).clamp(180., 460.));
-            ui.heading("이미지 레이어 배치");
+            let width = (screen.width() - 52.).clamp(180., 848.);
+            ui.set_width(width);
+            ui.horizontal(|ui| {
+                let (slot, _) = ui
+                    .allocate_exact_size(vec2(26., 26.), egui::Sense::hover());
+                widgets::paint_flat_icon(ui, slot, Icon::Import, false, 24.);
+                ui.heading("이미지 레이어 배치");
+            });
             ui.separator();
             let line = ui.text_style_height(&egui::TextStyle::Button);
-            open = egui::ScrollArea::vertical()
+            let body = egui::ScrollArea::vertical()
                 .max_height((screen.height() - line * 3. - 90.).max(70.))
                 .min_scrolled_height(60.)
                 .auto_shrink([false, true])
-                .show(ui, |ui| self.body(ui, can_open))
-                .inner;
+                .show(ui, |ui| self.body(ui, can_open));
+            open = body.inner;
+            #[cfg(test)]
+            ui.data_mut(|d| {
+                d.insert_temp(
+                    egui::Id::new("placement_width"),
+                    (body.content_size.x, body.inner_rect.width()),
+                )
+            });
             ui.separator();
             action_row(ui, |ui| {
                 cancel = action_button(ui, "취소", 76.)
@@ -543,8 +579,21 @@ impl Placement {
                         "축소 배치"
                     };
                 accept |= primary_button(ui, label, 132.)
-                    .on_hover_text(APPLY)
+                    .on_hover_text(format!("레이어로 추가 · Place · {APPLY}"))
                     .clicked();
+                if width >= 460. {
+                    let [w, h] = self.fitted;
+                    ui.add(
+                        egui::Label::new(
+                            egui::RichText::new(format!(
+                                "{w} × {h} px    ·    {APPLY} 적용"
+                            ))
+                            .size(line.min(14.))
+                            .weak(),
+                        )
+                        .truncate(),
+                    );
+                }
             });
         });
         #[cfg(test)]
