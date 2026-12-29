@@ -2,6 +2,7 @@
 use crate::{app::Parfait, shortcuts::Command, widgets};
 use eframe::egui;
 
+mod overview;
 mod rotation;
 pub(crate) use rotation::{angle_input, rotation_slider};
 
@@ -86,6 +87,7 @@ pub(crate) fn zoom_slider(
     let slider = ui.add(
         egui::Slider::new(percent, crate::canvas::View::percent_range())
             .logarithmic(true)
+            .trailing_fill(!crate::theme::classic_defaults(ui))
             .handle_shape(egui::style::HandleShape::Rect { aspect_ratio: 0.25 })
             .show_value(false),
     );
@@ -166,6 +168,20 @@ impl Parfait {
         }
         if command == Command::ResetRotation {
             self.rotation_presets(&response);
+        } else if command == Command::ActualSize
+            && response
+                .clone()
+                .on_hover_text(
+                    "우클릭으로 배율 선택 · Right-click for zoom presets",
+                )
+                .context_menu(|ui| {
+                    ui.strong("배율 단계");
+                    ui.separator();
+                    self.zoom_choices(ui);
+                })
+                .is_some()
+        {
+            self.navigator.owns_pointer = true;
         }
         if response.clicked() {
             self.execute_command(command, ui.ctx());
@@ -288,7 +304,9 @@ impl Parfait {
             .cloned();
         let enabled = texture.is_some() && self.navigator_input_enabled(ui);
         let menu_id = ui.make_persistent_id("navigator_settings_popup");
-        let menu_open = egui::Popup::is_id_open(ui.ctx(), menu_id);
+        let scale_menu = menu_id.with("scale");
+        let menu_open = egui::Popup::is_id_open(ui.ctx(), menu_id)
+            || egui::Popup::is_id_open(ui.ctx(), scale_menu);
         self.navigator.owns_pointer |= menu_open;
         ui.vertical_centered(|ui| {
             let (rect, response) =
@@ -306,15 +324,25 @@ impl Parfait {
             if let Some(canvas) = self.image_edit.canvas_rect {
                 let owner = self.documents.active_session.key;
                 let view = &mut self.documents.active_session.view;
-                let (position, pressed, down, escape, interrupted) = ui.input(|i| {
+                // Pointer position may already be past release, especially for
+                // a pen flick batched into one frame. Keep the grab offset at
+                // the down event and stop at the actual up position.
+                let (press, position, down, escape, interrupted) = ui.input(|i| {
+                    let primary = |state| i.events.iter().rev().find_map(|event| match event {
+                        egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, .. }
+                            if *pressed == state => Some(*pos),
+                        _ => None,
+                    });
+                    let down = i.pointer.primary_down();
+                    let release = if down { None } else { primary(false) };
                     (
-                        i.pointer.interact_pos(),
-                        i.pointer.primary_pressed(),
-                        i.pointer.primary_down(),
+                        primary(true),
+                        release.or(i.pointer.interact_pos()),
+                        down,
                         i.key_pressed(egui::Key::Escape),
                         i.events.iter().any(|e| matches!(e,
-                            egui::Event::PointerGone | egui::Event::WindowFocused(false)
-                        )),
+                            egui::Event::WindowFocused(false)
+                        ) || (release.is_none() && matches!(e, egui::Event::PointerGone))),
                     )
                 });
                 if !enabled || menu_open || escape || interrupted {
@@ -327,12 +355,15 @@ impl Parfait {
                         ui.ctx().request_repaint_of(egui::ViewportId::ROOT);
                     }
                 } else if let Some(position) = position {
-                    let point = (position - image.min) / scale;
-                    if pressed && (response.is_pointer_button_down_on()
-                        || response.clicked_by(egui::PointerButton::Primary))
-                        && image.contains(position)
-                        && !menu_rect.contains(position)
+                    let transform = ui.ctx().layer_transform_from_global(ui.layer_id());
+                    let local = |p| transform.map_or(p, |t| t * p);
+                    if let Some(origin) = press
+                        && ui.ctx().layer_id_at(origin).is_none_or(|layer| layer == ui.layer_id())
+                        && response.interact_rect.contains(local(origin))
+                        && image.contains(local(origin))
+                        && !menu_rect.contains(local(origin))
                     {
+                        let point = (local(origin) - image.min) / scale;
                         let center = view.document(canvas.center(), canvas, document_size);
                         let grab = if canvas.contains(view.screen(point, canvas, document_size)) {
                             center - point
@@ -345,6 +376,7 @@ impl Parfait {
                     }
                     if let Some(drag) = &view.navigator_drag {
                         self.navigator.owns_pointer = true;
+                        let point = (local(position) - image.min) / scale;
                         view.center_on(point + drag.grab, document_size);
                         if !down {
                             view.navigator_drag = None;
@@ -366,7 +398,7 @@ impl Parfait {
             } else {
                 ui.painter().clone()
             };
-            painter.rect_filled(rect, 0., egui::Color32::from_gray(42));
+            painter.rect_filled(rect, 0., crate::theme::tone(ui, 42, ui.visuals().extreme_bg_color));
             if let Some(texture) = &texture {
                 painter.image(
                     texture.id(),
@@ -379,20 +411,9 @@ impl Parfait {
                 );
                 if let Some((_, points)) = self.navigator.shown.filter(|_| self.display.navigator_frame) {
                     let points = points.map(|p| image.min + p.to_vec2() * scale);
-                    let frame = clipped_frame(points, image);
-                    if frame.len() >= 3 {
-                        let painter = painter
-                            .with_clip_rect(image.intersect(ui.clip_rect()));
-                        painter.add(egui::Shape::closed_line(
-                            frame.clone(),
-                            egui::Stroke::new(2.5, egui::Color32::from_black_alpha(180)),
-                        ));
-                        painter.add(egui::Shape::closed_line(
-                            frame,
-                            egui::Stroke::new(1.25, egui::Color32::from_rgb(235, 73, 73)),
-                        ));
-                    }
+                    overview::locator(ui, &painter, image, points);
                 }
+                self.overview_scale(ui, rect, image, menu_rect, scale_menu);
             } else {
                 let painter =
                     painter.with_clip_rect(rect.intersect(ui.clip_rect()));
@@ -419,13 +440,21 @@ impl Parfait {
             });
             self.navigator_menu_button(ui, menu_rect, menu_id);
             if enabled {
-                let cursor = if self.documents.active_session.view.navigator_drag.is_some() {
-                    egui::CursorIcon::Grabbing
-                } else {
-                    egui::CursorIcon::Grab
-                };
-                response.on_hover_cursor(cursor)
-                    .on_hover_text("표시 영역을 끌어 이동 · 바깥을 눌러 중심 이동 · Esc로 이동 취소 · ⋯ 표시 설정");
+                let view = &self.documents.active_session.view;
+                if view.navigator_drag.is_some() {
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+                } else if let Some(pos) = response.hover_pos()
+                    && image.contains(pos) && !menu_rect.contains(pos)
+                    && let Some(canvas) = self.image_edit.canvas_rect {
+                    let point = (pos - image.min) / scale;
+                    let cursor = if canvas.contains(view.screen(point, canvas, document_size)) {
+                        egui::CursorIcon::Grab
+                    } else {
+                        egui::CursorIcon::Crosshair
+                    };
+                    response.on_hover_cursor(cursor)
+                        .on_hover_text("영역을 끌어 이동 · 바깥을 눌러 중심 이동 · Esc로 취소\nDrag to pan · Click outside the frame to recenter");
+                }
             }
             #[cfg(test)]
             ui.data_mut(|data| {
@@ -478,16 +507,26 @@ impl Parfait {
                 response.rect,
             )
         });
-        let response = response.on_hover_text("내비게이터 표시 설정");
+        let response =
+            response.on_hover_text("내비게이터 표시 설정 · Navigator options");
         let popup = egui::Popup::menu(&response)
             .id(id)
             .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
             .show(|ui| {
-                for (value, label) in [
-                    (&mut self.display.navigator_frame, "캔버스 표시 테두리"),
-                    (&mut self.display.navigator_controls, "하단 조작 바 표시"),
+                for (value, label, hint) in [
+                    (
+                        &mut self.display.navigator_frame,
+                        "캔버스 표시 테두리",
+                        "현재 보이는 영역 표시 · Show viewport",
+                    ),
+                    (
+                        &mut self.display.navigator_controls,
+                        "하단 조작 바 표시",
+                        "배율과 회전 조작 · Zoom and rotation controls",
+                    ),
                 ] {
-                    let response = ui.checkbox(value, label);
+                    let response =
+                        ui.checkbox(value, label).on_hover_text(hint);
                     if response.changed() {
                         ui.ctx().request_repaint();
                     }
@@ -503,6 +542,98 @@ impl Parfait {
                 self.view_controls_menu(ui);
             });
         self.navigator.owns_pointer |= popup.is_some();
+    }
+
+    fn zoom_choices(&mut self, ui: &mut egui::Ui) {
+        let enabled = self.navigator_input_enabled(ui)
+            && self.command_disabled_reason(Command::ActualSize).is_none();
+        let current = self.documents.active_session.view.zoom * 100.;
+        let height = (ui.ctx().content_rect().height() - 110.).clamp(60., 320.);
+        // Use the user's actual list to size the buttons. Even at 24 pt
+        // the sixteen default stops fit on a desktop without scrolling.
+        let font = egui::TextStyle::Button.resolve(ui.style());
+        let labels: Vec<_> = self
+            .display
+            .zoom_levels
+            .percentages()
+            .map(|value| (value, format!("{value}%")))
+            .collect();
+        let cell = labels
+            .iter()
+            .map(|(_, label)| {
+                ui.painter()
+                    .layout_no_wrap(
+                        label.clone(),
+                        font.clone(),
+                        ui.visuals().text_color(),
+                    )
+                    .size()
+                    .x
+                    + ui.spacing().button_padding.x * 2.
+                    + 4.
+            })
+            .fold(74_f32, f32::max);
+        let width = (ui.ctx().content_rect().width() - 32.).clamp(60., 300.);
+        let columns =
+            ((width + 2.) / (cell + 2.)).floor().clamp(1., 3.) as usize;
+        let cell = cell.min(width);
+        let size = egui::vec2(
+            cell,
+            (ui.text_style_height(&egui::TextStyle::Button) + 7.).max(24.),
+        );
+        let overflow =
+            (size.y + 2.) * labels.len().div_ceil(columns) as f32 - 2. > height;
+        ui.spacing_mut().item_spacing = egui::vec2(2., 2.);
+        ui.spacing_mut().scroll = egui::style::ScrollStyle::solid();
+        let rail =
+            if overflow { ui.spacing().scroll.allocated_width() } else { 0. };
+        ui.set_width((cell + 2.) * columns as f32 - 2. + rail);
+        egui::ScrollArea::vertical()
+            .max_height(height)
+            .min_scrolled_height(36.)
+            .show(ui, |ui| {
+                egui::Grid::new("scale_grid").spacing(egui::vec2(2., 2.)).show(
+                    ui,
+                    |ui| {
+                        for (i, (percent, label)) in
+                            labels.into_iter().enumerate()
+                        {
+                            let selected = (current - percent).abs() < 0.005;
+                            let choice = ui.add_enabled(
+                                enabled,
+                                egui::Button::selectable(selected, label)
+                                    .min_size(size),
+                            );
+                            #[cfg(test)]
+                            ui.data_mut(|d| {
+                                d.insert_temp(
+                                    egui::Id::new((
+                                        "scale_choice",
+                                        percent.to_bits(),
+                                    )),
+                                    choice.rect,
+                                )
+                            });
+                            if choice.clicked() {
+                                self.documents
+                                    .active_session
+                                    .view
+                                    .request_zoom(
+                                        crate::canvas::ViewZoom::Scale(
+                                            percent / 100.,
+                                        ),
+                                    );
+                                ui.ctx()
+                                    .request_repaint_of(egui::ViewportId::ROOT);
+                                ui.close();
+                            }
+                            if (i + 1) % columns == 0 {
+                                ui.end_row();
+                            }
+                        }
+                    },
+                );
+            });
     }
 
     pub(crate) fn view_controls_menu(&mut self, ui: &mut egui::Ui) {
@@ -521,6 +652,9 @@ impl Parfait {
             Command::FitToNavigator,
             self.documents.active_session.view.auto_fit,
         );
+        ui.menu_button("배율 단계", |ui| self.zoom_choices(ui))
+            .response
+            .on_hover_text("표시 설정의 배율 단계 · Zoom presets");
         ui.menu_button("회전 / 반전", |ui| {
             for command in [
                 Command::RotateLeft,

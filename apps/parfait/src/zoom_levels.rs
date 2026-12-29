@@ -92,6 +92,9 @@ impl ZoomLevels {
     fn percent(&self, index: usize) -> f32 {
         self.values[index] as f32 / 100.
     }
+    pub(crate) fn percentages(&self) -> impl Iterator<Item = f32> + '_ {
+        (0..self.len()).map(|index| self.percent(index))
+    }
     fn units(value: f32) -> Result<u32, &'static str> {
         if !value.is_finite()
             || !crate::canvas::View::percent_range().contains(&value)
