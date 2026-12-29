@@ -175,3 +175,28 @@ fn color_values_toggle_copy_and_persist_without_changing_inks_or_artwork() {
     assert_eq!(hex_text([0, 15, 255]), "#000FFF");
     assert_eq!(hsv_text([255, 0, 0]), "H 0  S 100  V 100");
 }
+
+#[test]
+fn wheel_hex_button_copies_without_switching_the_display_or_inks() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().to_owned()).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    app.brush.color = [222, 128, 13];
+    let width = 230.;
+    for _ in 0..3 {
+        frame(&mut app, &ctx, width, vec![]);
+    }
+    let code = rect(&ctx, "wheel_hex");
+    assert!(!code.intersects(rect(&ctx, "color_readout")));
+    let output =
+        click(&mut app, &ctx, width, "wheel_hex", PointerButton::Primary);
+    assert!(
+        output
+            .platform_output
+            .commands
+            .contains(&egui::OutputCommand::CopyText("#DE800D".into()))
+    );
+    assert!(!app.tools.color_readout_rgb);
+    assert_eq!(app.brush.color, [222, 128, 13]);
+}

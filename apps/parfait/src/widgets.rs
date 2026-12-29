@@ -3,6 +3,7 @@ use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke, Vec2};
 
 pub(crate) mod dialog_keys;
 mod numeric;
+mod wheel;
 pub(crate) use numeric::NumericField;
 pub(crate) mod tool_icons;
 
@@ -1166,38 +1167,38 @@ pub fn color_wheel_sized(
     ui: &mut egui::Ui,
     channels: &mut [f32; 3],
     max_side: f32,
-) {
+    transparent: bool,
+) -> bool {
     let side = ui.available_width().min(max_side).max(80.);
-    let (rect, response) =
+    let (rect, mut response) =
         ui.allocate_exact_size(Vec2::splat(side), Sense::click_and_drag());
+    let c = rect.center();
+    let outer = side / 2. - 4.;
+    let inner = outer * (84. / 98.);
+    let sq = Rect::from_center_size(c, Vec2::splat(inner * 1.32));
+    let before = *channels;
+    let restore =
+        wheel::input(ui, &response, channels, sq, inner, outer, transparent);
+    if *channels != before {
+        response.mark_changed();
+    }
+    let [h, s, v] = *channels;
+    let hsv = egui::ecolor::Hsva::new(h, s, v, 1.);
     response.widget_info(|| {
         egui::WidgetInfo::labeled(
             egui::WidgetType::Other,
-            true,
-            "Color wheel: hue ring and saturation/value square",
+            ui.is_enabled(),
+            format!(
+                "색상환 · Color wheel · H {:.0}° S {:.0}% V {:.0}%",
+                h * 360.,
+                s * 100.,
+                v * 100.
+            ),
         )
     });
-    let c = rect.center();
-    let outer = side / 2. - 4.; // 98
-    let inner = outer * (84. / 98.); // iner = outer - 14
-    let [h, s, v] = *channels;
-    let mut hsv = egui::ecolor::Hsva::new(h, s, v, 1.);
-    let sq = Rect::from_center_size(c, Vec2::splat(inner * 1.32));
-    if (response.dragged() || response.clicked())
-        && let Some(pos) = response.interact_pointer_pos()
-    {
-        let origin = ui.input(|i| i.pointer.press_origin()).unwrap_or(pos);
-        if sq.contains(origin) {
-            // Keep a center tap exactly at 50% despite fractional UI bounds.
-            let offset = pos - sq.center();
-            hsv.s = (0.5 + offset.x / sq.width()).clamp(0., 1.);
-            hsv.v = (0.5 - offset.y / sq.height()).clamp(0., 1.);
-        } else if origin.distance(c) >= inner - 3.
-            && origin.distance(c) <= outer + 4.
-        {
-            hsv.h = ((pos - c).angle() / std::f32::consts::TAU).rem_euclid(1.);
-        }
-        *channels = [hsv.h, hsv.s, hsv.v];
+    response.on_hover_text("← → 채도 · ↑ ↓ 명도 · Page Up / Down 색상\nShift ×10 · Esc로 드래그 취소\nSaturation / Value / Hue");
+    if !ui.is_rect_visible(rect) {
+        return restore;
     }
     #[cfg(test)]
     ui.data_mut(|d| d.insert_temp(egui::Id::new("live_wheel"), (rect, sq)));
@@ -1239,17 +1240,45 @@ pub fn color_wheel_sized(
         }
     }
     ui.painter().add(egui::Shape::mesh(square));
+    let direction = Vec2::angled(hsv.h * std::f32::consts::TAU);
+    let classic = crate::theme::classic_defaults(ui);
+    if !classic {
+        ui.painter().rect_stroke(
+            sq.expand(0.5),
+            0.,
+            Stroke::new(1., Color32::from_black_alpha(185)),
+            egui::StrokeKind::Outside,
+        );
+        // An index outside the ring keeps hue visible against a dark swatch.
+        let tip = c + direction * (outer - 1.);
+        let shoulder = c + direction * (outer + 3.);
+        let tangent = direction.rot90() * 4.;
+        ui.painter().add(egui::Shape::convex_polygon(
+            vec![tip, shoulder + tangent, shoulder - tangent],
+            Color32::WHITE,
+            Stroke::new(1., Color32::BLACK),
+        ));
+    }
+    let radius = if classic { 4. } else { (outer * 0.072).clamp(3.5, 6.) };
     for point in [
-        c + Vec2::angled(hsv.h * std::f32::consts::TAU)
-            * ((inner + outer) / 2.),
+        c + direction * ((inner + outer) / 2.),
         egui::pos2(
             sq.left() + hsv.s * sq.width(),
             sq.bottom() - hsv.v * sq.height(),
         ),
     ] {
-        ui.painter().circle_stroke(point, 4., Stroke::new(2., Color32::BLACK));
-        ui.painter().circle_stroke(point, 4., Stroke::new(1., Color32::WHITE));
+        ui.painter().circle_stroke(
+            point,
+            radius,
+            Stroke::new(2.8, Color32::BLACK),
+        );
+        ui.painter().circle_stroke(
+            point,
+            radius,
+            Stroke::new(1.25, Color32::WHITE),
+        );
     }
+    restore
 }
 
 #[cfg(test)]
@@ -1427,7 +1456,9 @@ mod tests {
                                     egui::vec2(width, 500.),
                                 ),
                             ),
-                            |ui| color_wheel_sized(ui, &mut color, height),
+                            |ui| {
+                                color_wheel_sized(ui, &mut color, height, false)
+                            },
                         );
                     });
                 },
@@ -1512,7 +1543,7 @@ mod tests {
                             ),
                             |ui| {
                                 origin = ui.cursor().min;
-                                color_wheel_sized(ui, color, side);
+                                color_wheel_sized(ui, color, side, false);
                             },
                         );
                     });

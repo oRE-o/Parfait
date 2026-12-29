@@ -181,3 +181,40 @@ fn swatch_panel_grid_reflows_and_does_not_clip_controls_in_a_narrow_column() {
         assert!(!enabled);
     }
 }
+
+#[test]
+fn an_empty_set_can_sample_starters_without_pinning_until_requested() {
+    let (_dir, mut app, ctx) = setup();
+    let original = app.documents.active_session.document.clone();
+    let click = |app: &mut Parfait, id| {
+        for _ in 0..3 {
+            frame(app, &ctx, 180., vec![]);
+        }
+        let pos = ctx.data(|d| d.get_temp::<Rect>(id)).unwrap().center();
+        frame(app, &ctx, 180., vec![Event::PointerMoved(pos)]);
+        for pressed in [true, false] {
+            frame(
+                app,
+                &ctx,
+                180.,
+                vec![Event::PointerButton {
+                    pos,
+                    button: PointerButton::Primary,
+                    pressed,
+                    modifiers: Modifiers::NONE,
+                }],
+            );
+        }
+    };
+    click(&mut app, Id::new(("panel_starter", true, 3usize)));
+    assert_eq!(app.brush.color, super::super::mixing::STARTERS[3]);
+    assert!(app.tools.pinned_colors.pins().inks().is_empty());
+    click(&mut app, Id::new("panel_add_starters"));
+    assert_eq!(
+        app.tools.pinned_colors.pins().inks(),
+        super::super::mixing::STARTERS
+    );
+    assert_eq!(app.brush.color, super::super::mixing::STARTERS[3]);
+    assert!(app.tools.recent_colors.inks().is_empty());
+    assert_eq!(app.documents.active_session.document, original);
+}

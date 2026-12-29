@@ -83,19 +83,30 @@ impl Parfait {
     }
 
     pub(crate) fn wheel_palette_ui(&mut self, ui: &mut Ui, height: f32) {
-        self.update_live_inks(ui, |live, ui, _| {
+        let mut restore_transparent = false;
+        self.update_live_inks(ui, |live, ui, transparent| {
             let ink = &mut live.inks[live.active];
             let mut hsv = ink.draft.hsv;
-            ui.vertical_centered(|ui| {
-                let footer =
-                    if ui.available_width() < 320. { 66. } else { 32. };
-                widgets::color_wheel_sized(ui, &mut hsv, height - footer);
+            ui.push_id(("wheel_ink", live.active), |ui| {
+                ui.vertical_centered(|ui| {
+                    let footer =
+                        if ui.available_width() < 320. { 55. } else { 25. };
+                    restore_transparent = widgets::color_wheel_sized(
+                        ui,
+                        &mut hsv,
+                        height - footer - ui.spacing().item_spacing.y,
+                        transparent,
+                    );
+                })
             });
             if hsv != ink.draft.hsv && ui.is_enabled() {
                 ink.set(Model::Hsv, hsv);
             }
             false
         });
+        if restore_transparent {
+            self.select_ink_slot(2, ui.ctx());
+        }
         // Keep swatch and history input under the same stroke guard.
         ui.scope(|ui| {
             guard_input(

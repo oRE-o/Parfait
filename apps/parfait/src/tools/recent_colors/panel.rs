@@ -5,6 +5,22 @@ use super::{
 use crate::widgets::{self, Icon};
 
 impl ColorSets {
+    pub(super) fn pin_blocker(
+        &self,
+        color: Option<super::Ink>,
+    ) -> Option<&'static str> {
+        match color {
+            None => Some("메인 또는 서브 컬러를 선택하세요."),
+            Some(ink) if self.pins().0.contains(&ink) => {
+                Some("이미 등록된 색입니다.")
+            }
+            _ if self.pins().0.len() == LIMIT => {
+                Some("세트가 가득 찼습니다. 견본 관리에서 교체하세요.")
+            }
+            _ => None,
+        }
+    }
+
     /// Constrain the available width as ComboBox::width only sets a minimum.
     pub(super) fn selector(
         &mut self,
@@ -74,28 +90,29 @@ impl Parfait {
             let sets = &mut self.tools.pinned_colors;
             let mut changed = false;
             let mut manage = false;
+            let mut add_starters = false;
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 3.;
                 let width = (ui.available_width() - 58.).max(54.);
                 changed = sets.selector(ui, width, "panel_set_combo");
-                let pins = &mut sets.pins_mut().0;
-                let unavailable = match current {
-                    None => Some("메인 또는 서브 컬러를 선택하세요."),
-                    Some(ink) if pins.contains(&ink) => {
-                        Some("이미 등록된 색입니다.")
-                    }
-                    _ if pins.len() == LIMIT => {
-                        Some("세트가 가득 찼습니다. 견본 관리에서 교체하세요.")
-                    }
-                    _ => None,
-                };
+                let unavailable = sets.pin_blocker(current);
                 let add = ui
                     .add_enabled_ui(unavailable.is_none(), |ui| {
-                        widgets::icon(ui, Icon::Plus, false, "현재 색 고정")
+                        widgets::icon(
+                            ui,
+                            Icon::Plus,
+                            false,
+                            "현재 색 고정 · Pin color",
+                        )
                     })
                     .inner
                     .on_disabled_hover_text(unavailable.unwrap_or_default());
-                let edit = widgets::icon(ui, Icon::Pencil, false, "견본 관리…");
+                let edit = widgets::icon(
+                    ui,
+                    Icon::Pencil,
+                    false,
+                    "견본 관리 · Manage swatches…",
+                );
                 #[cfg(test)]
                 ui.data_mut(|d| {
                     d.insert_temp(
@@ -108,7 +125,7 @@ impl Parfait {
                 if add.clicked()
                     && let Some(ink) = current
                 {
-                    pins.push(ink);
+                    sets.pins_mut().0.push(ink);
                     changed = true;
                 }
             });
@@ -128,32 +145,41 @@ impl Parfait {
                         .into_iter()
                         .find(|&n| ui.available_width() >= 24. * n as f32)
                         .unwrap_or(3);
-                    let mut selected = None;
+                    let mut selected;
                     if pins.is_empty() {
-                        ui.add(
-                            egui::Label::new(
-                                egui::RichText::new("＋로 현재 색 고정").weak(),
-                            )
-                            .truncate(),
+                        group_label(ui, "기본색", 12);
+                        selected = grid(
+                            ui,
+                            &super::mixing::STARTERS,
+                            current,
+                            "panel_starter",
+                            cols,
                         );
-                        if ui
-                            .add(egui::Button::new("견본 관리…").truncate())
-                            .clicked()
-                        {
-                            manage = true;
-                        }
+                        let add = ui
+                            .add_sized(
+                                [ui.available_width(), 24.],
+                                egui::Button::new("기본색 12개 고정")
+                                    .truncate(),
+                            )
+                            .on_hover_text(
+                                "현재 세트에 기본색 추가 · Pin starter colors",
+                            );
+                        #[cfg(test)]
+                        ui.data_mut(|d| {
+                            d.insert_temp(
+                                egui::Id::new("panel_add_starters"),
+                                add.rect,
+                            )
+                        });
+                        add_starters = add.clicked();
                     } else {
+                        group_label(ui, "고정 견본", pins.len());
                         selected =
                             grid(ui, pins, current, "panel_pinned", cols);
                     }
                     if !recent.is_empty() {
-                        ui.separator();
-                        ui.add(
-                            egui::Label::new(
-                                egui::RichText::new("최근 사용 색상").weak(),
-                            )
-                            .truncate(),
-                        );
+                        ui.add_space(2.);
+                        group_label(ui, "최근 사용 색상", recent.len());
                         if let Some(ink) =
                             grid(ui, recent, current, "panel_recent", cols)
                         {
@@ -163,6 +189,10 @@ impl Parfait {
                     selected
                 })
                 .inner;
+            if add_starters && sets.pins().0.is_empty() {
+                sets.pins_mut().0.extend(super::mixing::STARTERS);
+                changed = true;
+            }
             if manage {
                 self.execute_command(Command::ColorSet, ui.ctx());
             } else if let Some(ink) = choice {
@@ -174,5 +204,35 @@ impl Parfait {
                 ui.ctx().request_repaint_of(egui::ViewportId::ROOT);
             }
         });
+    }
+}
+
+fn group_label(ui: &mut Ui, name: &str, count: usize) {
+    let font = egui::TextStyle::Body.resolve(ui.style()).size.clamp(11., 15.);
+    let (rect, _) = ui.allocate_exact_size(
+        vec2(ui.available_width(), font + 5.),
+        egui::Sense::hover(),
+    );
+    let ink = ui.visuals().weak_text_color();
+    let label = ui.painter().text(
+        rect.left_center(),
+        egui::Align2::LEFT_CENTER,
+        name,
+        egui::FontId::proportional(font),
+        ink,
+    );
+    let value = ui.painter().text(
+        rect.right_center(),
+        egui::Align2::RIGHT_CENTER,
+        count,
+        egui::FontId::proportional(font),
+        ui.visuals().selection.stroke.color,
+    );
+    if value.left() - label.right() > 18. {
+        ui.painter().hline(
+            label.right() + 7. ..=value.left() - 7.,
+            rect.center().y,
+            ui.visuals().widgets.noninteractive.bg_stroke,
+        );
     }
 }
