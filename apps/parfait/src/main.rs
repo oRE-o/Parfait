@@ -244,6 +244,10 @@ fn run() -> anyhow::Result<()> {
                 }
                 "preferences" => shortcuts::Command::EditPreferences,
                 "swatches" => shortcuts::Command::ColorSet,
+                "color" if once.is_some() => shortcuts::Command::ColorSettings,
+                "color-sliders" if once.is_some() => {
+                    shortcuts::Command::ColorSlider
+                }
                 "slider-panel" if once.is_some() => {
                     shortcuts::Command::PaletteSliders
                 }

@@ -8,6 +8,9 @@ pub(crate) use sliders::{Model, Sliders};
 pub(crate) struct Dialog {
     slot: u8,
     original: [u8; 3],
+    original_hsv: [f32; 3],
+    original_saturation: f32,
+    saturation: f32,
     color: [u8; 3],
     hsv: [f32; 3],
     hex: String,
@@ -57,13 +60,31 @@ fn preview(
 
 impl Dialog {
     fn new(slot: u8, color: [u8; 3]) -> Self {
-        Self {
+        let hsv = widgets::rgb_to_hsv(color);
+        let mut ink = Self {
             slot,
             original: color,
             color,
-            hsv: widgets::rgb_to_hsv(color),
+            hsv,
+            original_hsv: hsv,
+            saturation: 0.,
+            original_saturation: 0.,
             hex: hex(color),
-        }
+        };
+        ink.saturation = ink.values(Model::Hsl)[1];
+        ink.remember();
+        ink
+    }
+    fn remember(&mut self) {
+        self.original = self.color;
+        self.original_hsv = self.hsv;
+        self.original_saturation = self.saturation;
+    }
+    fn restore(&mut self) {
+        self.color = self.original;
+        self.hsv = self.original_hsv;
+        self.saturation = self.original_saturation;
+        self.hex = hex(self.color);
     }
     fn set_rgb(&mut self, color: [u8; 3]) {
         let mut hsv = widgets::rgb_to_hsv(color);
@@ -73,6 +94,7 @@ impl Dialog {
         }
         self.color = color;
         self.hsv = hsv;
+        self.saturation = self.values(Model::Hsl)[1];
         self.hex = hex(color);
     }
     fn set_hsv(&mut self, hsv: [f32; 3]) {
@@ -81,6 +103,7 @@ impl Dialog {
         }
         self.hsv = hsv;
         self.color = widgets::hsv_to_rgb(hsv[0], hsv[1], hsv[2]);
+        self.saturation = self.values(Model::Hsl)[1];
         self.hex = hex(self.color);
     }
     fn valid(&self) -> bool {
@@ -89,8 +112,10 @@ impl Dialog {
     fn hex_field(&mut self, ui: &mut egui::Ui) -> bool {
         let response = ui.add(
             egui::TextEdit::singleline(&mut self.hex)
-                .desired_width(150.)
-                .char_limit(7)
+                .desired_width((ui.available_width() - 34.).max(80.))
+                // Retain excess pasted digits so #RRGGBBAA is visibly
+                // invalid instead of silently accepting a truncated color.
+                .char_limit(32)
                 .hint_text("#RRGGBB"),
         );
         #[cfg(test)]
@@ -110,115 +135,144 @@ impl Dialog {
         }
         response.has_focus() || response.lost_focus()
     }
-    fn contents(&mut self, ui: &mut egui::Ui) -> bool {
-        let mut input_owned = false;
-        ui.horizontal_top(|ui| {
-            ui.vertical(|ui| {
-                ui.set_width(180.);
-                for (name, color, restore) in [
-                    ("새 색", self.color, false),
-                    ("원래 색", self.original, true),
-                ] {
-                    let response = preview(
+    fn hex_row(&mut self, ui: &mut egui::Ui) -> bool {
+        let mut owned = false;
+        ui.horizontal(|ui| {
+            ui.label("HEX");
+            owned = self.hex_field(ui);
+            let response = ui
+                .add_enabled_ui(self.valid(), |ui| {
+                    widgets::icon(
                         ui,
-                        name,
-                        color,
-                        [180., if restore { 28. } else { 168. }],
-                        restore,
-                    );
-                    #[cfg(test)]
-                    ui.data_mut(|d| {
-                        d.insert_temp(
-                            egui::Id::new(("color_settings", name)),
-                            response.rect,
-                        )
-                    });
-                    if restore && response.clicked() {
-                        self.set_rgb(self.original);
-                    }
-                }
+                        widgets::Icon::Copy,
+                        false,
+                        "HEX 색상 코드 복사 · Copy HEX",
+                    )
+                })
+                .inner;
+            #[cfg(test)]
+            ui.data_mut(|d| {
+                d.insert_temp(
+                    egui::Id::new(("color_settings", "copy")),
+                    response.rect,
+                )
             });
-            ui.vertical(|ui| {
-                ui.set_width(232.);
-                ui.strong("RGB");
-                let mut rgb = self.color;
-                let mut changed = false;
-                ui.horizontal(|ui| {
-                    for (index, name) in
-                        ["R ", "G ", "B "].into_iter().enumerate()
-                    {
-                        let response = ui.add_sized(
-                            [72., 24.],
-                            egui::DragValue::new(&mut rgb[index])
-                                .range(0..=255)
-                                .prefix(name),
-                        );
-                        #[cfg(test)]
-                        ui.data_mut(|d| {
-                            d.insert_temp(
-                                egui::Id::new(("color_settings", name)),
-                                response.rect,
-                            )
-                        });
-                        changed |= response.changed();
-                        input_owned |=
-                            response.has_focus() || response.lost_focus();
-                    }
-                });
-                if changed {
-                    self.set_rgb(rgb);
-                }
-                ui.add_space(6.);
-                ui.strong("HSV");
-                let mut hsv = [
-                    self.hsv[0] * 360.,
-                    self.hsv[1] * 100.,
-                    self.hsv[2] * 100.,
-                ];
-                let mut changed = false;
-                ui.horizontal(|ui| {
-                    for (index, name) in
-                        ["H ", "S ", "V "].into_iter().enumerate()
-                    {
-                        let response = ui.add_sized(
-                            [72., 24.],
-                            egui::DragValue::new(&mut hsv[index])
-                                .range(
-                                    0. ..=if index == 0 { 360. } else { 100. },
-                                )
-                                .max_decimals(1)
-                                .prefix(name),
-                        );
-                        #[cfg(test)]
-                        ui.data_mut(|d| {
-                            d.insert_temp(
-                                egui::Id::new(("color_settings", name)),
-                                response.rect,
-                            )
-                        });
-                        changed |= response.changed();
-                        input_owned |=
-                            response.has_focus() || response.lost_focus();
-                    }
-                });
-                if changed {
-                    self.set_hsv([hsv[0] / 360., hsv[1] / 100., hsv[2] / 100.]);
-                }
-                ui.add_space(6.);
-                ui.label("HEX 색상 코드");
-                input_owned |= self.hex_field(ui);
-                if !self.valid() {
-                    ui.colored_label(
-                        Color32::LIGHT_RED,
-                        "6자리 HEX 코드를 입력해 주세요.",
-                    );
-                }
-                ui.add_space(6.);
-                ui.small("H: 색상각(°) · S: 채도(%) · V: 명도(%)");
-            });
+            if response.clicked() {
+                ui.ctx().copy_text(hex(self.color));
+            }
         });
-        input_owned
+        if !self.valid() {
+            ui.colored_label(
+                Color32::LIGHT_RED,
+                "6자리 HEX 코드를 입력하세요.",
+            );
+        }
+        owned
     }
+
+    fn comparison(&mut self, ui: &mut egui::Ui, _group: &'static str) {
+        ui.horizontal(|ui| {
+            let width =
+                (ui.available_width() - ui.spacing().item_spacing.x) * 0.5;
+            for (name, color, restore) in
+                [("원래 색", self.original, true), ("새 색", self.color, false)]
+            {
+                let response = preview(ui, name, color, [width, 38.], restore);
+                #[cfg(test)]
+                ui.data_mut(|d| {
+                    d.insert_temp(egui::Id::new((_group, name)), response.rect)
+                });
+                if restore && response.clicked() {
+                    self.restore();
+                }
+            }
+        });
+    }
+
+    fn contents(&mut self, ui: &mut egui::Ui, rail_focused: &mut bool) -> bool {
+        let mut owned = false;
+        // The wheel and both sets of ramps edit one draft. No live ink is
+        // published until Apply. Short, narrow windows retain a fixed footer.
+        let width = ui.available_width();
+        let wide = width >= 480.;
+        let side =
+            if wide { (width * 0.39).min(240.) } else { width.min(164.) };
+        let wheel = |ui: &mut egui::Ui, draft: &mut Self| {
+            let mut hsv = draft.hsv;
+            widgets::color_wheel_sized(ui, &mut hsv, side, false);
+            if hsv != draft.hsv {
+                draft.set_hsv(hsv);
+            }
+        };
+        let mut channels = |ui: &mut egui::Ui, draft: &mut Self| {
+            for (model, name, hint) in [
+                (Model::Rgb, "RGB", "빨강 · 초록 · 파랑"),
+                (Model::Hsv, "HSV", "색상 · 채도 · 명도"),
+            ] {
+                if model == Model::Hsv {
+                    ui.add_space(4.);
+                }
+                ui.horizontal(|ui| {
+                    ui.strong(
+                        egui::RichText::new(name)
+                            .size(
+                                ui.text_style_height(&egui::TextStyle::Body)
+                                    .clamp(14., 19.),
+                            )
+                            .color(ui.visuals().selection.stroke.color),
+                    );
+                    ui.label(
+                        egui::RichText::new(hint)
+                            .size(
+                                ui.text_style_height(&egui::TextStyle::Body)
+                                    .clamp(12., 16.),
+                            )
+                            .weak(),
+                    );
+                });
+                for i in 0..3 {
+                    ui.push_id((model as u8, i), |ui| {
+                        owned |=
+                            draft.channel(ui, model, i, rail_focused, false);
+                    });
+                }
+            }
+            ui.separator();
+            owned |= draft.hex_row(ui);
+        };
+        if wide {
+            ui.horizontal_top(|ui| {
+                ui.spacing_mut().item_spacing.x = 14.;
+                ui.vertical(|ui| {
+                    ui.set_width(side);
+                    wheel(ui, self);
+                    self.comparison(ui, "color_settings");
+                });
+                ui.vertical(|ui| {
+                    ui.set_width(ui.available_width());
+                    ui.spacing_mut().item_spacing.x = 4.;
+                    channels(ui, self);
+                });
+            });
+        } else {
+            ui.vertical_centered(|ui| wheel(ui, self));
+            self.comparison(ui, "color_settings");
+            channels(ui, self);
+        }
+        owned
+    }
+}
+// Align the buttons at their top edge even when a large font exceeds
+// the nominal height of a button inside an enabled/disabled child UI.
+fn color_actions(ui: &mut egui::Ui, contents: impl FnOnce(&mut egui::Ui)) {
+    ui.allocate_ui_with_layout(
+        egui::vec2(ui.available_width(), 24.),
+        egui::Layout::right_to_left(egui::Align::Min),
+        |ui| {
+            ui.spacing_mut().item_spacing.x = 6.;
+            contents(ui)
+        },
+    );
 }
 fn enter_state(ctx: &egui::Context) -> (bool, bool) {
     ctx.input(|i| {
@@ -248,14 +302,10 @@ impl Parfait {
         if slot > 1 || self.dialog_open() {
             return;
         }
-        let color = if self.tools.color_slot == slot {
-            self.brush.color
-        } else if slot == 0 {
-            self.tools.primary
-        } else {
-            self.tools.secondary
-        };
-        self.settings.color_dialog = Some(Dialog::new(slot, color));
+        let live = self.take_live_inks();
+        self.settings.color_dialog = Some(live.inks[slot as usize].clone());
+        self.settings.live_inks = Some(live);
+        self.settings.color_keys = Default::default();
         ctx.send_viewport_cmd_to(
             egui::ViewportId::ROOT,
             egui::ViewportCommand::Focus,
@@ -266,7 +316,12 @@ impl Parfait {
         let Some(mut dialog) = self.settings.color_dialog.take() else {
             return;
         };
+        let shortcut = self.settings.color_keys.apply_shortcut(ctx);
         let keyboard_owned = ctx.egui_wants_keyboard_input();
+        let mut rail_focused = false;
+        let screen = ctx.content_rect();
+        let width = (screen.width() - 42.).clamp(256., 590.);
+        let height = (screen.height() - 144.).clamp(110., 405.);
         let (enter_pressed, fresh_enter) = enter_state(ctx);
         let mut open = true;
         let mut accept = false;
@@ -281,33 +336,59 @@ impl Parfait {
         .open(&mut open)
         .collapsible(false)
         .resizable(false)
-        .default_pos(ctx.content_rect().center() - egui::vec2(220., 160.))
+        .default_pos(
+            screen.center() - egui::vec2(width * 0.5, (height + 50.) * 0.5),
+        )
         .show(ctx, |ui| {
-            ui.set_width(440.);
-            input_owned = dialog.contents(ui);
+            ui.set_width(width);
+            egui::ScrollArea::vertical().max_height(height).show(ui, |ui| {
+                input_owned = dialog.contents(ui, &mut rail_focused);
+            });
             ui.separator();
-            ui.weak("값을 확정한 뒤 Enter로 적용 · Esc로 취소")
-                .on_hover_text("입력 칸에서는 Enter로 값을 확정합니다. 입력 포커스가 없을 때 Enter를 다시 누르면 색상을 적용합니다.");
-            widgets::action_row(ui, |ui| {
+            color_actions(ui, |ui| {
                 accept = ui
                     .add_enabled_ui(dialog.valid(), |ui| {
-                        widgets::primary_button(ui, "색상 적용", 80.)
+                        widgets::primary_button(ui, "색상 적용", 108.)
+                            .on_hover_text(format!(
+                                "{} · Apply color",
+                                widgets::dialog_keys::APPLY
+                            ))
                     })
                     .inner
                     .clicked();
                 cancel = widgets::action_button(ui, "취소", 64.).clicked();
+                if ui.available_width() > 180. {
+                    ui.add_sized(
+                        [
+                            164.,
+                            ui.text_style_height(&egui::TextStyle::Button)
+                                .max(24.),
+                        ],
+                        egui::Label::new(
+                            egui::RichText::new(format!(
+                                "{} 적용  ·  Esc 취소",
+                                widgets::dialog_keys::APPLY
+                            ))
+                            .size(12.)
+                            .weak(),
+                        ),
+                    );
+                }
             });
         });
         // The same Enter that commits a numeric/text field must not also
-        // apply the dialog. Held keys and modified shortcuts are not submits.
+        // apply the dialog. Only the explicit shortcut bypasses this check.
         if enter_pressed {
             accept = fresh_enter
                 && !input_owned
                 && (accept
+                    || rail_focused
                     || (!keyboard_owned && !ctx.egui_wants_keyboard_input()));
         }
         cancel |= !open || ctx.input(|i| i.key_pressed(egui::Key::Escape));
-        if accept && !cancel && dialog.valid() {
+        if (shortcut || accept) && !cancel && dialog.valid() {
+            let mut live = self.take_live_inks();
+            let slot = dialog.slot as usize;
             if dialog.slot == 0 {
                 self.tools.primary = dialog.color;
             } else {
@@ -316,6 +397,10 @@ impl Parfait {
             if self.tools.color_slot == dialog.slot {
                 self.brush.color = dialog.color;
             }
+            dialog.remember();
+            live.inks[slot] = dialog;
+            self.settings.live_inks = Some(live);
+            ctx.request_repaint();
         } else if !cancel {
             self.settings.color_dialog = Some(dialog);
         }

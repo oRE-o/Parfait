@@ -79,19 +79,19 @@ fn key(app: &mut Parfait, ctx: &egui::Context, key: Key, modifiers: Modifiers) {
 }
 fn draft(app: &Parfait) -> &Dialog {
     let s = app.settings.color_sliders.as_ref().unwrap();
-    &s.inks[s.active].draft
+    &s.inks[s.active]
 }
 
 #[test]
 fn rgb_hsv_hsl_ramps_and_saturation_survive_achromatic_limits() {
-    let mut ink = Ink::new(0, MAIN);
+    let mut ink = Dialog::new(0, MAIN);
     for color in [MAIN, SUB, [0, 255, 255], [235, 41, 139], [255; 3], [133; 3]]
     {
-        ink.draft.set_rgb(color);
+        ink.set_rgb(color);
         for model in [Model::Rgb, Model::Hsv, Model::Hsl] {
             let values = ink.values(model);
             ink.set(model, values);
-            assert_eq!(ink.draft.color, color);
+            assert_eq!(ink.color, color);
             for i in 0..3 {
                 if model == Model::Rgb || i != 0 {
                     assert_eq!(sample(model, values, i, values[i]), color);
@@ -104,7 +104,7 @@ fn rgb_hsv_hsl_ramps_and_saturation_survive_achromatic_limits() {
         assert_eq!(ink.values(Model::Hsl), [2. / 3., 1., end]);
         let [h, s, _] = ink.values(Model::Hsl);
         ink.set(Model::Hsl, [h, s, 0.5]);
-        assert_eq!(ink.draft.color, [0, 0, 255]);
+        assert_eq!(ink.color, [0, 0, 255]);
     }
     assert_eq!(sample(Model::Hsv, [0.; 3], 0, 1. / 3.), [0, 255, 0]);
     assert_eq!(sample(Model::Rgb, [0., 1., 0.], 2, 1.), [0, 255, 255]);
@@ -257,11 +257,14 @@ fn narrow_slider_window_keeps_numbers_and_buttons_separate_at_large_font() {
             );
             bottom = number.bottom();
         }
+        let center =
+            rect(&ctx, Id::new(("action_button", "둘 다 적용"))).center().y;
         let mut left = screen.right();
-        for label in ["취소", "둘 다 적용", "복원"] {
+        for label in ["둘 다 적용", "취소", "복원"] {
             let button = rect(&ctx, Id::new(("action_button", label)));
             assert!(
                 screen.contains_rect(button)
+                    && (button.center().y - center).abs() <= 1.
                     && button.right() <= left
                     && button.top() > bottom,
                 "{label} {button:?}"
@@ -272,3 +275,112 @@ fn narrow_slider_window_keeps_numbers_and_buttons_separate_at_large_font() {
 }
 
 mod live;
+
+#[test]
+fn swap_is_local_until_confirm_and_restore_preserves_slot_identity() {
+    let (_dir, mut app, ctx) = setup();
+    let swap = |app: &mut Parfait| {
+        click(app, &ctx, rect(&ctx, Id::new("slider_swap")).center())
+    };
+    open(&mut app, &ctx);
+    swap(&mut app);
+    assert_eq!(draft(&app).color, SUB);
+    assert_eq!(draft(&app).slot, 0);
+    assert_eq!((app.brush.color, app.tools.secondary), (MAIN, SUB));
+    click(
+        &mut app,
+        &ctx,
+        rect(&ctx, Id::new(("action_button", "복원"))).center(),
+    );
+    assert_eq!(draft(&app).color, MAIN);
+    key(&mut app, &ctx, Key::Escape, Modifiers::NONE);
+    assert_eq!((app.brush.color, app.tools.secondary), (MAIN, SUB));
+    app.tools.slider_model = Model::Hsl;
+    open(&mut app, &ctx);
+    swap(&mut app);
+    key(&mut app, &ctx, Key::Enter, Modifiers::COMMAND);
+    assert!(app.settings.color_sliders.is_none());
+    assert_eq!((app.brush.color, app.tools.secondary), (SUB, MAIN));
+    assert_eq!(app.tools.slider_model, Model::Hsl);
+}
+
+#[test]
+fn single_color_dialog_rejects_alpha_paste_and_hands_off_hue_at_black() {
+    let (_dir, mut app, ctx) = setup();
+    app.open_color_settings(0, &ctx);
+    for _ in 0..3 {
+        frame(&mut app, &ctx, vec![]);
+    }
+    click(
+        &mut app,
+        &ctx,
+        rect(&ctx, Id::new(("color_settings", "hex"))).center(),
+    );
+    key(&mut app, &ctx, Key::A, Modifiers::COMMAND);
+    frame(&mut app, &ctx, vec![Event::Paste("#FFAACC88".into())]);
+    key(&mut app, &ctx, Key::Enter, Modifiers::COMMAND);
+    assert!(!app.settings.color_dialog.as_ref().unwrap().valid());
+    let hue = channel(&ctx, "H").0;
+    click(&mut app, &ctx, hue.left_center() + vec2(hue.width() * 2. / 3., 0.));
+    click(&mut app, &ctx, channel(&ctx, "S").0.right_center());
+    key(&mut app, &ctx, Key::Enter, Modifiers::COMMAND);
+    assert!(app.settings.color_dialog.is_none());
+    assert_eq!(app.brush.color, MAIN);
+    let hsv = app.live_hsv();
+    assert!((hsv[0] - 2. / 3.).abs() < 0.001 && hsv[1] == 1.);
+    open(&mut app, &ctx);
+    assert_eq!(draft(&app).hsv, hsv);
+    click(
+        &mut app,
+        &ctx,
+        rect(&ctx, Id::new(("slider_model", "HSV"))).center(),
+    );
+    click(&mut app, &ctx, channel(&ctx, "V").0.right_center());
+    assert_eq!(draft(&app).color, [0, 0, 255]);
+    assert_eq!(app.brush.color, MAIN);
+}
+
+#[test]
+fn single_color_fields_and_footer_fit_with_large_type() {
+    for size in [vec2(346., 510.), vec2(960., 640.)] {
+        let (_dir, mut app, ctx) = setup();
+        app.options.font_size = 24.;
+        app.apply_font_options(&ctx).unwrap();
+        app.open_color_settings(0, &ctx);
+        let screen = Rect::from_min_size(Pos2::ZERO, size);
+        for _ in 0..4 {
+            ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(screen),
+                    ..Default::default()
+                },
+                |ui| app.color_settings_ui(ui.ctx()),
+            )
+            .textures_delta
+            .clear();
+        }
+        let apply = rect(&ctx, Id::new(("action_button", "색상 적용")));
+        let cancel = rect(&ctx, Id::new(("action_button", "취소")));
+        assert!(
+            (cancel.center().y - apply.center().y).abs() <= 1.,
+            "{cancel:?} {apply:?}"
+        );
+        assert!(screen.contains_rect(apply), "{apply:?}");
+        for label in ["R", "G", "B", "H", "S", "V"] {
+            let (rail, number) = channel(&ctx, label);
+            assert!(
+                rail.width() >= 84.
+                    && rail.left() > 0.
+                    && rail.right() < number.left()
+                    && number.right() <= screen.right(),
+                "{label} {rail:?} {number:?}"
+            );
+        }
+        let hex = rect(&ctx, Id::new(("color_settings", "hex")));
+        let copy = rect(&ctx, Id::new(("color_settings", "copy")));
+        assert!(hex.right() < copy.left() && copy.right() <= screen.right());
+        if size.x > 480. {
+            assert!(hex.bottom() < apply.top() && screen.contains_rect(hex));
+        }
+    }
+}
