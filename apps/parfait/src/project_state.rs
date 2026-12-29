@@ -3,6 +3,29 @@ use parfait_core::Document;
 use parfait_storage::Store;
 use std::path::{Path, PathBuf};
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum RecoveryStatus {
+    Empty,
+    Disabled,
+    Pristine,
+    Failed,
+    Saved,
+    Pending,
+}
+
+impl RecoveryStatus {
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Self::Empty => "열린 그림 없음",
+            Self::Disabled => "자동 복구 꺼짐",
+            Self::Pristine => "자동 복구 대기",
+            Self::Failed => "복구 저장 실패",
+            Self::Saved => "복구 저장됨",
+            Self::Pending => "복구 저장 중",
+        }
+    }
+}
+
 impl Parfait {
     pub(crate) fn project_is_modified(&self) -> bool {
         if self.documents.is_empty() {
@@ -39,22 +62,22 @@ impl Parfait {
             "파일 저장됨"
         }
     }
-    pub(crate) fn recovery_status(&self) -> &'static str {
+    pub(crate) fn recovery_state(&self) -> RecoveryStatus {
         if self.documents.is_empty() {
-            return "열린 그림 없음";
+            return RecoveryStatus::Empty;
         }
         if self.tabs.enabled && self.recovery_runtime.is_none() {
-            return "개발용: 자동 복구 꺼짐";
+            return RecoveryStatus::Disabled;
         }
         if self.recovery_runtime.is_some()
             && self.documents.active_session.pristine()
         {
-            return "미편집: 복구 등록 전";
+            return RecoveryStatus::Pristine;
         }
         let session = &*self.documents.active_session;
         if self.recovery_runtime.is_some() {
             return if session.recovery.failed {
-                "복구 저장 실패"
+                RecoveryStatus::Failed
             } else if session.recovery.registered
                 && session.recovery.generation.is_some()
                 && session.recovery.saved_state
@@ -62,19 +85,23 @@ impl Parfait {
                 && session.recovery.saved_request == session.recovery.request_id
                 && session.recovery.saved >= session.document.revision
             {
-                "복구 저장됨"
+                RecoveryStatus::Saved
             } else {
-                "복구 저장 중"
+                RecoveryStatus::Pending
             };
         }
         if session.recovery.failed {
-            "복구 저장 실패"
+            RecoveryStatus::Failed
         } else if session.recovery.saved >= session.document.revision {
-            "복구 저장됨"
+            RecoveryStatus::Saved
         } else {
-            "복구 저장 중"
+            RecoveryStatus::Pending
         }
     }
+    pub(crate) fn recovery_status(&self) -> &'static str {
+        self.recovery_state().label()
+    }
+
     pub(crate) fn project_path_allowed(
         &self,
         path: &Path,

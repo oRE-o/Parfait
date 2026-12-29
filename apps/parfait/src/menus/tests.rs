@@ -1184,3 +1184,40 @@ fn about_menu_and_logo_work_with_and_without_artwork() {
         );
     }
 }
+
+#[test]
+fn save_indicators_preserve_drag_space_and_show_actions_without_writing() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_document_tabs(dir.path().into()).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    app.options.font_size = 24.;
+    app.apply_font_options(&ctx).unwrap();
+    app.edit_named("Edit", |d| d.layers[1].opacity = 0.4);
+    app.documents.active_session.recovery.failed = true;
+    assert_eq!(app.recovery_state(), RecoveryStatus::Failed);
+    let before = app.documents.active_session.document.clone();
+    for _ in 0..3 {
+        frame(&mut app, &ctx, vec![], 960.);
+    }
+    let drag = rect(&ctx, "window_drag");
+    let file = rect(&ctx, "project_save_status");
+    let recovery = rect(&ctx, "menu_save_status");
+    assert!(drag.width() >= 84.);
+    assert!(rect(&ctx, ("top_menu", TopMenu::Help)).right() <= drag.left());
+    assert!(drag.right() <= file.left(), "{drag:?} {file:?}");
+    assert!(file.right() < recovery.left());
+    for target in [file, recovery] {
+        click(&mut app, &ctx, target);
+        assert!(egui::Popup::is_any_open(&ctx));
+        for command in [Command::SaveProject, Command::SaveAs] {
+            let item = rect(&ctx, ("menu_item", command.label()));
+            assert!(ctx.content_rect().contains_rect(item), "{item:?}");
+        }
+        escape(&mut app, &ctx);
+        assert!(!egui::Popup::is_any_open(&ctx));
+        assert!(app.documents.active_session.project.is_none());
+        assert!(app.source_saves.pending.is_empty());
+        assert_eq!(app.documents.active_session.document, before);
+    }
+}

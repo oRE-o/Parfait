@@ -1,4 +1,7 @@
-use crate::{app::Parfait, shortcuts::Command};
+use crate::{
+    app::Parfait, project_state::RecoveryStatus, shortcuts::Command,
+    widgets::Icon,
+};
 use eframe::egui::{self, Color32, RichText};
 
 mod catalog;
@@ -56,54 +59,169 @@ impl Parfait {
                     });
                     #[cfg(test)]
                     ui.data_mut(|data| {
-                        data.insert_temp(egui::Id::new(("top_menu", menu)), response.response.rect);
+                        data.insert_temp(
+                            egui::Id::new(("top_menu", menu)),
+                            response.response.rect,
+                        );
                         if response.inner.is_some() {
-                            data.insert_temp(egui::Id::new("open_top_menu"), menu);
+                            data.insert_temp(
+                                egui::Id::new("open_top_menu"),
+                                menu,
+                            );
                         }
                     });
                     let _ = response;
                 }
-                let status_width = if !self.source_saves.pending.is_empty() && self.region_tools_busy() { 430. } else { 310. };
-                if self.settings.offer_start && ui.available_width() > status_width + 300. {
+                let status_width = if self.documents.is_empty()
+                    && self.source_saves.pending.is_empty()
+                {
+                    95.
+                } else if !self.source_saves.pending.is_empty()
+                    && self.region_tools_busy()
+                {
+                    440.
+                } else {
+                    328.
+                };
+                if self.settings.offer_start
+                    && ui.available_width() > status_width + 300.
+                {
                     self.start_guide_button(ui, true);
                 }
-                self.window_drag(ui, (ui.available_width() - status_width).max(1.));
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    self.window_controls(ui);
-                    if self.documents.is_empty() && self.source_saves.pending.is_empty() {
-                        return;
-                    }
-                    let color = if self.documents.is_empty() || self.tabs.enabled { crate::theme::tone(ui, 184, ui.visuals().weak_text_color()) } else if self.documents.active_session.recovery.failed {
-                        Color32::LIGHT_RED
-                    } else if self.documents.active_session.recovery.saved >= self.documents.active_session.document.revision {
-                        crate::theme::tone(ui, 184, ui.visuals().weak_text_color())
-                    } else {
-                        ui.visuals().selection.stroke.color
-                    };
-                    let response = ui.label(RichText::new(self.recovery_status()).color(color).size(11.));
-                    response.clone().on_hover_text("앱을 다시 열 때 쓰는 복구 기록입니다. 작업 파일 저장과는 별도입니다.");
-                    #[cfg(test)]
-                    ui.data_mut(|data| {
-                        data.insert_temp(egui::Id::new("menu_save_status"), response.rect)
-                    });
-                    let _ = response;
-                    ui.separator();
-                    let region_busy = self.region_tools_busy();
-                    if region_busy {
-                        self.region_progress_ui(ui);
-                    }
-                    if !self.source_saves.pending.is_empty() {
-                        self.source_save_status_ui(ui);
-                    } else if !region_busy {
-                        let response = ui.label(RichText::new(self.project_status()).color(
-                            if self.project_is_modified() { ui.visuals().selection.stroke.color } else { crate::theme::tone(ui, 184, ui.visuals().weak_text_color()) }
-                        ).size(11.));
-                        response.clone().on_hover_text("작업 파일에 마지막으로 저장한 상태와 비교합니다. 복구 저장이 끝나도 파일의 수정 표시는 남습니다.");
-                        #[cfg(test)]
-                        ui.data_mut(|data| data.insert_temp(egui::Id::new("project_save_status"), response.rect));
-                    }
-                });
+                self.window_drag(
+                    ui,
+                    (ui.available_width() - status_width).max(1.),
+                );
+                ui.with_layout(
+                    egui::Layout::right_to_left(egui::Align::Center),
+                    |ui| {
+                        self.window_controls(ui);
+                        if self.documents.is_empty()
+                            && self.source_saves.pending.is_empty()
+                        {
+                            return;
+                        }
+                        ui.separator();
+                        self.save_indicators(ui);
+                    },
+                );
             });
+        });
+    }
+
+    fn save_indicators(&mut self, ui: &mut egui::Ui) {
+        let muted = crate::theme::tone(ui, 184, ui.visuals().weak_text_color());
+        let accent = ui.visuals().selection.stroke.color;
+        let state = self.recovery_state();
+        if state != RecoveryStatus::Empty {
+            let (icon, color) = match state {
+                RecoveryStatus::Failed => {
+                    (Icon::Information, Color32::LIGHT_RED)
+                }
+                RecoveryStatus::Pending => (Icon::Clock, accent),
+                RecoveryStatus::Disabled => {
+                    (Icon::Information, ui.visuals().warn_fg_color)
+                }
+                _ => (Icon::Shield, muted),
+            };
+            let status = self.status_button(ui, icon, state.label(), color);
+            #[cfg(test)]
+            ui.data_mut(|d| {
+                d.insert_temp(egui::Id::new("menu_save_status"), status.rect)
+            });
+            self.save_details(&status, true);
+            ui.separator();
+        }
+        let busy = self.region_tools_busy();
+        if busy {
+            self.region_progress_ui(ui);
+        }
+        if !self.source_saves.pending.is_empty() {
+            self.source_save_status_ui(ui);
+        } else if !busy && !self.documents.is_empty() {
+            let color = if self.project_is_modified() { accent } else { muted };
+            let status = self.status_button(
+                ui,
+                Icon::Save,
+                self.project_status(),
+                color,
+            );
+            #[cfg(test)]
+            ui.data_mut(|d| {
+                d.insert_temp(egui::Id::new("project_save_status"), status.rect)
+            });
+            self.save_details(&status, false);
+        }
+    }
+
+    fn status_button(
+        &self,
+        ui: &mut egui::Ui,
+        icon: Icon,
+        label: &str,
+        color: Color32,
+    ) -> egui::Response {
+        let glyph = RichText::new(icon.glyph())
+            .family(egui::FontFamily::Name("icons".into()))
+            .size(12.)
+            .color(color);
+        let caption = RichText::new(label).size(11.).color(color);
+        let button =
+            egui::Button::new((glyph, caption)).frame_when_inactive(false);
+        let response = ui.add_enabled(
+            !self.dialog_open()
+                && !self.workspace.has_drag()
+                && !self.workspace.resizing,
+            button,
+        );
+        response.widget_info(|| {
+            egui::WidgetInfo::labeled(
+                egui::WidgetType::Button,
+                response.enabled(),
+                format!("{label} · 저장 상태 보기"),
+            )
+        });
+        response
+    }
+
+    fn save_details(&mut self, response: &egui::Response, recovery: bool) {
+        let hint = if recovery {
+            "앱을 다시 열 때 쓰는 복구 기록 · Local recovery"
+        } else {
+            "작업 파일의 저장 위치와 변경 상태 · File status"
+        };
+        response.clone().on_hover_text(hint);
+        egui::Popup::menu(response).show(|ui| {
+            ui.set_width((ui.ctx().content_rect().width() - 48.).clamp(120., 310.));
+            let session = &self.documents.active_session;
+            ui.strong(self.project_status());
+            if let Some(path) = &session.project {
+                let path = crate::ui_text::display_name(&path.to_string_lossy());
+                egui::ScrollArea::vertical()
+                    .id_salt(("save_location", session.key))
+                    .max_height(95.)
+                    .show(ui, |ui| {
+                        ui.add(egui::Label::new(path).wrap().selectable(true));
+                    });
+            } else {
+                ui.label("저장할 파일을 아직 지정하지 않았습니다.");
+            }
+            ui.separator();
+            ui.strong(self.recovery_status());
+            ui.label(match self.recovery_state() {
+                RecoveryStatus::Failed => "복구 기록을 갱신하지 못했습니다. 작업 파일을 저장해 주세요.",
+                RecoveryStatus::Disabled => "이 세션에서는 자동 복구를 사용할 수 없습니다. 작업 파일을 직접 저장해 주세요.",
+                RecoveryStatus::Pristine => "처음 편집하면 이 기기에 복구 기록을 만듭니다.",
+                RecoveryStatus::Saved if !self.project_is_modified() => "현재 편집 내용이 작업 파일과 이 기기의 복구 기록에 저장되어 있습니다.",
+                _ => "이 기기의 복구 기록은 작업 파일과 별도로 저장됩니다.",
+            });
+            ui.separator();
+            if self.pending_source_for(session.key).is_some() {
+                ui.label("저장을 요청한 뒤에 편집한 내용은 저장이 끝나면 다시 저장해 주세요.");
+            } else {
+                self.command_menu_item(ui, Command::SaveProject);
+                self.command_menu_item(ui, Command::SaveAs);
+            }
         });
     }
 

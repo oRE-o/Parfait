@@ -110,30 +110,50 @@ impl Parfait {
             egui::vec2(width.max(1.), 24.),
             egui::Sense::click_and_drag(),
         );
-        if rect.width() > 170. && !self.documents.is_empty() {
+        #[cfg(test)]
+        ui.data_mut(|data| {
+            data.insert_temp(egui::Id::new("window_drag"), rect)
+        });
+        if rect.width() > 84. && !self.documents.is_empty() {
             let title = format!(
                 "{}{}",
-                crate::ui_text::display_name(
-                    &self.documents.active_session.document.name
-                ),
+                self.documents
+                    .active_session
+                    .title()
+                    .replace(['\r', '\n'], " "),
                 if self.project_is_modified() { " *" } else { "" }
             );
-            let ink =
-                crate::theme::tone(ui, 165, ui.visuals().weak_text_color());
-            let mut job = egui::text::LayoutJob::simple_singleline(
-                title.clone(),
-                egui::FontId::proportional(12.),
+            let ink = crate::theme::tone(ui, 205, ui.visuals().text_color());
+            let galley = crate::ui_text::fit_name(
+                ui,
+                &title,
+                rect.width() - 16.,
+                egui::FontId::proportional(13.),
                 ink,
             );
-            job.wrap =
-                egui::text::TextWrapping::truncate_at_width(rect.width() - 16.);
-            let galley = ui.painter().layout_job(job);
-            let truncated = galley.elided;
-            ui.painter().with_clip_rect(ui.clip_rect().intersect(rect)).galley(
-                rect.center() - galley.size() * 0.5,
-                galley,
-                ink,
-            );
+            let truncated = galley.text() != title;
+            let text_rect =
+                Rect::from_center_size(rect.center(), galley.size());
+            let painter = ui.painter_at(rect);
+            painter.galley(text_rect.min, galley, ink);
+            // Keep the draggable area visible even with a short title.
+            for (left, right) in [
+                (rect.left() + 8., text_rect.left() - 14.),
+                (text_rect.right() + 14., rect.right() - 8.),
+            ] {
+                if right - left > 24. {
+                    let rule = if left < text_rect.left() {
+                        left.max(right - 56.)..=right
+                    } else {
+                        left..=right.min(left + 56.)
+                    };
+                    painter.hline(
+                        rule,
+                        rect.center().y,
+                        ui.visuals().widgets.noninteractive.bg_stroke,
+                    );
+                }
+            }
             if truncated {
                 response.clone().on_hover_text(title);
             }
