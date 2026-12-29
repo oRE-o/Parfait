@@ -221,3 +221,106 @@ fn empty_workspace_opens_by_kind_and_removes_one_entry_without_touching_the_sour
     assert!(restored.error.is_some());
     assert_eq!(restored.recent_files, history);
 }
+
+#[test]
+fn recent_search_filters_stored_kinds_and_opens_only_the_chosen_result() {
+    use egui::{Event, Id, Key, Modifiers};
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open(dir.path().join("profile")).unwrap();
+    let path = dir.path().join("한글 02.parfait");
+    parfait_storage::Store::open(&path)
+        .unwrap()
+        .save(&Document::new(7, 9))
+        .unwrap();
+    app.remember_file(&path, Kind::Project);
+    app.remember_file(&dir.path().join("한글 01.parfait"), Kind::Project);
+    app.remember_file(&dir.path().join("한글 그림"), Kind::Psd);
+    assert!(app.close_document_tab(app.documents.active_id().unwrap()));
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    app.options.font_size = 24.;
+    app.apply_font_options(&ctx).unwrap();
+    let frame = |app: &mut Parfait, events| {
+        let mut out = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(410., 520.),
+                )),
+                events,
+                ..Default::default()
+            },
+            |ui| app.draw_ui(ui),
+        );
+        out.textures_delta.clear();
+    };
+    let rows = || {
+        ctx.data(|d| d.get_temp::<Vec<usize>>(Id::new("recent_results")))
+            .unwrap()
+    };
+    let press = |key| Event::Key {
+        key,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: if key == Key::F {
+            Modifiers::COMMAND
+        } else {
+            Modifiers::NONE
+        },
+    };
+    let click = |app: &mut Parfait, filter: &str| {
+        let r = ctx
+            .data(|d| {
+                d.get_temp::<egui::Rect>(Id::new(("recent_filter", filter)))
+            })
+            .unwrap();
+        assert!(ctx.content_rect().contains_rect(r));
+        let pos = r.center();
+        frame(app, vec![Event::PointerMoved(pos)]);
+        for pressed in [true, false] {
+            frame(
+                app,
+                vec![Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers: Modifiers::NONE,
+                }],
+            );
+        }
+        frame(app, vec![]);
+    };
+    for _ in 0..4 {
+        frame(&mut app, vec![]);
+    }
+    click(&mut app, "PSD");
+    assert_eq!(rows(), [0]);
+    click(&mut app, "Parfait");
+    assert_eq!(rows(), [1, 2]);
+    frame(&mut app, vec![press(Key::F)]);
+    frame(
+        &mut app,
+        vec![
+            Event::Ime(egui::ImeEvent::Preedit {
+                text: "한".into(),
+                active_range_chars: None,
+            }),
+            press(Key::Enter),
+        ],
+    );
+    assert!(!app.file_opens.waiting() && app.error.is_none());
+    frame(&mut app, vec![Event::Ime(egui::ImeEvent::Commit("한글".into()))]);
+    frame(&mut app, vec![]);
+    assert_eq!(rows(), [1, 2]);
+    let mut release = press(Key::Enter);
+    if let Event::Key { pressed, .. } = &mut release {
+        *pressed = false;
+    }
+    frame(&mut app, vec![release, press(Key::ArrowDown)]);
+    frame(&mut app, vec![press(Key::Enter)]);
+    assert!(app.file_opens.waiting(), "{:?}", app.error);
+    frame(&mut app, vec![]);
+    drain(&mut app);
+    assert_eq!(app.documents.active_session.document.width, 7);
+}

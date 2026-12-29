@@ -84,6 +84,7 @@ impl Parfait {
                     328.
                 };
                 if self.settings.offer_start
+                    && !self.documents.is_empty()
                     && ui.available_width() > status_width + 300.
                 {
                     self.start_guide_button(ui, true);
