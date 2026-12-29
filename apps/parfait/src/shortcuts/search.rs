@@ -844,6 +844,18 @@ impl Command {
                 "colorpanel",
                 "색상조절",
             ],
+            SwitchInk => &[
+                "foreground",
+                "background",
+                "swapcolors",
+                "전경색",
+                "배경색",
+                "색상전환",
+                "색상교체",
+            ],
+            ToggleTransparentInk => {
+                &["transparentcolor", "transparentink", "투명컬러", "투명색"]
+            }
             ColorSettings => &[
                 "colorpicker",
                 "컬러피커",

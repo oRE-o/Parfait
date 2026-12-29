@@ -438,6 +438,7 @@ impl Parfait {
                 == reference;
         }
         match command {
+            Command::ToggleTransparentInk => self.tools.color_slot == 2,
             Command::QuickMask => {
                 self.documents.active_session.document.quick_mask.is_some()
             }
@@ -558,6 +559,8 @@ impl Parfait {
 
 pub(crate) fn menu_label(command: Command) -> &'static str {
     match command {
+        Command::SwitchInk => "메인 컬러와 서브 컬러 전환",
+        Command::ToggleTransparentInk => "투명색 전환",
         Command::ColorSettings => "색상 값 입력…",
         Command::ParentPaletteColor => "팔레트 색을 부모 폴더에 표시",
         Command::CanvasPaletteColor => "팔레트 색을 캔버스에 표시",

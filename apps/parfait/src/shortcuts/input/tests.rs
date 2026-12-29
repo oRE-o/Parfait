@@ -247,3 +247,51 @@ fn text_clipboard_aliases_cut_and_paste_once_without_global_edits() {
     );
     assert_eq!(app.documents.active_session.document, original);
 }
+
+#[test]
+fn ink_keys_follow_live_brush_without_a_palette_and_keep_clipboard_bindings() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_document_tabs(dir.path().into()).unwrap();
+    let ctx = egui::Context::default();
+    let doc = app.documents.active_session.document.clone();
+    let main = [3, 88, 255];
+    let sub = [220, 11, 99];
+    app.brush.color = main;
+    app.tools.secondary = sub;
+    app.hide_panels = true;
+    for (press, slot, ink) in [
+        (Key::X, 1, sub),
+        (Key::C, 2, sub),
+        (Key::C, 1, sub),
+        (Key::C, 2, sub),
+        (Key::X, 0, main),
+    ] {
+        frame(&mut app, &ctx, vec![key(press, Modifiers::NONE)]);
+        assert_eq!((app.tools.color_slot, app.brush.color), (slot, ink));
+        assert_eq!((app.tools.primary, app.tools.secondary), (main, sub));
+        assert_eq!(
+            app.command_selected(Command::ToggleTransparentInk),
+            slot == 2
+        );
+        assert!(app.spring_tool.is_none());
+    }
+    for (letter, command) in
+        [(Key::C, Command::EditCopy), (Key::X, Command::EditCut)]
+    {
+        assert_eq!(
+            app.keymap.resolve(Chord::new(letter, true, false, false), None),
+            Some(command)
+        );
+    }
+    assert_eq!(app.documents.active_session.document, doc);
+    assert!(app.begin_canvas_stroke(parfait_core::Point {
+        x: 1.,
+        y: 2.,
+        pressure: 1.
+    }));
+    frame(&mut app, &ctx, vec![key(Key::X, Modifiers::NONE)]);
+    assert_eq!(app.tools.color_slot, 0);
+    assert!(
+        app.command_disabled_reason(Command::ToggleTransparentInk).is_some()
+    );
+}

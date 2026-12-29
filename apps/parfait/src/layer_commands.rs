@@ -132,6 +132,8 @@ impl Parfait {
         if matches!(
             command,
             Command::ColorSettings
+                | Command::SwitchInk
+                | Command::ToggleTransparentInk
                 | Command::ColorSlider
                 | Command::ColorMixing
                 | Command::SearchLayers

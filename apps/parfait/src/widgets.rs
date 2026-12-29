@@ -79,6 +79,8 @@ pub enum Icon {
     SaveSelection,
     ColorChannels,
     ColorValue,
+    SwitchInk,
+    TransparentInk,
     QuickMenu,
     About,
     PenPresets,
@@ -269,6 +271,8 @@ impl Icon {
             | Icon::AutoFit
             | Icon::CanvasTabs
             | Icon::Scrollbars
+            | Icon::SwitchInk
+            | Icon::TransparentInk
             | Icon::SwapDimensions
             | Icon::MatchCanvas
             | Icon::PsdFile

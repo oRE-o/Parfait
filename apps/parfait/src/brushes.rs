@@ -49,7 +49,7 @@ pub enum BrushGroup {
     Materials,
 }
 impl BrushGroup {
-    fn icon(self) -> widgets::Icon {
+    pub(crate) fn icon(self) -> widgets::Icon {
         match self {
             Self::Ink => widgets::Icon::Pen,
             Self::Sketch => widgets::Icon::Pencil,
@@ -93,7 +93,7 @@ pub struct BrushLibrary {
     #[serde(skip)]
     imported: Vec<usize>,
     #[serde(skip)]
-    reveal: Option<usize>,
+    pub(crate) reveal: Option<usize>,
     #[serde(skip)]
     naming: Option<naming::Draft>,
     #[serde(skip)]

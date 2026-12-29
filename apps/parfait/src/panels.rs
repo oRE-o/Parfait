@@ -152,38 +152,6 @@ impl Parfait {
         egui::Popup::menu(&more).show(|ui| self.view_controls_menu(ui));
     }
 
-    pub(crate) fn tool_icons_ui(&mut self, ui: &mut egui::Ui) {
-        ui.spacing_mut().item_spacing = egui::vec2(1., 1.);
-        let columns =
-            ((ui.available_width() + 1.) / 28.).floor().max(1.) as usize;
-        egui::Grid::new("tool_categories").spacing(egui::vec2(1., 1.)).show(
-            ui,
-            |ui| {
-                for (index, category) in
-                    crate::tools::ToolCategory::ALL.into_iter().enumerate()
-                {
-                    ui.push_id(("tool_category", index), |ui| {
-                        if widgets::flat_icon(
-                            ui,
-                            category.icon(),
-                            self.tools.category == category,
-                            category.label(),
-                            27.,
-                        )
-                        .clicked()
-                        {
-                            self.choose_tool_category(category);
-                        }
-                    });
-                    if (index + 1) % columns == 0 {
-                        ui.end_row();
-                    }
-                }
-            },
-        );
-        ui.separator();
-        self.color_slots(ui, ui.available_width() < 96.);
-    }
     pub fn update_previews(&mut self, ctx: &egui::Context) {
         self.render_cache.ensure_session(self.documents.active_session.key);
         // Thumbnails catch up on pen-up; the canvas/navigator remain live.

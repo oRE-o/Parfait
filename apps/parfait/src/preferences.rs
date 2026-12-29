@@ -1,6 +1,6 @@
 use crate::{app::Parfait, brushes::Preset, workspace::Workspace};
 use serde::{Deserialize, Serialize};
-pub(crate) const VERSION: u32 = 84;
+pub(crate) const VERSION: u32 = 85;
 
 #[derive(Serialize, Deserialize)]
 pub struct Preferences {
@@ -131,6 +131,9 @@ impl Parfait {
                 if pref.version < 55 {
                     // Preserve tap-only shortcuts in pre-tool-shift profiles.
                     pref.options.spring_tools = false;
+                }
+                if pref.version < 85 {
+                    pref.keymap.upgrade_ink_keys();
                 }
                 if pref.version < 33 {
                     pref.keymap.upgrade_mac_control_tab();
@@ -385,6 +388,34 @@ mod history_migration_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ink_keys_upgrade_only_vacant_shortcuts_once() {
+        use crate::shortcuts::{Chord, Command};
+        use eframe::egui::Key;
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+        let x = Chord::new(Key::X, false, false, false);
+        let c = Chord::new(Key::C, false, false, false);
+        app.keymap.remove(Command::SwitchInk, x);
+        app.keymap.remove(Command::ToggleTransparentInk, c);
+        app.keymap.assign(Command::ToolInk, None, x, false).unwrap();
+        let mut old = serde_json::to_value(Preferences::current(&app)).unwrap();
+        old["version"] = 84.into();
+        let path = dir.path().join("preferences.sqlite");
+        parfait_storage::save_preferences(&path, &old.to_string()).unwrap();
+        app.restore_preferences();
+        assert_eq!(app.keymap.resolve(x, None), Some(Command::ToolInk));
+        assert_eq!(
+            app.keymap.resolve(c, None),
+            Some(Command::ToggleTransparentInk)
+        );
+        app.keymap.remove(Command::ToggleTransparentInk, c);
+        app.persist_preferences(true);
+        app.restore_preferences();
+        assert_eq!(app.keymap.resolve(c, None), None);
+        assert_eq!(app.keymap.resolve(x, None), Some(Command::ToolInk));
+    }
 
     #[test]
     fn version_32_control_tab_upgrade_preserves_custom_owners_and_removed_keys()
