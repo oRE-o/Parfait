@@ -24,23 +24,22 @@ impl Capture {
             }
             return Ok(false);
         }
-        let captured =
-            ctx.input(|i| {
-                i.events.iter().find_map(|event| {
-                    if let egui::Event::Screenshot {
-                        image,
-                        user_data,
-                        viewport_id,
-                    } = event
-                        && *viewport_id == egui::ViewportId::ROOT
-                        && user_data == &self.tag
-                    {
-                        Some(image.clone())
-                    } else {
-                        None
-                    }
-                })
-            });
+        let captured = ctx.input(|i| {
+            i.events.iter().find_map(|event| {
+                if let egui::Event::Screenshot {
+                    image,
+                    user_data,
+                    viewport_id,
+                } = event
+                    && *viewport_id == egui::ViewportId::ROOT
+                    && user_data == &self.tag
+                {
+                    Some(image.clone())
+                } else {
+                    None
+                }
+            })
+        });
         if let Some(image) = captured {
             let pixels: Vec<u8> = image
                 .pixels
