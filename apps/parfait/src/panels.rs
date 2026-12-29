@@ -689,7 +689,11 @@ mod tests {
         ] {
             let large = matches!(
                 palette,
-                Palette::Navigator | Palette::Layers | Palette::Properties
+                Palette::Navigator
+                    | Palette::Layers
+                    | Palette::Properties
+                    | Palette::Color
+                    | Palette::Swatches
             );
             for (width, font) in
                 [180., 210., 260., 360.].map(|w| (w, 12.)).into_iter().chain(

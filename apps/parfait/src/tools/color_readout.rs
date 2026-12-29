@@ -25,6 +25,44 @@ pub(super) fn show(
         return false;
     }
     let label = if *rgb { rgb_text(color) } else { hsv_values(hsv) };
+    let code = hex_text(color);
+    let mut rect = rect;
+    if rect.width() >= 165. {
+        let copy =
+            Rect::from_min_size(rect.min, egui::vec2(65., rect.height()));
+        let button =
+            ui.interact(copy, ui.id().with("wheel_hex"), egui::Sense::click());
+        button.widget_info(|| {
+            egui::WidgetInfo::labeled(
+                egui::WidgetType::Button,
+                ui.is_enabled(),
+                format!("{code} 복사 · Copy HEX"),
+            )
+        });
+        let hot = button.hovered() || button.has_focus();
+        ui.painter().rect_filled(
+            copy,
+            4.,
+            if hot {
+                ui.visuals().selection.bg_fill
+            } else {
+                ui.visuals().extreme_bg_color
+            },
+        );
+        ui.painter().text(
+            copy.center(),
+            egui::Align2::CENTER_CENTER,
+            &code,
+            egui::FontId::proportional(11.),
+            ui.visuals().selection.stroke.color,
+        );
+        #[cfg(test)]
+        ui.data_mut(|d| d.insert_temp(egui::Id::new("wheel_hex"), copy));
+        if button.on_hover_text("색상 코드 복사 · Copy HEX").clicked() {
+            ui.ctx().copy_text(code.clone());
+        }
+        rect.min.x = copy.right() + 3.;
+    }
     let response = ui
         .place(
             rect,
@@ -39,8 +77,7 @@ pub(super) fn show(
         )
         .on_hover_cursor(egui::CursorIcon::PointingHand)
         .on_hover_text(format!(
-            "{label} · {}\n클릭: HSV / RGB 표시 전환\n오른쪽 클릭: 색상 코드 복사",
-            hex_text(color)
+            "{label} · {code}\n클릭으로 HSV / RGB 전환 · Switch display\n우클릭으로 색상 편집 및 복사 · Edit or copy"
         ));
     #[cfg(test)]
     ui.data_mut(|d| {

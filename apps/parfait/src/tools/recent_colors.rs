@@ -70,7 +70,9 @@ impl Parfait {
         });
         #[cfg(test)]
         ui.data_mut(|d| d.insert_temp(egui::Id::new("recent_more"), more));
-        let response = response.on_hover_text("최근 사용 색상 · 고정 견본");
+        let response = response.on_hover_text(
+            "최근 사용 색상 · 고정 견본\nRecent colors and swatches",
+        );
         let confirm = id.with("confirm_clear");
         if response.clicked() {
             ui.data_mut(|d| d.remove::<bool>(confirm));
@@ -87,11 +89,60 @@ impl Parfait {
         ui.painter().line_segment([c, c + vec2(3., 2.)], pen);
 
         let current = (self.tools.color_slot < 2).then_some(self.brush.color);
+        // Leave room for two recent colors before adding a shortcut.
+        let pin = area.width() >= 92. && !crate::theme::classic_defaults(ui);
+        let mut end = area.right();
+        if pin {
+            end -= 24.;
+            let rect = Rect::from_min_size(
+                egui::pos2(end, area.top()),
+                vec2(24., 24.),
+            );
+            let sets = &mut self.tools.pinned_colors;
+            let blocker = sets.pin_blocker(current);
+            let mut child = ui.new_child(
+                egui::UiBuilder::new()
+                    .max_rect(rect)
+                    .layout(egui::Layout::top_down(egui::Align::Min)),
+            );
+            if blocker.is_some() {
+                child.disable();
+            }
+            let label = format!(
+                "현재 색 고정 · Pin to {}  ({}/{LIMIT})",
+                sets.name(),
+                sets.pins().0.len()
+            );
+            let add = crate::widgets::flat_icon(
+                &mut child,
+                crate::widgets::Icon::Plus,
+                false,
+                &label,
+                24.,
+            )
+            .on_disabled_hover_text(blocker.unwrap_or_default());
+            #[cfg(test)]
+            ui.data_mut(|d| {
+                d.insert_temp(
+                    egui::Id::new("wheel_pin"),
+                    (add.rect, add.enabled()),
+                )
+            });
+            if add.clicked()
+                && blocker.is_none()
+                && let Some(ink) = current
+            {
+                sets.pins_mut().0.push(ink);
+                ui.ctx().request_repaint_of(egui::ViewportId::ROOT);
+                ui.ctx().request_repaint();
+            }
+        }
         let colors = &self.tools.recent_colors.0;
-        let count =
-            (((area.width() - 24.) / 22.).floor() as usize).min(colors.len());
+        let capacity = ((end - more.right()) / 22.).floor() as usize;
+        let count = capacity.min(colors.len());
         let mut pick = None;
         let mut clear = false;
+        let mut manage = false;
         for (index, &ink) in colors.iter().take(count).enumerate() {
             let r = Rect::from_min_size(
                 area.min + vec2(25. + index as f32 * 22., 2.),
@@ -102,6 +153,69 @@ impl Parfait {
             }
         }
 
+        // Fill the unused end with distinct saved colors. Most recent
+        // colors always keep their original order and hit rectangles.
+        let pins = &self.tools.pinned_colors.pins().0;
+        let room = (capacity - count).saturating_sub(usize::from(count > 0));
+        let mut shown = 0;
+        for (index, &ink) in pins.iter().enumerate() {
+            if shown >= room {
+                break;
+            }
+            if colors[..count].contains(&ink) {
+                continue;
+            }
+            let x = more.right()
+                + 1.
+                + (count + shown) as f32 * 22.
+                + if count > 0 { 8. } else { 0. };
+            let r = Rect::from_min_size(
+                egui::pos2(x, area.top() + 2.),
+                vec2(20., 20.),
+            );
+            if shown == 0 && count > 0 {
+                ui.painter().vline(
+                    x - 5.,
+                    r.shrink(2.).y_range(),
+                    ui.visuals().widgets.noninteractive.bg_stroke,
+                );
+            }
+            if tile(ui, r, ink, current, ("pinned_ink", false, index)) {
+                pick = Some(ink);
+            }
+            shown += 1;
+        }
+        if count == 0 && shown == 0 && end - more.right() >= 65. {
+            let space = Rect::from_min_max(
+                more.right_top(),
+                egui::pos2(end, area.bottom()),
+            );
+            let response =
+                ui.interact(space, id.with("manage"), Sense::click());
+            response.widget_info(|| {
+                egui::WidgetInfo::labeled(
+                    egui::WidgetType::Button,
+                    ui.is_enabled(),
+                    "견본 관리 · Manage swatches",
+                )
+            });
+            let color = if response.hovered() || response.has_focus() {
+                ui.visuals().selection.stroke.color
+            } else {
+                ui.visuals().weak_text_color()
+            };
+            ui.painter().text(
+                space.center(),
+                egui::Align2::CENTER_CENTER,
+                "견본 관리",
+                egui::FontId::proportional(12.),
+                color,
+            );
+            if response.on_hover_text("견본 관리 · Manage swatches").clicked()
+            {
+                manage = true;
+            }
+        }
         let screen = ui.ctx().content_rect();
         let width = (screen.width() - 28.).clamp(84., 192.);
         let height = (screen.height() - 30.).max(60.);
@@ -115,7 +229,6 @@ impl Parfait {
         } else {
             popup
         };
-        let mut manage = false;
         let sets = &self.tools.pinned_colors;
         let mut selected_set = sets.index();
         let pinned = &sets.pins().0;
@@ -344,31 +457,35 @@ fn tile(
         )
     });
     let [red, green, blue] = ink;
-    ui.painter().rect_filled(r, 2., Color32::from_rgb(red, green, blue));
+    let radius = if crate::theme::classic_defaults(ui) { 2. } else { 4. };
+    ui.painter().rect_filled(r, radius, Color32::from_rgb(red, green, blue));
     let highlight = response.hovered() || response.has_focus();
     let line = if highlight {
         Color32::WHITE
     } else if selected {
         ui.visuals().selection.stroke.color
     } else {
-        Color32::from_gray(48)
+        crate::theme::tone(ui, 48, ui.visuals().extreme_bg_color)
     };
     ui.painter().rect_stroke(
         r,
-        2.,
+        radius,
         Stroke::new(if selected || highlight { 2. } else { 1. }, line),
         egui::StrokeKind::Inside,
     );
     if selected || highlight {
         ui.painter().rect_stroke(
             r.shrink(2.),
-            1.,
+            (radius - 2.).max(1.),
             Stroke::new(1., Color32::BLACK),
             egui::StrokeKind::Inside,
         );
     }
     response
         .on_hover_ui(|ui| {
+            if id.0 == "pinned_ink" || id.0 == "panel_pinned" {
+                ui.weak("고정 견본 · Pinned swatch");
+            }
             ui.strong(hex_text(ink));
             ui.label(rgb_text(ink));
             ui.label(hsv_text(ink));

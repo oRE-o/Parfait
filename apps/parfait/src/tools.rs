@@ -1215,7 +1215,16 @@ impl Parfait {
         let mut readout_left = bounds.right() + 8.;
         if !vertical {
             let top = if compact { bounds.top() + 2. } else { bounds.top() };
-            let right = ui.max_rect().right() - if compact { 0. } else { 116. };
+            // In a wide row keep two recent swatches and the pin action.
+            // A wider host can also show the one-click HEX chip.
+            let reserve = if compact {
+                0.
+            } else if ui.max_rect().right() - readout_left >= 266. {
+                174.
+            } else {
+                108.
+            };
+            let right = ui.max_rect().right() - reserve;
             let area = Rect::from_min_max(
                 egui::pos2(readout_left, top),
                 egui::pos2(right, top + 24.),

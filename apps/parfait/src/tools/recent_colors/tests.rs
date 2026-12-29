@@ -179,6 +179,27 @@ fn detached_wheel_picks_active_or_other_color_without_changing_artwork_or_layout
         app.brush.color = [30; 3];
         frame(&mut app, vec![], Modifiers::NONE);
         let empty_pos = rect(show);
+        let pin = || {
+            ctx.data(|d| d.get_temp::<(Rect, bool)>(egui::Id::new("wheel_pin")))
+                .unwrap()
+        };
+        assert!(pin().1, "width={width}, pin={:?}", pin());
+        let initial = app.brush.color;
+        let target = egui::Id::new("click_wheel_pin");
+        let pin_rect = pin().0;
+        ctx.data_mut(|d| d.insert_temp(target, pin_rect));
+        click(&mut app, target, Modifiers::NONE);
+        assert!(!pin().1);
+        assert_eq!(app.tools.pinned_colors.pins().inks(), [initial]);
+        app.brush.color = BLUE;
+        frame(&mut app, vec![], Modifiers::NONE);
+        click(
+            &mut app,
+            egui::Id::new(("pinned_ink", false, 0usize)),
+            Modifiers::NONE,
+        );
+        assert_eq!(app.brush.color, initial);
+        app.tools.pinned_colors.pins_mut().0.clear();
         for i in 0..22 {
             app.tools.recent_colors.record([i, 0, 0]);
         }
