@@ -912,26 +912,15 @@ impl Workspace {
                 rect.right_top() - egui::vec2(21., 0.),
                 egui::vec2(21., 23.),
             );
-            if ui
-                .put(
-                    collapse,
-                    egui::Button::new(if self.panels[i].collapsed {
-                        "+"
-                    } else {
-                        "−"
-                    })
-                    .frame(false),
-                )
-                .on_hover_text("팔레트 접기 / 펼치기")
-                .clicked()
-            {
+            let fold = if self.panels[i].collapsed {
+                header::Action::Expand
+            } else {
+                header::Action::Fold
+            };
+            if header::action(ui, collapse, palette, fold) {
                 self.panels[i].collapsed = !self.panels[i].collapsed;
             }
-            if ui
-                .put(close, egui::Button::new("×").frame(false))
-                .on_hover_text("팔레트 숨기기 · 창 메뉴에서 다시 열기")
-                .clicked()
-            {
+            if header::action(ui, close, palette, header::Action::Hide) {
                 self.panels[i].visible = false;
             }
         }
