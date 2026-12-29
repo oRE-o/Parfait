@@ -757,3 +757,54 @@ fn single_tab_visibility_keeps_center_and_navigation_preserves_dirty_state() {
     assert_eq!(first.modified(), dirty);
     assert!(!app.display.always_show_tabs);
 }
+
+#[test]
+fn tab_titles_keep_numbers_and_close_targets_in_a_small_strip() {
+    let (_dir, mut app) = fixture();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    app.options.font_size = 24.;
+    app.apply_font_options(&ctx).unwrap();
+    app.documents.active_session.project =
+        Some("여러 번 수정한 그림의\n마지막 버전 01.PARFAIT".into());
+    app.edit_named("change", |d| d.layers[1].opacity = 0.8);
+    let id = app.documents.active_id().unwrap();
+    for _ in 0..3 {
+        let mut out = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(235., 370.),
+                )),
+                ..Default::default()
+            },
+            |ui| app.document_tabs_ui(ui),
+        );
+        let bounds = |key| {
+            ctx.data(|d| d.get_temp::<egui::Rect>(egui::Id::new((key, id))))
+                .unwrap()
+        };
+        let title = bounds("tab");
+        let close = bounds("tab_close");
+        assert!(
+            title.right() <= close.left()
+                && close.width() >= 22.
+                && close.right() <= 235.
+        );
+        let text = out
+            .shapes
+            .iter()
+            .find_map(|s| match &s.shape {
+                egui::Shape::Text(t) if t.galley.text().ends_with("01") => {
+                    Some(t)
+                }
+                _ => None,
+            })
+            .expect("distinguishing number must remain visible");
+        assert!(title.contains_rect(egui::Rect::from_min_size(
+            text.pos,
+            text.galley.size()
+        )));
+        out.textures_delta.clear();
+    }
+}
