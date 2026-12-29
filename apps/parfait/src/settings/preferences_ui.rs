@@ -46,12 +46,31 @@ impl Page {
         }
     }
 
-    fn matches(self, label: &str, query: &str) -> bool {
-        self.matches_page(label, query)
+    fn visible_sections(
+        self,
+        query: &str,
+        gesture_results: bool,
+    ) -> (Vec<Section>, bool) {
+        let filtered = !self.matches_page(query);
+        let sections = self
+            .sections()
+            .iter()
+            .copied()
+            .filter(|s| {
+                !filtered
+                    || s.matches(query)
+                    || (*s == Section::Modifiers && gesture_results)
+            })
+            .collect();
+        (sections, filtered)
+    }
+
+    fn matches(self, query: &str) -> bool {
+        self.matches_page(query)
             || self.sections().iter().any(|s| s.matches(query))
     }
 
-    fn matches_page(self, label: &str, query: &str) -> bool {
+    fn matches_page(self, query: &str) -> bool {
         let english = match self {
             Self::Tools => "tools",
             Self::Tablet => "tablet",
@@ -67,7 +86,9 @@ impl Page {
         };
         query.is_empty()
             || english.contains(query)
-            || search_text(label).contains(query)
+            || Self::ALL.iter().any(|&(page, label)| {
+                page == self && search_text(label).contains(query)
+            })
     }
 }
 
@@ -77,6 +98,7 @@ pub(super) use exchange::SkinExchange;
 mod folder_blend;
 mod layer_names;
 mod mask;
+mod navigation;
 mod opacity;
 pub(super) mod profiles;
 mod sections;
@@ -191,10 +213,8 @@ impl PageSearch {
             }
         }
         let gesture_results = !self.matched_gestures.is_empty();
-        let mut results: Vec<_> = Page::ALL
-            .into_iter()
-            .filter(|(p, label)| p.matches(label, query))
-            .collect();
+        let mut results: Vec<_> =
+            Page::ALL.into_iter().filter(|(p, _)| p.matches(query)).collect();
         // Preserve category matches first. In particular "zoom" should still
         // lead to canvas zoom settings, with temporary zoom also available.
         if gesture_results
@@ -213,79 +233,69 @@ impl PageSearch {
         let index = (current as isize + direction)
             .rem_euclid(results.len() as isize) as usize;
         *page = results[index].0;
-        if let Some(height) = height {
-            let row =
-                (ui.text_style_height(&egui::TextStyle::Button) + 6.).max(27.);
-            egui::ScrollArea::vertical()
+        let (sections, filtered) = if let Some(height) = height {
+            let caption = ui.scope(|ui| {
+                navigation::search_caption(ui, query, results.len())
+            });
+            let (jump, sections, filtered) = egui::ScrollArea::vertical()
                 .id_salt("preferences_pages")
                 .max_height(
-                    (height - search_row.response.rect.height() - 8.).max(45.),
+                    (height
+                        - search_row.response.rect.height()
+                        - caption.response.rect.height()
+                        - 14.)
+                        .max(45.),
                 )
+                .auto_shrink([false, true])
                 .show(ui, |ui| {
                     ui.spacing_mut().item_spacing.y = 2.;
                     for &(entry, label) in &results {
                         let response = ui
                             .push_id(entry, |ui| {
-                                ui.add_sized(
-                                    [ui.available_width(), row],
-                                    egui::Button::selectable(
-                                        *page == entry,
-                                        (label, egui::Atom::grow()),
-                                    )
-                                    .truncate(),
+                                entry.row(
+                                    ui,
+                                    label,
+                                    *page == entry,
+                                    changed_pages.contains(&entry),
                                 )
                             })
                             .inner;
-                        let rect = response.rect;
-                        let accent = ui.visuals().selection.stroke.color;
-                        if *page == entry {
-                            ui.painter().vline(
-                                rect.left() + 1.5,
-                                rect.shrink(5.).y_range(),
-                                egui::Stroke::new(2., accent),
-                            );
-                        }
-                        if changed_pages.contains(&entry) {
-                            ui.painter().circle_filled(
-                                rect.right_center() - egui::vec2(8., 0.),
-                                2.5,
-                                accent,
-                            );
-                        }
                         if response.clicked() {
                             *page = entry;
                         }
-                        if entry == *page
-                            && (changed
-                                || direction != 0
-                                || self.reveal.is_some())
+                        if response.gained_focus()
+                            || (entry == *page
+                                && (changed
+                                    || direction != 0
+                                    || self.reveal.is_some()))
                         {
                             response.scroll_to_me(None);
                         }
-                        #[cfg(test)]
-                        ui.data_mut(|data| {
-                            data.insert_temp(
-                                egui::Id::new(("preference_page", label)),
-                                response.rect,
-                            )
-                        });
                     }
+                    let (sections, filtered) =
+                        page.visible_sections(query, gesture_results);
+                    let jump =
+                        navigation::jumps(ui, &sections, !query.is_empty());
+                    (jump, sections, filtered)
+                })
+                .inner;
+            if let Some(section) = jump {
+                self.clear();
+                self.committed.clear();
+                self.matched_gestures.clear();
+                self.reveal = Some(section);
+                ui.ctx().request_repaint();
+                return Some(SectionList {
+                    sections: page.sections().to_vec(),
+                    filtered: false,
+                    reset_scroll: true,
                 });
+            }
+            (sections, filtered)
         } else {
-            compact_navigation(ui, page, &results, index);
-        }
-        let label = results.iter().find(|(p, _)| *p == *page)?.1;
-        let filtered = !page.matches_page(label, query);
-        let sections = page
-            .sections()
-            .iter()
-            .copied()
-            .filter(|s| {
-                !filtered
-                    || s.matches(query)
-                    || (*s == Section::Modifiers && gesture_results)
-            })
-            .collect();
+            compact_navigation(ui, page, &results, index, changed_pages);
+            page.visible_sections(query, gesture_results)
+        };
         Some(SectionList {
             sections,
             filtered,
@@ -298,6 +308,7 @@ fn compact_navigation(
     page: &mut Page,
     results: &[(Page, &str)],
     index: usize,
+    changed_pages: &[Page],
 ) {
     ui.horizontal(|ui| {
         let size =
@@ -328,16 +339,22 @@ fn compact_navigation(
                 results.len()
             ))
             .show_ui(ui, |ui| {
+                ui.set_min_width((choice_width - 20.).max(90.));
                 for &(entry, label) in results {
-                    let response = ui.selectable_value(page, entry, label);
-                    #[cfg(test)]
-                    ui.data_mut(|d| {
-                        d.insert_temp(
-                            egui::Id::new(("preference_page", label)),
-                            response.rect,
-                        )
-                    });
-                    let _ = response;
+                    let response = ui
+                        .push_id(entry, |ui| {
+                            entry.row(
+                                ui,
+                                label,
+                                *page == entry,
+                                changed_pages.contains(&entry),
+                            )
+                        })
+                        .inner;
+                    if response.clicked() {
+                        *page = entry;
+                        ui.close();
+                    }
                 }
             })
             .response;
@@ -365,21 +382,25 @@ impl Parfait {
             (height - if dialog.error.is_some() { 54. } else { 0. }).max(100.);
         let sidebar = (ui.text_style_height(&egui::TextStyle::Button) * 7.)
             .clamp(168., 226.);
+        let changed_pages: Vec<_> = Page::ALL
+            .into_iter()
+            .map(|(p, _)| p)
+            .filter(|page| {
+                page.sections().iter().any(|s| s.changed(self, dialog))
+            })
+            .collect();
         if ui.available_width() < sidebar + 464. {
             let start = ui.cursor().top();
-            let search =
-                dialog.page_search.navigation(ui, &mut dialog.page, None, &[]);
+            let search = dialog.page_search.navigation(
+                ui,
+                &mut dialog.page,
+                None,
+                &changed_pages,
+            );
             let remaining =
                 (body_height - (ui.cursor().top() - start)).max(36.);
             self.preference_body(ui, dialog, search, remaining);
         } else {
-            let changed_pages: Vec<_> = Page::ALL
-                .into_iter()
-                .map(|(p, _)| p)
-                .filter(|page| {
-                    page.sections().iter().any(|s| s.changed(self, dialog))
-                })
-                .collect();
             ui.horizontal_top(|ui| {
                 ui.set_height(body_height);
                 let search = ui
@@ -475,41 +496,63 @@ impl Parfait {
             for section in list.sections {
                 let changed = section.changed(self, dialog);
                 let group = ui.push_id(section, |ui| {
-                    egui::Frame::group(ui.style()).inner_margin(6).show(
-                        ui,
-                        |ui| {
-                            ui.set_min_width(ui.available_width());
-                            let heading =
-                                egui::RichText::new(section.title()).strong();
-                            ui.horizontal_wrapped(|ui| {
-                                ui.label(if list.filtered || changed {
-                                    heading.color(
-                                        ui.visuals().selection.stroke.color,
-                                    )
-                                } else {
-                                    heading
-                                });
-                                if changed {
-                                    ui.weak("· 변경됨");
-                                }
-                                if section == Section::Skin {
-                                    exchange::buttons(ui, dialog);
-                                }
-                            });
-                            if section == Section::Skin {
-                                exchange::feedback(ui, dialog);
-                            }
-                            let remaining =
-                                body_height - (ui.cursor().top() - top) - 20.;
-                            self.preference_section(
-                                ui, section, dialog, remaining,
+                    let visuals = ui.visuals();
+                    let mut frame =
+                        egui::Frame::group(ui.style()).inner_margin(6);
+                    if !crate::theme::classic_defaults(ui) {
+                        frame = frame.fill(visuals.faint_bg_color);
+                        if changed {
+                            frame = frame.stroke(egui::Stroke::new(
+                                1.,
+                                visuals.selection.stroke.color,
+                            ));
+                        }
+                    }
+                    frame.show(ui, |ui| {
+                        ui.set_min_width(ui.available_width());
+                        let heading =
+                            egui::RichText::new(section.title()).strong().size(
+                                (egui::TextStyle::Body
+                                    .resolve(ui.style())
+                                    .size
+                                    + 1.)
+                                    .clamp(11., 24.),
                             );
-                        },
-                    );
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label(if list.filtered || changed {
+                                heading
+                                    .color(ui.visuals().selection.stroke.color)
+                            } else {
+                                heading
+                            });
+                            if changed {
+                                ui.weak("· 변경됨");
+                            }
+                            if section == Section::Skin {
+                                exchange::buttons(ui, dialog);
+                            }
+                        });
+                        if section == Section::Skin {
+                            exchange::feedback(ui, dialog);
+                        }
+                        let remaining =
+                            body_height - (ui.cursor().top() - top) - 20.;
+                        self.preference_section(ui, section, dialog, remaining);
+                    });
                 });
-                if dialog.page_search.reveal == Some(section)
-                    && !ui.is_sizing_pass()
-                {
+                #[cfg(test)]
+                ui.data_mut(|d| {
+                    d.insert_temp(
+                        egui::Id::new(("preference_section", section)),
+                        group.response.rect,
+                    )
+                });
+                let reveal = dialog.page_search.reveal == Some(section)
+                    && !ui.is_sizing_pass();
+                // A jump can leave the scroll offset unchanged when all panels fit.
+                // Still indicate the target without shifting the controls.
+                navigation::highlight(ui, section, group.response.rect, reveal);
+                if reveal {
                     ui.scroll_to_rect_animation(
                         group.response.rect,
                         Some(egui::Align::Min),

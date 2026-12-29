@@ -667,8 +667,10 @@ fn wide_preferences_fit_all_opacity_rows_and_keep_sidebar_labels_left_aligned()
     assert!(track.width() <= 220. && track.right() < number.left());
     for label in ["태블릿", "인터페이스", "개인정보"] {
         let rect = target(&ctx, Id::new(("preference_page", label)));
+        let icon = target(&ctx, Id::new(("preference_icon", label)));
+        assert!(rect.contains_rect(icon) && icon.left() - rect.left() < 10.);
         assert!(out.shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Text(t)
-            if t.galley.text() == label && rect.contains(t.pos) && t.pos.x - rect.left() < 14.)), "{label} {rect:?}");
+            if t.galley.text() == label && rect.contains(t.pos) && (0. ..=9.).contains(&(t.pos.x - icon.right())))), "{label} {rect:?} {icon:?}");
     }
 }
 
@@ -1498,4 +1500,22 @@ fn start_guide_numbers_respect_repeats_ime_modifiers_and_escape() {
     }
     narrow(&mut app, &ctx, vec![key(Key::Num5)]);
     assert!(app.tip_import.browsing_formats() && !app.settings.start_open);
+}
+
+#[test]
+fn compact_preferences_icon_picker_opens_tablet_and_preserves_edits() {
+    let (_dir, mut app, ctx) = setup();
+    app.settings.dialog.as_mut().unwrap().candidate.autosave_delay_ms = 1200;
+    tap(&mut app, &ctx, Id::new("preference_combo"));
+    for _ in 0..4 {
+        narrow(&mut app, &ctx, vec![]);
+    }
+    let row = target(&ctx, Id::new(("preference_page", "태블릿")));
+    let icon = target(&ctx, Id::new(("preference_icon", "태블릿")));
+    assert!(row.contains_rect(icon));
+    tap(&mut app, &ctx, Id::new(("preference_icon", "태블릿")));
+    assert!(!egui::Popup::is_any_open(&ctx));
+    let draft = app.settings.dialog.as_ref().unwrap();
+    assert_eq!(draft.page, Page::Tablet);
+    assert_eq!(draft.candidate.autosave_delay_ms, 1200);
 }
