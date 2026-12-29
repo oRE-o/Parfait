@@ -1,5 +1,8 @@
 //! Notifications share the existing status row, so a save never recenters art.
-use crate::app::Parfait;
+use crate::{
+    app::Parfait,
+    widgets::{self, Icon},
+};
 use eframe::egui;
 
 impl Parfait {
@@ -47,7 +50,7 @@ impl Parfait {
             egui::vec2(ui.available_width().max(1.), 20.),
             egui::Layout::right_to_left(egui::Align::Center),
             |ui| {
-                ui.set_min_height(20.);
+                ui.set_min_size(egui::vec2(ui.available_width().max(1.), 20.));
                 let Some(message) = self.notice.as_ref() else {
                     if let Some((hint, guide)) = self.quick_mask_context_hint()
                     {
@@ -81,18 +84,25 @@ impl Parfait {
                             w if w > 72. => {
                                 spring.as_deref().unwrap_or("단축키 안내")
                             }
-                            _ => "?",
+                            _ => "",
                         };
-                        let response = ui
-                            .add_sized(
-                                [ui.available_width(), 20.],
-                                egui::Label::new(
-                                    egui::RichText::new(hint).size(11.).weak(),
-                                )
-                                .truncate()
-                                .sense(egui::Sense::click()),
-                            )
-                            .on_hover_text("키보드 단축키와 보조키 안내 열기");
+                        let tip = "키보드 단축키와 보조키 안내 열기 · Keyboard shortcuts";
+                        let response = if hint.is_empty() {
+                            widgets::flat_icon(ui, Icon::Keyboard, false, tip, 20.)
+                        } else {
+                            let key = egui::RichText::new(Icon::Keyboard.glyph())
+                                .family(egui::FontFamily::Name("icons".into()))
+                                .size(12.);
+                            let text = egui::RichText::new(hint).size(11.).weak();
+                            ui.add(
+                                egui::Button::new((key, text))
+                                    .frame_when_inactive(false)
+                                    .truncate(),
+                            ).on_hover_text(format!("{hint}\n{tip}"))
+                        };
+                        response.widget_info(|| egui::WidgetInfo::labeled(
+                            egui::WidgetType::Button, ui.is_enabled(), tip,
+                        ));
                         #[cfg(test)]
                         ui.data_mut(|data| {
                             data.insert_temp(
@@ -109,18 +119,14 @@ impl Parfait {
                     }
                     return;
                 };
-                let close = ui
-                    .add_sized([20., 20.], egui::Button::new("×").frame(false))
-                    .on_hover_text("알림 닫기");
-                close.widget_info(|| {
-                    egui::WidgetInfo::labeled(
-                        egui::WidgetType::Button,
-                        ui.is_enabled(),
-                        "알림 닫기",
-                    )
-                });
+                let close = widgets::flat_icon(
+                    ui, Icon::Close, false, "알림 닫기 · Dismiss", 20.,
+                );
                 dismiss |= close.clicked();
-                let details = ui.menu_button("알림", |ui| {
+                let details = widgets::flat_icon(
+                    ui, Icon::Information, false, "알림 전체 보기 · Notification details", 20.,
+                );
+                egui::Popup::menu(&details).show(|ui| {
                     let screen = ui.ctx().content_rect();
                     ui.set_width((screen.width() - 40.).clamp(1., 460.));
                     ui.label("알림 내용");
@@ -163,7 +169,6 @@ impl Parfait {
                         );
                     });
                 });
-                details.response.clone().on_hover_text("알림 전체 보기");
                 let label = ui
                     .add_sized(
                         [ui.available_width().max(1.), 20.],
@@ -177,7 +182,7 @@ impl Parfait {
                 ui.data_mut(|data| {
                     for (name, rect) in [
                         ("status_notice_close", close.rect),
-                        ("status_notice_details", details.response.rect),
+                        ("status_notice_details", details.rect),
                         ("status_notice_label", label.rect),
                     ] {
                         data.insert_temp(egui::Id::new(name), rect);

@@ -101,24 +101,26 @@ impl Parfait {
             {
                 self.execute_command(command, ui.ctx());
             }
-            bar.response.context_menu(|ui| {
-                self.command_menu_item_named(
-                    ui,
-                    Command::EditCommandBarSettings,
-                    "커맨드 바 설정…",
-                );
-                self.command_menu_item_named(
-                    ui,
-                    Command::ShowCommandBar,
-                    "커맨드 바 숨기기",
-                );
-                ui.weak(MOVE_HINT);
-            });
+            bar.response.context_menu(|ui| self.bar_context_menu(ui));
         });
     }
 
+    fn bar_context_menu(&mut self, ui: &mut Ui) {
+        self.command_menu_item_named(
+            ui,
+            Command::EditCommandBarSettings,
+            "커맨드 바 설정…",
+        );
+        self.command_menu_item_named(
+            ui,
+            Command::ShowCommandBar,
+            "커맨드 바 숨기기",
+        );
+        ui.weak(MOVE_HINT);
+    }
+
     fn bar_contents(
-        &self,
+        &mut self,
         ui: &mut Ui,
     ) -> (Vec<(Command, Rect)>, Option<Command>) {
         let mut buttons: Vec<(Command, Rect)> =
@@ -265,10 +267,90 @@ impl Parfait {
         if response.clicked() {
             click = Some(settings);
         }
-        ui.separator();
-        let doc = &self.documents.active_session.document;
-        ui.weak(format!("{} × {} px", doc.width, doc.height));
+        self.canvas_size_menu(ui);
         (buttons, click)
+    }
+
+    // This is a document readout, not an extra reorderable command. Never
+    // create another row solely to display it in a narrow drawing area.
+    fn canvas_size_menu(&mut self, ui: &mut Ui) {
+        let room = ui.available_size_before_wrap().x.floor();
+        if room < 39. || self.documents.is_empty() {
+            return;
+        }
+        let doc = &self.documents.active_session.document;
+        let dimensions = format!("{} × {} px", doc.width, doc.height);
+        let mut font = egui::TextStyle::Button.resolve(ui.style());
+        font.size = font.size.min(16.);
+        let text = ui.painter().layout_no_wrap(
+            dimensions.clone(),
+            font,
+            ui.visuals().text_color(),
+        );
+        let full = text.size().x.ceil() + 48.;
+        let width = if room > full { full } else { 38. };
+        ui.add_space((room - width - 1.).max(0.));
+        let (rect, response) = ui
+            .allocate_exact_size(egui::vec2(width, 25.), egui::Sense::click());
+        let hint = format!(
+            "{dimensions} · 캔버스 크기 및 이미지 해상도 · Canvas & image size"
+        );
+        response.widget_info(|| {
+            egui::WidgetInfo::labeled(
+                egui::WidgetType::Button,
+                ui.is_enabled(),
+                &hint,
+            )
+        });
+        let open =
+            egui::Popup::is_id_open(ui.ctx(), response.id.with("canvas_size"));
+        let visuals = ui.style().interact_selectable(&response, open);
+        ui.painter().rect(
+            rect.shrink(1.),
+            visuals.corner_radius,
+            visuals.weak_bg_fill,
+            if response.has_focus() {
+                ui.visuals().selection.stroke
+            } else {
+                visuals.bg_stroke
+            },
+            egui::StrokeKind::Inside,
+        );
+        widgets::paint_flat_icon(
+            ui,
+            Rect::from_min_size(rect.min, egui::Vec2::splat(25.)),
+            Icon::MatchCanvas,
+            open,
+            20.,
+        );
+        if width == full {
+            ui.painter().galley(
+                rect.left_center() + egui::vec2(26., -text.size().y * 0.5),
+                text,
+                visuals.fg_stroke.color,
+            );
+        }
+        widgets::dropdown_mark(
+            ui,
+            rect.right_center() - egui::vec2(10., 0.),
+            visuals.fg_stroke.color,
+        );
+        #[cfg(test)]
+        ui.data_mut(|d| d.insert_temp(egui::Id::new("canvas_size_menu"), rect));
+        response.context_menu(|ui| self.bar_context_menu(ui));
+        egui::Popup::menu(&response).id(response.id.with("canvas_size")).show(
+            |ui| {
+                ui.set_min_width(192.);
+                ui.strong(dimensions);
+                ui.separator();
+                self.command_menu_item(ui, Command::EditCanvasSize);
+                ui.weak("그림 크기 유지 · Resize canvas");
+                ui.separator();
+                self.command_menu_item(ui, Command::EditResolution);
+                ui.weak("그림도 함께 조정 · Resize image");
+            },
+        );
+        response.on_hover_text(hint);
     }
 
     fn group_button(
