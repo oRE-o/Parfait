@@ -245,6 +245,7 @@ pub(crate) struct SettingsDialog {
 pub(crate) struct SettingsState {
     bar: command_bar::BarState,
     pub(crate) color_dialog: Option<crate::color_settings::Dialog>,
+    pub(crate) color_keys: dialog_keys::DialogKeys,
     pub(crate) color_sliders: Option<crate::color_settings::Sliders>,
     pub(crate) live_inks: Option<crate::color_settings::Sliders>,
     pub(crate) swatches: Option<crate::tools::SwatchDialog>,
