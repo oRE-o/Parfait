@@ -27,6 +27,7 @@ struct ParameterGeometry {
     #[cfg(test)]
     label: Rect,
     number: Rect,
+    unit: Option<Rect>,
     track: Rect,
     track_hit: Rect,
     arrows: Rect,
@@ -46,11 +47,22 @@ impl Parameter<'_> {
         let large = font.size > 16.;
         let button = if large { 24. } else { 19. };
         let arrow = if large { 18. } else { 13. };
-        let right = width - 2. - button - arrow - 4.;
+        let palette = self.layout == ParameterLayout::Palette;
+        // Keep editor and track positions stable across px, percent and degrees.
+        let unit_width = if palette
+            && width >= 202.
+            && !large
+            && !self.unit.trim().is_empty()
+        {
+            19.
+        } else {
+            0.
+        };
+        let right = width - 2. - button - arrow - 4. - unit_width;
         let limit = right.max(36.) - 8.;
         let minimum =
             if self.layout == ParameterLayout::Palette { 45. } else { 49. };
-        let (number_width, line, label) = ui.fonts_mut(|fonts| {
+        let (number_width, line, mut label) = ui.fonts_mut(|fonts| {
             let widest =
                 self.range.start().abs().max(self.range.end().abs()) as u32;
             let digits = widest.max(1).ilog10() as usize + 1;
@@ -86,6 +98,27 @@ impl Parameter<'_> {
             )
         });
         let left_width = right - number_width;
+        if palette && left_width < label.size().x + 12. {
+            let compact = match self.label {
+                "브러시 크기" => "크기",
+                "브러시 농도" => "농도",
+                "손떨림 보정" => "손떨림",
+                "고정 흐림 반경" => "흐림 반경",
+                _ => self.label,
+            };
+            // Only shorten the visible caption if this saves a whole row.
+            // Keep the original label for accessibility, tooltip and widget IDs.
+            if compact != self.label {
+                let short = ui.painter().layout_no_wrap(
+                    compact.into(),
+                    font.clone(),
+                    ui.visuals().strong_text_color(),
+                );
+                if short.size().x + 12. <= left_width {
+                    label = short;
+                }
+            }
+        }
         let below = left_width < 48.;
         let stacked = left_width < label.size().x + 12. || below;
         let controls = (line + 4.).max(22.);
@@ -104,8 +137,14 @@ impl Parameter<'_> {
             egui::pos2(x - number_width, y),
             egui::vec2(number_width, controls),
         );
+        let unit = (unit_width > 0.).then(|| {
+            Rect::from_min_size(
+                number.right_top(),
+                egui::vec2(unit_width, controls),
+            )
+        });
         let arrows = Rect::from_min_size(
-            number.right_top() + egui::vec2(1., 0.),
+            number.right_top() + egui::vec2(1. + unit_width, 0.),
             egui::vec2(arrow, controls),
         );
         let dynamics = Rect::from_min_size(
@@ -172,6 +211,7 @@ impl Parameter<'_> {
                 #[cfg(test)]
                 label: label_rect,
                 number,
+                unit,
                 track,
                 track_hit,
                 arrows,
@@ -365,6 +405,10 @@ pub fn parameter(
             track.bottom(),
         ),
     );
+    let modern = !crate::theme::classic_defaults(ui);
+    if modern {
+        ui.painter().rect_filled(track, 3., ui.visuals().extreme_bg_color);
+    }
     ui.painter().rect_filled(
         filled,
         ui.visuals().widgets.inactive.corner_radius,
@@ -376,13 +420,39 @@ pub fn parameter(
         Stroke::new(0.7, border),
         egui::StrokeKind::Inside,
     );
+    if modern {
+        let hot = slider.hovered() || slider.has_focus();
+        let thumb = egui::pos2(filled.right(), track.center().y);
+        ui.painter().circle(
+            thumb,
+            if hot { 4.5 } else { 3.5 },
+            if hot {
+                ui.visuals().strong_text_color()
+            } else {
+                ui.visuals().selection.stroke.color
+            },
+            Stroke::new(1., ui.visuals().extreme_bg_color),
+        );
+        let field =
+            geometry.unit.map_or(number_rect, |unit| number_rect.union(unit));
+        ui.painter().rect_filled(field, 3., ui.visuals().extreme_bg_color);
+    }
+    if let Some(unit) = geometry.unit {
+        ui.painter().text(
+            unit.center(),
+            egui::Align2::CENTER_CENTER,
+            options.unit.trim(),
+            egui::FontId::proportional(numeric.size.min(12.)),
+            ui.visuals().weak_text_color(),
+        );
+    }
     let caption = if options.unit.trim().is_empty() {
         options.label.to_owned()
     } else {
         format!("{} ({})", options.label, options.unit.trim())
     };
     slider.on_hover_text(format!(
-        "{caption}\n드래그 또는 방향키로 조절 · Shift+방향키는 10배"
+        "{caption}\n드래그 또는 방향키로 조절 · Shift+방향키는 10배\nHome / End · 최솟값 / 최댓값"
     ));
     ui.scope_builder(
         egui::UiBuilder::new()
@@ -398,17 +468,26 @@ pub fn parameter(
             ui.style_mut().text_styles.insert(text_style, numeric.clone());
             ui.style_mut().override_font_id = Some(numeric);
             ui.visuals_mut().button_frame = false;
-            ui.add_sized(
-                number_rect.size(),
-                egui::DragValue::new(value)
-                    .range(options.range.clone())
-                    .update_while_editing(false)
-                    .speed(step)
-                    .fixed_decimals(options.decimals),
-            )
-            .on_hover_text(format!(
-                "{caption}\n드래그로 조절 · 클릭하여 숫자 입력"
-            ));
+            let editor = ui
+                .add_sized(
+                    number_rect.size(),
+                    egui::DragValue::new(value)
+                        .range(options.range.clone())
+                        .update_while_editing(false)
+                        .speed(step)
+                        .fixed_decimals(options.decimals),
+                )
+                .on_hover_text(format!(
+                    "{caption}\n드래그로 조절 · 클릭하여 숫자 입력"
+                ));
+            if editor.has_focus() || editor.hovered() {
+                ui.painter().rect_stroke(
+                    number_rect,
+                    3.,
+                    ui.visuals().selection.stroke,
+                    egui::StrokeKind::Inside,
+                );
+            }
         },
     );
     let arrows = geometry.arrows;
@@ -530,6 +609,53 @@ pub fn parameter(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn default_palette_fits_maximum_text_without_covering_smoothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app =
+            crate::app::Parfait::open_legacy(dir.path().to_owned()).unwrap();
+        for font in [12., 16., 24.] {
+            let ctx = egui::Context::default();
+            crate::theme::apply(&ctx);
+            app.options.font_size = font;
+            app.apply_font_options(&ctx).unwrap();
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(960., 640.),
+                    )),
+                    ..Default::default()
+                },
+                |ui| {
+                    ui.set_width(233.);
+                    app.brush_properties_ui(ui, 288.);
+                },
+            );
+            output.textures_delta.clear();
+            let mut last = 0.;
+            for label in
+                ["브러시 크기", "불투명도", "브러시 농도", "손떨림 보정"]
+            {
+                let row = row_geometry(&ctx, label);
+                assert!(
+                    row.label.top() > last && !row.label.intersects(row.number),
+                    "{font} {label} {row:?}"
+                );
+                assert!(!row.label.intersects(row.track_hit));
+                if font == 12. {
+                    let unit = row.unit.unwrap();
+                    assert!(
+                        unit.left() >= row.number.right()
+                            && unit.right() < row.arrows.left()
+                    );
+                }
+                last = row.track_hit.bottom();
+            }
+            assert!(last <= 257., "{font}pt settings extend to {last}");
+        }
+    }
 
     #[test]
     fn row_arrows_track_keyboard_and_dynamics_are_independent() {

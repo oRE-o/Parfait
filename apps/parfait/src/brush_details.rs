@@ -1,3 +1,4 @@
+pub(crate) mod palette;
 mod scratch;
 
 use crate::{
@@ -583,7 +584,13 @@ impl Parfait {
                 }
             }).response
         } else {
-            self.preview_name(ui)
+            palette::heading(
+                ui,
+                crate::brushes::BrushGroup::of(&self.brush).icon(),
+                crate::brushes::display_name(&self.tip_name),
+                &crate::brushes::brush_label(&self.tip_name),
+                self.preset_modified(),
+            )
         };
         let remaining =
             (height - label.rect.height() - ui.spacing().item_spacing.y)
@@ -625,7 +632,9 @@ impl Parfait {
             }
         }
         let size = egui::vec2(ui.available_width(), remaining);
-        if let Some((_, texture)) = &self.brush_details.preview {
+        if !detail {
+            self.brush_details.sample_button(ui, size);
+        } else if let Some((_, texture)) = &self.brush_details.preview {
             ui.add(egui::Image::new(texture).maintain_aspect_ratio(false).fit_to_exact_size(size))
                 .on_hover_text("중립색으로 브러시 모양과 필압 변화를 미리 봅니다. 혼색은 예제 색을, 손가락은 줄무늬를 사용합니다. 최대 지름은 38 px이며 지우기·장치 보정·손떨림 보정·정지 분사는 이 그림에 반영하지 않습니다.");
         } else {
@@ -738,6 +747,9 @@ impl Parfait {
             {
                 self.save_current_preset();
             }
+            if ui.available_width() >= 24. {
+                self.brush_details.property_picker(ui);
+            }
         });
     }
     fn brush_property_controls(&mut self, ui: &mut egui::Ui) {
@@ -746,7 +758,7 @@ impl Parfait {
             return;
         }
         let height =
-            (ui.text_style_height(&egui::TextStyle::Body) + 31.).max(46.);
+            (ui.text_style_height(&egui::TextStyle::Body) + 43.).max(64.);
         self.brush_preview(ui, height, false);
         for property in Property::ALL {
             if self.brush_details.properties.visibility(property)
@@ -764,7 +776,7 @@ impl Parfait {
         if !self.brush_details.properties.visible.contains(&true)
             && !self.brush_details.properties.blending_visible.contains(&true)
         {
-            ui.weak("보조 도구 상세의 눈 아이콘으로 표시할 항목을 고릅니다.");
+            ui.weak("눈 아이콘으로 표시할 항목을 고르세요.");
         }
     }
     pub fn brush_details_ui(&mut self, ctx: &egui::Context) {

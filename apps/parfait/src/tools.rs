@@ -747,11 +747,17 @@ impl Parfait {
             .tools
             .subtools
             .iter()
-            .find(|t| Some(t.id) == self.tools.active_id)
-            .map_or("보조 도구", |t| t.name.as_str());
-        ui.add_sized(
-            [ui.available_width(), 26.],
-            egui::Label::new(egui::RichText::new(name).strong()).truncate(),
+            .find(|t| Some(t.id) == self.tools.active_id && t.kind == kind)
+            .map_or_else(
+                || self.keymap.label(kind.command()),
+                |t| t.name.as_str(),
+            );
+        crate::brush_details::palette::heading(
+            ui,
+            kind.icon(),
+            name,
+            &format!("{}\n{}", name, self.keymap.tooltip(kind.command())),
+            false,
         );
         ui.separator();
         match kind {
