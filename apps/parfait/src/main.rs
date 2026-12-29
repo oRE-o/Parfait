@@ -523,6 +523,7 @@ fn run() -> anyhow::Result<()> {
                     });
                 }
                 for (flag, key) in [
+                    ("--tip-list", "preview-tip-list"),
                     ("--mask-options", "preview-tip-masks"),
                     ("--edit-tip", "preview-tip-edit"),
                     ("--batch-spacing", "preview-tip-spacing"),

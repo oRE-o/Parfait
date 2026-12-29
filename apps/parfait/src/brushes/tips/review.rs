@@ -1,6 +1,4 @@
-use super::{
-    BrushTip, Item, Review, Source, ToolCategory, egui, pack::Output, widgets,
-};
+use super::{Item, Review, Source, ToolCategory, egui, pack::Output, widgets};
 
 #[derive(Default)]
 enum TileAction {
@@ -17,6 +15,7 @@ impl Item {
         cell: egui::Vec2,
         available: bool,
         strokes: bool,
+        list: bool,
         mixed: bool,
         packing: bool,
         stroke_budget: &mut usize,
@@ -25,10 +24,24 @@ impl Item {
     ) -> TileAction {
         let (id, rect) = ui.allocate_space(cell);
         let font = egui::TextStyle::Body.resolve(ui.style());
-        let caption = font.size + 13.;
-        let area = rect.with_max_y(rect.bottom() - caption);
-        let footer = rect.with_min_y(area.bottom()).shrink(2.);
-        let pen = footer.with_min_x(footer.right() - 24.);
+        let preview_width = if strokes {
+            (rect.width() * 0.34).clamp(68., 222.)
+        } else {
+            cell.y - 8.
+        };
+        let (area, footer) = if list {
+            let area = rect
+                .with_min_x(rect.left() + 24.)
+                .with_max_x(rect.left() + 24. + preview_width);
+            (area, rect.with_min_x(area.right() + 4.).shrink(2.))
+        } else {
+            let area = rect.with_max_y(rect.bottom() - font.size - 13.);
+            (area, rect.with_min_y(area.bottom()).shrink(2.))
+        };
+        let pen = egui::Rect::from_center_size(
+            footer.right_center() - egui::vec2(12., 0.),
+            egui::vec2(24., footer.height().min(32.)),
+        );
         let response = ui.interact(rect, id, egui::Sense::click());
         let name = &self.preset.name;
         let [w, h] = self.original;
@@ -157,36 +170,26 @@ impl Item {
         } else {
             style.widgets.noninteractive.bg_stroke
         };
-        ui.painter().rect(rect, 5., bg, edge, egui::StrokeKind::Inside);
+        let rounding = if crate::theme::classic_defaults(ui) { 0. } else { 5. };
+        ui.painter().rect(rect, rounding, bg, edge, egui::StrokeKind::Inside);
+        ui.painter().rect_filled(
+            footer,
+            rounding,
+            if self.selected {
+                style.selection.bg_fill
+            } else if hovered {
+                style.widgets.hovered.weak_bg_fill
+            } else {
+                style.faint_bg_color
+            },
+        );
         let brush = &self.preset.brush;
-        let use_stroke =
-            strokes || !matches!(brush.tip, BrushTip::Image { .. });
-        if use_stroke && self.stroke.is_none() {
-            // Avoid rendering a full grid of strokes during one UI frame.
-            if *stroke_budget > 0 {
-                *stroke_budget -= 1;
-                self.stroke = Some(ui.ctx().load_texture(
-                    name.as_str(),
-                    super::super::library_preview_image(brush),
-                    egui::TextureOptions::LINEAR,
-                ));
-            }
-        }
-        let texture = if use_stroke {
-            self.stroke.as_mut()
-        } else {
-            Some(self.texture.get_or_insert_with(|| {
-                let image = super::super::library_tip_image(brush);
-                ui.ctx().load_texture(
-                    name.as_str(),
-                    image,
-                    egui::TextureOptions::LINEAR,
-                )
-            }))
-        };
+        // A wide comparison row shows the source tip beside its stroke.
+        // Both views reuse the same two textures, including procedural tips.
+        let compare = list && strokes && area.width() >= 142.;
         let color =
             if active { style.text_color() } else { style.weak_text_color() };
-        if let Some(texture) = texture {
+        let draw = |texture: &egui::TextureHandle, area: egui::Rect| {
             let original = texture.size_vec2();
             let size = original
                 * ((area.width() - 12.) / original.x)
@@ -200,8 +203,43 @@ impl Item {
                 ),
                 color,
             );
+        };
+        let mut sample = area;
+        if !strokes || compare {
+            let tip = self.texture.get_or_insert_with(|| {
+                ui.ctx().load_texture(
+                    name.as_str(),
+                    super::super::library_tip_image(brush),
+                    egui::TextureOptions::LINEAR,
+                )
+            });
+            if compare {
+                let divider = area.left() + 46.;
+                draw(tip, area.with_max_x(divider));
+                ui.painter().vline(
+                    divider,
+                    area.shrink(12.).y_range(),
+                    style.widgets.noninteractive.bg_stroke,
+                );
+                sample.min.x = divider;
+            } else {
+                draw(tip, area);
+            }
         }
-        if mixed {
+        if strokes {
+            if self.stroke.is_none() && *stroke_budget > 0 {
+                *stroke_budget -= 1;
+                self.stroke = Some(ui.ctx().load_texture(
+                    name.as_str(),
+                    super::super::library_preview_image(brush),
+                    egui::TextureOptions::LINEAR,
+                ));
+            }
+            if let Some(texture) = &self.stroke {
+                draw(texture, sample);
+            }
+        }
+        if mixed && !list {
             let tag = self.source.label();
             let label = ui.painter().layout_no_wrap(
                 tag.to_owned(),
@@ -245,9 +283,6 @@ impl Item {
             ui.painter().rect_filled(slot, 3., bg);
             widgets::paint_flat_icon(ui, slot, widgets::Icon::Copy, false, 18.);
         }
-        if self.selected {
-            ui.painter().rect_filled(footer, 3., style.selection.bg_fill);
-        }
         let footer = if let Some(button) = &edit {
             let hot = button.has_focus() || button.hovered();
             if hot {
@@ -263,18 +298,49 @@ impl Item {
         } else {
             footer
         };
+        let available = (footer.width() - if list { 14. } else { 6. }).max(1.);
+        let name =
+            if packing { super::super::finder::names(name).0 } else { name };
         let text = super::super::fit_brush_name(
             ui,
-            if packing { super::super::finder::names(name).0 } else { name },
-            footer.width() - 6.,
-            font,
+            name,
+            available,
+            font.clone(),
             color,
         );
-        ui.painter().with_clip_rect(footer).galley(
-            footer.center() - text.size() / 2.,
-            text,
-            color,
-        );
+        let painter = ui.painter_at(footer);
+        if list {
+            let small =
+                egui::FontId::proportional((font.size * 0.8).clamp(12., 16.));
+            let shade =
+                if self.selected { color } else { style.weak_text_color() };
+            let source = self.source.label();
+            let spacing = brush.spacing * 100.;
+            let meta = [
+                format!(
+                    "{source}   ·   {:.1} px   ·   간격 {spacing:.1}%",
+                    brush.size
+                ),
+                format!("{source}  ·  {:.1} px  ·  {spacing:.1}%", brush.size),
+                format!("{source}  ·  {spacing:.1}%"),
+            ]
+            .into_iter()
+            .map(|s| painter.layout_no_wrap(s, small.clone(), shade))
+            .find(|g| g.size().x <= available)
+            .unwrap_or_else(|| {
+                super::super::fit_brush_name(
+                    ui, source, available, small, shade,
+                )
+            });
+            let x = footer.left() + 7.;
+            let y =
+                footer.center().y - (text.size().y + meta.size().y + 2.) * 0.5;
+            let line = y + text.size().y + 2.;
+            painter.galley(egui::pos2(x, y), text, color);
+            painter.galley(egui::pos2(x, line), meta, shade);
+        } else {
+            painter.galley(footer.center() - text.size() / 2., text, color);
+        }
         if edit.is_some_and(|button| button.clicked()) {
             TileAction::Edit
         } else {
@@ -322,9 +388,11 @@ impl Review {
         guide: &mut Option<super::guide::Guide>,
     ) -> Option<bool> {
         let screen = ui.ctx().content_rect().size();
-        ui.set_width((screen.x - 48.).clamp(240., 548.));
-        ui.spacing_mut().item_spacing = egui::vec2(6., 6.);
         let large = ui.text_style_height(&egui::TextStyle::Body) > 20.;
+        ui.set_width(
+            (screen.x - 48.).clamp(240., if large { 724. } else { 628. }),
+        );
+        ui.spacing_mut().item_spacing = egui::vec2(6., 6.);
         let compact = screen.y < 520. || (large && screen.y < 640.);
         let packing = self.pack.is_some();
         let library = self.library_export();
@@ -339,9 +407,16 @@ impl Review {
             self.items.iter().any(|i| i.bundle.is_some() && !i.in_zip);
         let mixed =
             self.items.iter().any(|item| item.source != self.items[0].source);
+        let switch = !self.filter.composing(ui)
+            && !egui::Popup::is_any_open(ui.ctx())
+            && super::filter::pressed(ui, egui::Key::F9, false);
+        let mut next_view =
+            if switch { !self.list_view } else { self.list_view };
         ui.horizontal_wrapped(|ui| {
-            let heading =
-                egui::TextStyle::Body.resolve(ui.style()).size.max(17.);
+            let heading = egui::TextStyle::Body
+                .resolve(ui.style())
+                .size
+                .clamp(17., if screen.x < 500. { 19. } else { 24. });
             ui.label(
                 egui::RichText::new(if converting {
                     "브러시 변환"
@@ -353,6 +428,30 @@ impl Review {
                 .strong()
                 .size(heading),
             );
+            for (list, kind, hint) in [
+                (false, widgets::Icon::Grid, "격자 보기 · Grid · F9"),
+                (
+                    true,
+                    widgets::Icon::QuickMenu,
+                    "목록 보기 · 크기와 간격 비교 · List · F9",
+                ),
+            ] {
+                let response =
+                    widgets::icon(ui, kind, self.list_view == list, hint);
+                #[cfg(test)]
+                ui.data_mut(|d| {
+                    d.insert_temp(
+                        egui::Id::new((
+                            "tip-view",
+                            if list { "list" } else { "grid" },
+                        )),
+                        response.rect,
+                    )
+                });
+                if response.clicked() && !self.filter.composing(ui) {
+                    next_view = list;
+                }
+            }
             if !library && super::guide::button(ui, self.filter.composing(ui)) {
                 *guide = Some(Default::default());
                 ui.ctx().request_repaint();
@@ -419,6 +518,12 @@ impl Review {
         if pause {
             return None;
         }
+        let view_changed = self.list_view != next_view;
+        if view_changed {
+            self.list_view = next_view;
+            self.filter.keep_position(&self.items);
+            ui.ctx().request_repaint();
+        }
         let first = &self.items[0];
         if restore_sheet && let Some(original) = self.original_sheet.take() {
             *self = *original;
@@ -449,7 +554,13 @@ impl Review {
                 if library { "프리셋" } else { "브러시" },
                 self.items.len()
             );
-            ui.label(count);
+            let size =
+                egui::TextStyle::Body.resolve(ui.style()).size.clamp(13., 18.);
+            ui.label(
+                egui::RichText::new(count)
+                    .color(ui.visuals().selection.stroke.color)
+                    .size(size),
+            );
             if !self.warnings.is_empty() {
                 let text = egui::RichText::new(format!(
                     "주의 {}건",
@@ -488,8 +599,13 @@ impl Review {
                         "설정은 다를 수 있습니다. · Matching tip pixels",
                     ));
             }
-            ui.add(egui::Label::new(&summary).truncate())
-                .on_hover_text(&summary);
+            ui.add(
+                egui::Label::new(
+                    egui::RichText::new(&summary).size(size).weak(),
+                )
+                .truncate(),
+            )
+            .on_hover_text(&summary);
         });
         if self.details {
             let back = !egui::Popup::is_any_open(ui.ctx())
@@ -626,17 +742,23 @@ impl Review {
         {
             info.push_str(" · 최대 256px");
         }
+        let note = egui::RichText::new(&info).size(
+            egui::TextStyle::Body.resolve(ui.style()).size.clamp(12., 18.),
+        );
         if compact {
-            ui.add(egui::Label::new(&info).truncate()).on_hover_text(&info);
+            ui.add(egui::Label::new(note).truncate()).on_hover_text(&info);
         } else {
-            ui.add(egui::Label::new(&info).wrap());
+            ui.add(egui::Label::new(note).wrap());
         }
         ui.separator();
         let width =
             ui.available_width() - ui.spacing().scroll.allocated_width() - 4.;
-        let columns = ((width + 6.) / if large { 148. } else { 126. })
-            .floor()
-            .max(1.) as usize;
+        let columns = if self.list_view {
+            1
+        } else {
+            ((width + 6.) / if large { 164. } else { 144. }).floor().max(1.)
+                as usize
+        };
         let apply = self.keys.apply_shortcut(ui.ctx());
         let preview = !egui::Popup::is_any_open(ui.ctx())
             && !self.filter.composing(ui)
@@ -707,13 +829,15 @@ impl Review {
             } else {
                 group_picker(ui, &mut self.category, composing);
             }
-            if ui
-                .selectable_label(self.strokes, "획 보기")
-                .on_hover_text("획 미리보기 · Preview strokes · Ctrl/Cmd+P")
-                .clicked()
-                || preview
-            {
-                self.strokes = !self.strokes;
+            if preview { self.strokes = !self.strokes; }
+            for (stroke, kind, tip) in [
+                (false, widgets::Icon::Material, "끝 모양 · Brush tip · Ctrl/Cmd+P"),
+                (true, widgets::Icon::Brush, "획 보기 · Preview stroke · Ctrl/Cmd+P"),
+            ] {
+                let button = widgets::icon(ui, kind, self.strokes == stroke, tip);
+                #[cfg(test)]
+                ui.data_mut(|d| d.insert_temp(egui::Id::new(("tip-view", if stroke { "stroke" } else { "tip" })), button.rect));
+                if button.clicked() { self.strokes = stroke; }
             }
             let single = self.pack.is_some_and(Output::single);
             let all = marked > 0 && (marked == visible.len() || count >= slots);
@@ -792,7 +916,8 @@ impl Review {
                 ("보관함", "선택한 수 / 남은 자리 · Selected / Available library slots")
             };
             let warning = count > slots || (single && count == 0);
-            let text=egui::RichText::new(format!("{scope} {count} / {slots}"));
+            let text = egui::RichText::new(format!("{scope} {count} / {slots}"))
+                .size(egui::TextStyle::Body.resolve(ui.style()).size.clamp(13.,18.));
             ui.label(if warning {text.color(ui.visuals().warn_fg_color)} else {text})
                 .on_hover_text(selection_hint);
             if self.previous_selection.is_some() {
@@ -814,10 +939,18 @@ impl Review {
                 "검색 결과 밖의 선택도 함께 저장합니다.",
                 " · Hidden selections are included."
             );
-            ui.weak(format!(
+            let text = egui::RichText::new(format!(
                 "결과 {}개 · 숨겨진 선택 {hidden}개",
                 visible.len()
             ))
+            .size(
+                egui::TextStyle::Body.resolve(ui.style()).size.clamp(12., 17.),
+            );
+            ui.label(if hidden > 0 {
+                text.color(ui.visuals().warn_fg_color)
+            } else {
+                text.weak()
+            })
             .on_hover_text(hint);
         }
         if self.page_controls(ui, visible, slots, allow_keys) {
@@ -825,7 +958,13 @@ impl Review {
         }
         let tile = egui::vec2(
             (width + 6.) / columns as f32 - 6.,
-            if compact { 99. } else { 130. },
+            if self.list_view {
+                if large { 68. } else { 56. }
+            } else if compact {
+                99.
+            } else {
+                130.
+            },
         );
         let picker_height = if has_images {
             ui.spacing().interact_size.y.max(
@@ -842,16 +981,18 @@ impl Review {
         let room = screen.y
             - (ui.cursor().top() - ui.min_rect().top())
             - if large { 117. } else { 95. };
-        let height = room.clamp(60., 402.).min(
-            self.items.len().div_ceil(columns) as f32 * (row_height + 6.) - 6.,
-        );
+        let height =
+            room.clamp(60., if self.list_view { 444. } else { 402. }).min(
+                self.items.len().div_ceil(columns) as f32 * (row_height + 6.)
+                    - 6.,
+            );
         let single = self.pack.is_some_and(Output::single);
         let mut scroll = egui::ScrollArea::vertical()
             .id_salt("brush-tips")
             .auto_shrink([false, false])
             .max_height(height)
             .min_scrolled_height(height);
-        if results.reset {
+        if results.reset || (view_changed && results.cursor.is_none()) {
             scroll = scroll.vertical_scroll_offset(0.);
         }
         if results.scroll_to_cursor
@@ -864,7 +1005,27 @@ impl Review {
         }
         if visible.is_empty() {
             ui.allocate_ui(egui::vec2(width, height), |ui| {
-                ui.weak("일치하는 항목이 없습니다. ×로 필터를 지우세요.");
+                ui.vertical(|ui| {
+                    ui.label(
+                        egui::RichText::new("일치하는 항목이 없습니다.")
+                            .size(15.),
+                    );
+                    let reset = ui.button("필터 초기화").on_hover_text(
+                        "체크한 항목 유지 · Clear filters and keep checks",
+                    );
+                    #[cfg(test)]
+                    ui.data_mut(|d| {
+                        d.insert_temp(
+                            egui::Id::new(("tip-filter", "reset")),
+                            reset.rect,
+                        )
+                    });
+                    if reset.clicked() && !composing {
+                        self.filter = Default::default();
+                        self.filter.keep_position(&self.items);
+                        ui.ctx().request_repaint();
+                    }
+                });
             });
         } else {
             scroll.show_rows(ui, row_height, rows, |ui, range| {
@@ -891,6 +1052,7 @@ impl Review {
                                             size,
                                             single || count < slots,
                                             self.strokes,
+                                            self.list_view,
                                             mixed,
                                             library,
                                             &mut stroke_budget,
@@ -959,12 +1121,6 @@ impl Review {
         // Anchor both buttons to the top so a large font cannot shift the
         // second button when the first one expands the row.
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
-            if widgets::action_button(ui, "취소", 76.)
-                .on_hover_text("취소 · Cancel · Esc")
-                .clicked()
-            {
-                return Some(false);
-            }
             let valid = count > 0 && count <= slots
                 && self.pack.is_none_or(|f| {
                     f.accepts(count) && super::pack::unsupported(&self.items, f) == 0
@@ -1014,6 +1170,12 @@ impl Review {
                 || (apply && valid && !format_changed)
             {
                 return Some(true);
+            }
+            if widgets::action_button(ui, "취소", 76.)
+                .on_hover_text("취소 · Cancel · Esc")
+                .clicked()
+            {
+                return Some(false);
             }
             if !library && free > 0 {
                 let label = if converting { "등록으로" } else { "변환" };

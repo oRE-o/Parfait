@@ -122,11 +122,11 @@ const ENTRIES: &[Entry] = &[
     },
     Entry {
         title: "키보드  ·  Keyboard",
-        aliases: "단축키 선택 취소 keyboard shortcuts keys F3 F4 search",
+        aliases: "단축키 선택 취소 keyboard shortcuts keys F3 F4 F9 search grid list 격자 목록 획",
         icon: Icon::Keyboard,
         text: [
-            "검색어를 띄어 쓰면 이름·형식·파일을 함께 찾습니다. ↑ ↓ 이동, Enter 선택, F3 선택만 보기, Shift+F3 결과 전체 선택·해제, F4 마스크 전환, F7 등록·변환 전환, F6 다음 분류·형식, Shift+F6 이전, Ctrl/Cmd+Enter 진행, Esc 검색 지우기·취소.",
-            "Combine name, format and file terms. ↑ ↓ move, Enter toggles, F3 shows checked tips, Shift+F3 toggles results, F4 cycles masks, F7 switches import/convert, F6 or Shift+F6 changes group or format, Ctrl/Cmd+Enter proceeds and Esc clears or cancels.",
+            "검색어를 띄어 쓰면 이름·형식·파일을 함께 찾습니다. ↑ ↓ 이동, Enter 선택, F3 선택만 보기, Shift+F3 결과 전체 선택·해제, F4 마스크 전환, F9 격자·목록, Ctrl/Cmd+P 모양·획, F7 등록·변환 전환, F6 다음 분류·형식, Shift+F6 이전, Ctrl/Cmd+Enter 진행, Esc 검색 지우기·취소.",
+            "Combine name, format and file terms. ↑ ↓ move, Enter toggles, F3 shows checked tips, Shift+F3 toggles results, F4 cycles masks, F9 switches grid/list, Ctrl/Cmd+P switches tip/stroke, F7 switches import/convert, F6 or Shift+F6 changes group or format, Ctrl/Cmd+Enter proceeds and Esc clears or cancels.",
         ],
     },
     Entry {

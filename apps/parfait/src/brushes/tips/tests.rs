@@ -3339,3 +3339,97 @@ fn format_hub_routes_settings_and_layout_without_mutating_saved_options() {
         assert_eq!(app.options, original);
     }
 }
+
+#[test]
+fn review_list_preserves_cursor_and_checks_across_filter_and_grid_changes() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    app.options.font_size = 24.;
+    app.apply_font_options(&ctx).unwrap();
+    let before = app.presets.clone();
+    app.queue_tips(&[large_pipe(dir.path(), 16)], &ctx).unwrap();
+    ready(&mut app);
+    let press = |app: &mut Parfait, k| {
+        frame(app, &ctx, keys(k, Modifiers::NONE), vec![])
+    };
+    for _ in 0..3 {
+        frame(&mut app, &ctx, vec![], vec![]);
+    }
+    press(&mut app, Key::ArrowDown);
+    press(&mut app, Key::PageDown);
+    press(&mut app, Key::Enter);
+    assert_eq!(marked_indices(&app), [2]);
+    press(&mut app, Key::F9);
+    assert!(app.tip_import.review.as_ref().unwrap().list_view);
+    press(&mut app, Key::PageDown);
+    press(&mut app, Key::Enter);
+    assert_eq!(marked_indices(&app), [2, 3]);
+    click(&mut app, &ctx, ("tip-view", "stroke"));
+    assert!(app.tip_import.review.as_ref().unwrap().strokes);
+    click(&mut app, &ctx, ("tip-view", "grid"));
+    assert!(!app.tip_import.review.as_ref().unwrap().list_view);
+    frame(&mut app, &ctx, keys(Key::F, Modifiers::COMMAND), vec![]);
+    frame(&mut app, &ctx, vec![Event::Text("no matching tips".into())], vec![]);
+    click(&mut app, &ctx, ("tip-view", "list"));
+    click(&mut app, &ctx, ("tip-filter", "reset"));
+    frame(&mut app, &ctx, vec![], vec![]);
+    let review = app.tip_import.review.as_ref().unwrap();
+    assert_eq!(review.filter.matches(&review.items).len(), 16);
+    assert_eq!(marked_indices(&app), [2, 3]);
+    click(&mut app, &ctx, ("action_button", "취소"));
+    assert!(app.presets == before && !app.dialog_open());
+}
+
+#[test]
+fn review_list_ignores_ime_and_repeat_and_compares_procedural_tip_and_stroke() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    app.begin_pack(&ctx);
+    let show = |app: &mut Parfait, events| {
+        ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1024., 800.),
+                )),
+                events,
+                ..Default::default()
+            },
+            |ui| app.tip_import_ui(ui.ctx()),
+        )
+        .textures_delta
+        .clear();
+    };
+    for _ in 0..3 {
+        show(&mut app, vec![]);
+    }
+    let original = marked_indices(&app);
+    for ime in [
+        egui::ImeEvent::Preedit {
+            text: "펜".into(), active_range_chars: None
+        },
+        egui::ImeEvent::Commit("".into()),
+    ] {
+        let mut events = vec![Event::Ime(ime)];
+        events.extend(keys(Key::F9, Modifiers::NONE));
+        show(&mut app, events);
+        assert!(!app.tip_import.review.as_ref().unwrap().list_view);
+    }
+    // egui derives repeat from keys held since the previous frame.
+    let mut f9 = keys(Key::F9, Modifiers::NONE);
+    let release = f9.pop().unwrap();
+    show(&mut app, f9.clone());
+    assert!(app.tip_import.review.as_ref().unwrap().list_view);
+    show(&mut app, f9);
+    show(&mut app, vec![release]);
+    let review = app.tip_import.review.as_ref().unwrap();
+    assert!(review.list_view && review.strokes);
+    let first = &review.items[0];
+    assert_eq!(first.texture.as_ref().unwrap().size(), [64, 64]);
+    assert_eq!(first.stroke.as_ref().unwrap().size(), [240, 56]);
+    assert_eq!(marked_indices(&app), original);
+}
