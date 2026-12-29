@@ -79,6 +79,48 @@ fn clipped_frame(
     polygon
 }
 
+pub(crate) fn zoom_slider(
+    ui: &mut egui::Ui,
+    percent: &mut f32,
+) -> egui::Response {
+    let slider = ui.add(
+        egui::Slider::new(percent, crate::canvas::View::percent_range())
+            .logarithmic(true)
+            .handle_shape(egui::style::HandleShape::Rect { aspect_ratio: 0.25 })
+            .show_value(false),
+    );
+    slider.widget_info(|| {
+        egui::WidgetInfo::slider(
+            ui.is_enabled(),
+            f64::from(*percent),
+            "확대율 (%)",
+        )
+    });
+    slider.on_hover_text("확대율 · Zoom")
+}
+
+pub(crate) fn zoom_number(
+    ui: &mut egui::Ui,
+    field: &widgets::NumericField,
+    percent: &mut f32,
+) -> egui::Response {
+    let number = field.add(
+        ui,
+        egui::DragValue::new(percent)
+            .range(crate::canvas::View::percent_range())
+            .suffix("%")
+            .speed(1.)
+            .max_decimals(1),
+    );
+    number.widget_info(|| {
+        let mut info =
+            egui::WidgetInfo::drag_value(ui.is_enabled(), f64::from(*percent));
+        info.label = Some("확대율 (%)".into());
+        info
+    });
+    number.on_hover_text("확대율 · Zoom · 클릭하여 직접 입력")
+}
+
 impl Parfait {
     fn own_navigator_control(&mut self, response: &egui::Response) {
         self.navigator.owns_pointer |= response.is_pointer_button_down_on()
@@ -163,42 +205,8 @@ impl Parfait {
                 ui.spacing_mut().slider_width = rail;
                 let mut percent =
                     self.documents.active_session.view.zoom * 100.;
-                let slider = ui.add(
-                    egui::Slider::new(
-                        &mut percent,
-                        crate::canvas::View::percent_range(),
-                    )
-                    .logarithmic(true)
-                    .handle_shape(egui::style::HandleShape::Rect {
-                        aspect_ratio: 0.25,
-                    })
-                    .show_value(false),
-                );
-                slider.widget_info(|| {
-                    egui::WidgetInfo::slider(
-                        ui.is_enabled(),
-                        f64::from(percent),
-                        "확대율 (%)",
-                    )
-                });
-                let number = field.add(
-                    ui,
-                    egui::DragValue::new(&mut percent)
-                        .range(crate::canvas::View::percent_range())
-                        .suffix("%")
-                        .speed(1.)
-                        .max_decimals(1),
-                );
-                number.widget_info(|| {
-                    let mut info = egui::WidgetInfo::drag_value(
-                        ui.is_enabled(),
-                        f64::from(percent),
-                    );
-                    info.label = Some("확대율 (%)".into());
-                    info
-                });
-                let number =
-                    number.on_hover_text("확대율 · Zoom · 클릭하여 직접 입력");
+                let slider = zoom_slider(ui, &mut percent);
+                let number = zoom_number(ui, &field, &mut percent);
                 self.own_navigator_control(&slider);
                 self.own_navigator_control(&number);
                 if slider.changed() || number.changed() {
@@ -433,7 +441,7 @@ impl Parfait {
         rect: egui::Rect,
         id: egui::Id,
     ) {
-        use crate::{shortcuts::Command, widgets::Icon};
+        use crate::widgets::Icon;
         let enabled = self.navigator_input_enabled(ui);
         // An overlay child must not advance the host palette's cursor.
         let mut overlay =
@@ -492,45 +500,50 @@ impl Parfait {
                     });
                 }
                 ui.separator();
-                for command in [
-                    Command::ZoomOut,
-                    Command::ZoomIn,
-                    Command::ActualSize,
-                    Command::DoubleSize,
-                    Command::FitCanvas,
-                ] {
-                    self.command_menu_item(ui, command);
-                }
-                self.command_toggle(
-                    ui,
-                    Command::FitToNavigator,
-                    self.documents.active_session.view.auto_fit,
-                );
-                ui.menu_button("회전 / 반전", |ui| {
-                    for command in [
-                        Command::RotateLeft,
-                        Command::RotateRight,
-                        Command::ResetRotation,
-                        Command::View90,
-                        Command::View180,
-                        Command::View270,
-                    ] {
-                        self.command_menu_item(ui, command);
-                    }
-                    ui.separator();
-                    self.command_toggle(
-                        ui,
-                        Command::FlipHorizontal,
-                        self.documents.active_session.view.flip_horizontal,
-                    );
-                    self.command_toggle(
-                        ui,
-                        Command::FlipVertical,
-                        self.documents.active_session.view.flip_vertical,
-                    );
-                });
-                self.command_menu_item(ui, Command::ResetDisplay);
+                self.view_controls_menu(ui);
             });
         self.navigator.owns_pointer |= popup.is_some();
+    }
+
+    pub(crate) fn view_controls_menu(&mut self, ui: &mut egui::Ui) {
+        use crate::shortcuts::Command;
+        for command in [
+            Command::ZoomOut,
+            Command::ZoomIn,
+            Command::ActualSize,
+            Command::DoubleSize,
+            Command::FitCanvas,
+        ] {
+            self.command_menu_item(ui, command);
+        }
+        self.command_toggle(
+            ui,
+            Command::FitToNavigator,
+            self.documents.active_session.view.auto_fit,
+        );
+        ui.menu_button("회전 / 반전", |ui| {
+            for command in [
+                Command::RotateLeft,
+                Command::RotateRight,
+                Command::ResetRotation,
+                Command::View90,
+                Command::View180,
+                Command::View270,
+            ] {
+                self.command_menu_item(ui, command);
+            }
+            ui.separator();
+            self.command_toggle(
+                ui,
+                Command::FlipHorizontal,
+                self.documents.active_session.view.flip_horizontal,
+            );
+            self.command_toggle(
+                ui,
+                Command::FlipVertical,
+                self.documents.active_session.view.flip_vertical,
+            );
+        });
+        self.command_menu_item(ui, Command::ResetDisplay);
     }
 }

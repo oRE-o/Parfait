@@ -61,65 +61,97 @@ impl Parfait {
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 3.;
-                    let mut zoom =
-                        self.documents.active_session.view.zoom * 100.;
-                    let number = ui.add(
-                        egui::DragValue::new(&mut zoom)
-                            .range(crate::canvas::View::percent_range())
-                            .speed(1.)
-                            .suffix("%")
-                            .max_decimals(1),
-                    ).on_hover_text("확대율 · Zoom · 클릭하여 직접 입력");
-                    ui.spacing_mut().slider_width =
-                        ((ui.available_width() - 230.) * 0.55).clamp(24., 70.);
-                    let slider = ui.add(
-                        egui::Slider::new(
-                            &mut zoom,
-                            crate::canvas::View::percent_range(),
-                        )
-                        .logarithmic(true)
-                        .show_value(false),
-                    );
-                    if number.changed() || slider.changed() {
-                        self.documents.active_session.view.request_zoom(
-                            crate::canvas::ViewZoom::Scale(zoom / 100.),
-                        );
-                    }
-                    let wide = ui.available_width() >= 510.;
-                    for command in [Command::ZoomOut,Command::ZoomIn,Command::ActualSize,Command::FitCanvas,Command::FitToNavigator] {
-                        if wide || !matches!(command,Command::ActualSize | Command::FitToNavigator) {
-                            self.view_button(ui, command, 20., false);
-                        }
-                    }
-                    ui.separator();
-                    let mut angle =
-                        self.documents.active_session.view.angle_degrees();
-                    let number =
-                        ui.add(crate::navigator::angle_input(&mut angle)).on_hover_text("표시 회전각 · View angle · 클릭하여 직접 입력 · 드래그하여 미세 조정");
-                    ui.spacing_mut().slider_width =
-                        ((ui.available_width() - 72.) * 0.45).clamp(24., 65.);
-                    let slider = crate::navigator::rotation_slider(
-                        ui,
-                        &mut angle,
-                        self.display.rotation_step,
-                    );
-                    if number.changed() || slider.changed() {
-                        self.documents
-                            .active_session
-                            .view
-                            .rotate_to(angle.to_radians());
-                    }
-                    for command in [Command::RotateLeft, Command::RotateRight, Command::ResetRotation, Command::FlipHorizontal, Command::FlipVertical] {
-                        if wide || command == Command::ResetRotation {
-                            self.view_button(ui, command, 20., false);
-                        }
-                    }
+                    self.status_view_controls(ui);
                     self.hidden_selection_status(ui);
                     self.canvas_label_status(ui);
                     self.status_notice_ui(ui);
                 });
             });
     }
+
+    fn status_view_controls(&mut self, ui: &mut egui::Ui) {
+        // Keep the hit areas stationary as "0°" becomes "−179.5°" or
+        // zoom passes 1000%. Always budget for notifications and the menu.
+        let width = ui.available_width();
+        let field = widgets::NumericField::fit(
+            ui,
+            "8888.8%",
+            48.,
+            egui::vec2(62., 20.),
+        );
+        let remaining = width - 2. * field.size.x;
+        let wide = remaining >= 465.;
+        let show_steps = remaining >= 245.;
+        let buttons = if wide {
+            10
+        } else if show_steps {
+            4
+        } else {
+            0
+        };
+        let rail =
+            ((remaining - 140. - 23. * buttons as f32) / 2.).floor().min(85.);
+        ui.spacing_mut().slider_width = rail.max(24.);
+        ui.scope(|ui| {
+            field.fit_slider(ui);
+            let mut zoom = self.documents.active_session.view.zoom * 100.;
+            let number = crate::navigator::zoom_number(ui, &field, &mut zoom);
+            let moved = rail >= 24. && crate::navigator::zoom_slider(ui, &mut zoom).changed();
+            if number.changed() || moved {
+                self.documents.active_session.view.request_zoom(
+                    crate::canvas::ViewZoom::Scale(zoom / 100.),
+                );
+            }
+            if show_steps {
+                for command in [
+                    Command::ZoomOut, Command::ZoomIn, Command::ActualSize,
+                    Command::FitCanvas, Command::FitToNavigator,
+                ] {
+                    if wide || !matches!(command, Command::ActualSize | Command::FitToNavigator) {
+                        self.view_button(ui, command, 20., false);
+                    }
+                }
+            }
+            ui.separator();
+            let mut angle = self.documents.active_session.view.angle_degrees();
+            let angle_input = field.add(ui, crate::navigator::angle_input(&mut angle))
+                .on_hover_text("표시 회전각 · View angle · 클릭하여 직접 입력 · 드래그하여 미세 조정");
+            let rotated = rail >= 24. && crate::navigator::rotation_slider(
+                ui, &mut angle, self.display.rotation_step,
+            ).changed();
+            if angle_input.changed() || rotated {
+                self.documents.active_session.view.rotate_to(angle.to_radians());
+            }
+            if show_steps {
+                for command in [
+                    Command::RotateLeft, Command::RotateRight, Command::ResetRotation,
+                    Command::FlipHorizontal, Command::FlipVertical,
+                ] {
+                    if wide || command == Command::ResetRotation {
+                        self.view_button(ui, command, 20., false);
+                    }
+                }
+            }
+            #[cfg(test)]
+            ui.data_mut(|d| {
+                d.insert_temp(egui::Id::new("status_zoom"), number.rect);
+                d.insert_temp(egui::Id::new("status_angle"), angle_input.rect);
+            });
+        });
+        let more = widgets::flat_icon(
+            ui,
+            Icon::More,
+            false,
+            "배율 · 회전 · 반전 · View controls",
+            20.,
+        );
+        #[cfg(test)]
+        ui.data_mut(|d| {
+            d.insert_temp(egui::Id::new("status_view_menu"), more.rect)
+        });
+        egui::Popup::menu(&more).show(|ui| self.view_controls_menu(ui));
+    }
+
     pub(crate) fn tool_icons_ui(&mut self, ui: &mut egui::Ui) {
         ui.spacing_mut().item_spacing = egui::vec2(1., 1.);
         let columns =

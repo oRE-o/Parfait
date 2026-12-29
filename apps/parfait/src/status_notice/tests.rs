@@ -279,3 +279,56 @@ fn selection_edges_are_local_to_each_view_and_status_restores_without_editing()
     assert_eq!(app.documents.active_session.history.rows().count(), rows);
     assert_eq!(app.notice.as_deref(), Some("저장했습니다"));
 }
+
+#[test]
+fn status_fields_keep_their_positions_and_compact_view_actions_are_reachable() {
+    use crate::shortcuts::Command;
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_document_tabs(dir.path().into()).unwrap();
+    app.documents.active_session.document = Document::new(32, 24);
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    app.options.font_size = 24.;
+    app.apply_font_options(&ctx).unwrap();
+    let size = egui::vec2(960., 640.);
+    settle(&mut app, &ctx, size);
+    let positions = || {
+        [
+            "status_zoom",
+            "status_angle",
+            "status_view_menu",
+            "status_notice_slot",
+        ]
+        .map(|name| rect(&ctx, name))
+    };
+    let before = positions();
+    let doc = app.documents.active_session.document.clone();
+    let view = &mut app.documents.active_session.view;
+    view.rotate_to((-179.5_f32).to_radians());
+    view.request_zoom(crate::canvas::ViewZoom::Scale(30.));
+    settle(&mut app, &ctx, size);
+    assert_eq!(before, positions());
+    let canvas = rect(&ctx, "canvas_rect");
+    app.notice = Some("그림을 저장했습니다 · Saved".into());
+    settle(&mut app, &ctx, size);
+    assert_eq!(before, positions());
+    assert_eq!(canvas, rect(&ctx, "canvas_rect"));
+    assert!(before[3].contains_rect(rect(&ctx, "status_notice_details")));
+    assert!(before.windows(2).all(|w| w[0].right() <= w[1].left()));
+    assert!(before[3].width() >= 50., "{before:?}");
+    click(&mut app, &ctx, size, before[2].center());
+    settle(&mut app, &ctx, size);
+    let item = ctx
+        .data(|d| {
+            d.get_temp::<egui::Rect>(egui::Id::new((
+                "menu_item",
+                Command::ActualSize.label(),
+            )))
+        })
+        .unwrap();
+    assert!(ctx.content_rect().contains_rect(item));
+    click(&mut app, &ctx, size, item.center());
+    settle(&mut app, &ctx, size);
+    assert_eq!(app.documents.active_session.view.zoom, 1.);
+    assert_eq!(app.documents.active_session.document, doc);
+}

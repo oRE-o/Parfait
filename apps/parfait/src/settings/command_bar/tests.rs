@@ -737,3 +737,46 @@ fn layer_actions_avoid_lookalikes_in_the_same_bar() {
         assert_eq!(rect(&ctx, cmd).width(), 25., "{cmd:?}");
     }
 }
+
+#[test]
+fn dimensions_share_the_last_row_and_open_the_selected_preview() {
+    for (width, command) in [(960., EditCanvasSize), (312., EditResolution)] {
+        let (_dir, mut app, ctx) = setup(width);
+        let doc = app.documents.active_session.document.clone();
+        let target = |name| {
+            ctx.data(|d| d.get_temp::<Rect>(egui::Id::new(name))).unwrap()
+        };
+        let menu = target("canvas_size_menu");
+        let settings = target("command_bar_settings");
+        assert_eq!(menu.center().y, settings.center().y);
+        assert!(menu.left() > settings.right() && menu.right() <= width);
+        assert_eq!(menu.width() == 38., width < 400.);
+        let click = |app: &mut Parfait, pos| {
+            frame(
+                app,
+                &ctx,
+                width,
+                vec![PointerMoved(pos), button(pos, true, false)],
+            );
+            frame(app, &ctx, width, vec![button(pos, false, false)]);
+            for _ in 0..3 {
+                frame(app, &ctx, width, vec![]);
+            }
+        };
+        click(&mut app, menu.center());
+        assert!(egui::Popup::is_any_open(&ctx));
+        let item = ctx
+            .data(|d| {
+                d.get_temp::<Rect>(egui::Id::new((
+                    "menu_item",
+                    command.label(),
+                )))
+            })
+            .unwrap();
+        assert!(ctx.content_rect().contains_rect(item));
+        click(&mut app, item.center());
+        assert!(app.image_edit.dialog.is_some());
+        assert!(!egui::Popup::is_any_open(&ctx));
+        assert_eq!(app.documents.active_session.document, doc);
+    }
+}
