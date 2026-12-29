@@ -7,7 +7,9 @@ use crate::{
 use eframe::egui::{self, Color32, Event, Pos2, Sense, Stroke, TouchPhase};
 use parfait_core::PressureCalibration;
 
+mod feedback;
 const LIMIT: usize = 4096;
+const MIN_SAMPLES: usize = 20;
 
 pub struct CalibrationDialog {
     draft: PressureCalibration,
@@ -21,8 +23,13 @@ pub struct CalibrationDialog {
     compare: bool,
     error: Option<&'static str>,
     connected: bool,
+    recording: bool,
     selected: Option<usize>,
     raw: f32,
+    probe: Option<u8>,
+    measured: bool,
+    test_tab: bool,
+    strokes: Vec<(usize, usize, bool)>,
     message: String,
 }
 impl CalibrationDialog {
@@ -39,8 +46,13 @@ impl CalibrationDialog {
             compare: false,
             error: None,
             connected: false,
+            recording: false,
             selected: None,
             raw: 0.,
+            probe: Some(50),
+            measured: false,
+            test_tab: false,
+            strokes: Vec::new(),
             message: String::new(),
         }
     }
@@ -55,7 +67,20 @@ impl CalibrationDialog {
             self.connected = false;
             return;
         }
-        self.raw = raw.clamp(0., 1.);
+        if self.marks.len() == LIMIT && !self.recording {
+            return;
+        }
+        if !self.recording {
+            self.recording = true;
+            self.strokes.push((
+                self.marks.len(),
+                self.samples.len(),
+                self.measured,
+            ));
+        }
+        self.probe = None;
+        self.measured = measured && raw.is_finite();
+        self.raw = if raw.is_finite() { raw.clamp(0., 1.) } else { 1. };
         if measured && raw.is_finite() && raw > 0. && self.samples.len() < LIMIT
         {
             self.samples.push(self.raw);
@@ -73,28 +98,48 @@ impl CalibrationDialog {
         }
     }
     fn graph(&mut self, ui: &mut egui::Ui) -> egui::Rect {
+        let marker = self.input_value();
+        let settings = crate::curve_editor::Options {
+            input: "필압",
+            side: 228.,
+            marker: Some(marker),
+            ..Default::default()
+        };
+        if !self.samples.is_empty() {
+            let mut bins = [0; 256];
+            for sample in &self.samples {
+                bins[(*sample * 255.).round() as usize] += 1;
+            }
+            return crate::curve_editor::edit_tone(
+                ui,
+                "device_pressure",
+                &mut self.draft.points,
+                &mut self.selected,
+                &bins,
+                settings,
+            );
+        }
         crate::curve_editor::edit(
             ui,
             "device_pressure",
             &mut self.draft.points,
             &mut self.selected,
-            crate::curve_editor::Options {
-                input: "필압",
-                side: 210.,
-                marker: Some(self.raw),
-                ..Default::default()
-            },
+            settings,
         )
     }
     fn end_stroke(&mut self) {
         self.active = false;
+        self.recording = false;
         self.connected = false;
         self.contact = None;
     }
 
     fn pad(&mut self, ui: &mut egui::Ui, original: &PressureCalibration) {
         let (r, _) = ui.allocate_exact_size(
-            egui::vec2(ui.available_width(), 156.),
+            egui::vec2(
+                ui.available_width(),
+                if ui.available_width() < 370. { 124. } else { 160. },
+            ),
             Sense::drag(),
         );
         #[cfg(test)]
@@ -108,6 +153,7 @@ impl CalibrationDialog {
                     .layer_id_at(pos)
                     .is_none_or(|layer| layer == ui.layer_id())
         };
+        let before = self.input_value();
         let events = ui.input(|i| i.events.clone());
         let has_touch = events.iter().any(|e| matches!(e, Event::Touch { .. }));
         for event in events {
@@ -118,6 +164,7 @@ impl CalibrationDialog {
                         && self.contact.is_none()
                         && inside(pos)
                     {
+                        self.end_stroke();
                         self.contact = Some(contact);
                         self.active = true;
                         self.connected = false;
@@ -143,8 +190,8 @@ impl CalibrationDialog {
                     pressed,
                     ..
                 } if !has_touch && self.contact.is_none() => {
+                    self.end_stroke();
                     self.active = pressed && inside(pos);
-                    self.connected = false;
                     if self.active {
                         self.record(pos, 1., r, false);
                     }
@@ -160,96 +207,10 @@ impl CalibrationDialog {
                 _ => {}
             }
         }
-        let p = ui.painter().with_clip_rect(visible);
-        p.rect_filled(r, 4., Color32::from_gray(237));
-        if self.marks.is_empty() {
-            p.text(
-                r.center(),
-                egui::Align2::CENTER_CENTER,
-                "여기에 가볍게, 또 강하게 그려 보세요",
-                egui::FontId::proportional(13.),
-                Color32::from_gray(90),
-            );
+        if self.input_value() != before {
+            ui.ctx().request_repaint();
         }
-        let preview = if self.compare { original } else { &self.draft };
-        let mut previous = None;
-        for (v, raw, connected) in &self.marks {
-            let at = egui::pos2(
-                r.left() + v[0] * r.width(),
-                r.top() + v[1] * r.height(),
-            );
-            let width = 1. + preview.map(*raw) * 22.;
-            if *connected && let Some(last) = previous {
-                p.line_segment(
-                    [last, at],
-                    Stroke::new(width, Color32::from_gray(35)),
-                );
-            }
-            p.circle_filled(at, width / 2., Color32::from_gray(35));
-            previous = Some(at);
-        }
-        let accent = ui.visuals().selection.stroke.color;
-        for (title, value, color) in [
-            ("입력", self.raw, ui.visuals().text_color()),
-            (
-                if self.compare { "원래" } else { "보정" },
-                preview.map(self.raw),
-                accent,
-            ),
-        ] {
-            ui.horizontal(|ui| {
-                ui.label(title);
-                let width = (ui.available_width()
-                    - ui.text_style_height(&egui::TextStyle::Body) * 3.5)
-                    .max(32.);
-                let (bar, _) = ui
-                    .allocate_exact_size(egui::vec2(width, 6.), Sense::hover());
-                ui.painter().rect_filled(
-                    bar,
-                    3.,
-                    ui.visuals().extreme_bg_color,
-                );
-                if value > 0. {
-                    ui.painter().rect_filled(
-                        egui::Rect::from_min_size(
-                            bar.min,
-                            egui::vec2(width * value, 6.),
-                        ),
-                        3.,
-                        color,
-                    );
-                }
-                ui.colored_label(color, format!("{:.0}%", value * 100.));
-            });
-        }
-        ui.horizontal_wrapped(|ui| {
-            let suggest = ui.add_enabled(self.samples.len()>=20,egui::Button::new("필압 자동 보정")).on_disabled_hover_text("서로 다른 세기로 필압을 20개 이상 입력하세요. 마우스는 미리보기만 가능합니다.");
-            #[cfg(test)]
-            ui.data_mut(|d| d.insert_temp(egui::Id::new("pressure_suggest"),suggest.rect));
-            if suggest.clicked() {
-                if let Some(curve)=PressureCalibration::suggest(&self.samples) {
-                    self.set_curve(curve);
-                    self.message = "측정값의 95백분위수를 최대 출력으로 정했습니다.".into();
-                } else {
-                    self.message = "필압 차이가 작습니다. 약한 선과 강한 선을 더 그려 보세요.".into();
-                }
-            }
-            if ui.add_enabled(!self.marks.is_empty(), egui::Button::new("선 지우기")).on_hover_text("곡선을 유지하고 시험 선과 측정값만 지웁니다.").clicked() {
-                self.end_stroke();
-                self.samples.clear();
-                self.marks.clear();
-                self.raw=0.;
-                self.message.clear();
-            }
-            ui.weak(format!("필압 {}개",self.samples.len()));
-        });
-        if self.marks.len() == LIMIT {
-            ui.weak("미리보기가 가득 찼습니다. 선을 지우고 다시 측정하세요.");
-        } else if !self.message.is_empty() {
-            ui.label(&self.message);
-        } else {
-            ui.weak("마우스는 100%로 표시하며 측정에서 제외합니다.");
-        }
+        self.feedback(ui, visible, r, original);
     }
 
     fn set_curve(&mut self, curve: PressureCalibration) {
@@ -264,48 +225,37 @@ impl CalibrationDialog {
         ui: &mut egui::Ui,
         original: &PressureCalibration,
     ) {
-        ui.strong("반응 곡선");
+        ui.horizontal(|ui| {
+            feedback::heading(ui, widgets::Icon::ToolSliders, "반응 곡선");
+            ui.with_layout(
+                egui::Layout::right_to_left(egui::Align::Center),
+                |ui| {
+                    let reset = widgets::labeled_action(
+                        ui,
+                        widgets::Icon::Undo,
+                        "변경 전으로",
+                        "창을 열기 전 곡선으로 되돌리기 · Restore saved curve",
+                        false,
+                        self.draft != *original,
+                    );
+                    if reset.clicked() {
+                        self.set_curve(original.clone());
+                    }
+                },
+            );
+        });
         let before = self.draft.clone();
         self.graph(ui);
         if self.draft != before {
             self.compare = false;
             self.message.clear();
         }
-        ui.horizontal_wrapped(|ui| {
-            for (label, output) in
-                [("가볍게", 0.7), ("표준", 0.5), ("묵직하게", 0.3)]
-            {
-                let mut curve = PressureCalibration::default();
-                if output != 0.5 {
-                    curve.points.insert(1, [0.5, output]);
-                }
-                let choice = ui
-                    .selectable_label(self.draft == curve, label)
-                    .on_hover_text(format!(
-                        "입력 50% → 출력 {:.0}%",
-                        output * 100.
-                    ));
-                #[cfg(test)]
-                ui.data_mut(|d| {
-                    d.insert_temp(
-                        egui::Id::new(("pressure_choice", label)),
-                        choice.rect,
-                    )
-                });
-                if choice.clicked() {
-                    self.set_curve(curve);
-                }
-            }
-            if ui
-                .add_enabled(
-                    self.draft != *original,
-                    egui::Button::new("변경 전으로"),
-                )
-                .clicked()
-            {
-                self.set_curve(original.clone());
-            }
-        });
+        self.presets(ui);
+        ui.label(
+            egui::RichText::new("점을 추가하거나 끌어 조정하세요. 방향키로 1%씩, Shift와 함께 10%씩 바꿀 수 있습니다.")
+                .size(crate::theme::title_size(ui, 14.))
+                .weak(),
+        );
     }
 
     fn test_controls(
@@ -314,11 +264,15 @@ impl CalibrationDialog {
         original: &PressureCalibration,
     ) {
         ui.horizontal_wrapped(|ui| {
-            ui.strong("시험 그리기");
+            feedback::heading(ui, widgets::Icon::Pen, "시험 그리기");
             let compare = ui
                 .add_enabled(
                     self.draft != *original,
-                    egui::Checkbox::new(&mut self.compare, "변경 전과 비교"),
+                    egui::Checkbox::new(
+                        &mut self.compare,
+                        egui::RichText::new("변경 전과 비교")
+                            .size(crate::theme::title_size(ui, 16.)),
+                    ),
                 )
                 .on_hover_text(
                     "같은 선을 설정 창을 열기 전의 곡선으로 표시합니다.",
@@ -345,54 +299,131 @@ impl Parfait {
         let mut apply = dialog.keys.apply_shortcut(ctx);
         let mut cancel = false;
         let screen = ctx.content_rect();
-        let width = (screen.width() - 44.).clamp(240., 680.);
-        let height = (screen.height() - 166.).clamp(135., 444.);
+        let width = (screen.width() - 44.).clamp(240., 826.);
+        let max_height =
+            if egui::TextStyle::Body.resolve(&ctx.global_style()).size > 16. {
+                523.
+            } else {
+                484.
+            };
+        let height = (screen.height() - 156.).clamp(135., max_height);
         egui::Window::new("장치 필압 설정")
             .id(egui::Id::new("device_calibration"))
-            .open(&mut open).collapsible(false).resizable(false)
-            .default_pos(screen.center()-egui::vec2(width*0.5,(height+94.)*0.5))
-            .constrain_to(screen.shrink(6.)).default_width(width).show(ctx,|ui| {
-            ui.set_width(width);
-            let body_height = (screen.bottom()-ui.cursor().top()-72.).clamp(100.,height);
-            let body=egui::ScrollArea::vertical().max_height(body_height)
-                .min_scrolled_height(body_height).auto_shrink([false, false])
-                .show(ui, |ui| {
-                    ui.weak("모든 브러시에 공통으로 적용됩니다. 브러시별 필압은 이 곡선 다음에 적용됩니다.");
-                    ui.separator();
-                    if ui.available_width() >= 610. && ui.text_style_height(&egui::TextStyle::Body)<22. {
-                        ui.horizontal_top(|ui| {
-                            ui.vertical(|ui| {
-                                ui.set_width(276.);
-                                dialog.curve_controls(ui,original);
+            .open(&mut open)
+            .collapsible(false)
+            .resizable(false)
+            .default_pos(
+                screen.center() - egui::vec2(width * 0.5, (height + 94.) * 0.5),
+            )
+            .constrain_to(screen.shrink(6.))
+            .default_width(width)
+            .show(ctx, |ui| {
+                ui.set_width(width);
+                let wide = width >= 705.;
+                let size = crate::theme::title_size(ui, 15.);
+                if wide {
+                    ui.label(
+                        egui::RichText::new(
+                            "장치 입력 → 공통 필압 보정 → 브러시별 필압 설정",
+                        )
+                        .size(size)
+                        .weak(),
+                    );
+                } else {
+                    ui.horizontal(|ui| {
+                        for (test, label) in
+                            [(false, "반응 곡선"), (true, "시험 그리기")]
+                        {
+                            let r = ui.selectable_label(
+                                dialog.test_tab == test,
+                                egui::RichText::new(label).size(size + 1.),
+                            );
+                            #[cfg(test)]
+                            ui.data_mut(|d| {
+                                d.insert_temp(
+                                    egui::Id::new(("pressure_tab", test)),
+                                    r.rect,
+                                )
                             });
-                            ui.separator();
-                            ui.vertical(|ui| dialog.test_controls(ui,original));
-                        });
-                    } else {
-                        dialog.curve_controls(ui,original);
-                        ui.separator();
-                        dialog.test_controls(ui,original);
+                            if r.clicked() {
+                                dialog.test_tab = test;
+                                dialog.end_stroke();
+                            }
+                        }
+                    });
+                }
+                ui.separator();
+                let body_height = (screen.bottom() - ui.cursor().top() - 72.)
+                    .clamp(100., height - 24.);
+                let body = egui::ScrollArea::vertical()
+                    .id_salt(("pressure_page", wide, dialog.test_tab))
+                    .max_height(body_height)
+                    .min_scrolled_height(body_height)
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        ui.spacing_mut().item_spacing.y = 6.;
+                        if wide {
+                            ui.horizontal_top(|ui| {
+                                let left =
+                                    (ui.available_width() * 0.41).floor();
+                                ui.vertical(|ui| {
+                                    ui.set_width(left);
+                                    dialog.curve_controls(ui, original);
+                                });
+                                ui.separator();
+                                ui.vertical(|ui| {
+                                    ui.set_width(ui.available_width());
+                                    dialog.test_controls(ui, original);
+                                });
+                            });
+                        } else if dialog.test_tab {
+                            dialog.test_controls(ui, original);
+                        } else {
+                            dialog.curve_controls(ui, original);
+                        }
+                    });
+                #[cfg(test)]
+                ui.data_mut(|d| {
+                    d.insert_temp(
+                        egui::Id::new("pressure_width"),
+                        (body.content_size.x, body.inner_rect.width()),
+                    )
+                });
+                #[cfg(not(test))]
+                let _ = body;
+                ui.separator();
+                widgets::action_row(ui, |ui| {
+                    let close = widgets::action_button(ui, "취소", 80.)
+                        .on_hover_text("변경 취소 · Esc");
+                    #[cfg(test)]
+                    {
+                        dialog.cancel_rect = Some(close.rect);
+                    }
+                    cancel = close.clicked();
+                    ui.add_enabled_ui(dialog.draft.validate(), |ui| {
+                        apply |= widgets::primary_button(ui, "확인", 80.)
+                            .on_hover_text(format!(
+                                "설정 저장 · {}",
+                                dialog_keys::APPLY
+                            ))
+                            .clicked();
+                    });
+                    if let Some(message) = dialog.error {
+                        ui.colored_label(
+                            ui.visuals().error_fg_color,
+                            "저장 실패",
+                        )
+                        .on_hover_text(message);
+                    } else if ui.available_width() > 104. {
+                        let hint = if wide {
+                            format!("{} 적용     Esc 취소", dialog_keys::APPLY)
+                        } else {
+                            dialog_keys::APPLY.to_owned()
+                        };
+                        ui.label(egui::RichText::new(hint).size(size).weak());
                     }
                 });
-            #[cfg(test)]
-            ui.data_mut(|d|d.insert_temp(egui::Id::new("pressure_width"),(body.content_size.x,body.inner_rect.width())));
-            #[cfg(not(test))]
-            let _=body;
-            ui.separator();
-            widgets::action_row(ui, |ui| {
-                let close=widgets::action_button(ui,"취소",80.).on_hover_text("변경 취소 · Esc");
-                #[cfg(test)] {dialog.cancel_rect=Some(close.rect);}
-                cancel=close.clicked();
-                ui.add_enabled_ui(dialog.draft.validate(), |ui| {
-                    apply |= widgets::primary_button(ui,"확인",80.).on_hover_text(format!("설정 저장 · {}",dialog_keys::APPLY)).clicked();
-                });
-                if let Some(message)=dialog.error {
-                    ui.colored_label(Color32::LIGHT_RED,"저장 실패").on_hover_text(message);
-                } else if ui.available_width()>110. {
-                    ui.weak(dialog_keys::APPLY);
-                }
             });
-        });
         if cancel
             || !open
             || ctx.input_mut(|i| {
@@ -442,6 +473,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let mut app = Parfait::open_legacy(dir.path().to_path_buf()).unwrap();
         let ctx = egui::Context::default();
+        crate::theme::apply(&ctx);
         let screen =
             egui::Rect::from_min_size(Pos2::ZERO, egui::vec2(960., 640.));
         let frame = |app: &mut Parfait, events| {
