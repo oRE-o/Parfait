@@ -222,3 +222,99 @@ fn live_panel_numeric_fields_and_tracks_fit_large_type_and_respect_a_stroke() {
     );
     assert_eq!(app.brush.color, [245, 0, 0]);
 }
+
+#[test]
+fn wheel_keeps_down_target_through_fast_drags_and_keyboard_adjustment() {
+    let (_dir, mut app, ctx) = setup();
+    let original = app.documents.active_session.document.clone();
+    let panel = Palette::Color;
+    for _ in 0..3 {
+        draw(&mut app, &ctx, 180., panel, vec![]);
+    }
+    let (wheel, square) = ctx
+        .data(|d| d.get_temp::<(Rect, Rect)>(Id::new("live_wheel")))
+        .unwrap();
+    let button = |pos, pressed| Event::PointerButton {
+        pos,
+        button: PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    };
+    let start = square.center();
+    let end = wheel.right_top() + vec2(-4., 4.);
+    draw(
+        &mut app,
+        &ctx,
+        180.,
+        panel,
+        vec![
+            button(start, true),
+            Event::PointerMoved(end),
+            button(end, false),
+            Event::PointerMoved(start),
+        ],
+    );
+    assert_eq!(app.live_hsv(), [0., 1., 1.]);
+    assert_eq!(app.brush.color, [255, 0, 0]);
+    let ring = wheel.right_center() - vec2(9., 0.);
+    let up = square.center_top() + vec2(0., 2.);
+    draw(
+        &mut app,
+        &ctx,
+        180.,
+        panel,
+        vec![button(ring, true), Event::PointerMoved(up), button(up, false)],
+    );
+    assert_eq!(app.live_hsv(), [0.75, 1., 1.]);
+    let key = |key, modifiers| Event::Key {
+        key,
+        modifiers,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+    };
+    draw(&mut app, &ctx, 180., panel, vec![button(start, true)]);
+    assert_eq!(app.live_hsv(), [0.75, 0.5, 0.5]);
+    draw(
+        &mut app,
+        &ctx,
+        180.,
+        panel,
+        vec![key(Key::Escape, Modifiers::NONE), button(end, false)],
+    );
+    assert_eq!(app.live_hsv(), [0.75, 1., 1.]);
+    draw(&mut app, &ctx, 180., panel, vec![key(Key::Tab, Modifiers::NONE)]);
+    draw(
+        &mut app,
+        &ctx,
+        180.,
+        panel,
+        vec![
+            key(Key::ArrowLeft, Modifiers::SHIFT),
+            key(Key::ArrowDown, Modifiers::NONE),
+            key(Key::PageUp, Modifiers::NONE),
+        ],
+    );
+    let [h, s, v] = app.live_hsv();
+    assert!(
+        (h - 271. / 360.).abs() < 1e-5
+            && (s - 0.9).abs() < 1e-5
+            && (v - 0.99).abs() < 1e-5,
+        "{h} {s} {v}"
+    );
+    let color = app.brush.color;
+    app.select_ink_slot(2, &ctx);
+    draw(&mut app, &ctx, 180., panel, vec![button(start, true)]);
+    assert_eq!(app.tools.color_slot, 0);
+    draw(
+        &mut app,
+        &ctx,
+        180.,
+        panel,
+        vec![key(Key::Escape, Modifiers::NONE), button(start, false)],
+    );
+    assert_eq!(app.tools.color_slot, 2);
+    assert_eq!(app.brush.color, color);
+    assert_eq!(app.documents.active_session.document, original);
+    assert!(app.tools.recent_colors.inks().is_empty());
+}
