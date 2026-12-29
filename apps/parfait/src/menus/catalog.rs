@@ -242,6 +242,8 @@ const EDIT: &[MenuItem] = &[
     Group("메모리 정리", &[Action(Command::EditClearHistory)]),
     Separator,
     Action(Command::ColorSettings),
+    Action(Command::SwitchInk),
+    Toggle(Command::ToggleTransparentInk),
     Action(Command::EditScreenColor),
     Action(Command::EditScreenColorHide),
     Separator,

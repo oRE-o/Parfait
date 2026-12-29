@@ -318,6 +318,8 @@ pub enum Command {
     DefineBrush,
     ExportBrushSet,
     FormatHub,
+    SwitchInk,
+    ToggleTransparentInk,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -669,10 +671,14 @@ impl Command {
         Self::DefineBrush,
         Self::ExportBrushSet,
         Self::FormatHub,
+        Self::SwitchInk,
+        Self::ToggleTransparentInk,
     ];
 
     pub fn label(self) -> &'static str {
         match self {
+            Self::SwitchInk => "Switch main and sub colors",
+            Self::ToggleTransparentInk => "Toggle transparent color",
             Self::ColorSettings => "Color settings…",
             Self::ColorSet => "Color set…",
             Self::ColorHistory => "Color history…",
@@ -1038,6 +1044,8 @@ impl Command {
             | Self::Redo
             | Self::ShortcutSettings
             | Self::ClearEditingTarget
+            | Self::SwitchInk
+            | Self::ToggleTransparentInk
             | Self::ConvertToDrawingColor
             | Self::DefineBrush
             | Self::BrightnessToOpacity => Category::Edit,
@@ -1539,6 +1547,17 @@ impl Parfait {
             }
             Command::QuickMask | Command::CancelQuickMask => {
                 self.execute_quick_mask(command)
+            }
+            Command::SwitchInk | Command::ToggleTransparentInk => {
+                let (_, front) = self.drawing_inks();
+                let slot = if command == Command::SwitchInk {
+                    1 - front as u8
+                } else if self.tools.color_slot == 2 {
+                    front as u8
+                } else {
+                    2
+                };
+                self.select_ink_slot(slot, ctx);
             }
             Command::ColorSettings => {
                 self.open_color_settings(self.tools.color_slot, ctx)

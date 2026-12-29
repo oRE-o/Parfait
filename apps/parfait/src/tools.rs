@@ -921,16 +921,23 @@ impl Parfait {
             }
         }
     }
+    pub(crate) fn select_ink_slot(&mut self, slot: u8, ctx: &egui::Context) {
+        // Capture the live brush even when the color palettes are hidden.
+        let (colors, front) = self.drawing_inks();
+        [self.tools.primary, self.tools.secondary] = colors;
+        self.tools.color_slot = slot;
+        self.tools.front_color = if slot == 2 { front as u8 } else { slot };
+        self.brush.color = colors[usize::from(self.tools.front_color)];
+        ctx.request_repaint();
+        ctx.request_repaint_of(egui::ViewportId::ROOT);
+    }
+
     pub(crate) fn color_slots(&mut self, ui: &mut egui::Ui, vertical: bool) {
-        if self.tools.color_slot == 0 {
-            self.tools.primary = self.brush.color;
-        } else if self.tools.color_slot == 1 {
-            self.tools.secondary = self.brush.color;
-        }
+        use crate::shortcuts::Command;
+        let (inks, front) = self.drawing_inks();
+        [self.tools.primary, self.tools.secondary] = inks;
+        self.tools.front_color = front as u8;
         let compact = vertical || ui.available_width() < 320.;
-        if self.tools.color_slot < 2 {
-            self.tools.front_color = self.tools.color_slot;
-        }
         let square = if vertical { 20. } else { 25. };
         let offset = if vertical { 8. } else { 12. };
         let size = if compact {
@@ -960,7 +967,12 @@ impl Parfait {
             })
         };
         let front = self.tools.front_color;
-        let labels = ["메인 컬러 (색상 1)", "서브 컬러 (색상 2)", "투명색"];
+        let labels = [
+            "메인 컬러 (색상 1) · Main color",
+            "서브 컬러 (색상 2) · Sub color",
+            "투명색 · Transparent",
+        ];
+        let radius = if crate::theme::classic_defaults(ui) { 1. } else { 4. };
         let mut edit_slot = None;
         // Register the exposed part of the rear swatch only. Overlapping ink
         // buttons never both receive the same click, even in a batched frame.
@@ -996,15 +1008,30 @@ impl Parfait {
                 [r, Rect::NOTHING]
             };
             let mut clicked = false;
+            let mut hovered = false;
+            let mut focused = false;
             for (part, target) in targets.into_iter().enumerate() {
                 if !target.is_positive() {
                     continue;
                 }
+                // The thin strip has a larger pen target without covering the
+                // overlapping colors. Give the two rear pieces one tab stop.
+                let target = if compact && slot == 2 {
+                    target.expand2(egui::vec2(0., 3.)).intersect(ui.clip_rect())
+                } else {
+                    target
+                };
                 let response = ui.interact(
                     target,
                     ui.id().with(("ink", slot, part)),
-                    egui::Sense::click(),
+                    if part == 0 {
+                        egui::Sense::click()
+                    } else {
+                        egui::Sense::CLICK
+                    },
                 );
+                hovered |= response.hovered();
+                focused |= response.has_focus();
                 if part == 0 {
                     response.widget_info(|| {
                         egui::WidgetInfo::selected(
@@ -1026,25 +1053,39 @@ impl Parfait {
                 if slot < 2 && response.double_clicked() {
                     edit_slot = Some(slot);
                 }
-                response.on_hover_text(if slot < 2 {
-                    format!(
-                        "{} · 두 번 클릭하여 색상 값 입력",
-                        labels[slot as usize]
-                    )
-                } else {
-                    labels[slot as usize].into()
+                let response = response.on_hover_ui(|ui| {
+                    ui.strong(labels[slot as usize]);
+                    if slot < 2 {
+                        ui.label(color_readout::hex_text(inks[slot as usize]));
+                        ui.label("두 번 클릭하여 색상 값 입력 · Double-click to edit");
+                    }
+                    let command = if slot == 2 {
+                        Command::ToggleTransparentInk
+                    } else {
+                        Command::SwitchInk
+                    };
+                    ui.weak(self.keymap.tooltip(command));
+                });
+                response.context_menu(|ui| {
+                    if slot < 2
+                        && ui.button("색상 값 입력… · Edit color").clicked()
+                    {
+                        edit_slot = Some(slot);
+                        ui.close();
+                    }
+                    self.command_menu_item(ui, Command::SwitchInk);
+                    self.command_toggle(
+                        ui,
+                        Command::ToggleTransparentInk,
+                        self.tools.color_slot == 2,
+                    );
                 });
             }
             ui.painter().rect_filled(
                 r,
-                2.,
-                crate::theme::tone(ui, 58, ui.visuals().panel_fill),
+                radius,
+                crate::theme::tone(ui, 58, ui.visuals().extreme_bg_color),
             );
-            let color = if slot == 0 {
-                self.tools.primary
-            } else {
-                self.tools.secondary
-            };
             if slot == 2 {
                 for y in 0..(r.height() / 5.).ceil() as usize {
                     for x in 0..(r.width() / 5.).ceil() as usize {
@@ -1067,32 +1108,36 @@ impl Parfait {
                     }
                 }
             } else {
+                let [red, green, blue] = inks[slot as usize];
                 ui.painter().rect_filled(
-                    r.shrink(2.),
-                    1.,
-                    Color32::from_rgb(color[0], color[1], color[2]),
+                    r.shrink(2.5),
+                    (radius - 2.).max(0.),
+                    Color32::from_rgb(red, green, blue),
                 );
             }
+            let active = self.tools.color_slot == slot;
+            let edge = if focused {
+                ui.visuals().strong_text_color()
+            } else if active {
+                ui.visuals().selection.stroke.color
+            } else if hovered {
+                ui.visuals().text_color()
+            } else {
+                ui.visuals().weak_text_color().gamma_multiply(0.65)
+            };
             ui.painter().rect_stroke(
                 r.shrink(0.5),
-                2.,
+                radius,
                 egui::Stroke::new(
-                    if self.tools.color_slot == slot { 2. } else { 1. },
-                    if self.tools.color_slot == slot {
-                        ui.visuals().selection.stroke.color
-                    } else {
-                        Color32::from_gray(110)
-                    },
+                    if active || focused { 2. } else { 1. },
+                    edge,
                 ),
                 egui::StrokeKind::Inside,
             );
-            if clicked {
-                self.tools.color_slot = slot;
-                if slot < 2 {
-                    self.tools.front_color = slot;
-                    self.brush.color = color;
-                }
-                ui.ctx().request_repaint();
+            if clicked
+                && self.command_disabled_reason(Command::SwitchInk).is_none()
+            {
+                self.select_ink_slot(slot, ui.ctx());
             }
         }
         let mut readout_left = bounds.right() + 8.;
@@ -1123,7 +1168,9 @@ impl Parfait {
         {
             edit_slot = Some(self.tools.color_slot);
         }
-        if let Some(slot) = edit_slot {
+        if let Some(slot) = edit_slot
+            && self.command_disabled_reason(Command::SwitchInk).is_none()
+        {
             self.open_color_settings(slot, ui.ctx());
         }
     }

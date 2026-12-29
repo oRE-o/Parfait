@@ -191,6 +191,8 @@ impl Default for Keymap {
             (CycleTools, Key::T, false, false, false),
             (EditCut, Key::X, primary, false, false),
             (EditCopy, Key::C, primary, false, false),
+            (SwitchInk, Key::X, false, false, false),
+            (ToggleTransparentInk, Key::C, false, false, false),
             (EditPaste, Key::V, false, false, true),
             (NextCanvas, Key::Tab, primary, false, false),
             (PreviousCanvas, Key::Tab, primary, true, false),
@@ -263,6 +265,21 @@ impl Default for Keymap {
 }
 
 impl Keymap {
+    // Only fill unused keys. Keep alternate assignments and shared cycles.
+    pub(crate) fn upgrade_ink_keys(&mut self) {
+        for (command, key) in [
+            (Command::SwitchInk, Key::X),
+            (Command::ToggleTransparentInk, Key::C),
+        ] {
+            let chord = Chord::new(key, false, false, false);
+            if self.owners(chord).next().is_none()
+                && self.chords(command).next().is_none()
+            {
+                self.bindings.push(Binding { command, chord });
+            }
+        }
+    }
+
     /// v32 had a single Ctrl/Command bit. Tab was effectively Control on Mac
     /// because the OS owns Command+Tab. Preserve that usable gesture and owner.
     pub(crate) fn upgrade_mac_control_tab(&mut self) {

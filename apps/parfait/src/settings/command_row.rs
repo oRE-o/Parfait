@@ -12,6 +12,8 @@ pub(crate) fn command_icon(command: Command) -> Option<Icon> {
         return Some(palette.icon());
     }
     Some(match command {
+        SwitchInk => Icon::SwitchInk,
+        ToggleTransparentInk => Icon::TransparentInk,
         ColorSettings => Icon::ColorValue,
         ToolPicker => Icon::Picker,
         SaveAs => Icon::SaveAs,

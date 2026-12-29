@@ -185,6 +185,48 @@ pub(crate) fn paint(
                 }
             }
         }
+        Icon::TransparentInk => {
+            for y in 0..4 {
+                for x in 0..4 {
+                    if (x + y) % 2 == 0 {
+                        painter.rect_filled(
+                            rectangle(
+                                -8. + x as f32 * 4.,
+                                -8. + y as f32 * 4.,
+                                4.,
+                                4.,
+                            ),
+                            0.,
+                            color,
+                        );
+                    }
+                }
+            }
+            painter.rect_stroke(
+                rectangle(-8., -8., 16., 16.),
+                1.,
+                stroke,
+                egui::StrokeKind::Inside,
+            );
+        }
+        Icon::SwitchInk => {
+            painter.rect_filled(rectangle(-9., -9., 10., 10.), 1., color);
+            painter.rect_stroke(
+                rectangle(-1., -1., 10., 10.),
+                1.,
+                stroke,
+                egui::StrokeKind::Inside,
+            );
+            for dir in [1., -1.] {
+                let arrow = |x: f32, y: f32| point(dir * x, dir * y);
+                painter.line_segment([arrow(3., -7.), arrow(7., -7.)], stroke);
+                painter.line_segment([arrow(7., -7.), arrow(7., -3.)], stroke);
+                for x in [5., 9.] {
+                    painter
+                        .line_segment([arrow(x, -5.), arrow(7., -3.)], stroke);
+                }
+            }
+        }
         Icon::SwapDimensions => {
             for d in [-1., 1.] {
                 painter.add(egui::Shape::line(
