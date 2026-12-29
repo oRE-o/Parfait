@@ -21,6 +21,7 @@ pub struct Parfait {
     pub(crate) project_revert: crate::project_revert::ProjectRevert,
     pub(crate) file_opens: crate::file_opens::FileOpens,
     pub(crate) recent_files: crate::recent_files::RecentFiles,
+    pub(crate) recent_finder: crate::recent_files::Finder,
     pub(crate) new_drawing: Option<crate::new_drawing::NewDrawing>,
     pub(crate) recovery_runtime:
         Option<crate::recovery_runtime::RecoveryRuntime>,
@@ -132,6 +133,7 @@ impl Parfait {
             project_revert: Default::default(),
             file_opens: Default::default(),
             recent_files: Default::default(),
+            recent_finder: Default::default(),
             new_drawing: None,
             recovery_runtime: None,
             options: Default::default(),
