@@ -184,6 +184,19 @@ fn run() -> anyhow::Result<()> {
         app.calibration_dialog =
             Some(calibration::CalibrationDialog::new(app.calibration.clone()));
     }
+    if once.is_some()
+        && let Some(category) = args
+            .windows(2)
+            .find(|a| a[0] == "--tool-properties")
+            .and_then(|a| match a[1].as_str() {
+                "picker" => Some(tools::ToolCategory::Picker),
+                "hand" => Some(tools::ToolCategory::Move),
+                "auto" => Some(tools::ToolCategory::AutoSelect),
+                _ => None,
+            })
+    {
+        app.choose_tool_category(category);
+    }
     if args.iter().any(|arg| arg == "--brush-details") {
         app.brush_details.open = true;
     }
@@ -370,6 +383,8 @@ fn run() -> anyhow::Result<()> {
         once.is_some() && args.iter().any(|s| s == "--brush-rename");
     let preview_recent =
         once.is_some() && args.iter().any(|s| s == "--brush-recent");
+    let preview_properties =
+        once.is_some() && args.iter().any(|s| s == "--property-picker");
     let preview_tool_menu =
         once.is_some() && args.iter().any(|s| s == "--tool-menu");
     let preview_finder =
@@ -526,6 +541,13 @@ fn run() -> anyhow::Result<()> {
             }
             if preview_recent {
                 app.preview_recent_brushes(&cc.egui_ctx);
+            } else if preview_properties {
+                cc.egui_ctx.data_mut(|d| {
+                    d.insert_temp(
+                        eframe::egui::Id::new("capture_property_picker"),
+                        true,
+                    )
+                });
             } else if preview_tool_menu {
                 cc.egui_ctx.data_mut(|d| {
                     d.insert_temp(
