@@ -23,6 +23,7 @@ mod flat;
 use flat::{Codec, Flat};
 mod jpeg;
 mod options;
+mod preview;
 mod project;
 use jpeg::JpegOptions;
 
@@ -55,6 +56,7 @@ impl Format {
     }
 }
 pub(crate) struct ExportDialog {
+    preview: preview::Preview,
     keys: crate::widgets::dialog_keys::DialogKeys,
     owner: SessionKey,
     copy: bool,
@@ -237,6 +239,7 @@ impl Parfait {
     pub(crate) fn psd_export_dialog(&mut self, layered: bool) {
         if let Some(owner) = self.documents.active_key() {
             self.exports.dialog = Some(ExportDialog {
+                preview: Default::default(),
                 keys: Default::default(),
                 owner,
                 copy: layered,
@@ -393,6 +396,9 @@ impl Parfait {
                 self.error = Some(format!("{format} {action} 실패 · {error}"))
             }
         }
+    }
+    pub(crate) fn export_preview_pending(&self) -> bool {
+        self.exports.dialog.as_ref().is_some_and(|d| d.preview.pending())
     }
     pub(crate) fn export_ui(&mut self, ctx: &egui::Context) {
         if let Some(job) = &self.exports.pending {
@@ -626,6 +632,7 @@ mod tests {
             }
             if blocker == 4 {
                 app.exports.dialog = Some(ExportDialog {
+                    preview: Default::default(),
                     keys: Default::default(),
                     owner,
                     copy: false,

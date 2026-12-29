@@ -167,7 +167,7 @@ impl Review {
         let rect = egui::Rect::from_center_size(area.center(), size * scale);
         #[cfg(test)]
         ui.data_mut(|d| d.insert_temp(egui::Id::new("psd_preview_rect"), rect));
-        preview_ui(ui, texture, original, rect);
+        preview_ui(ui, texture, original, None, rect);
     }
 
     fn details(&self, ui: &mut egui::Ui) {
