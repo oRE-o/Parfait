@@ -12,6 +12,7 @@ mod color_readout;
 pub(crate) mod eyedropper;
 #[cfg(test)]
 mod polyline_tests;
+mod rail;
 mod recent_colors;
 pub(crate) use recent_colors::{ColorGrid, MixedSheet, Mixing, SwatchDialog};
 mod selection_antialias;

@@ -247,11 +247,17 @@ impl Parfait {
         self.brush_library.query = held.query;
     }
 
+    pub(crate) fn temporary_tool_active(&self, ctx: &egui::Context) -> bool {
+        self.spring_tool.as_ref().is_some_and(|held| {
+            !held.released && ctx.input(|i| i.time) >= held.deadline
+        })
+    }
+
     pub(crate) fn spring_hint(&self, ctx: &egui::Context) -> Option<String> {
-        let held = self.spring_tool.as_ref()?;
-        if held.released || ctx.input(|i| i.time) < held.deadline {
+        if !self.temporary_tool_active(ctx) {
             return None;
         }
+        let held = self.spring_tool.as_ref()?;
         Some(format!(
             "{} 키를 떼면 {} 복귀",
             held.press.key.name(),
