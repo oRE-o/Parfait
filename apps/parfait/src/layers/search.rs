@@ -79,11 +79,16 @@ impl Kind {
     }
 }
 
+pub(super) fn row_kind(doc: &Document, index: usize) -> (&'static str, Icon) {
+    let (name, icon, _) = Kind::of(doc, index).info();
+    (name, icon)
+}
+
 pub(crate) fn layer_identity(
     doc: &Document,
     index: usize,
 ) -> (&'static str, Icon, String) {
-    let (name, icon, _) = Kind::of(doc, index).info();
+    let (name, icon) = row_kind(doc, index);
     (name, icon, folder_path(doc, index).0)
 }
 

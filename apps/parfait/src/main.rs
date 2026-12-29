@@ -301,6 +301,9 @@ fn run() -> anyhow::Result<()> {
             (values.len() == 3 && values.iter().all(|n| n.is_finite()))
                 .then(|| [values[0], values[1], values[2]])
         });
+    if once.is_some() && args.iter().any(|a| a == "--demo-layers") {
+        app.new_document_tab(layers::preview_stack())?;
+    }
     if args.iter().any(|a| a == "--demo-tabs")
         && app.documents.tab_order.len() == 1
     {

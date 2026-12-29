@@ -1178,3 +1178,47 @@ fn list_density_preserves_mask_name_selection_and_drag_targets() {
         assert!(app.documents.active_session.document.layers[0].mask.is_some());
     }
 }
+
+#[test]
+fn keyboard_row_activation_and_large_inline_editor_preserve_layer_data() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().to_owned()).unwrap();
+    let ctx = egui::Context::default();
+    let mut time = 0.;
+    setup(&mut app, &ctx, &mut time);
+    app.options.font_size = 24.;
+    app.apply_font_options(&ctx).unwrap();
+    app.documents.active_session.document = preview_stack();
+    let before = app.documents.active_session.document.clone();
+    assert!(before.validate());
+    for _ in 0..2 {
+        frame(&mut app, &ctx, vec![], &mut time);
+    }
+    let id = ctx
+        .data(|d| {
+            d.get_temp::<egui::Id>(egui::Id::new(("layer_row_id", 4usize)))
+        })
+        .unwrap();
+    ctx.memory_mut(|m| m.request_focus(id));
+    frame(
+        &mut app,
+        &ctx,
+        vec![egui::Event::Key {
+            key: egui::Key::Enter,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Default::default(),
+        }],
+        &mut time,
+    );
+    assert_eq!(app.documents.active_session.document.active, 4);
+    let info = row(&ctx, "layer_row", 4);
+    assert!(info.height() > 42.);
+    app.begin_layer_rename(4);
+    frame(&mut app, &ctx, vec![], &mut time);
+    let editor =
+        ctx.data(|d| d.get_temp::<Rect>(egui::Id::new("layer_name"))).unwrap();
+    assert!(info.expand(1.).contains_rect(editor), "{info:?}, {editor:?}");
+    assert!(app.documents.active_session.document.same_edit_state(&before));
+}
