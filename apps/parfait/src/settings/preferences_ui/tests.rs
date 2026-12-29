@@ -379,3 +379,41 @@ fn font_preset_keeps_saved_sizes_until_confirmed() {
         assert_eq!(style.spacing.interact_size, spacing);
     }
 }
+
+#[test]
+fn preference_sidebar_jumps_from_filtered_opacity_to_full_page_without_losing_a_draft()
+ {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    let before = app.options.clone();
+    app.execute_command(Command::EditPreferences, &ctx);
+    app.settings.dialog.as_mut().unwrap().candidate.autosave_delay_ms = 1200;
+    for _ in 0..4 {
+        frame(&mut app, &ctx, vec![]);
+    }
+    frame(&mut app, &ctx, vec![key(Key::F)]);
+    frame(&mut app, &ctx, vec![Event::Text("Floating Panel".into())]);
+    for _ in 0..4 {
+        frame(&mut app, &ctx, vec![]);
+    }
+    click(&mut app, &ctx, egui::Id::new(("section_link", Section::Floating)));
+    for _ in 0..4 {
+        frame(&mut app, &ctx, vec![]);
+    }
+    let draft = app.settings.dialog.as_ref().unwrap();
+    assert!(
+        draft.page_search.committed.is_empty()
+            && draft.page_search.query.is_empty()
+    );
+    assert_eq!(draft.page, Page::Interface);
+    assert_eq!(draft.candidate.autosave_delay_ms, 1200);
+    let bounds = |id| ctx.data(|d| d.get_temp::<egui::Rect>(id)).unwrap();
+    let area = bounds(egui::Id::new("settings_body_rect"));
+    let panel =
+        bounds(egui::Id::new(("preference_section", Section::Floating)));
+    assert!(area.contains(panel.center_top()), "{area:?} {panel:?}");
+    click(&mut app, &ctx, egui::Id::new("settings_cancel"));
+    assert_eq!(app.options, before);
+}
