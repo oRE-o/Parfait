@@ -195,7 +195,7 @@ fn invalid_custom_font_preserves_current_font_style_and_artwork() {
     assert_eq!(
         ctx.style_of(egui::Theme::Dark).text_styles[&egui::TextStyle::Body]
             .size,
-        12.
+        crate::theme::DEFAULT_UI_FONT_SIZE
     );
 }
 #[test]
@@ -310,7 +310,7 @@ fn settings_apply_failure_restores_active_options_fonts_and_retains_retryable_dr
     assert_eq!(
         ctx.style_of(egui::Theme::Dark).text_styles[&egui::TextStyle::Body]
             .size,
-        12.
+        crate::theme::DEFAULT_UI_FONT_SIZE
     );
     assert!(app.documents.active_session.document.same_edit_state(&artwork));
     std::fs::remove_dir(&path).unwrap();

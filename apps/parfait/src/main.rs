@@ -242,6 +242,9 @@ fn run() -> anyhow::Result<()> {
                 "hidden-edges" if once.is_some() => {
                     shortcuts::Command::SelectionEdges
                 }
+                "fonts" if once.is_some() => {
+                    shortcuts::Command::EditFontSettings
+                }
                 "preferences" => shortcuts::Command::EditPreferences,
                 "swatches" => shortcuts::Command::ColorSet,
                 "color" if once.is_some() => shortcuts::Command::ColorSettings,

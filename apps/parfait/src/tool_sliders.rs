@@ -103,7 +103,14 @@ impl Parfait {
             ui.put(
                 title,
                 egui::Label::new(
-                    egui::RichText::new(display.as_ref()).size(12.).strong(),
+                    egui::RichText::new(display.as_ref())
+                        .size(
+                            egui::TextStyle::Body
+                                .resolve(ui.style())
+                                .size
+                                .min(12.),
+                        )
+                        .strong(),
                 )
                 .truncate(),
             )
@@ -258,7 +265,9 @@ impl Control {
         let number_response = ui
             .scope_builder(egui::UiBuilder::new().max_rect(number), |ui| {
                 ui.style_mut().override_font_id =
-                    Some(egui::FontId::proportional(12.));
+                    Some(egui::FontId::proportional(
+                        egui::TextStyle::Body.resolve(ui.style()).size.min(12.),
+                    ));
                 ui.spacing_mut().interact_size.y = number.height();
                 ui.add_sized(
                     number.size(),

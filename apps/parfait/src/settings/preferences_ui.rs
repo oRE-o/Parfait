@@ -789,34 +789,7 @@ impl Parfait {
                 ui.label("복구 기록과 작업 파일 저장은 별도로 관리합니다.");
             }
             Section::Typeface => {
-                ui.label(
-                    dialog
-                        .candidate
-                        .font_path
-                        .as_ref()
-                        .map_or("Pretendard".into(), |p| {
-                            p.display().to_string()
-                        }),
-                );
-                if ui.button("글꼴 파일 선택…").clicked()
-                    && let Some(path) = rfd::FileDialog::new()
-                        .add_filter("OpenType", &["ttf", "otf"])
-                        .guarded(ui.ctx())
-                        .pick_file()
-                {
-                    dialog.candidate.font_path = Some(path);
-                }
-                if ui.button("기본 글꼴로 복원").clicked() {
-                    dialog.candidate.font_path = None;
-                }
-                crate::widgets::numeric_slider(
-                    ui,
-                    &mut dialog.candidate.font_size,
-                    8. ..=24.,
-                    "UI 글꼴 크기",
-                    1,
-                    "",
-                );
+                super::typography::controls(ui, &mut dialog.candidate)
             }
             Section::History => {
                 ui.checkbox(

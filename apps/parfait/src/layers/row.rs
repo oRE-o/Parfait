@@ -58,7 +58,7 @@ pub(super) fn background(ui: &Ui, rect: Rect, chosen: bool, active: bool) {
 
 pub(super) fn name_font(ui: &Ui, rect: Rect) -> egui::FontId {
     let mut font = egui::TextStyle::Body.resolve(ui.style());
-    font.size = font.size.clamp(12., ((rect.height() - 4.) * 0.82).max(12.));
+    font.size = font.size.clamp(11., ((rect.height() - 4.) * 0.82).max(11.));
     font
 }
 
@@ -190,7 +190,7 @@ pub(super) fn label(
     let secondary =
         if suppressed { layer_controls::SUPPRESSED_BLEND } else { muted };
     let meta_size =
-        (egui::TextStyle::Body.resolve(ui.style()).size - 1.).clamp(11., 15.);
+        (egui::TextStyle::Body.resolve(ui.style()).size - 1.).clamp(10.5, 15.);
     let meta_font = egui::FontId::proportional(meta_size);
     let line = ui.fonts_mut(|f| f.row_height(&meta_font)).ceil();
     let mut title = info;

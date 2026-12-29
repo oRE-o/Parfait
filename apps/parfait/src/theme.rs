@@ -4,6 +4,22 @@ mod skin;
 pub(crate) use accent::{Accent, Appearance, classic_defaults};
 pub(crate) use skin::{Brightness, Skin};
 
+pub(crate) const DEFAULT_UI_FONT_SIZE: f32 = 11.;
+
+pub(crate) fn set_ui_text_size(style: &mut egui::Style, size: f32) {
+    for text in [
+        egui::TextStyle::Body,
+        egui::TextStyle::Button,
+        egui::TextStyle::Monospace,
+    ] {
+        style.text_styles.insert(text, egui::FontId::proportional(size));
+    }
+}
+
+pub(crate) fn title_size(ui: &egui::Ui, limit: f32) -> f32 {
+    (egui::TextStyle::Body.resolve(ui.style()).size + 1.).clamp(11., limit)
+}
+
 const ACCENT: Color32 = Color32::from_rgb(179, 194, 214);
 fn classic() -> egui::Visuals {
     let mut v = egui::Visuals::dark();
@@ -66,13 +82,7 @@ pub fn apply(ctx: &egui::Context) {
     style.spacing.interact_size = egui::vec2(20., 20.);
     style.spacing.scroll = egui::style::ScrollStyle::solid();
     style.spacing.slider_width = 100.;
-    for text in [
-        egui::TextStyle::Body,
-        egui::TextStyle::Button,
-        egui::TextStyle::Monospace,
-    ] {
-        style.text_styles.insert(text, egui::FontId::proportional(12.));
-    }
+    set_ui_text_size(&mut style, DEFAULT_UI_FONT_SIZE);
     ctx.set_style_of(egui::Theme::Dark, style);
     ctx.set_theme(egui::ThemePreference::Dark);
     ctx.set_fonts(font_definitions());

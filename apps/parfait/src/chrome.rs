@@ -128,7 +128,7 @@ impl Parfait {
                 ui,
                 &title,
                 rect.width() - 16.,
-                egui::FontId::proportional(13.),
+                egui::FontId::proportional(crate::theme::title_size(ui, 13.)),
                 ink,
             );
             let truncated = galley.text() != title;

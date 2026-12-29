@@ -339,3 +339,43 @@ fn click(app: &mut Parfait, ctx: &egui::Context, id: egui::Id) {
 mod compact;
 mod folder_blend;
 mod mask;
+
+#[test]
+fn font_preset_keeps_saved_sizes_until_confirmed() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    assert_eq!(app.options.font_size, 11.);
+    let spacing = ctx.style_of(egui::Theme::Dark).spacing.interact_size;
+    for (saved, action) in [(24., "settings_cancel"), (12., "settings_accept")]
+    {
+        app.options =
+            serde_json::from_value(serde_json::json!({"font_size": saved}))
+                .unwrap();
+        app.apply_font_options(&ctx).unwrap();
+        app.execute_command(Command::EditFontSettings, &ctx);
+        for _ in 0..3 {
+            frame(&mut app, &ctx, vec![]);
+        }
+        click(&mut app, &ctx, egui::Id::new(("font_preset", 11u8)));
+        assert_eq!(
+            app.settings.dialog.as_ref().unwrap().candidate.font_size,
+            11.
+        );
+        assert_eq!(app.options.font_size, saved);
+        click(&mut app, &ctx, egui::Id::new(action));
+        assert!(app.settings.dialog.is_none());
+        let expected = if action == "settings_cancel" { saved } else { 11. };
+        assert_eq!(app.options.font_size, expected);
+        let style = ctx.style_of(egui::Theme::Dark);
+        for kind in [
+            egui::TextStyle::Body,
+            egui::TextStyle::Button,
+            egui::TextStyle::Monospace,
+        ] {
+            assert_eq!(style.text_styles[&kind].size, expected);
+        }
+        assert_eq!(style.spacing.interact_size, spacing);
+    }
+}
