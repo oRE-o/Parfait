@@ -21,6 +21,21 @@ impl Density {
         }
     }
 
+    pub(crate) fn layer_row_height(self, ui: &egui::Ui) -> f32 {
+        let body = egui::TextStyle::Body.resolve(ui.style());
+        if body.size <= 12. {
+            return self.layer_height();
+        }
+        let secondary =
+            egui::FontId::proportional((body.size - 1.).clamp(11., 15.));
+        let min_height = ui.fonts_mut(|fonts| {
+            fonts.row_height(&body).ceil()
+                + fonts.row_height(&secondary).ceil()
+                + 6.
+        });
+        self.layer_height().max(min_height)
+    }
+
     pub(crate) fn subtool_height(self, ui: &egui::Ui, brush: bool) -> f32 {
         let extra =
             (ui.text_style_height(&egui::TextStyle::Body) - 15.).max(0.).ceil();
@@ -57,7 +72,7 @@ impl Density {
             }
         });
         if layers {
-            ui.weak(format!("행 높이 {:.0} pt · 좁은 열에서는 레이어 이름에 맞춰 썸네일을 줄입니다.", self.layer_height()));
+            ui.weak(format!("행 높이 {:.0} pt · 좁은 열에서는 레이어 이름에 맞춰 썸네일을 줄입니다.", self.layer_row_height(ui)));
         } else {
             ui.weak(format!("기본 높이 {:.0} pt · 큰 글꼴에 맞춰 높이를 늘리고 넓은 팔레트는 여러 열로 표시합니다.", self.base_height(true)));
         }

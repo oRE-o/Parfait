@@ -301,6 +301,9 @@ fn run() -> anyhow::Result<()> {
             (values.len() == 3 && values.iter().all(|n| n.is_finite()))
                 .then(|| [values[0], values[1], values[2]])
         });
+    if once.is_some() && args.iter().any(|a| a == "--demo-layers") {
+        app.new_document_tab(layers::preview_stack())?;
+    }
     if args.iter().any(|a| a == "--demo-tabs")
         && app.documents.tab_order.len() == 1
     {
@@ -383,6 +386,10 @@ fn run() -> anyhow::Result<()> {
         once.is_some() && args.iter().any(|s| s == "--brush-rename");
     let preview_recent =
         once.is_some() && args.iter().any(|s| s == "--brush-recent");
+    let preview_layer_blend =
+        once.is_some() && args.iter().any(|a| a == "--layer-blend");
+    let preview_layer_menu =
+        once.is_some() && args.iter().any(|a| a == "--layer-menu");
     let preview_properties =
         once.is_some() && args.iter().any(|s| s == "--property-picker");
     let preview_tool_menu =
@@ -541,6 +548,20 @@ fn run() -> anyhow::Result<()> {
             }
             if preview_recent {
                 app.preview_recent_brushes(&cc.egui_ctx);
+            } else if preview_layer_blend {
+                cc.egui_ctx.data_mut(|d| {
+                    d.insert_temp(
+                        eframe::egui::Id::new("capture_layer_blend"),
+                        true,
+                    )
+                });
+            } else if preview_layer_menu {
+                cc.egui_ctx.data_mut(|d| {
+                    d.insert_temp(
+                        eframe::egui::Id::new("capture_layer_menu"),
+                        true,
+                    )
+                });
             } else if preview_properties {
                 cc.egui_ctx.data_mut(|d| {
                     d.insert_temp(

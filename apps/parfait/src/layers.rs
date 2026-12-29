@@ -6,6 +6,8 @@ use parfait_core::LayerId;
 mod history_selection;
 mod parent_colors;
 pub(crate) use parent_colors::PaletteDisplay;
+mod row;
+pub(crate) use row::preview_stack;
 mod search;
 pub(crate) use search::{LayerSearch, layer_identity};
 
@@ -513,6 +515,8 @@ impl Parfait {
         let response = ui.put(
             rect,
             egui::TextEdit::singleline(&mut name)
+                .font(row::name_font(ui, rect))
+                .desired_width(rect.width())
                 .id(ui.id().with((
                     "layer_name",
                     self.documents.active_session.document.layers[layer].id,
@@ -591,9 +595,15 @@ impl Parfait {
                 Icon::Eye,
                 crate::theme::tone(ui, 202, ui.visuals().text_color()),
             );
-        } else if response.hovered() {
-            paint_icon(ui, rect, Icon::EyeSlash, Color32::from_gray(118));
+        } else {
+            paint_icon(
+                ui,
+                rect,
+                Icon::EyeSlash,
+                ui.visuals().weak_text_color(),
+            );
         }
+        row::focus(ui, &response);
         if response.clicked() {
             if ui.input(|input| input.modifiers.alt) {
                 self.solo_layer(layer);
@@ -709,7 +719,8 @@ impl Parfait {
         );
         let scroll_to =
             self.documents.active_session.layer_ui.list.scroll_to.take();
-        let height = self.preview_options().layer_density.layer_height();
+        let density = self.preview_options().layer_density;
+        let height = density.layer_row_height(ui);
         let scroll = egui::ScrollArea::vertical()
             .id_salt("layer_list")
             .max_height(available_height.max(height))
@@ -749,34 +760,10 @@ impl Parfait {
                         )
                     });
                     let clip = rect.intersect(ui.clip_rect());
-                    let chosen = self.selected_layer_mask() & (1 << layer) != 0;
+                    let chosen = selected & (1 << layer) != 0;
                     let active =
                         layer == self.documents.active_session.document.active;
-                    ui.painter().rect_filled(
-                        rect,
-                        0.,
-                        if chosen {
-                            ui.visuals().selection.bg_fill
-                        } else if ui.is_enabled()
-                            && ui.rect_contains_pointer(rect)
-                        {
-                            ui.visuals().faint_bg_color
-                        } else {
-                            crate::theme::tone(ui, 60, ui.visuals().panel_fill)
-                        },
-                    );
-                    ui.painter().hline(
-                        rect.x_range(),
-                        rect.bottom(),
-                        egui::Stroke::new(
-                            1.,
-                            crate::theme::tone(
-                                ui,
-                                40,
-                                ui.visuals().extreme_bg_color,
-                            ),
-                        ),
-                    );
+                    row::background(ui, rect, chosen, active);
                     let eye =
                         Rect::from_min_size(rect.min, egui::vec2(22., height));
                     self.layer_eye(ui, layer, eye);
@@ -831,12 +818,15 @@ impl Parfait {
                                 crate::theme::tone(
                                     ui,
                                     43,
-                                    ui.visuals().extreme_bg_color,
+                                    ui.visuals()
+                                        .weak_text_color()
+                                        .gamma_multiply(0.55),
                                 ),
                             ),
                             egui::StrokeKind::Inside,
                         );
                     }
+                    row::focus(ui, &check);
                     if check.clicked() {
                         self.layer_click(
                             layer,
@@ -856,13 +846,17 @@ impl Parfait {
                             .is_some()
                             && !selection_layer;
                     let compact = rect.width() < 210.;
-                    let controls_width = if compact { 22. } else { 44. };
+                    let stacked_locks =
+                        height >= 42. && !crate::theme::classic_defaults(ui);
+                    let controls_width =
+                        if compact || stacked_locks { 22. } else { 44. };
                     // Reserve space for both the label drag target and mask gap.
                     let slots = if has_mask { 2. } else { 1. };
                     let budget = (rect.width() - 47. - controls_width - 36.)
                         / slots
                         - 6.;
-                    let preferred = if compact { 24. } else { height - 6. };
+                    let preferred =
+                        if compact { 24. } else { density.layer_height() - 6. };
                     let thumbnail_size = preferred.min(budget.floor().max(20.));
                     let content_width = if has_mask {
                         thumbnail_size * 2. + 12.
@@ -1100,116 +1094,37 @@ impl Parfait {
                         Sense::click_and_drag(),
                     );
                     let doc = &self.documents.active_session.document;
-                    let row_label =
-                        crate::ui_text::display_name(&doc.layers[layer].name);
                     self.paint_layer_color(ui, layer, rect);
-                    if selection_layer {
-                        let badge = Rect::from_min_size(
-                            thumbnail.right_bottom() - egui::vec2(14., 14.),
-                            egui::vec2(14., 14.),
-                        );
-                        crate::widgets::paint_flat_icon(
-                            ui,
-                            badge,
-                            Icon::SelectionPen,
-                            true,
-                            14.,
-                        );
-                    }
-                    if let Some(node) = doc.native_content(layer) {
-                        let icon = match node.body().as_ref() {
-                            parfait_core::LayerContent::Text(_) => Icon::Text,
-                            parfait_core::LayerContent::Vector(_) => {
-                                Icon::Vector
-                            }
-                        };
-                        let badge = Rect::from_min_size(
-                            thumbnail.right_bottom() - egui::vec2(13., 13.),
-                            egui::vec2(13., 13.),
-                        );
-                        ui.painter().rect_filled(
-                            badge,
-                            1.,
-                            crate::theme::tone(
-                                ui,
-                                44,
-                                ui.visuals().extreme_bg_color,
-                            ),
-                        );
-                        paint_icon(ui, badge, icon, Color32::from_gray(225));
-                    }
-                    response.widget_info(|| {
-                        egui::WidgetInfo::selected(
-                            egui::WidgetType::SelectableLabel,
-                            ui.is_enabled(),
-                            chosen,
-                            &row_label,
+                    let editing =
+                        self.documents.active_session.layer_ui.list.rename
+                            == Some(doc.layers[layer].id);
+                    #[cfg(test)]
+                    ui.data_mut(|d| {
+                        d.insert_temp(
+                            egui::Id::new(("layer_row_id", layer)),
+                            response.id,
                         )
                     });
-                    let name = Rect::from_min_max(
-                        rect.min + egui::vec2(text_left, height * 0.5 - 1.),
-                        rect.max - egui::vec2(controls_width, 1.),
+                    let name = row::label(
+                        ui, doc, layer, thumbnail, &response, chosen, editing,
                     );
-                    let text = format!(
-                        "{:.0}%  {}{}{}",
-                        self.documents.active_session.document.layers[layer]
-                            .opacity
-                            * 100.,
-                        crate::layer_controls::blend_label(
-                            self.documents.active_session.document.layers
-                                [layer]
-                                .blend_mode
-                        ),
-                        if self.documents.active_session.document.layers[layer]
-                            .reference
-                        {
-                            "  참조"
-                        } else {
-                            ""
-                        },
-                        if self.documents.active_session.document.layers[layer]
-                            .draft
-                        {
-                            "  밑그림"
-                        } else {
-                            ""
-                        },
-                    );
-                    clipped_text(
-                        ui,
-                        rect.min + egui::vec2(text_left, height * 0.5 - 17.),
-                        &text,
-                        11.,
-                        name.right() - name.left(),
-                        if self.documents.active_session.document.layers[layer]
-                            .blend_mode
-                            == parfait_core::BlendMode::Through
-                            && self.documents.active_session.document.layers
-                                [layer]
-                                .clipped
-                        {
-                            crate::layer_controls::SUPPRESSED_BLEND
-                        } else {
-                            ui.visuals().text_color()
-                        },
-                    );
-                    if self.documents.active_session.layer_ui.list.rename
-                        == Some(
-                            self.documents.active_session.document.layers
-                                [layer]
-                                .id,
-                        )
-                    {
+                    if editing {
                         self.layer_name_editor(ui, layer, name);
                     } else {
-                        clipped_text(
-                            ui,
-                            name.min,
-                            &row_label,
-                            12.,
-                            name.width(),
-                            ui.visuals().text_color(),
-                        );
+                        row::focus(ui, &response);
+                        // The ordered drag tracker handles pointer presses. Space,
+                        // Enter and accessibility activation have no pointer press.
+                        if response.clicked()
+                            && !response
+                                .clicked_by(egui::PointerButton::Primary)
+                        {
+                            self.layer_click(
+                                layer,
+                                ui.input(|i| i.modifiers),
+                                false,
+                            );
+                            ui.ctx().request_repaint();
+                        }
                     }
                     let lock = Rect::from_min_size(
                         egui::pos2(rect.right() - 21., rect.bottom() - 22.),
@@ -1248,7 +1163,7 @@ impl Parfait {
                                 ui.visuals().text_color(),
                             ),
                         );
-                    } else if locked.hovered() {
+                    } else if locked.hovered() || locked.has_focus() {
                         paint_icon(
                             ui,
                             lock,
@@ -1260,18 +1175,24 @@ impl Parfait {
                             ),
                         );
                     }
+                    row::focus(ui, &locked);
                     if locked.clicked() {
                         self.execute_layer_command(Command::LayerLock, layer);
                         ui.ctx().request_repaint();
                     }
                     locked
                         .on_hover_text(self.keymap.tooltip(Command::LayerLock));
-                    let alpha_rect = if compact {
+                    let alpha_rect = if stacked_locks {
+                        Rect::from_min_size(
+                            egui::pos2(lock.left(), rect.top()),
+                            egui::vec2(20., 20.),
+                        )
+                    } else if compact {
                         Rect::from_min_size(lock.min, egui::Vec2::ZERO)
                     } else {
                         lock.translate(egui::vec2(-22., 0.))
                     };
-                    let alpha_enabled = !compact
+                    let alpha_enabled = (stacked_locks || !compact)
                         && self.documents.active_session.document.layers[layer]
                             .kind
                             == parfait_core::LayerKind::Raster;
@@ -1303,7 +1224,8 @@ impl Parfait {
                         && (self.documents.active_session.document.layers
                             [layer]
                             .alpha_locked
-                            || alpha.hovered())
+                            || alpha.hovered()
+                            || alpha.has_focus())
                     {
                         widgets_alpha_icon(
                             ui,
@@ -1313,6 +1235,7 @@ impl Parfait {
                                 .alpha_locked,
                         );
                     }
+                    row::focus(ui, &alpha);
                     if alpha.clicked() {
                         self.execute_layer_command(
                             Command::LayerAlphaLock,
@@ -1877,25 +1800,4 @@ fn paint_icon(ui: &egui::Ui, rect: Rect, icon: Icon, color: Color32) {
         egui::FontId::new(13., egui::FontFamily::Name("icons".into())),
         color,
     );
-}
-fn clipped_text(
-    ui: &egui::Ui,
-    origin: Pos2,
-    text: &str,
-    size: f32,
-    width: f32,
-    color: Color32,
-) {
-    let galley = ui.painter().layout(
-        text.to_owned(),
-        egui::FontId::proportional(size),
-        color,
-        f32::INFINITY,
-    );
-    ui.painter()
-        .with_clip_rect(ui.clip_rect().intersect(Rect::from_min_size(
-            origin,
-            egui::vec2(width.max(0.), size + 5.),
-        )))
-        .galley(origin, galley, color);
 }
