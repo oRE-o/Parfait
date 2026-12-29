@@ -717,6 +717,7 @@ fn start_guide_routes_open_drafts_without_changing_preferences_or_art() {
         ToolKeyPresets,
         EditPreferences,
         EditPressure,
+        FormatHub,
         ShortcutGuide,
     ] {
         let dir = tempfile::tempdir().unwrap();
@@ -758,6 +759,7 @@ fn start_guide_routes_open_drafts_without_changing_preferences_or_art() {
                 Page::Interface
             ),
             EditPressure => assert!(app.calibration_dialog.is_some()),
+            FormatHub => assert!(app.tip_import.browsing_formats()),
             ShortcutGuide => assert!(app.show_help),
             _ => unreachable!(),
         }
@@ -1439,4 +1441,61 @@ fn skin_drop_compare_keeps_other_drafts_and_rejects_invalid_accent() {
     tap(&mut app, &ctx, Id::new("settings_cancel"));
     assert_eq!(app.preview_options(), &before);
     assert_eq!(app.documents.active_session.document, art);
+}
+
+#[test]
+fn start_guide_shows_user_bindings_and_opens_editors_without_switching_tools() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+    let ctx = Context::default();
+    crate::theme::apply(&ctx);
+    let tool = app.tools.category;
+    let before = app.documents.active_session.document.clone();
+    let command = Command::ToolEraser;
+    let old = app.keymap.chords(command).next().unwrap();
+    let custom = crate::shortcuts::Chord::new(Key::F7, false, false, false);
+    app.keymap.assign(command, Some(old), custom, true).unwrap();
+    app.settings.start_open = true;
+    for _ in 0..4 {
+        frame(&mut app, &ctx, vec![]);
+    }
+    let output = frame(&mut app, &ctx, vec![]);
+    assert!(visible(&output, "F7"));
+    click(&mut app, &ctx, Id::new(("start_key", command)));
+    assert!(!app.settings.start_open);
+    assert_eq!(app.shortcut_editor.as_ref().unwrap().selected, command);
+    assert_eq!(app.keymap.hint(command), "F7");
+    assert_eq!(app.tools.category, tool);
+    assert_eq!(app.documents.active_session.document, before);
+}
+
+#[test]
+fn start_guide_numbers_respect_repeats_ime_modifiers_and_escape() {
+    let (_dir, mut app, ctx) = setup();
+    app.settings.dialog = None;
+    app.settings.start_open = true;
+    for _ in 0..4 {
+        narrow(&mut app, &ctx, vec![]);
+    }
+    // egui computes repeat from the pressed-key set. Hold 1 while releasing Cmd.
+    let mut modified = key(Key::Num1);
+    if let Event::Key { modifiers, .. } = &mut modified {
+        *modifiers = Modifiers::COMMAND;
+    }
+    for events in [
+        vec![modified],
+        vec![key(Key::Num1)],
+        vec![Event::Ime(ImeEvent::Commit("가".into())), key(Key::Num2)],
+    ] {
+        narrow(&mut app, &ctx, events);
+        assert!(app.settings.start_open);
+    }
+    narrow(&mut app, &ctx, vec![key(Key::Num4), key(Key::Escape)]);
+    assert!(!app.dialog_open());
+    app.settings.start_open = true;
+    for _ in 0..4 {
+        narrow(&mut app, &ctx, vec![]);
+    }
+    narrow(&mut app, &ctx, vec![key(Key::Num5)]);
+    assert!(app.tip_import.browsing_formats() && !app.settings.start_open);
 }
