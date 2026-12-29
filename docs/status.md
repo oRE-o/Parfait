@@ -1,6 +1,8 @@
 # 구현 현황
 
-2026년 12월 29일 기준으로 [최신 인계와 검증](continuous-improvement-handoff-2026-12-29.md)과 [다음 개선 과제](next-improvements.md)를 먼저 읽는다. [파일 형식·가져오기 도구](brush-workflow-2026-12-28.md#파일-형식과-가져오기-도구)에서 브러시·색상표·키·환경 설정·스킨·배치를 검색한다. [실행 화면](images/filetools-2026-12-29.png)
+12월 29일 저녁 [작업 화면 개선 21건과 마감 검사](ui-sprint-2026-12-29.md#마감-검증과-인계)를 반영했다. [새 기본 화면](images/ui-compact-type-2026-12-29.png)은 11pt이며 기존에 저장한 크기는 유지한다. [그림을 연 화면](images/ui-final-demo-2026-12-29.png)과 [다음 실기 순서](ui-sprint-2026-12-29.md#다음-실기-순서)를 참고한다.
+
+이전 작업은 [12월 29일 새벽 브러시와 설정 인계](continuous-improvement-handoff-2026-12-29.md)에, 남은 항목은 [다음 개선 과제](next-improvements.md)에 정리했다. [파일 형식·가져오기 도구](brush-workflow-2026-12-28.md#파일-형식과-가져오기-도구)에서 브러시·색상표·키·환경 설정·스킨·배치를 검색한다. [실행 화면](images/filetools-2026-12-29.png)
 
 [12월 27~28일](continuous-improvement-handoff-2026-12-28.md)에는 [스킨과 공통 아이콘, 작업 공간, 저장·복구와 PSD 교환](ui-development-2026-12-27.md)을 개선했다. [최종 작업 화면](images/final-workspace-2026-12-28.png)
 
