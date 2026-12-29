@@ -28,6 +28,7 @@ impl Parfait {
             _ => return,
         };
         self.exports.dialog = Some(ExportDialog {
+            preview: Default::default(),
             keys: Default::default(),
             owner,
             initial_layered: false,
@@ -92,16 +93,19 @@ impl ExportDialog {
         )
     }
 
-    fn details(&mut self, ui: &mut egui::Ui, document: &Document) {
-        ui.label(format!(
-            "{} × {} px · RGB / 8비트",
-            document.width, document.height
-        ));
+    fn details(&mut self, ui: &mut egui::Ui, document: &Document, wide: bool) {
+        ui.spacing_mut().item_spacing.y = 7.;
+        if !wide {
+            ui.weak(format!(
+                "{} × {} px · RGB / 8비트",
+                document.width, document.height
+            ));
+        }
         if matches!(self.format, Format::Psd(_)) {
             crate::widgets::psd_mode(ui, &mut self.options.layered, true, true);
             self.copy = self.options.layered;
         }
-        if self.copy || matches!(self.format, Format::Psd(_)) {
+        if !wide {
             let suggested = self.filename(&document.name);
             ui.add(egui::Label::new(suggested.as_str()).truncate())
                 .on_hover_text(suggested);
@@ -109,6 +113,7 @@ impl ExportDialog {
         if self.format != Format::Project {
             ui.checkbox(&mut self.options.include_drafts, "밑그림 포함");
         }
+        ui.separator();
         match &mut self.format {
             Format::Project => {
                 ui.label("밑그림과 숨긴 레이어를 포함해 현재 그림을 편집 가능한 작업 파일로 저장합니다.");
@@ -116,6 +121,11 @@ impl ExportDialog {
                     ui.label("사본에는 퀵 마스크가 선택 범위로 저장됩니다.");
                 }
                 ui.label("기존 파일과 다른 새 이름을 선택하세요.");
+                if !wide {
+                    ui.collapsing("미리보기", |ui| {
+                        self.preview_ui(ui, document, 158.)
+                    });
+                }
                 ui.weak("저장한 뒤에도 원본에서 계속 작업합니다. 원본의 미저장 상태와 실행 취소 기록은 그대로입니다.");
                 return;
             }
@@ -135,7 +145,13 @@ impl ExportDialog {
         {
             ui.weak("선택 레이어는 그림 출력에 포함되지 않습니다. 영역을 보존하려면 Parfait 작업 파일을 저장해 주세요.");
         }
-        ui.weak("원본의 경로와 저장 상태는 그대로입니다. 편집 내용은 Parfait 작업 파일에 따로 저장하세요.");
+        if !wide {
+            ui.collapsing("미리보기", |ui| {
+                self.preview_ui(ui, document, 158.)
+            });
+        }
+        ui.separator();
+        ui.weak("원본은 그대로 유지됩니다. 편집 내용은 Parfait 작업 파일에 따로 저장하세요.");
     }
 
     pub(super) fn controls(
@@ -153,15 +169,46 @@ impl ExportDialog {
             {
                 submit = self.keys.apply_shortcut(ctx);
             }
-            let width = (ctx.content_rect().width() - 52.).clamp(180., 460.);
+            let wide = ctx.content_rect().width() >= 760.
+                && ctx.content_rect().height() >= 500.;
+            let width = (ctx.content_rect().width() - 52.)
+                .clamp(180., if wide { 780. } else { 486. });
             ui.set_width(width);
             let action =
                 if self.copy { "복제 저장" } else { "통합 내보내기" };
-            if matches!(self.format, Format::Psd(_)) {
-                ui.heading("PSD 저장 방식");
-            } else {
-                ui.heading(format!("{} {action}", self.format.label()));
-            }
+            ui.horizontal(|ui| {
+                use crate::widgets::{Icon, paint_flat_icon};
+                let (slot, _) = ui.allocate_exact_size(
+                    egui::Vec2::splat(26.),
+                    egui::Sense::hover(),
+                );
+                let (icon, title) = match self.format {
+                    Format::Psd(_) => {
+                        (Icon::PsdFile, "PSD 저장 방식".to_owned())
+                    }
+                    Format::Project => {
+                        (Icon::Layers, format!("Parfait {action}"))
+                    }
+                    _ => (
+                        Icon::Material,
+                        format!("{} {action}", self.format.label()),
+                    ),
+                };
+                paint_flat_icon(ui, slot, icon, false, 24.);
+                ui.heading(title);
+                if wide {
+                    ui.with_layout(
+                        egui::Layout::right_to_left(egui::Align::Center),
+                        |ui| {
+                            ui.label(
+                                egui::RichText::new("채널당 8비트")
+                                    .size(13.)
+                                    .weak(),
+                            );
+                        },
+                    );
+                }
+            });
             ui.separator();
             let line = ui.text_style_height(&egui::TextStyle::Button);
             let start = ui.cursor().top();
@@ -177,7 +224,36 @@ impl ExportDialog {
                 .min_scrolled_height(60.)
                 .auto_shrink([false, true])
                 .show(ui, |ui| {
-                    self.details(ui, document);
+                    if wide {
+                        ui.spacing_mut().item_spacing.x = 16.;
+                        ui.horizontal_top(|ui| {
+                            let preview_width =
+                                (ui.available_width() * 0.39).floor();
+                            ui.vertical(|ui| {
+                                ui.set_width(preview_width);
+                                ui.spacing_mut().item_spacing =
+                                    egui::vec2(6., 7.);
+                                let h = (ctx.content_rect().height() * 0.34)
+                                    .clamp(158., 220.);
+                                self.preview_ui(ui, document, h);
+                                let name = self.filename(&document.name);
+                                ui.add(
+                                    egui::Label::new(
+                                        egui::RichText::new(&name).strong(),
+                                    )
+                                    .truncate(),
+                                )
+                                .on_hover_text(name);
+                            });
+                            ui.vertical(|ui| {
+                                ui.set_width(ui.available_width());
+                                ui.spacing_mut().item_spacing.x = 6.;
+                                self.details(ui, document, true);
+                            });
+                        });
+                    } else {
+                        self.details(ui, document, false);
+                    }
                 });
             #[cfg(test)]
             {
@@ -233,7 +309,15 @@ impl ExportDialog {
                         *options = JpegOptions::default();
                     }
                 }
-                if ui.available_width() > line * 5.8 {
+                if wide {
+                    ui.label(
+                        egui::RichText::new(format!(
+                            "{APPLY} 저장 위치 선택     Esc 취소"
+                        ))
+                        .size(13.)
+                        .weak(),
+                    );
+                } else if ui.available_width() > line * 5.8 {
                     ui.weak(APPLY);
                 }
             });
@@ -300,15 +384,37 @@ fn psd_summary(
     if layers == 0 {
         ui.label("그림 레이어가 없어 투명한 이미지로 저장합니다.");
     } else if options.layered {
-        ui.strong(format!(
-            "레이어와 폴더 {layers}개 · 숨긴 레이어도 파일에 남습니다."
-        ));
+        ui.strong(format!("레이어와 폴더 {layers}개 · 숨긴 레이어 포함"));
         ui.label("이름·표시·불투명도·합성 모드·마스크를 보존합니다.");
         if rasterized > 0 {
             ui.label(format!("텍스트·벡터·용지·채우기 중 {rasterized}개는 픽셀 레이어로 바뀝니다."));
         }
         if drafts > 0 && !options.include_drafts {
-            ui.strong(format!("밑그림 {drafts}개는 숨김 상태로 저장됩니다. 픽셀을 빼려면 통합 이미지를 선택하세요."));
+            egui::Frame::group(ui.style())
+                .fill(ui.visuals().faint_bg_color)
+                .show(ui, |ui| {
+                    ui.horizontal_top(|ui| {
+                        let (slot, _) = ui.allocate_exact_size(
+                            egui::Vec2::splat(18.),
+                            egui::Sense::hover(),
+                        );
+                        crate::widgets::paint_flat_icon(
+                            ui,
+                            slot,
+                            crate::widgets::Icon::EyeSlash,
+                            false,
+                            17.,
+                        );
+                        ui.vertical(|ui| {
+                            ui.strong(format!(
+                                "밑그림 {drafts}개는 숨긴 채 저장합니다."
+                            ));
+                            ui.label(
+                                "픽셀까지 제외하려면 통합 이미지를 선택하세요.",
+                            );
+                        });
+                    });
+                });
         }
     } else {
         ui.strong("보이는 결과만 한 장으로 저장합니다.");

@@ -26,6 +26,7 @@ mod folder_ui;
 mod history_palette;
 mod image_edit;
 mod image_import;
+mod image_preview;
 mod layer_commands;
 mod layer_controls;
 mod layer_details;
@@ -285,6 +286,13 @@ fn run() -> anyhow::Result<()> {
                 "comic-workspace" if once.is_some() => {
                     shortcuts::Command::ComicWorkspace
                 }
+                "export-jpeg" if once.is_some() => {
+                    shortcuts::Command::ExportJpeg
+                }
+                "export-psd" if once.is_some() => shortcuts::Command::ExportPsd,
+                "export-png" if once.is_some() => {
+                    shortcuts::Command::SaveCopyPng
+                }
                 "new-drawing" if once.is_some() => {
                     shortcuts::Command::NewDrawing
                 }
@@ -308,6 +316,9 @@ fn run() -> anyhow::Result<()> {
             (values.len() == 3 && values.iter().all(|n| n.is_finite()))
                 .then(|| [values[0], values[1], values[2]])
         });
+    if once.is_some() && args.iter().any(|a| a == "--demo-export") {
+        app.new_document_tab(diagnostics::export_sample())?;
+    }
     if once.is_some() && args.iter().any(|a| a == "--demo-layers") {
         app.new_document_tab(layers::preview_stack())?;
         if args.iter().any(|a| a == "--navigator-detail") {

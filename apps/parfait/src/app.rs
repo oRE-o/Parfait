@@ -813,6 +813,7 @@ impl Parfait {
         if !self.image_edit_preview_pending()
             && !self.image_import.preview_pending()
             && !self.psd_import.preview_pending()
+            && !self.export_preview_pending()
             && !self.tip_import.preview_pending()
             && !self.brush_library.sample_pending
             && let Some(mut capture) = self.capture.take()
@@ -824,6 +825,7 @@ impl Parfait {
                     self.psd_import.dismiss_capture_preview();
                     self.tip_import = Default::default();
                     self.dismiss_brush_export();
+                    self.exports.dialog = None;
                     self.request_close(&ctx)
                 }
                 Ok(true) => {}

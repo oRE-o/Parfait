@@ -27,10 +27,31 @@ impl JpegOptions {
             0,
             "",
         );
-        ui.weak("값이 높을수록 압축 손실이 줄고 파일이 커집니다.");
+        ui.horizontal_wrapped(|ui| {
+            for (value, label) in
+                [(70, "작은 파일"), (90, "고화질"), (100, "최고 품질")]
+            {
+                let button = ui.selectable_label(
+                    self.quality == value,
+                    format!("{label}  {value}"),
+                );
+                #[cfg(test)]
+                ui.data_mut(|d| {
+                    d.insert_temp(
+                        egui::Id::new(("jpeg_quality", value)),
+                        button.rect,
+                    )
+                });
+                if button.clicked() {
+                    self.quality = value;
+                }
+            }
+        });
+        ui.weak("품질을 높이면 압축 손실이 줄고 파일이 커집니다.");
+        ui.separator();
         background_controls(ui, &mut self.background);
         ui.label("JPEG에는 투명도가 없어 선택한 배경색과 합성합니다.");
-        ui.weak("RGB 8비트 · 손실 압축 · 레이어는 하나의 이미지로 통합됩니다.");
+        ui.weak("손실 압축 · 보이는 레이어를 한 장으로 합칩니다.");
     }
 }
 
@@ -38,11 +59,16 @@ pub(super) fn background_controls(ui: &mut egui::Ui, background: &mut [u8; 3]) {
     ui.horizontal_wrapped(|ui| {
         ui.label("투명 영역 배경");
         ui.color_edit_button_srgb(background);
-        if ui.selectable_label(*background == [255; 3], "흰색").clicked() {
-            *background = [255; 3];
-        }
-        if ui.selectable_label(*background == [0; 3], "검정").clicked() {
-            *background = [0; 3];
+        for (value, label) in [(255, "흰색"), (128, "회색"), (0, "검정")]
+        {
+            let button = ui.selectable_label(*background == [value; 3], label);
+            #[cfg(test)]
+            ui.data_mut(|d| {
+                d.insert_temp(egui::Id::new(("matte", value)), button.rect)
+            });
+            if button.clicked() {
+                *background = [value; 3];
+            }
         }
     });
 }
