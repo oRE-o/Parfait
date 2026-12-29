@@ -645,6 +645,54 @@ fn navigator_click_drag_escape_and_release_preserve_artwork_redo_and_texture() {
     assert_eq!(app.documents.active_session.document, original);
     assert_eq!(app.documents.active_session.history.state_id(), history);
     assert!(app.documents.active_session.history.can_redo());
+    // A quick pen drag may be packed into one frame with a hover sample
+    // after release. The down event defines the grip on the reflected view.
+    let from = point(target + egui::vec2(3., 2.));
+    let to = point(target + egui::vec2(14., 8.));
+    frame(
+        &mut app,
+        &ctx,
+        vec![
+            button(from, true),
+            egui::Event::PointerMoved(to),
+            button(to, false),
+            egui::Event::PointerMoved(image.center()),
+        ],
+    )
+    .textures_delta
+    .clear();
+    let center = target + egui::vec2(11., 6.);
+    near(
+        app.documents.active_session.view.document(
+            canvas.center(),
+            canvas,
+            size,
+        ),
+        center,
+    );
+    assert!(app.documents.active_session.view.navigator_drag.is_none());
+    let outside = image.left_top() - egui::vec2(0., 3.);
+    frame(
+        &mut app,
+        &ctx,
+        vec![
+            button(outside, true),
+            egui::Event::PointerMoved(pos),
+            button(pos, false),
+        ],
+    )
+    .textures_delta
+    .clear();
+    near(
+        app.documents.active_session.view.document(
+            canvas.center(),
+            canvas,
+            size,
+        ),
+        center,
+    );
+    assert_eq!(app.documents.active_session.document, original);
+    assert_eq!(app.documents.active_session.history.state_id(), history);
     // A canvas view command after palette drawing must schedule its frame update.
     app.documents.active_session.view.step_zoom(-1);
     let mut out = frame(&mut app, &ctx, vec![]);
@@ -924,6 +972,55 @@ fn view_presets_from_both_reset_menus_are_absolute_and_keep_tab_center() {
         let canvas = rect(&ctx, "canvas_rect");
         near(view.document(canvas.center(), canvas, size), center);
     }
+    app.display.zoom_levels =
+        serde_json::from_str("[33.33,125.25,350]").unwrap();
+    for (navigator, percent) in [(true, 125.25_f32), (false, 350.)] {
+        let actual = view_button_rect(&ctx, navigator, Command::ActualSize);
+        click(&mut app, actual.center(), PointerButton::Secondary);
+        let entry = ctx
+            .data(|d| {
+                d.get_temp::<egui::Rect>(egui::Id::new((
+                    "scale_choice",
+                    percent.to_bits(),
+                )))
+            })
+            .unwrap();
+        assert!(ctx.content_rect().contains_rect(entry));
+        click(&mut app, entry.center(), PointerButton::Primary);
+        let view = &app.documents.active_session.view;
+        assert!(
+            (view.zoom * 100. - percent).abs() < 0.001,
+            "zoom = {}",
+            view.zoom
+        );
+        near(
+            view.document(
+                rect(&ctx, "canvas_rect").center(),
+                rect(&ctx, "canvas_rect"),
+                size,
+            ),
+            center,
+        );
+        assert!(view.flip_horizontal && app.command_selected(Command::View270));
+    }
+    app.display.navigator_controls = false;
+    for _ in 0..3 {
+        draw(&mut app, vec![]);
+    }
+    let caption = rect(&ctx, "navigator_scale_menu");
+    assert!(caption.bottom() <= rect(&ctx, "navigator_image").top());
+    click(&mut app, caption.center(), PointerButton::Primary);
+    let target = ctx
+        .data(|d| {
+            d.get_temp::<egui::Rect>(egui::Id::new((
+                "scale_choice",
+                33.33_f32.to_bits(),
+            )))
+        })
+        .unwrap();
+    assert!(ctx.content_rect().contains_rect(target));
+    click(&mut app, target.center(), PointerButton::Primary);
+    assert!((app.documents.active_session.view.zoom - 0.3333).abs() < 0.0001);
     app.new_document_tab(Document::new(32, 24)).unwrap();
     assert_eq!(app.documents.active_session.view.angle, 0.);
     assert!(app.activate_document(first, true));

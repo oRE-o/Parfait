@@ -303,6 +303,12 @@ fn run() -> anyhow::Result<()> {
         });
     if once.is_some() && args.iter().any(|a| a == "--demo-layers") {
         app.new_document_tab(layers::preview_stack())?;
+        if args.iter().any(|a| a == "--navigator-detail") {
+            let view = &mut app.documents.active_session.view;
+            view.rotate_to(17_f32.to_radians());
+            view.request_zoom(canvas::ViewZoom::Scale(2.));
+            view.pan = eframe::egui::vec2(110., 36.);
+        }
     }
     if args.iter().any(|a| a == "--demo-tabs")
         && app.documents.tab_order.len() == 1
@@ -386,6 +392,8 @@ fn run() -> anyhow::Result<()> {
         once.is_some() && args.iter().any(|s| s == "--brush-rename");
     let preview_recent =
         once.is_some() && args.iter().any(|s| s == "--brush-recent");
+    let preview_scale_menu =
+        once.is_some() && args.iter().any(|a| a == "--scale-menu");
     let preview_layer_blend =
         once.is_some() && args.iter().any(|a| a == "--layer-blend");
     let preview_layer_menu =
@@ -548,6 +556,13 @@ fn run() -> anyhow::Result<()> {
             }
             if preview_recent {
                 app.preview_recent_brushes(&cc.egui_ctx);
+            } else if preview_scale_menu {
+                cc.egui_ctx.data_mut(|d| {
+                    d.insert_temp(
+                        eframe::egui::Id::new("capture_scale_menu"),
+                        true,
+                    )
+                });
             } else if preview_layer_blend {
                 cc.egui_ctx.data_mut(|d| {
                     d.insert_temp(
