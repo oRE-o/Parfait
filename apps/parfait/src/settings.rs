@@ -1,4 +1,3 @@
-use crate::file_dialog::GuardedDialog;
 use crate::{app::Parfait, display::DisplaySettings, shortcuts::Command};
 use eframe::egui;
 use serde::{Deserialize, Serialize};
@@ -23,6 +22,7 @@ pub(crate) mod search;
 mod start;
 #[cfg(test)]
 mod tests;
+mod typography;
 
 /// Interaction preferences are independent of the active workspace.
 #[derive(
@@ -143,7 +143,7 @@ impl Default for Options {
             clipboard_write: true,
             autosave_delay_ms: 400,
             font_path: None,
-            font_size: 12.,
+            font_size: crate::theme::DEFAULT_UI_FONT_SIZE,
             skin: Default::default(),
             brightness: Default::default(),
             accent: Default::default(),
@@ -461,13 +461,7 @@ impl Parfait {
                     EditCommandBarSettings|EditQuickSettings|EditToolCycleSettings=>{
                         command_list(ui, &mut dialog, &self.keymap, height);
                     }
-                    EditFontSettings=>{
-                        ui.label("기본 UI 글꼴은 Pretendard입니다. 다른 TTF/OTF 파일을 선택하면 기본 글꼴 앞에 추가합니다.");
-                        ui.label(dialog.candidate.font_path.as_ref().map_or("기본 글꼴".into(),|p|p.display().to_string()));
-                        if ui.button("글꼴 파일 추가 / 선택…").clicked()&&let Some(path)=rfd::FileDialog::new().add_filter("OpenType", &["ttf","otf"]).guarded(ctx).pick_file(){dialog.candidate.font_path=Some(path);}
-                        if ui.button("기본 글꼴로 복원").clicked(){dialog.candidate.font_path=None;}
-                        crate::widgets::numeric_slider(ui,&mut dialog.candidate.font_size,8. ..=24.,"UI 글꼴 크기",1,"");
-                    }
+                    EditFontSettings=>typography::controls(ui, &mut dialog.candidate),
                     EditPrivacySettings=>{
                         ui.label("클립보드 이미지·SVG 읽기와 쓰기를 허용할지 정합니다. 계정이나 원격 전송 서비스는 사용하지 않습니다.");
                         ui.checkbox(&mut dialog.candidate.remember_recent_files,"최근 사용 파일 기록 (끄면 기존 목록도 비웁니다)");
@@ -621,15 +615,7 @@ fn apply_font(ctx: &egui::Context, options: &Options) -> anyhow::Result<()> {
     }
     ctx.set_fonts(fonts);
     ctx.style_mut_of(egui::Theme::Dark, |style| {
-        for text in [
-            egui::TextStyle::Body,
-            egui::TextStyle::Button,
-            egui::TextStyle::Monospace,
-        ] {
-            style
-                .text_styles
-                .insert(text, egui::FontId::proportional(options.font_size));
-        }
+        crate::theme::set_ui_text_size(style, options.font_size);
     });
     Ok(())
 }

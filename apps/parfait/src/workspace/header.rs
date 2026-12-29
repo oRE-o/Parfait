@@ -75,11 +75,8 @@ pub(super) fn paint(
         } else {
             v.text_color()
         };
-        let size = if classic {
-            12.
-        } else {
-            egui::TextStyle::Body.resolve(ui.style()).size.clamp(13., 15.)
-        };
+        let size =
+            crate::theme::title_size(ui, if classic { 12. } else { 15. });
         let left = rect.left() + 26.;
         let right = drag.rect.right() - if fixed { 21. } else { 3. };
         let mut job = egui::text::LayoutJob::simple_singleline(
