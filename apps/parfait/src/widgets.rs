@@ -777,6 +777,19 @@ pub(crate) fn paint_flat_icon(
     } else {
         crate::theme::tone(ui, 196, ui.visuals().text_color())
     };
+    // A hollow star is available to save. A filled star is already saved.
+    if kind == Icon::Favorite && !selected {
+        let points = (0..10)
+            .map(|i| {
+                let angle = (i as f32 * 0.2 - 0.5) * std::f32::consts::PI;
+                let radius = if i % 2 == 0 { 0.32 } else { 0.165 };
+                rect.center() + egui::Vec2::angled(angle) * (side * radius)
+            })
+            .collect();
+        ui.painter()
+            .add(egui::Shape::closed_line(points, Stroke::new(1.35, color)));
+        return;
+    }
     if tool_icons::paint(ui.painter(), rect, kind, color, side) {
         return;
     }

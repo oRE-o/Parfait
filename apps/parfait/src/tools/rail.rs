@@ -5,7 +5,7 @@ use crate::shortcuts::Command;
 use egui::{Rect, Ui, vec2};
 
 impl ToolCategory {
-    fn english(self) -> &'static str {
+    pub(crate) fn english(self) -> &'static str {
         match self {
             Self::Operation => "Operation",
             Self::Move => "Navigation",

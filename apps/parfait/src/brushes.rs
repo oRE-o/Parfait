@@ -143,6 +143,11 @@ impl BrushLibrary {
         if self.preview_mode == BrushSamples::Name {
             return None;
         }
+        // The management menu can restore missing presets between the
+        // search popup and the dock list in this frame.
+        if self.previews.len() <= index {
+            self.previews.resize_with(index + 1, || None);
+        }
         let slot = &mut self.previews[index];
         if slot.as_ref().is_none_or(|(cached, _)| cached != brush) {
             if !*can_render {
@@ -655,6 +660,16 @@ impl Parfait {
         #[cfg(test)]
         self.brush_library.targets.clear();
         ui.spacing_mut().item_spacing = egui::vec2(2., 1.);
+        // Finder and dock share one texture cache and one render budget.
+        let mode = self.preview_options().brush_samples;
+        if self.brush_library.preview_mode != mode {
+            self.brush_library.previews.clear();
+            self.brush_library.preview_mode = mode;
+        }
+        self.brush_library.previews.resize_with(self.presets.len(), || None);
+        let mut can_render = !ui.input(|i| i.pointer.any_down())
+            && self.documents.active_session.editing.stroke.is_none();
+        self.brush_library.sample_pending = false;
         let start = ui.cursor().top();
         ui.horizontal(|ui| {
             let recent = !self.brush_library.imported.is_empty();
@@ -666,9 +681,9 @@ impl Parfait {
                     .truncate(),
             );
             if recent {
-                self.brush_finder(ui, true);
+                self.brush_finder(ui, true, &mut can_render);
             }
-            self.brush_finder(ui, false);
+            self.brush_finder(ui, false, &mut can_render);
             self.brush_library_menu(ui);
         });
         ui.separator();
@@ -688,17 +703,6 @@ impl Parfait {
             .show(ui, |ui| {
                 self.nonbrush_rows(ui);
                 let reveal = self.brush_library.reveal.take();
-                let mode = self.preview_options().brush_samples;
-                if self.brush_library.preview_mode != mode {
-                    self.brush_library.previews.clear();
-                    self.brush_library.preview_mode = mode;
-                }
-                self.brush_library
-                    .previews
-                    .resize_with(self.presets.len(), || None);
-                let mut can_render = !ui.input(|i| i.pointer.any_down())
-                    && self.documents.active_session.editing.stroke.is_none();
-                self.brush_library.sample_pending = false;
                 let mut remove = None;
                 let indices: Vec<_> = (0..self.presets.len())
                     .filter(|&index| {
@@ -1744,6 +1748,157 @@ mod tests {
         assert!(
             !app.brush_library.targets.iter().any(|(name, _)| name == "Recent")
         );
+    }
+
+    #[test]
+    fn finder_searches_assigned_categories_and_keeps_focus_after_starring() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx);
+        let original = app.tip_name.clone();
+        let index = 1;
+        app.tools.assign(
+            app.presets[index].name.clone(),
+            crate::tools::ToolCategory::Move,
+        );
+        library_frame(&mut app, &ctx, 210., vec![]);
+        library_click(&mut app, &ctx, "Finder");
+        for term in ["이 동", "NaVIgation"] {
+            library_frame(
+                &mut app,
+                &ctx,
+                210.,
+                vec![egui::Event::Text(term.into())],
+            );
+            assert_eq!(app.brush_library.query, term);
+            let row = library_target(&app, "Find 1");
+            assert!(
+                !app.brush_library
+                    .targets
+                    .iter()
+                    .any(|(label, _)| label == "Find 0")
+            );
+            assert!(row.right() < library_target(&app, "Brush 1").left());
+            if term == "이 동" {
+                library_click(&mut app, &ctx, "Favorite 1");
+                assert!(app.presets[index].favorite);
+                assert!(ctx.text_edit_focused());
+                library_click(&mut app, &ctx, "Clear search");
+            }
+        }
+        assert_eq!(app.tip_name, original);
+        library_click(&mut app, &ctx, "Brush 1");
+        assert!(app.brush_details.open);
+        assert_eq!(app.tip_name, app.presets[index].name);
+    }
+
+    #[test]
+    fn finder_shares_one_preview_per_frame_with_dock_and_respects_name_mode() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx);
+        app.options.brush_samples = BrushSamples::Name;
+        library_frame(&mut app, &ctx, 210., vec![]);
+        library_click(&mut app, &ctx, "Finder");
+        assert!(app.brush_library.previews.iter().all(Option::is_none));
+        for mode in [BrushSamples::Stroke, BrushSamples::Tip] {
+            app.options.brush_samples = mode;
+            let mut count = 0;
+            for _ in 0..app.presets.len() {
+                library_frame(&mut app, &ctx, 210., vec![]);
+                let next = app.brush_library.previews.iter().flatten().count();
+                assert!(next <= count + 1);
+                count = next;
+                if !app.brush_library.sample_pending {
+                    break;
+                }
+            }
+            assert!(!app.brush_library.sample_pending);
+            assert!(count >= 3 && count < app.presets.len());
+            let texture = &app.brush_library.previews[1].as_ref().unwrap().1;
+            assert_eq!(
+                texture.size(),
+                if mode == BrushSamples::Tip { [64, 64] } else { [240, 56] }
+            );
+        }
+    }
+
+    #[test]
+    fn finder_in_small_window_keeps_actions_and_name_in_bounds() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx);
+        app.options.font_size = 24.;
+        app.apply_font_options(&ctx).unwrap();
+        let screen =
+            egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(216., 318.));
+        for recent in [false, true] {
+            if recent {
+                app.preview_recent_brushes(&ctx);
+            } else {
+                ctx.data_mut(|d| {
+                    d.insert_temp(egui::Id::new("capture_brush_finder"), true)
+                });
+            }
+            for _ in 0..4 {
+                ctx.run_ui(
+                    egui::RawInput {
+                        screen_rect: Some(screen),
+                        ..Default::default()
+                    },
+                    |ui| {
+                        egui::CentralPanel::default()
+                            .show(ui, |ui| app.brush_library_ui(ui, 280.));
+                    },
+                )
+                .textures_delta
+                .clear();
+            }
+            let row = library_target(&app, "Find 0");
+            let list = library_target(&app, "Results");
+            assert!(
+                screen.contains_rect(list) && list.contains_rect(row),
+                "{list:?} {row:?}"
+            );
+            let mut prev = row;
+            for label in ["Brush 0", "Favorite 0", "Rename 0", "Keyboard 0"]
+                .into_iter()
+                .take(if recent { 4 } else { 2 })
+            {
+                let action = library_target(&app, label);
+                assert!(
+                    list.contains_rect(action) && !action.intersects(prev),
+                    "{prev:?} {action:?} {list:?}"
+                );
+                prev = action;
+            }
+            egui::Popup::close_all(&ctx);
+        }
+    }
+
+    #[test]
+    fn finder_empty_favorites_can_search_all_without_losing_query() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = Parfait::open_legacy(dir.path().into()).unwrap();
+        let ctx = egui::Context::default();
+        crate::theme::apply(&ctx);
+        app.brush_library.favorites_only = true;
+        library_frame(&mut app, &ctx, 210., vec![]);
+        library_click(&mut app, &ctx, "Finder");
+        library_frame(
+            &mut app,
+            &ctx,
+            210.,
+            vec![egui::Event::Text("연필".into())],
+        );
+        library_click(&mut app, &ctx, "Search all");
+        assert!(!app.brush_library.favorites_only);
+        assert_eq!(app.brush_library.query, "연필");
+        assert!(ctx.text_edit_focused());
+        library_target(&app, "Find 4");
     }
 
     #[test]
