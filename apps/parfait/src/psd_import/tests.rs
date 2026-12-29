@@ -123,7 +123,7 @@ fn psd_cancel_error_and_admission_refusal_preserve_review_and_redo() {
     let merged = &app.documents.active_session.document;
     assert_eq!(merged.layers.len(), 2);
     assert_eq!(merged.active, 0);
-    assert_eq!(saved_count(merged), 1);
+    assert_eq!(review::contents(merged).selections, 1);
     assert!(!merged.layers[1].visible);
     assert_eq!(merged.layers[1].name, "저장 영역 🖌");
     app.activate_document(app.documents.tab_order[0], true);
@@ -232,4 +232,191 @@ fn compact_review_switches_cached_previews_and_opens_only_the_selected_version()
     assert!(app.psd_import.review.is_none());
     assert_eq!(app.documents.active_session.document, expected);
     assert_eq!(std::fs::read(path).unwrap(), before);
+}
+
+#[test]
+fn comparison_shows_both_versions_and_preserves_selection_during_ime_and_repeat()
+ {
+    use egui::{Event, Id, Key, Modifiers, Rect};
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("노을 01.psd");
+    fixture(&path);
+    let before = std::fs::read(&path).unwrap();
+    let mut app = Parfait::open(dir.path().join("profile")).unwrap();
+    app.queue_psd_import(path.clone()).unwrap();
+    drain(&mut app);
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    app.options.font_size = 24.;
+    app.apply_font_options(&ctx).unwrap();
+    let screen = Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800., 620.));
+    let frame = |app: &mut Parfait, events| {
+        let mut out = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(screen),
+                events,
+                ..Default::default()
+            },
+            |ui| app.psd_import_ui(ui.ctx()),
+        );
+        out.textures_delta.clear();
+    };
+    let key = |key, modifiers, repeat| Event::Key {
+        key,
+        physical_key: None,
+        pressed: true,
+        modifiers,
+        repeat,
+    };
+    let press = |k| key(k, Modifiers::NONE, false);
+    let rect = |id| ctx.data(|d| d.get_temp::<Rect>(id)).unwrap();
+    let layered =
+        |app: &Parfait| app.psd_import.review.as_ref().unwrap().layered;
+    let textures = |app: &Parfait| {
+        let review = app.psd_import.review.as_ref().unwrap();
+        [&review.layered_preview, &review.merged_preview]
+            .map(|p| p.as_ref().unwrap().texture.as_ref().unwrap().id())
+    };
+    for _ in 0..5 {
+        frame(&mut app, vec![]);
+    }
+    let bounds = rect(Id::new("psd_review_bounds"));
+    assert!(screen.contains_rect(bounds), "{bounds:?}");
+    let left = rect(Id::new(("psd_mode", true)));
+    let right = rect(Id::new(("psd_mode", false)));
+    assert!(
+        left.right() < right.left()
+            && left.width() > 270.
+            && bounds.contains_rect(right)
+    );
+    let imported = &app.psd_import.review.as_ref().unwrap().imported;
+    assert_eq!(
+        review::contents(imported.layered.as_ref().unwrap()),
+        review::Contents { layers: 2, folders: 0, masks: 1, selections: 1 }
+    );
+    let initial = textures(&app);
+    let pos = right.center();
+    for pressed in [true, false] {
+        frame(
+            &mut app,
+            vec![
+                Event::PointerMoved(pos),
+                Event::PointerButton {
+                    pos,
+                    pressed,
+                    button: egui::PointerButton::Primary,
+                    modifiers: Modifiers::NONE,
+                },
+            ],
+        );
+    }
+    assert!(!layered(&app));
+    frame(&mut app, vec![press(Key::Num1)]);
+    assert!(layered(&app));
+    frame(
+        &mut app,
+        vec![
+            Event::Ime(egui::ImeEvent::Preedit {
+                text: "한".into(),
+                active_range_chars: None,
+            }),
+            press(Key::Num2),
+            press(Key::Enter),
+        ],
+    );
+    frame(
+        &mut app,
+        vec![
+            Event::Ime(egui::ImeEvent::Commit("한".into())),
+            press(Key::Enter),
+        ],
+    );
+    frame(
+        &mut app,
+        vec![
+            key(Key::Enter, Modifiers::NONE, true),
+            key(Key::Num2, Modifiers::COMMAND, false),
+        ],
+    );
+    assert!(layered(&app));
+    // Release the earlier composition and modified keystrokes. Held keys
+    // stay repeats even when their modifiers change.
+    let release = |k| {
+        let mut e = press(k);
+        if let Event::Key { pressed, .. } = &mut e {
+            *pressed = false;
+        }
+        e
+    };
+    frame(&mut app, vec![release(Key::Num2), release(Key::Enter)]);
+    frame(&mut app, vec![press(Key::F9)]);
+    assert!(app.psd_import.review.as_ref().unwrap().large);
+    frame(&mut app, vec![press(Key::Num2)]);
+    assert!(!layered(&app));
+    assert_eq!(textures(&app), initial);
+    let expected = app
+        .psd_import
+        .review
+        .as_ref()
+        .unwrap()
+        .imported
+        .merged
+        .clone()
+        .unwrap();
+    frame(&mut app, vec![key(Key::Enter, Modifiers::COMMAND, false)]);
+    assert!(app.psd_import.review.is_none());
+    assert_eq!(app.documents.active_session.document, expected);
+    assert_eq!(std::fs::read(path).unwrap(), before);
+}
+
+#[test]
+fn mismatched_composite_defaults_to_merged_and_missing_modes_cannot_be_selected()
+ {
+    use egui::{Event, Key, Modifiers};
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("비교.psd");
+    let doc = fixture(&path);
+    let mut bytes = std::fs::read(&path).unwrap();
+    // The fixture has five uncompressed 5x4 merged planes including a saved selection.
+    let start = bytes.len() - 5 * 20;
+    assert_eq!(&bytes[start - 2..start], &[0, 0]);
+    bytes[start] ^= 255;
+    std::fs::write(&path, &bytes).unwrap();
+    let mut app = Parfait::open(dir.path().join("profile")).unwrap();
+    app.queue_psd_import(path.clone()).unwrap();
+    drain(&mut app);
+    let review = app.psd_import.review.as_mut().unwrap();
+    assert_eq!(review.imported.appearance_matches, Some(false));
+    assert!(!review.layered && !review.imported.warnings.is_empty());
+    assert_eq!(
+        review.imported.layered.as_ref().unwrap().composite(),
+        doc.composite()
+    );
+    review.imported.layered = None;
+    review.layered_preview = None;
+    let ctx = egui::Context::default();
+    crate::theme::apply(&ctx);
+    let frame = |app: &mut Parfait, events| {
+        ctx.run_ui(egui::RawInput { events, ..Default::default() }, |ui| {
+            app.psd_import_ui(ui.ctx())
+        })
+        .textures_delta
+        .clear();
+    };
+    for _ in 0..4 {
+        frame(&mut app, vec![]);
+    }
+    let key = |key| Event::Key {
+        key,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers::NONE,
+    };
+    frame(&mut app, vec![key(Key::Num1)]);
+    assert!(!app.psd_import.review.as_ref().unwrap().layered);
+    frame(&mut app, vec![key(Key::Escape)]);
+    assert!(!app.psd_import.dialog_open());
+    assert_eq!(app.documents.tab_order.len(), 1);
+    assert_eq!(std::fs::read(path).unwrap(), bytes);
 }

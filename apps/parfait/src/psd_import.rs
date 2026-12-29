@@ -52,6 +52,7 @@ struct Review {
     imported: Imported,
     layered: bool,
     large: bool,
+    composing: bool,
     error: Option<String>,
     layered_preview: Option<Preview>,
     merged_preview: Option<Preview>,
@@ -123,9 +124,6 @@ fn decode(
         .map(|doc| thumbnail(doc, true, cancel))
         .transpose()?;
     Ok(Decoded { imported, layered_preview, merged_preview })
-}
-fn saved_count(doc: &Document) -> usize {
-    doc.layers.iter().filter(|l| l.kind == LayerKind::Selection).count()
 }
 impl Parfait {
     pub(crate) fn preview_psd_file(
@@ -207,6 +205,7 @@ impl Parfait {
                     imported: decoded.imported,
                     layered,
                     large: false,
+                    composing: false,
                     error: None,
                     layered_preview: decoded.layered_preview.map(Preview::new),
                     merged_preview: decoded.merged_preview.map(Preview::new),
@@ -302,13 +301,7 @@ impl Parfait {
         };
         let response = egui::Modal::new(egui::Id::new("psd_review"))
             .show(ctx, |ui| review.show(ui, &self.file_opens));
-        let (mut accept, cancel) = response.inner;
-        accept |= response.is_top_modal
-            && !response.any_popup_open
-            && ctx.memory(|m| m.focused().is_none())
-            && ctx.input_mut(|i| {
-                i.consume_key(egui::Modifiers::NONE, egui::Key::Enter)
-            });
+        let (accept, cancel) = response.inner;
         if cancel || response.should_close() {
             self.psd_import.cancel();
             self.file_opens.cancel_waiting();
