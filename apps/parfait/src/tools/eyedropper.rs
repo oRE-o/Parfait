@@ -168,25 +168,42 @@ impl Parfait {
         if ui.checkbox(&mut show, "색 비교 원").on_hover_text("누른 채 움직여 색을 비교하고 놓아서 선택합니다. Esc로 취소합니다.").changed() {
             tool.hide_sample_ring = !show;
         }
-        let reset = ui.add_enabled(
-            tool.hide_sample_ring
-                || *size != SampleSize::Point
-                || tool.sampler != Reference::default(),
-            egui::Button::new("초기화"),
-        );
-        #[cfg(test)]
-        ui.data_mut(|d| {
-            d.insert_temp(
-                egui::Id::new(("pick_reference", "초기화")),
-                reset.rect,
-            )
+    }
+
+    pub(super) fn eyedropper_reset(
+        &mut self,
+        ui: &mut egui::Ui,
+        kind: ToolKind,
+    ) {
+        let Some(index) = self.tools.sampler_index(kind) else {
+            return;
+        };
+        let tool = &mut self.tools.subtools[index];
+        let modified = tool.hide_sample_ring
+            || tool.sample_size != SampleSize::Point
+            || tool.sampler != Reference::default();
+        ui.add_enabled_ui(modified, |ui| {
+            let reset = crate::widgets::flat_icon(
+                ui,
+                crate::widgets::Icon::Undo,
+                false,
+                "이 스포이드의 설정만 초기화 · Reset eyedropper",
+                24.,
+            );
+            #[cfg(test)]
+            ui.data_mut(|d| {
+                d.insert_temp(
+                    egui::Id::new(("pick_reference", "초기화")),
+                    reset.rect,
+                )
+            });
+            if reset.clicked() {
+                tool.hide_sample_ring = false;
+                tool.sampler = Reference::default();
+                tool.sample_size = SampleSize::Point;
+                ui.ctx().request_repaint_of(egui::ViewportId::ROOT);
+            }
         });
-        if reset.on_hover_text("이 스포이드의 설정만 초기화합니다.").clicked()
-        {
-            tool.hide_sample_ring = false;
-            tool.sampler = Reference::default();
-            *size = SampleSize::Point;
-        }
     }
 }
 

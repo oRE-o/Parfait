@@ -276,6 +276,18 @@ pub struct NativeOptions {
     size_pressure: bool,
     selection_overlay: bool,
 }
+impl NativeOptions {
+    fn for_tool(kind: ToolKind) -> Self {
+        let mut options = Self::default();
+        if kind == ToolKind::Text {
+            options.size = 32.;
+        } else if kind.is_selection_brush() {
+            options.size = 20.;
+            options.selection_mode = 1;
+        }
+        options
+    }
+}
 impl Default for NativeOptions {
     fn default() -> Self {
         Self {
@@ -403,17 +415,7 @@ impl Default for ToolSettings {
                     sample_size: Default::default(),
                     sampler: Default::default(),
                     hide_sample_ring: false,
-                    options: {
-                        let mut options = NativeOptions::default();
-                        if kind == K::Text {
-                            options.size = 32.;
-                        }
-                        if kind.is_selection_brush() {
-                            options.size = 20.;
-                            options.selection_mode = 1;
-                        }
-                        options
-                    },
+                    options: NativeOptions::for_tool(kind),
                 })
                 .collect(),
             assignments: vec![],
@@ -738,6 +740,53 @@ impl Parfait {
             self.select_preset(i);
         }
     }
+    pub(crate) fn native_property_actions(&mut self, ui: &mut egui::Ui) {
+        use crate::shortcuts::Command;
+        use ToolKind as K;
+        let Some(kind) = self.active_tool() else {
+            return;
+        };
+        match kind {
+            K::Object | K::MoveLayer => return,
+            K::Hand => {
+                for command in [
+                    Command::FitCanvas,
+                    Command::ActualSize,
+                    Command::ResetRotation,
+                    Command::FlipHorizontal,
+                ] {
+                    if ui.available_width() >= 24. {
+                        self.view_button(ui, command, 24., false);
+                    }
+                }
+                return;
+            }
+            K::Picker | K::PickerLayer => {
+                self.eyedropper_reset(ui, kind);
+                return;
+            }
+            K::Rotate => {
+                self.view_button(ui, Command::ResetRotation, 24., false);
+                return;
+            }
+            _ => {}
+        }
+        let defaults = NativeOptions::for_tool(kind);
+        ui.add_enabled_ui(self.tools.native_options() != defaults, |ui| {
+            if widgets::flat_icon(
+                ui,
+                Icon::Undo,
+                false,
+                "보조 도구 설정 초기화",
+                24.,
+            )
+            .clicked()
+            {
+                self.tools.apply_native_options(defaults);
+                ui.ctx().request_repaint_of(egui::ViewportId::ROOT);
+            }
+        });
+    }
     pub(crate) fn tool_properties(&mut self, ui: &mut egui::Ui) {
         use ToolKind as K;
         let Some(kind) = self.active_tool() else {
@@ -762,9 +811,13 @@ impl Parfait {
         ui.separator();
         match kind {
             K::Hand | K::Object | K::MoveLayer => {
-                ui.vertical_centered(|ui| {
-                    ui.add_space(10.);
-                    ui.weak("설정이 없습니다.");
+                ui.add_space(4.);
+                ui.weak(match kind {
+                    K::Hand => "드래그하여 캔버스 보기 이동",
+                    K::Object => {
+                        "누른 위치의 레이어를 선택하고 드래그하여 이동"
+                    }
+                    _ => "드래그하여 현재 레이어 이동",
                 });
             }
             K::Rotate => {
@@ -782,20 +835,19 @@ impl Parfait {
                 if degrees != original {
                     view.rotate_to(degrees.to_radians());
                 }
-                if ui.small_button("회전 초기화").clicked() {
-                    view.rotate_to(0.);
-                }
             }
             K::ZoomIn | K::ZoomOut => {
                 ui.checkbox(&mut self.tools.zoom_drag, "드래그로 확대/축소");
             }
             K::Picker | K::PickerLayer => self.eyedropper_controls(ui, kind),
             K::Text => {
-                tool_parameter(
+                tool_parameter_row(
                     ui,
                     "글자 크기",
                     &mut self.tools.size,
                     1. ..=512.,
+                    1,
+                    "px",
                 );
             }
             _ => {
@@ -835,18 +887,27 @@ impl Parfait {
                     );
                 }
                 if kind.is_selection_brush() {
-                    tool_parameter(
+                    tool_parameter_row(
                         ui,
                         "브러시 크기",
                         &mut self.tools.size,
                         1. ..=512.,
+                        1,
+                        "px",
                     );
                     ui.checkbox(
                         &mut self.tools.size_pressure,
                         "크기에 필압 적용",
                     );
                     let mut opacity = self.tools.opacity * 100.;
-                    tool_parameter(ui, "선택 농도", &mut opacity, 0. ..=100.);
+                    tool_parameter_row(
+                        ui,
+                        "선택 농도",
+                        &mut opacity,
+                        0. ..=100.,
+                        1,
+                        "%",
+                    );
                     self.tools.opacity = opacity / 100.;
                     if ui.checkbox(&mut self.tools.selection_overlay, "선택 범위 색상 표시")
                         .on_hover_text("선택 범위를 파란색으로 표시합니다. 희미한 선택도 확인할 수 있게 표시하며 그림과 실제 선택 농도는 바꾸지 않습니다.").changed() {
@@ -870,11 +931,13 @@ impl Parfait {
                         | K::FillLayer
                         | K::FillReference
                 ) {
-                    tool_parameter(
+                    tool_parameter_row(
                         ui,
                         "색의 오차",
                         &mut self.tools.tolerance,
                         0. ..=100.,
+                        1,
+                        "",
                     );
                     ui.checkbox(&mut self.tools.contiguous, "인접 픽셀 선택");
                     ui.checkbox(&mut self.tools.anti_alias, "안티에일리어싱")
@@ -892,34 +955,36 @@ impl Parfait {
                         -64. ..=64., 0, " px",
                     ).on_hover_text("양수는 경계를 넓히고 음수는 줄입니다. 0은 원래 영역을 사용합니다. 기존 선택과 합치거나 선택 안을 채우기 전에 적용합니다.");
                     ui.add_enabled_ui(self.tools.area_scaling != 0., |ui| {
-                        ui.horizontal(|ui| {
+                        ui.horizontal_wrapped(|ui| {
                             ui.set_min_height(23.);
                             ui.label("확대 방식");
-                            egui::ComboBox::from_id_salt("region_scaling_mode")
-                                .width(90.)
-                                .selected_text(self.tools.area_scaling_mode.label())
-                                .show_ui(ui, |ui| {
-                                    for mode in [AreaScalingMode::Round, AreaScalingMode::Square] {
-                                        if ui.selectable_value(&mut self.tools.area_scaling_mode, mode, mode.label()).clicked() {
-                                            ui.close();
-                                        }
-                                    }
-                                })
-                                .response.on_hover_text("확대·축소할 경계의 모서리 모양입니다. 둥글게는 원형 반경, 사각형은 가로·세로 반경을 사용합니다.");
+                            for mode in [AreaScalingMode::Round, AreaScalingMode::Square] {
+                                ui.selectable_value(&mut self.tools.area_scaling_mode, mode, mode.label())
+                                    .on_hover_text("확대·축소할 경계의 모서리 모양입니다. 둥글게는 원형 반경, 사각형은 가로·세로 반경을 사용합니다.");
+                            }
                         });
                     });
                 }
                 if !kind.is_selection() {
                     let mut opacity = self.tools.opacity * 100.;
-                    tool_parameter(ui, "불투명도", &mut opacity, 0. ..=100.);
+                    tool_parameter_row(
+                        ui,
+                        "불투명도",
+                        &mut opacity,
+                        0. ..=100.,
+                        1,
+                        "%",
+                    );
                     self.tools.opacity = opacity / 100.;
                 }
                 if matches!(kind, K::Line | K::Rectangle | K::Ellipse) {
-                    tool_parameter(
+                    tool_parameter_row(
                         ui,
                         "선 두께",
                         &mut self.tools.size,
                         1. ..=512.,
+                        1,
+                        "px",
                     );
                     if kind != K::Line {
                         ui.checkbox(&mut self.tools.shape_fill, "내부 채우기");
@@ -1333,14 +1398,6 @@ impl Parfait {
         });
         response.on_hover_text(hint)
     }
-}
-fn tool_parameter(
-    ui: &mut egui::Ui,
-    label: &str,
-    value: &mut f32,
-    range: std::ops::RangeInclusive<f32>,
-) {
-    tool_parameter_row(ui, label, value, range, 1, "");
 }
 fn tool_parameter_row(
     ui: &mut egui::Ui,

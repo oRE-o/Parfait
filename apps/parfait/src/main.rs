@@ -184,6 +184,19 @@ fn run() -> anyhow::Result<()> {
         app.calibration_dialog =
             Some(calibration::CalibrationDialog::new(app.calibration.clone()));
     }
+    if once.is_some()
+        && let Some(category) = args
+            .windows(2)
+            .find(|a| a[0] == "--tool-properties")
+            .and_then(|a| match a[1].as_str() {
+                "picker" => Some(tools::ToolCategory::Picker),
+                "hand" => Some(tools::ToolCategory::Move),
+                "auto" => Some(tools::ToolCategory::AutoSelect),
+                _ => None,
+            })
+    {
+        app.choose_tool_category(category);
+    }
     if args.iter().any(|arg| arg == "--brush-details") {
         app.brush_details.open = true;
     }

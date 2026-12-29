@@ -654,55 +654,7 @@ impl Parfait {
             });
         if self.navigation_tool != 0 {
             ui.separator();
-            widgets::action_row(ui, |ui| {
-                if widgets::flat_icon(
-                    ui,
-                    Icon::Undo,
-                    false,
-                    "보조 도구 설정 초기화",
-                    24.,
-                )
-                .clicked()
-                {
-                    self.tools.size = if self.active_tool()
-                        == Some(crate::tools::ToolKind::Text)
-                    {
-                        32.
-                    } else if self
-                        .active_tool()
-                        .is_some_and(crate::tools::ToolKind::is_selection_brush)
-                    {
-                        20.
-                    } else {
-                        4.
-                    };
-                    self.tools.opacity = 1.;
-                    if self.active_tool()
-                        == Some(crate::tools::ToolKind::Rotate)
-                    {
-                        self.documents.active_session.view.rotate_to(0.);
-                    }
-                    self.tools.tolerance = 10.;
-                    self.tools.area_scaling = 0.;
-                    self.tools.area_scaling_mode =
-                        crate::tools::AreaScalingMode::Round;
-                    self.tools.gap_closing = 0.;
-                    self.tools.fill_narrow_areas = true;
-                    self.tools.anti_alias = false;
-                    self.tools.selection_antialias =
-                        parfait_core::SelectionAntialias::None;
-                    self.tools.contiguous = true;
-                    self.tools.zoom_drag = true;
-                    self.tools.size_pressure = false;
-                    self.tools.selection_overlay = true;
-                    self.tools.selection_mode =
-                        u8::from(self.active_tool().is_some_and(
-                            crate::tools::ToolKind::is_selection_brush,
-                        ));
-                    self.tools.shape_fill = false;
-                    ui.ctx().request_repaint_of(egui::ViewportId::ROOT);
-                }
-            });
+            widgets::action_row(ui, |ui| self.native_property_actions(ui));
             return;
         }
         ui.separator();

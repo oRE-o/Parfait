@@ -812,7 +812,10 @@ mod tests {
             Palette::Layers,
             Palette::History,
         ] {
-            let large = matches!(palette, Palette::Navigator | Palette::Layers);
+            let large = matches!(
+                palette,
+                Palette::Navigator | Palette::Layers | Palette::Properties
+            );
             for (width, font) in
                 [180., 210., 260., 360.].map(|w| (w, 12.)).into_iter().chain(
                     [180., 210., 234., 260., 360.]

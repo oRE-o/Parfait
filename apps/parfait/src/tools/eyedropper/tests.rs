@@ -70,7 +70,7 @@ fn sample_size_controls_wrap_and_restore_each_subtool_and_old_defaults() {
             },
             |ui| {
                 ui.set_width(156.);
-                app.tool_properties(ui);
+                app.brush_properties_ui(ui, 510.);
                 assert!(ui.min_rect().width() <= 158., "{:?}", ui.min_rect());
             },
         );
@@ -106,7 +106,9 @@ fn sample_size_controls_wrap_and_restore_each_subtool_and_old_defaults() {
                 app.tools.subtools[index].sampler.top
                     && app.tools.subtools[index].sampler.paper
             );
+            app.tools.subtools[index].hide_sample_ring = true;
             tap(&mut app, "초기화");
+            assert!(!app.tools.subtools[index].hide_sample_ring);
             assert_eq!(app.tools.subtools[index].sampler, Reference::default());
             assert_eq!(
                 app.tools.subtools[index].sample_size,
